@@ -17,9 +17,16 @@ const NO_TASK =
   '/workflow:<role> <task>, where the task name uses only letters, digits, dot, dash and underscore.';
 
 function parseRoleCommand(prompt) {
-  const m = /^\/workflow:([a-z-]+)(?:\s+(\S+))?(?:\s|$)/.exec(String(prompt));
+  const m = /^\/workflow:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
   if (!m || !ROLES.includes(m[1])) return null;
-  return { role: m[1], task: m[2] && TASK_RE.test(m[2]) ? m[2] : null };
+  // The whole remainder must be one task name: the skill receives all of it as its argument.
+  const rest = m[2].trim();
+  return { role: m[1], task: TASK_RE.test(rest) ? rest : null };
+}
+
+// A cwd is echoed into the restored text, so it must be one bounded line.
+function safeCwd(cwd) {
+  return typeof cwd === 'string' && cwd.length <= 1024 && !/[\x00-\x1f\x7f]/.test(cwd) ? cwd : '';
 }
 
 function statePath(sessionId, env) {
@@ -47,7 +54,7 @@ function onPrompt(input, env) {
   const file = statePath(input.session_id, env);
   if (!file) return '';
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd: input.cwd || '' }));
+  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd: safeCwd(input.cwd) }));
   return '';
 }
 
@@ -55,18 +62,22 @@ function onSessionStart(input, env) {
   if (!RESTORE_SOURCES.includes(input.source)) return '';
   const file = statePath(input.session_id, env);
   if (!file) return '';
-  const { role, task, cwd } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!state || typeof state !== 'object') return '';
+  const { role, task } = state;
   // The state file is re-validated: its role becomes part of a path below.
-  if (!ROLES.includes(role) || !TASK_RE.test(task)) return '';
+  if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return '';
+  const cwd = safeCwd(state.cwd);
   const skill = readText('skills', role, 'SKILL.md')
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const header =
-    `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task} in ${cwd}. ` +
-    `The role text follows. Before acting, read the workflow rules at ` +
-    `${path.join(__dirname, '..', 'RULES.md')}, re-read docs/workflow/${task}/, and check that ` +
-    `your line in sessions.md still names this session (name and short id); rewrite it if not.`;
+    `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}` +
+    `${cwd ? ` (started in ${cwd})` : ''}. The role text follows. Before acting, read the ` +
+    `workflow rules at ${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder ` +
+    `docs/workflow/${task}/ at the repo top level, and check that your line in sessions.md ` +
+    `still names this session (name and short id); rewrite it if not.`;
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 

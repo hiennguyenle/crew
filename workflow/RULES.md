@@ -121,9 +121,12 @@ own work or from the wording of a notice.
 Everything changed since the task started, without the task folder:
 
 ```
-git diff <base commit> -- . ':!docs/workflow'
-git ls-files --others --exclude-standard     # new files, minus docs/workflow/
+git -C <repo> diff <base commit> -- . ':!docs/workflow'
+git -C <repo> ls-files --others --exclude-standard     # new files, minus docs/workflow/
 ```
+
+`<repo>` is the top level from "Task folder" above, so the diff is whole even when
+your session sits in a subfolder.
 
 `<base commit>` is recorded at the top of `plan.md`. Changes listed there as
 "Uncommitted at start" were not made by this task. Without a git repo, read the files
