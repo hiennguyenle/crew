@@ -213,6 +213,22 @@ What is enforced where:
   session listed for the sending role. The plugin has no check on incoming messages;
   whether Claude Code offers a hook for them was not checked.
 
+## Session name set by the role command (0.5.0)
+
+Checked by Claude on 2026-12-01. Claude Code lets a `UserPromptSubmit` hook return
+`sessionTitle`, which names the session as `/rename` would.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Role command names an unnamed session `<task>-<role>` | pass | title bar and session list: `rename-demo-engineer`; `sessions.md`: `engineer: rename-demo-engineer [3f7ee7]` |
+| The name stays after further turns | pass | unchanged after 3 more prompts (probe plugin) |
+| A name given with `-n` is replaced | pass | `my-own-name` became `other-task-engineer` (probe plugin) |
+| `claude --resume <task>-<role>` reopens it with the role | pass | resumed session answered "I'm the engineer on task rename-demo" and rewrote its line with the new short id `[d4164a]` |
+| Other sessions see it under that name | pass | listed as `rename-demo-engineer [d4164a]` |
+
+Not checked: two repos using the same task name give two sessions the same name, so
+`claude --resume <name>` would have to choose between them.
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

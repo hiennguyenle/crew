@@ -77,3 +77,9 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Tests: 13 new, suite 38/38; removing the address check or the task check fails the suite. Live run in `docs/workflow-probe-results.md`.
 - After review: the first version of the guard looked only at messages in the notice form, so a plain message could still cross tasks. Now any message from a role session to a session listed for another task is blocked (other tasks in the repo, plus the task of every session that took a role on this machine). Messages to sessions that hold no role (subagents, unrelated sessions) are untouched.
 - My call, against an earlier choice of the user's: "one session, one role, one task" stops a long-lived principal from switching task in place. The way through is `/clear` and then the role command; checked live.
+
+## 2026-12-01, 0.5.0: session named <task>-<role> by the role command (user request)
+
+- User's choice: always rename, replacing a name they set themselves.
+- Mechanism: `sessionTitle` in the `UserPromptSubmit` hook output, set only when the role command is accepted (not on a refused or task-less command).
+- Tests: suite 42/42. Live check in `docs/workflow-probe-results.md`.

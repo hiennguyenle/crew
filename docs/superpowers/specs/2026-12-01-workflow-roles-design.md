@@ -264,3 +264,5 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   addressed to the session listed for the target role in the sender's own task, and
   refuses a second role or task in a session that already holds one. Receivers ignore
   notices for other tasks.
+- **0.5.0:** the role command names the session `<task>-<role>` through the hook, so
+  `claude --resume <task>-<role>` reopens it. It replaces a name the user set.
