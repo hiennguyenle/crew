@@ -67,11 +67,17 @@ step in when one of them asks you something.
 The task name is the key. Each task has its own three sessions and its own folder
 `docs/workflow/<task>/`, and tasks never talk to each other:
 
-- A session holds one role on one task. For another task, open new terminals. A second
-  role command in the same session is refused.
-- A role can only send a workflow notice to the sessions listed for its own task. The
-  plugin blocks anything else before it is sent.
-- A role ignores a notice written for another task and tells you about it.
+- A session holds one role on one task. For another task, open new terminals, or run
+  `/clear` in a session and then the role command for the new task. A second role
+  command in a session that still holds a role is refused.
+- A role session cannot message a session that belongs to another task, in any form.
+  The plugin blocks the send. Workflow notices are held tighter still: they go only to
+  the session listed for the role in the sender's own `sessions.md`, by short id.
+- If a notice for another task does arrive (for example from a stale `sessions.md`
+  line), the receiving role does not act on it and tells you.
+- The block works on tasks whose sessions took their role through the role command on
+  this machine. It does not stop a role session from messaging a session that holds
+  no workflow role.
 
 ## Things to know
 

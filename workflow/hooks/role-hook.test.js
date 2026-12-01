@@ -54,6 +54,7 @@ test('a session that holds a role cannot take another role or another task', () 
     assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
     assert.match(out.hookSpecificOutput.additionalContext, /already holds the engineer role on task battery-fix/);
     assert.match(out.hookSpecificOutput.additionalContext, /new terminal/);
+    assert.match(out.hookSpecificOutput.additionalContext, /\/clear/, 'a long-lived session can move to a new task after \/clear');
     assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
   }
 });
@@ -291,6 +292,26 @@ test('messages that are not workflow notices, and other tools, are left alone', 
   assert.equal(send('anyone', 'hello there', 'nobody'), '');
   assert.equal(send('qa:beta [ddd444]', notice('alpha', 'engineer', 'qa'), 'ea', 'Bash'), '');
   assert.equal(handle({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: 'ea' }, env), '');
+});
+
+test('a role session cannot send any message, notice or not, to a session of another task', () => {
+  denied(send('qa:beta [ddd444]', 'hey, can you test my change too?'), /qa of task beta/);
+  denied(send('qa:beta', 'hey, can you test my change too?'), /qa of task beta/);
+  denied(send('pe:beta [eee555]', 'quick question'), /principal-engineer of task beta/);
+});
+
+test('a role session can still message its own team, and sessions that hold no role', () => {
+  assert.equal(send('qa:alpha [ccc333]', 'see my note in impl-checklist.md'), '');
+  assert.equal(send('a6556720ab0da104d', 'continue the review'), '');
+  assert.equal(send('uds:/tmp/cc-socks/123.sock', 'thanks'), '');
+});
+
+test('tasks in another repo on the same machine are also off limits', () => {
+  const repo2 = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo2-'));
+  fs.mkdirSync(path.join(repo2, 'docs', 'workflow', 'delta'), { recursive: true });
+  fs.writeFileSync(path.join(repo2, 'docs', 'workflow', 'delta', 'sessions.md'), 'qa: qa:delta [999aaa]\n');
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'qd', cwd: repo2, prompt: '/workflow:qa delta' }, env);
+  denied(send('qa:delta [999aaa]', 'hello from alpha'), /qa of task delta/);
 });
 
 test('hooks.json runs the hook before SendMessage', () => {

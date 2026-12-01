@@ -204,7 +204,8 @@ What is enforced where:
   `sessions.md` lists for the target role (matched on the short id), pointing at a
   file in its task's folder. One session can hold only one role on one task.
 - **In the role text:** a receiver acts only on a notice for its own task from the
-  session listed for the sending role. There is no hook on incoming messages.
+  session listed for the sending role. The plugin has no check on incoming messages;
+  whether Claude Code offers a hook for them was not checked.
 
 ### Not covered
 

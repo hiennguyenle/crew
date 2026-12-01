@@ -79,7 +79,8 @@ function onPrompt(input, env) {
       `This session already holds the ${held.role} role on task ${held.task}. One session holds ` +
         `one role on one task, so that tasks cannot mix. Do not take the new role and do not act ` +
         `on the role text that was just loaded. Tell the user to open a new terminal for ` +
-        `/workflow:${cmd.role} ${cmd.task}. This session stays ${held.role} on ${held.task}.`
+        `/workflow:${cmd.role} ${cmd.task}, or to run /clear here first and then that command. ` +
+        `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -118,34 +119,99 @@ function readRoster(task, startDirs) {
   for (const start of startDirs) {
     if (typeof start !== 'string' || !path.isAbsolute(start)) continue;
     for (let dir = start; ; dir = path.dirname(dir)) {
-      const file = path.join(dir, 'docs', 'workflow', task, 'sessions.md');
-      if (fs.existsSync(file)) {
-        const entries = {};
-        for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-          const m = /^(principal-engineer|engineer|qa):\s*(\S.*?)\s*$/.exec(line);
-          if (m) entries[m[1]] = m[2];
-        }
-        return { file, entries };
-      }
+      const roster = rosterIn(path.join(dir, 'docs', 'workflow', task));
+      if (roster) return roster;
       if (dir === path.dirname(dir)) break;
     }
   }
   return null;
 }
 
-// The task name is the key: a workflow notice may only go to the session that this
-// task's sessions.md lists for the role it names. Other messages are not touched.
+function splitEntry(entry) {
+  const m = /^(.*?)\s*\[([^\]\s]+)\]\s*$/.exec(entry);
+  return m ? { name: m[1], id: m[2] } : { name: entry.trim(), id: null };
+}
+
+function rosterIn(taskDir) {
+  const file = path.join(taskDir, 'sessions.md');
+  if (!fs.existsSync(file)) return null;
+  const entries = {};
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const m = /^(principal-engineer|engineer|qa):\s*(\S.*?)\s*$/.exec(line);
+    if (m) entries[m[1]] = m[2];
+  }
+  return { file, task: path.basename(taskDir), entries };
+}
+
+// Every other task's roster this machine knows about: the other tasks in this repo,
+// and the task of every session that has taken a role (their repos may differ).
+function otherRosters(own, env) {
+  const found = new Map();
+  const add = (roster) => {
+    if (roster && roster.file !== (own && own.file) && !found.has(roster.file)) found.set(roster.file, roster);
+  };
+  try {
+    if (own) {
+      const root = path.dirname(path.dirname(own.file));
+      for (const name of fs.readdirSync(root)) add(rosterIn(path.join(root, name)));
+    }
+  } catch {}
+  try {
+    const dir = path.dirname(statePath('x', env));
+    for (const name of fs.readdirSync(dir).slice(0, 500)) {
+      const other = readState(name.replace(/\.json$/, ''), env);
+      if (other && other.cwd) add(readRoster(other.task, [other.cwd]));
+    }
+  } catch {}
+  return [...found.values()];
+}
+
+// Whose session is `to`, if it belongs to another task.
+function foreignOwner(to, own, env) {
+  const target = to.trim();
+  const hit = (entry) => {
+    const { name, id } = splitEntry(entry);
+    return id ? target.includes(`[${id}]`) || target === name : target === name;
+  };
+  // Addressed by short id to this task's own roster: never foreign.
+  if (own && Object.values(own.entries).some((e) => splitEntry(e).id && target.includes(`[${splitEntry(e).id}]`))) return null;
+  for (const roster of otherRosters(own, env)) {
+    for (const [role, entry] of Object.entries(roster.entries)) {
+      if (hit(entry)) return { role, task: roster.task, entry };
+    }
+  }
+  return null;
+}
+
+// The task name is the key. A session that holds a role may not message a session of
+// another task at all, and a workflow notice may only go to the session that its own
+// task's sessions.md lists for the role it names.
 function onSendMessage(input, env) {
   if (input.tool_name !== 'SendMessage') return '';
   const to = input.tool_input && input.tool_input.to;
   const message = input.tool_input && input.tool_input.message;
-  if (typeof message !== 'string' || !message.trimStart().startsWith('[workflow]')) return '';
+  if (typeof message !== 'string') return '';
+  const isNotice = message.trimStart().startsWith('[workflow]');
 
   const state = readState(input.session_id, env);
   if (!state) {
-    return deny('This session holds no workflow role, so it cannot send a workflow notice. A role is taken with /workflow:<role> <task>.');
+    return isNotice
+      ? deny('This session holds no workflow role, so it cannot send a workflow notice. A role is taken with /workflow:<role> <task>.')
+      : '';
   }
   const mine = `This session holds the ${state.role} role on task ${state.task}`;
+  const roster = readRoster(state.task, [input.cwd, state.cwd]);
+  if (!isNotice) {
+    // A plain message: anywhere except a session that belongs to another task.
+    const foreign = typeof to === 'string' ? foreignOwner(to, roster, env) : null;
+    return foreign
+      ? deny(
+          `${mine}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
+            `each other. Send only to the sessions in docs/workflow/${state.task}/sessions.md, or tell the user.`
+        )
+      : '';
+  }
+  // A notice: the checks below pin it to this task's own roster.
   const head = /^\[workflow\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/.exec(message.trimStart());
   if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
   const [, task, from, target] = head;
@@ -155,7 +221,6 @@ function onSendMessage(input, env) {
   if (from !== state.role) return deny(`${mine}. Its notices carry from=${state.role}, not from=${from}.`);
   if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
 
-  const roster = readRoster(state.task, [input.cwd, state.cwd]);
   if (!roster) {
     return deny(`No docs/workflow/${state.task}/sessions.md was found above this folder. Do the Joining steps first.`);
   }
@@ -167,8 +232,8 @@ function onSendMessage(input, env) {
     );
   }
   // The short id is the address: session names are not unique across tasks.
-  const id = /\[([^\]\s]+)\]\s*$/.exec(entry);
-  const addressed = typeof to === 'string' && (id ? to.includes(`[${id[1]}]`) : to.trim() === entry);
+  const { id } = splitEntry(entry);
+  const addressed = typeof to === 'string' && (id ? to.includes(`[${id}]`) : to.trim() === entry);
   if (!addressed) {
     return deny(
       `The ${target} of task ${state.task} is ${entry}, from ${roster.file}. Address the notice to exactly ` +
