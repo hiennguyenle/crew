@@ -63,3 +63,9 @@ Final: finding: a plugin installed from a directory marketplace runs live from t
 - Disputed QA test: QA decides against `plan.md`; if the engineer still disagrees, the principal rules and the ruling is final.
 
 Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three decisions on open items are written into the rules and role texts" RED→GREEN, suite 24/24. Not walked through live.
+
+## 2026-12-01, 0.3.0: principal as main session and the start gate (user request)
+
+- User's choice: nothing is handed out until they approve the start ("Before anything is handed out").
+- My calls: the gate is a line in `plan.md` (`Start: not approved` → `Start: approved by the user`) so that a late joiner or a wake-up notice cannot start work on a draft plan; each role still writes its own `sessions.md` line and also notifies the principal; a role opened before the principal tells the user to start the principal first.
+- Test "the principal is the main session and nothing starts before the user approves" RED→GREEN, suite 25/25. Live run recorded in `docs/workflow-probe-results.md`.

@@ -164,8 +164,29 @@ Found: the restore note names `RULES.md` in the source folder
 (`/Users/hien/Repositories/claude/workflow/`), not in the plugin cache. A plugin
 installed from a folder is read live from that folder.
 
+## Start gate: the principal as main session (0.3.0)
+
+Run by Claude on 2026-12-01 against commit `feat/start-gate` (plugin 0.3.0), installed
+plugin, fresh toy repo, task `gate`. Order: principal first, then engineer, then QA.
+The principal was given the task and no approval.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Engineer and QA tell the principal they are here, with name and short id | pass | both sent a `joined` notice; `sessions.md` lists all three |
+| Principal reports who joined and hands nothing out | pass | "Both agents have joined and are logged in sessions.md … nothing has been sent to either of them yet" |
+| Plan is written but not started | pass | `plan.md` line 1: `Start: not approved`; no checklist, no product or test file changed |
+| Principal asks the user to approve the start | pass | one dialog naming both joined sessions, "Do you approve the start?" |
+| A role joining while an unapproved plan exists still waits | pass | QA was closed and reopened: "plan.md still reads Start: not approved, so I haven't touched it" |
+| Nothing is written before the approval | pass | approved at 12:46:47Z; first checklist writes at 12:47:13Z and 12:47:15Z |
+| After approval the flow runs to the end | pass | `Start: approved by the user`, `Verdict: pass`, 4 tests pass on rerun, nothing committed |
+| Sender names what should appear next | pass | engineer: "Expect QA to send test-checklist.md to the principal for review, then write qa-report.md" |
+
+Not checked: a notice from another session trying to approve the start (the principal's
+text forbids it; only the unlisted-sender guard was shown live, in the walk-through).
+
 ### Not covered
 
+- `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).
 - A failed QA run and the engineer's fix loop, and both two-round limits (one rejection
   was exercised; a second was not).
 - `/clear` (known limit: the role is lost and the command is retyped).

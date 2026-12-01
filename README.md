@@ -45,20 +45,27 @@ claude plugin update workflow@hien-tools
 
 ## Daily use
 
-Open three terminals in the repo, all in the same permission mode:
+The principal engineer is the main session. Open the three terminals in the repo in
+this order, all in the same permission mode and with the same task name:
 
 ```bash
+# 1. the main session
 claude --model claude-fable-5-2 -n principal-engineer:<task>   # then: /workflow:principal-engineer <task>
+# 2. the engineer; it tells the principal it is here
 claude --model claude-opus-5-5  -n engineer:<task>             # then: /workflow:engineer <task>
+# 3. QA; it tells the principal it is here
 claude --model claude-opus-5-5  -n qa:<task>                   # then: /workflow:qa <task>
 ```
 
-Start them one at a time and let each one join before the next. Then tell the
-principal what you want built. From there the sessions notify each other; you watch,
-and step in when one of them asks you something.
+Tell the principal what you want built and work out the plan with it. The engineer and
+QA only announce themselves and wait. **Nothing starts until you approve the start in
+the principal's terminal.** After that the sessions notify each other; you watch, and
+step in when one of them asks you something.
 
 ## Things to know
 
+- The start is yours alone: the principal asks you once the plan is ready, and no
+  other session can approve it.
 - A role command needs a task name: letters, digits, dot, dash, underscore.
 - A role only reaches sessions that are open. If one is closed, the sender tells you
   which terminal to open and stops. Open it and run its role command again: it reads

@@ -250,3 +250,13 @@ Where the finished plugin differs from the text above:
   it becomes active.
 
 Evidence for the probes and the three-session walk-through: `docs/workflow-probe-results.md`.
+
+### Changed after the build, at the user's request (2026-12-01)
+
+- **0.2.0:** `Verdict: blocked` when QA cannot run tests at all (QA asks the user only);
+  after each notice the sender says what should appear next; a disputed QA test is
+  decided by QA, with the principal breaking ties.
+- **0.3.0:** the principal is the main session and is opened first. The engineer and
+  QA send it a `joined` notice with their session name and short id. `plan.md` starts
+  with `Start: not approved`, and no role does anything with the plan until the user
+  approves the start in the principal's terminal. This replaces flow step 1 above.
