@@ -179,10 +179,10 @@ skills, and a role that forgets its review gates is the costliest failure.
   missing, records the session in `sessions.md`, and states the role's duties and limits.
 - **Role memory:** when a role command runs, the session's role, task and repo path
   are saved in a per-session file under `~/.claude/` keyed by session id. A
-  SessionStart hook (on `resume`, `compact` and `clear`) reads that file and
-  re-injects the role. This is the pattern the installed ponytail plugin uses.
-  Restoring on `clear` is **my call**: the session is still listed in `sessions.md`,
-  so it should still hold the role.
+  SessionStart hook (on `resume` and `compact`) reads that file and re-injects the
+  role. This is the pattern the installed ponytail plugin uses. `/clear` is not
+  covered: the probe on 2026-12-01 showed it starts a new session id, so the stored
+  role cannot be matched (see Known limits).
 - **Model check:** each role skill names its expected model (Fable for the
   principal, Opus 5.5 for engineer and QA) and warns the user when the session runs
   another model. It does not try to switch.
@@ -208,8 +208,9 @@ skills, and a role that forgets its review gates is the costliest failure.
    prompting it. `crossSessionInbound` is not set in `~/.claude/settings.json`, so
    the default applies; confirm the default accepts messages.
    Also confirm what happens to a notice between sessions in different permission modes.
-2. The session id the hook receives on resume, compact and clear matches the one
-   stored when the role command ran. The walk-through runs `/compact`, `/clear` and
+2. The session id the hook receives on resume and compact matches the one stored
+   when the role command ran. Proven on 2026-12-01 (`docs/workflow-probe-results.md`);
+   `/clear` changes the id and is a known limit. The walk-through runs `/compact` and
    a resume and confirms the role returns each time.
 
 If either fails, stop and come back to the design before building the rest.
@@ -218,6 +219,7 @@ If either fails, stop and come back to the design before building the rest.
 
 - Requires Claude Code 2.1.224 or later for cross-session messaging (2.1.333 is installed).
 - A closed session cannot receive messages and nothing queues for it.
+- The role is lost after `/clear`, which starts a new session id. Retype the role command.
 - `/workflow` sits next to the built-in `/workflows` command in autocomplete.
 - QA is only as good as what each repo documents about its tests.
 
