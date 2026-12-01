@@ -83,18 +83,31 @@ test('run as a script with bad stdin: exits 0 and prints nothing', () => {
   assert.equal(r.stdout, '');
 });
 
+const RULES_PATH = path.join(__dirname, '..', 'RULES.md');
+
 for (const role of ROLES) {
-  test(`restored text for ${role} carries the role text and the shared rules`, () => {
+  test(`restored text for ${role} carries the role text and points at the shared rules`, () => {
     const id = `r-${role}`;
     handle(ups(`/workflow:${role} demo`, id), env);
     const text = JSON.parse(handle(ss('compact', id), env)).hookSpecificOutput.additionalContext;
     assert.match(text, role === 'principal-engineer' ? /Expected model: Fable/ : /Expected model: Opus 5\.5/);
-    assert.match(text, /^# Workflow rules$/m);
-    for (const f of ['sessions.md', 'plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) {
-      assert.ok(text.includes(f), `mentions ${f}`);
-    }
     assert.match(text, new RegExp(`You hold the ${role} role on task: demo`));
+    assert.match(text, /standing instruction/, 'the act-on-a-notice instruction is in the role text itself');
+    assert.match(text, /\[workflow\] task=demo/);
+    assert.ok(text.includes(RULES_PATH), 'gives the absolute path of RULES.md');
+    assert.match(text, /sessions\.md still names this session/, 'a resumed session may have a new short id');
     assert.ok(!text.includes('disable-model-invocation'), 'frontmatter is stripped');
     assert.ok(!text.includes('$ARGUMENTS'), 'task name is filled in');
+    // Kept well under any cap on injected hook output; the rules are read from the file.
+    assert.ok(text.length < 5000, `restored text is ${text.length} chars`);
   });
 }
+
+test('RULES.md names every task file and covers other installed skills', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  assert.match(rules, /^# Workflow rules$/m);
+  for (const f of ['sessions.md', 'plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) {
+    assert.ok(rules.includes(f), `mentions ${f}`);
+  }
+  assert.match(rules, /Other installed skills/);
+});

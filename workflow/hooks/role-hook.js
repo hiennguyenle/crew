@@ -61,10 +61,13 @@ function onSessionStart(input, env) {
   const skill = readText('skills', role, 'SKILL.md')
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
+  // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const header =
     `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task} in ${cwd}. ` +
-    `The role text and rules follow. Re-read docs/workflow/${task}/ before acting.`;
-  return output('SessionStart', [header, skill.trim(), readText('RULES.md').trim()].filter(Boolean).join('\n\n'));
+    `The role text follows. Before acting, read the workflow rules at ` +
+    `${path.join(__dirname, '..', 'RULES.md')}, re-read docs/workflow/${task}/, and check that ` +
+    `your line in sessions.md still names this session (name and short id); rewrite it if not.`;
+  return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
 function handle(input, env) {
