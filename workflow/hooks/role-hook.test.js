@@ -82,3 +82,19 @@ test('run as a script with bad stdin: exits 0 and prints nothing', () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
 });
+
+for (const role of ROLES) {
+  test(`restored text for ${role} carries the role text and the shared rules`, () => {
+    const id = `r-${role}`;
+    handle(ups(`/workflow:${role} demo`, id), env);
+    const text = JSON.parse(handle(ss('compact', id), env)).hookSpecificOutput.additionalContext;
+    assert.match(text, role === 'principal-engineer' ? /Expected model: Fable/ : /Expected model: Opus 5\.5/);
+    assert.match(text, /^# Workflow rules$/m);
+    for (const f of ['sessions.md', 'plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) {
+      assert.ok(text.includes(f), `mentions ${f}`);
+    }
+    assert.match(text, new RegExp(`You hold the ${role} role on task: demo`));
+    assert.ok(!text.includes('disable-model-invocation'), 'frontmatter is stripped');
+    assert.ok(!text.includes('$ARGUMENTS'), 'task name is filled in');
+  });
+}
