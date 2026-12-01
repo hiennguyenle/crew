@@ -110,4 +110,5 @@ test('RULES.md names every task file and covers other installed skills', () => {
     assert.ok(rules.includes(f), `mentions ${f}`);
   }
   assert.match(rules, /Other installed skills/);
+  assert.match(rules, /`pwd`/, 'the non-git task folder is taken from a command, not recalled');
 });

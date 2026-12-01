@@ -7,7 +7,8 @@ Your role text says which parts are yours.
 ## Task folder
 
 `<repo>/docs/workflow/<task>/`, where `<repo>` is the output of
-`git rev-parse --show-toplevel`, or the current folder when there is no git repo.
+`git rev-parse --show-toplevel`, or of `pwd` when there is no git repo. Run the
+command and use its output exactly; do not write the path from memory.
 
 | File | Written by | Holds |
 |---|---|---|
