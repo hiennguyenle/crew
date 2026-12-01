@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Workflow role hook. Three jobs, all keyed on the session id:
 //   UserPromptSubmit  records which role and task a session holds (one role, one task)
+//                     and names the session <task>-<role>
 //   SessionStart      puts the role text back after resume and compaction
 //   PreToolUse        blocks a workflow notice addressed outside the sender's own task
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
@@ -85,7 +86,10 @@ function onPrompt(input, env) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd: safeCwd(input.cwd) }));
-  return '';
+  // Names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: `${cmd.task}-${cmd.role}` },
+  });
 }
 
 function onSessionStart(input, env) {

@@ -50,11 +50,18 @@ this order, all in the same permission mode and with the same task name:
 
 ```bash
 # 1. the main session
-claude --model claude-fable-5-2 -n principal-engineer:<task>   # then: /workflow:principal-engineer <task>
+claude --model claude-fable-5-2     # then: /workflow:principal-engineer <task>
 # 2. the engineer; it tells the principal it is here
-claude --model claude-opus-5-5  -n engineer:<task>             # then: /workflow:engineer <task>
+claude --model claude-opus-5-5      # then: /workflow:engineer <task>
 # 3. QA; it tells the principal it is here
-claude --model claude-opus-5-5  -n qa:<task>                   # then: /workflow:qa <task>
+claude --model claude-opus-5-5      # then: /workflow:qa <task>
+```
+
+The role command names each session `<task>-<role>` for you, for example
+`battery-fix-engineer`. To come back to one later:
+
+```bash
+claude --resume battery-fix-engineer
 ```
 
 Tell the principal what you want built and work out the plan with it. The engineer and
@@ -89,6 +96,7 @@ The task name is the key. Each task has its own three sessions and its own folde
   the task folder, tells the others it joined, and the task carries on.
 - Never put a role session in plan mode, and answer its dialogs: a session in plan
   mode or waiting in a dialog does not act on notices.
+- The role command replaces any name you gave the session with `-n` or `/rename`.
 - The role comes back by itself after `/compact` and after `claude --resume`. It is
   lost after `/clear`: retype the role command.
 - No role commits or pushes unless you ask it to.

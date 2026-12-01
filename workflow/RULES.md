@@ -51,8 +51,9 @@ Files hold the content. Messages between sessions only point at files.
 1. Create the task folder if it is missing.
 2. Find your own session name and short id: call the session-listing tool (load it
    through tool search if it is not loaded). Its first line names this session, for
-   example `engineer:battery-fix [c7a48d]`. If the name is a default one, suggest once
-   that the user run `/rename <role>:<task>`.
+   example `battery-fix-engineer [c7a48d]`. The role command has already named this
+   session `<task>-<role>`, so the user can reopen it later with
+   `claude --resume <task>-<role>`.
 3. Write your line in `sessions.md`, one line per role:
 
    ```
@@ -143,7 +144,7 @@ also re-reads the task folder as for any notice.
 session-messaging tool (load it through tool search if needed), addressed by name and
 short id, because session names are not unique. Then tell the user in one line what
 you sent, to whom, and what should appear next, for example
-`sent to qa:battery-fix [14cdd9]; expect test-checklist.md`, and end your turn. That
+`sent to battery-fix-qa [14cdd9]; expect test-checklist.md`, and end your turn. That
 line is how the user spots a handoff that went nowhere.
 
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the

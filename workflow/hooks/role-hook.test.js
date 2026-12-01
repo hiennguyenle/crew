@@ -38,13 +38,18 @@ test('statePath refuses session ids that could escape the state folder', () => {
   assert.ok(statePath('abc-123', env).endsWith('/workflow-roles/abc-123.json'));
 });
 
-test('a role command stores the role for the session', () => {
-  assert.equal(handle(ups('/workflow:engineer battery-fix'), env), '');
+const titled = (out) => JSON.parse(out).hookSpecificOutput;
+
+test('a role command stores the role for the session and names it <task>-<role>', () => {
+  const out = titled(handle(ups('/workflow:engineer battery-fix'), env));
+  assert.equal(out.hookEventName, 'UserPromptSubmit');
+  assert.equal(out.sessionTitle, 'battery-fix-engineer');
+  assert.equal(out.additionalContext, undefined);
   assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
 });
 
 test('repeating the same role command keeps the stored role', () => {
-  assert.equal(handle(ups('/workflow:engineer battery-fix'), env), '');
+  assert.equal(titled(handle(ups('/workflow:engineer battery-fix'), env)).sessionTitle, 'battery-fix-engineer');
   assert.equal(JSON.parse(fs.readFileSync(statePath('s1', env))).role, 'engineer');
 });
 
@@ -54,6 +59,7 @@ test('a session that holds a role cannot take another role or another task', () 
     assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
     assert.match(out.hookSpecificOutput.additionalContext, /already holds the engineer role on task battery-fix/);
     assert.match(out.hookSpecificOutput.additionalContext, /new terminal/);
+    assert.equal(out.hookSpecificOutput.sessionTitle, undefined, 'a refused command does not rename the session');
     assert.match(out.hookSpecificOutput.additionalContext, /\/clear/, 'a long-lived session can move to a new task after \/clear');
     assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
   }
@@ -63,6 +69,7 @@ test('a role command without a task asks for a rerun and stores nothing', () => 
   const out = JSON.parse(handle(ups('/workflow:qa', 's2'), env));
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
   assert.match(out.hookSpecificOutput.additionalContext, /task name/i);
+  assert.equal(out.hookSpecificOutput.sessionTitle, undefined);
   assert.equal(fs.existsSync(statePath('s2', env)), false);
 });
 
@@ -329,4 +336,12 @@ test('the rules and role texts make the task name the key', () => {
     assert.match(text, /A notice for any other task/, role);
     assert.match(text, /inside this\s+task's folder/, role);
   }
+});
+
+test('every role gets its own session name, and the rules use that form', () => {
+  assert.equal(titled(handle(ups('/workflow:principal-engineer a.b_c-1', 'n1'), env)).sessionTitle, 'a.b_c-1-principal-engineer');
+  assert.equal(titled(handle(ups('/workflow:qa a.b_c-1', 'n2'), env)).sessionTitle, 'a.b_c-1-qa');
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  assert.match(rules, /battery-fix-engineer \[c7a48d\]/);
+  assert.ok(!/\/rename/.test(rules), 'no manual rename step is left in the rules');
 });
