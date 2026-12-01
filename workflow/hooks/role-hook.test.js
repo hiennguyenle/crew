@@ -3,11 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { ROLES, parseRoleCommand, statePath, handle } = require('./role-hook.js');
+const { spawnSync, execFileSync } = require('node:child_process');
+const { ROLES, parseRoleCommand, statePath, taskDir, handle } = require('./role-hook.js');
 
 // One shared config dir: later tests read state written by earlier ones, in file order.
-const env = { CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-roles-')) };
+const env = {
+  CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-roles-')),
+  // Task folders live outside every repo; the tests point that home at a temp folder.
+  WORKFLOW_HOME: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-home-'))),
+};
+const stateOf = (id) => JSON.parse(fs.readFileSync(statePath(id, env)));
 const ups = (prompt, id = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: '/repo', prompt });
 const ss = (source, id = 's1') => ({ hook_event_name: 'SessionStart', session_id: id, source });
 
@@ -44,8 +49,12 @@ test('a role command stores the role for the session and names it <task>-<role>'
   const out = titled(handle(ups('/workflow:engineer battery-fix'), env));
   assert.equal(out.hookEventName, 'UserPromptSubmit');
   assert.equal(out.sessionTitle, 'battery-fix-engineer');
-  assert.equal(out.additionalContext, undefined);
-  assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
+  const st = stateOf('s1');
+  assert.deepEqual({ role: st.role, task: st.task, cwd: st.cwd }, { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
+  // The hook creates the task folder outside the repo and tells the session its exact path.
+  assert.ok(st.dir.startsWith(env.WORKFLOW_HOME + path.sep) && st.dir.endsWith(path.sep + 'battery-fix'), st.dir);
+  assert.ok(fs.statSync(st.dir).isDirectory());
+  assert.ok(out.additionalContext.includes(`Task folder: ${st.dir}`), out.additionalContext);
 });
 
 test('repeating the same role command keeps the stored role', () => {
@@ -61,7 +70,7 @@ test('a session that holds a role cannot take another role or another task', () 
     assert.match(out.hookSpecificOutput.additionalContext, /new terminal/);
     assert.equal(out.hookSpecificOutput.sessionTitle, undefined, 'a refused command does not rename the session');
     assert.match(out.hookSpecificOutput.additionalContext, /\/clear/, 'a long-lived session can move to a new task after \/clear');
-    assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
+    assert.equal(stateOf('s1').role + ' ' + stateOf('s1').task, 'engineer battery-fix');
   }
 });
 
@@ -160,7 +169,7 @@ for (const role of ROLES) {
     assert.match(text, /\[workflow\] task=demo/);
     assert.ok(text.includes(RULES_PATH), 'gives the absolute path of RULES.md');
     assert.match(text, /sessions\.md still names this session/, 'a resumed session may have a new short id');
-    assert.match(text, /at the repo top level/, 'the task folder is not relative to a subfolder cwd');
+    assert.ok(text.includes(`Task folder: ${stateOf(id).dir}`), 'the restore note gives the task folder path');
     assert.ok(!text.includes('disable-model-invocation'), 'frontmatter is stripped');
     assert.ok(!text.includes('$ARGUMENTS'), 'task name is filled in');
     // Kept well under any cap on injected hook output; the rules are read from the file.
@@ -175,7 +184,8 @@ test('RULES.md names every task file and covers other installed skills', () => {
     assert.ok(rules.includes(f), `mentions ${f}`);
   }
   assert.match(rules, /Other installed skills/);
-  assert.match(rules, /`pwd`/, 'the non-git task folder is taken from a command, not recalled');
+  assert.match(rules, /~\/\.workflow\/<repo>\/<task>\//, 'the task folder is outside the repo');
+  assert.match(rules, /Task folder:/, 'the path comes from the role command, not from the session working it out');
   assert.match(rules, /git -C <repo> diff/, 'the diff is taken from the repo top level, not the cwd');
   assert.match(rules, /git -C <repo> ls-files/);
 });
@@ -231,20 +241,24 @@ test('the principal is the main session and nothing starts before the user appro
 
 // --- the task is the key: a notice may only go to the roles listed for the sender's own task ---
 
-const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo-'));
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' });
+const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo-')));
+git(repo, 'init', '-q');
+git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+fs.mkdirSync(path.join(repo, 'src'));
+const join = (id, role, task, cwd = path.join(repo, 'src')) =>
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt: `/workflow:${role} ${task}` }, env);
+join('ea', 'engineer', 'alpha');
+join('eg', 'engineer', 'gamma');
+const dirOf = (task) => path.join(path.dirname(stateOf('ea').dir), task);
 const roster = (task, text) => {
-  fs.mkdirSync(path.join(repo, 'docs', 'workflow', task), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'docs', 'workflow', task, 'sessions.md'), text);
+  fs.mkdirSync(dirOf(task), { recursive: true });
+  fs.writeFileSync(path.join(dirOf(task), 'sessions.md'), text);
 };
 roster('alpha', 'principal-engineer: pe:alpha [aaa111]\nengineer: engineer:alpha [bbb222]\nqa: qa:alpha [ccc333]\n');
 roster('beta', 'principal-engineer: pe:beta [eee555]\nqa: qa:beta [ddd444]\n');
 roster('gamma', 'engineer: engineer:gamma [fff666]\n');
-fs.mkdirSync(path.join(repo, 'src'));
-const join = (id, role, task) =>
-  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: `/workflow:${role} ${task}` }, env);
-join('ea', 'engineer', 'alpha');
-join('eg', 'engineer', 'gamma');
-const notice = (task, from, to, file = `${repo}/docs/workflow/${task}/impl-checklist.md`) =>
+const notice = (task, from, to, file = path.join(dirOf(task), 'impl-checklist.md')) =>
   `[workflow] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
 const send = (to, message, id = 'ea', tool = 'SendMessage') =>
   handle({ hook_event_name: 'PreToolUse', tool_name: tool, session_id: id, cwd: path.join(repo, 'src'), tool_input: { to, message } }, env);
@@ -279,7 +293,8 @@ test('a notice must carry the short id from sessions.md, not a bare name', () =>
 });
 
 test('a notice that points at a file outside the task folder is blocked', () => {
-  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa', `${repo}/docs/workflow/beta/plan.md`)), /docs\/workflow\/alpha\//);
+  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa', path.join(dirOf('beta'), 'plan.md'))), /inside .*alpha/);
+  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa', path.join(repo, 'docs', 'plan.md'))), /inside .*alpha/);
 });
 
 test('a notice to a role that has not joined the task is blocked', () => {
@@ -315,9 +330,9 @@ test('a role session can still message its own team, and sessions that hold no r
 
 test('tasks in another repo on the same machine are also off limits', () => {
   const repo2 = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo2-'));
-  fs.mkdirSync(path.join(repo2, 'docs', 'workflow', 'delta'), { recursive: true });
-  fs.writeFileSync(path.join(repo2, 'docs', 'workflow', 'delta', 'sessions.md'), 'qa: qa:delta [999aaa]\n');
-  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'qd', cwd: repo2, prompt: '/workflow:qa delta' }, env);
+  join('qd', 'qa', 'delta', repo2);
+  assert.notEqual(path.dirname(stateOf('qd').dir), path.dirname(stateOf('ea').dir));
+  fs.writeFileSync(path.join(stateOf('qd').dir, 'sessions.md'), 'qa: qa:delta [999aaa]\n');
   denied(send('qa:delta [999aaa]', 'hello from alpha'), /qa of task delta/);
 });
 
@@ -344,4 +359,49 @@ test('every role gets its own session name, and the rules use that form', () => 
   const rules = fs.readFileSync(RULES_PATH, 'utf8');
   assert.match(rules, /battery-fix-engineer \[c7a48d\]/);
   assert.ok(!/\/rename/.test(rules), 'no manual rename step is left in the rules');
+});
+
+// --- task files live outside the repo, in ~/.workflow/<repo>/<task>/ ---
+
+test('one repo gives one task folder, from a subfolder and from a linked worktree alike', () => {
+  const wt = path.join(path.dirname(repo), path.basename(repo) + '-wt');
+  git(repo, 'worktree', 'add', '-q', wt);
+  join('t1', 'principal-engineer', 'shared', repo);
+  join('t2', 'engineer', 'shared', path.join(repo, 'src'));
+  join('t3', 'qa', 'shared', wt);
+  const dir = stateOf('t1').dir;
+  assert.equal(stateOf('t2').dir, dir);
+  assert.equal(stateOf('t3').dir, dir);
+  assert.ok(dir.startsWith(env.WORKFLOW_HOME + path.sep));
+  assert.ok(!dir.startsWith(repo + path.sep), 'not inside the repo');
+  assert.ok(path.basename(path.dirname(dir)).startsWith(path.basename(repo) + '-'), 'the repo folder name is readable');
+  assert.equal(fs.readFileSync(path.join(path.dirname(dir), 'repo.txt'), 'utf8').trim(), repo);
+});
+
+test('two repos with the same folder name get different task folders', () => {
+  const a = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-a-')), b = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-b-'));
+  fs.mkdirSync(path.join(a, 'app')); fs.mkdirSync(path.join(b, 'app'));
+  assert.notEqual(taskDir(path.join(a, 'app'), 'x', env), taskDir(path.join(b, 'app'), 'x', env));
+  assert.equal(taskDir(path.join(a, 'app'), 'x', env), taskDir(path.join(a, 'app'), 'x', env));
+});
+
+test('the restored text names the task folder, also for a state saved before 0.6.0', () => {
+  const text = JSON.parse(handle(ss('resume', 't2'), env)).hookSpecificOutput.additionalContext;
+  assert.ok(text.includes(`Task folder: ${stateOf('t2').dir}`));
+  const old = { ...stateOf('t2') }; delete old.dir;
+  fs.writeFileSync(statePath('t2', env), JSON.stringify(old));
+  const again = JSON.parse(handle(ss('resume', 't2'), env)).hookSpecificOutput.additionalContext;
+  assert.ok(again.includes(`Task folder: ${stateOf('t1').dir}`));
+});
+
+test('a stored task folder outside the workflow home is not trusted', () => {
+  fs.writeFileSync(statePath('t9', env), JSON.stringify({ role: 'qa', task: 'shared', cwd: repo, dir: '/etc' }));
+  const text = JSON.parse(handle(ss('resume', 't9'), env)).hookSpecificOutput.additionalContext;
+  assert.ok(!text.includes('Task folder: /etc'));
+  assert.ok(text.includes(`Task folder: ${stateOf('t1').dir}`));
+});
+
+test('no text still points at a task folder inside the repo', () => {
+  const texts = [fs.readFileSync(RULES_PATH, 'utf8'), ...ROLES.map((r) => fs.readFileSync(path.join(__dirname, '..', 'skills', r, 'SKILL.md'), 'utf8')), fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8')];
+  for (const t of texts) assert.ok(!t.includes('docs/workflow'), 'docs/workflow is gone');
 });

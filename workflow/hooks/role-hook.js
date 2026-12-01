@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Workflow role hook. Three jobs, all keyed on the session id:
-//   UserPromptSubmit  records which role and task a session holds (one role, one task)
-//                     and names the session <task>-<role>
+//   UserPromptSubmit  records which role and task a session holds (one role, one task),
+//                     names the session <task>-<role>, and creates the task folder
+//                     outside the repo: ~/.workflow/<repo>/<task>/
 //   SessionStart      puts the role text back after resume and compaction
 //   PreToolUse        blocks a workflow notice addressed outside the sender's own task
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
@@ -9,6 +10,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 
 const ROLES = ['principal-engineer', 'engineer', 'qa'];
 const TASK_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -38,6 +41,37 @@ function statePath(sessionId, env) {
   return path.join(dir, 'workflow-roles', `${sessionId}.json`);
 }
 
+// Where every task's files live. WORKFLOW_HOME overrides the default, mainly for tests.
+function workflowHome(env) {
+  return env.WORKFLOW_HOME || path.join(os.homedir(), '.workflow');
+}
+
+// The repo a folder belongs to. For a linked worktree this is the main checkout, so
+// sessions in different worktrees of one repo share the same task folder.
+function repoRoot(cwd) {
+  const git = (...args) =>
+    execFileSync('git', ['-C', cwd, 'rev-parse', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+  try {
+    const common = git('--path-format=absolute', '--git-common-dir');
+    if (path.basename(common) === '.git') return path.dirname(common);
+  } catch {}
+  try {
+    return git('--show-toplevel');
+  } catch {}
+  try {
+    return fs.realpathSync(cwd);
+  } catch {
+    return cwd;
+  }
+}
+
+// ~/.workflow/<repo folder name>-<6 hex of its path>/<task>
+function taskDir(cwd, task, env, repo = repoRoot(cwd)) {
+  const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, '_') || 'repo';
+  const key = `${name}-${crypto.createHash('sha1').update(repo).digest('hex').slice(0, 6)}`;
+  return path.join(workflowHome(env), key, task);
+}
+
 function readText(...parts) {
   try {
     return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8');
@@ -63,7 +97,23 @@ function readState(sessionId, env) {
   if (!state || typeof state !== 'object') return null;
   const { role, task } = state;
   if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return null;
-  return { role, task, cwd: safeCwd(state.cwd) };
+  const cwd = safeCwd(state.cwd);
+  // The stored folder is trusted only inside the workflow home; otherwise it is worked out again.
+  const stored = typeof state.dir === 'string' ? path.resolve(state.dir) : '';
+  const dir =
+    stored.startsWith(workflowHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
+      ? stored
+      : taskDir(cwd || process.cwd(), task, env);
+  return { role, task, cwd, dir };
+}
+
+function folderNote(dir) {
+  return (
+    `Task folder: ${dir}\n` +
+    `This folder is outside the repo and already exists. It holds sessions.md, plan.md, both ` +
+    `checklists and qa-report.md for this task. Use this exact path wherever the role text and ` +
+    `the rules say "the task folder".`
+  );
 }
 
 function onPrompt(input, env) {
@@ -84,11 +134,21 @@ function onPrompt(input, env) {
         `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
+  const cwd = safeCwd(input.cwd);
+  const repo = repoRoot(cwd || process.cwd());
+  const dir = taskDir(cwd, cmd.task, env, repo);
+  fs.mkdirSync(dir, { recursive: true });
+  // For the human: which repo this folder of tasks belongs to.
+  fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${repo}\n`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd: safeCwd(input.cwd) }));
-  // Names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
+  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir }));
+  // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
   return JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: `${cmd.task}-${cmd.role}` },
+    hookSpecificOutput: {
+      hookEventName: 'UserPromptSubmit',
+      sessionTitle: `${cmd.task}-${cmd.role}`,
+      additionalContext: folderNote(dir),
+    },
   });
 }
 
@@ -96,17 +156,17 @@ function onSessionStart(input, env) {
   if (!RESTORE_SOURCES.includes(input.source)) return '';
   const state = readState(input.session_id, env);
   if (!state) return '';
-  const { role, task, cwd } = state;
+  const { role, task, cwd, dir } = state;
   const skill = readText('skills', role, 'SKILL.md')
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const header =
     `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}` +
-    `${cwd ? ` (started in ${cwd})` : ''}. The role text follows. Before acting, read the ` +
-    `workflow rules at ${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder ` +
-    `docs/workflow/${task}/ at the repo top level, and check that your line in sessions.md ` +
-    `still names this session (name and short id); rewrite it if not.`;
+    `${cwd ? ` (started in ${cwd})` : ''}.\n${folderNote(dir)}\n` +
+    `The role text follows. Before acting, read the workflow rules at ` +
+    `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
+    `line in sessions.md still names this session (name and short id); rewrite it if not.`;
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
@@ -116,19 +176,6 @@ function deny(reason) {
   return JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
   });
-}
-
-// The task's sessions.md, found by walking up from the session's folder to the repo top level.
-function readRoster(task, startDirs) {
-  for (const start of startDirs) {
-    if (typeof start !== 'string' || !path.isAbsolute(start)) continue;
-    for (let dir = start; ; dir = path.dirname(dir)) {
-      const roster = rosterIn(path.join(dir, 'docs', 'workflow', task));
-      if (roster) return roster;
-      if (dir === path.dirname(dir)) break;
-    }
-  }
-  return null;
 }
 
 function splitEntry(entry) {
@@ -147,31 +194,30 @@ function rosterIn(taskDir) {
   return { file, task: path.basename(taskDir), entries };
 }
 
-// Every other task's roster this machine knows about: the other tasks in this repo,
-// and the task of every session that has taken a role (their repos may differ).
-function otherRosters(own, env) {
-  const found = new Map();
-  const add = (roster) => {
-    if (roster && roster.file !== (own && own.file) && !found.has(roster.file)) found.set(roster.file, roster);
-  };
+function list(dir) {
   try {
-    if (own) {
-      const root = path.dirname(path.dirname(own.file));
-      for (const name of fs.readdirSync(root)) add(rosterIn(path.join(root, name)));
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+// Every other task's roster on this machine: all of ~/.workflow/<repo>/<task>/sessions.md.
+function otherRosters(ownDir, env) {
+  const home = workflowHome(env);
+  const found = [];
+  for (const repo of list(home)) {
+    for (const task of list(path.join(home, repo))) {
+      const dir = path.join(home, repo, task);
+      const roster = dir === ownDir ? null : rosterIn(dir);
+      if (roster) found.push(roster);
     }
-  } catch {}
-  try {
-    const dir = path.dirname(statePath('x', env));
-    for (const name of fs.readdirSync(dir).slice(0, 500)) {
-      const other = readState(name.replace(/\.json$/, ''), env);
-      if (other && other.cwd) add(readRoster(other.task, [other.cwd]));
-    }
-  } catch {}
-  return [...found.values()];
+  }
+  return found;
 }
 
 // Whose session is `to`, if it belongs to another task.
-function foreignOwner(to, own, env) {
+function foreignOwner(to, own, ownDir, env) {
   const target = to.trim();
   const hit = (entry) => {
     const { name, id } = splitEntry(entry);
@@ -179,7 +225,7 @@ function foreignOwner(to, own, env) {
   };
   // Addressed by short id to this task's own roster: never foreign.
   if (own && Object.values(own.entries).some((e) => splitEntry(e).id && target.includes(`[${splitEntry(e).id}]`))) return null;
-  for (const roster of otherRosters(own, env)) {
+  for (const roster of otherRosters(ownDir, env)) {
     for (const [role, entry] of Object.entries(roster.entries)) {
       if (hit(entry)) return { role, task: roster.task, entry };
     }
@@ -204,14 +250,14 @@ function onSendMessage(input, env) {
       : '';
   }
   const mine = `This session holds the ${state.role} role on task ${state.task}`;
-  const roster = readRoster(state.task, [input.cwd, state.cwd]);
+  const roster = rosterIn(state.dir);
   if (!isNotice) {
     // A plain message: anywhere except a session that belongs to another task.
-    const foreign = typeof to === 'string' ? foreignOwner(to, roster, env) : null;
+    const foreign = typeof to === 'string' ? foreignOwner(to, roster, state.dir, env) : null;
     return foreign
       ? deny(
           `${mine}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
-            `each other. Send only to the sessions in docs/workflow/${state.task}/sessions.md, or tell the user.`
+            `each other. Send only to the sessions in ${path.join(state.dir, 'sessions.md')}, or tell the user.`
         )
       : '';
   }
@@ -226,7 +272,7 @@ function onSendMessage(input, env) {
   if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
 
   if (!roster) {
-    return deny(`No docs/workflow/${state.task}/sessions.md was found above this folder. Do the Joining steps first.`);
+    return deny(`${path.join(state.dir, 'sessions.md')} does not exist yet. Do the Joining steps first.`);
   }
   const entry = roster.entries[target];
   if (!entry) {
@@ -245,8 +291,8 @@ function onSendMessage(input, env) {
     );
   }
   const file = /^file:[ \t]*(.+)$/m.exec(message);
-  if (file && !file[1].includes(`docs/workflow/${state.task}/`)) {
-    return deny(`A notice for task ${state.task} points at a file inside docs/workflow/${state.task}/, not ${file[1].trim()}.`);
+  if (file && !path.resolve(file[1].trim()).startsWith(state.dir + path.sep)) {
+    return deny(`A notice for task ${state.task} points at a file inside ${state.dir}, not ${file[1].trim()}.`);
   }
   return '';
 }
@@ -262,7 +308,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, parseRoleCommand, statePath, handle };
+module.exports = { ROLES, parseRoleCommand, statePath, taskDir, handle };
 
 if (require.main === module) {
   let raw = '';

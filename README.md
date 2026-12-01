@@ -1,17 +1,39 @@
 # workflow: role commands for Claude Code sessions
 
-A Claude Code plugin that gives a terminal session a role on a named task. You open
-one session per role, and the sessions hand work to each other.
+A Claude Code plugin that turns three terminal sessions into a small team working one
+task: a principal engineer who plans and reviews, an engineer who builds, and a QA who
+tests. You talk to the principal. The sessions hand work to each other.
 
-| Command | Role | Expected model |
-|---|---|---|
-| `/workflow:principal-engineer <task>` | Defines the task with you, writes the plan, reviews both checklists, reports at the end | Fable |
-| `/workflow:engineer <task>` | Writes the implementation checklist, implements after approval | Opus 5.5 |
-| `/workflow:qa <task>` | Writes the test checklist, adds the tests after approval, runs them and the existing suite | Opus 5.5 |
+| Command | Role | What it does | Expected model |
+|---|---|---|---|
+| `/workflow:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | Fable |
+| `/workflow:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
+| `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 
-Everything the roles produce for a task lands in `docs/workflow/<task>/` in the repo
-you are working in: `plan.md`, `impl-checklist.md`, `test-checklist.md`,
-`qa-report.md` and `sessions.md`. The full rules are in `workflow/RULES.md`.
+`<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
+the three sessions together. Use letters, digits, dot, dash and underscore.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [The flow, step by step](#the-flow-step-by-step)
+- [Where the task files are](#where-the-task-files-are)
+- [Coming back to a task](#coming-back-to-a-task)
+- [Several tasks at once](#several-tasks-at-once)
+- [When something stalls](#when-something-stalls)
+- [What is enforced, and how](#what-is-enforced-and-how)
+- [Settings and limits](#settings-and-limits)
+- [Developing the plugin](#developing-the-plugin)
+
+## Requirements
+
+- Claude Code 2.1.224 or later (sessions message each other with its built-in
+  cross-session messaging).
+- `node` and `git` on your PATH. The plugin's hook is one node script with no
+  dependencies.
+- All three sessions on the same machine, opened in the same repo.
 
 ## Install
 
@@ -29,12 +51,9 @@ claude plugin marketplace add hiennguyenle/workflow
 claude plugin install workflow@hien-tools
 ```
 
-Then restart open sessions. Requires Claude Code 2.1.224 or later and `node` on your
-PATH (the plugin's hook is a small node script with no dependencies).
-
-The repository is private, so the machine needs git access to it (for example
-`gh auth login`, or an SSH key and `git@github.com:hiennguyenle/workflow.git` as the
-marketplace source).
+Then restart open sessions. The repository is private, so the machine needs git access
+to it (for example `gh auth login`, or an SSH key and
+`git@github.com:hiennguyenle/workflow.git` as the marketplace source).
 
 To update later:
 
@@ -43,36 +62,131 @@ claude plugin marketplace update hien-tools
 claude plugin update workflow@hien-tools
 ```
 
-## Daily use
+## Quick start
 
-The principal engineer is the main session. Open the three terminals in the repo in
-this order, all in the same permission mode and with the same task name:
+Open three terminals in your repo, in this order, all in the same permission mode:
 
 ```bash
 # 1. the main session
-claude --model claude-fable-5-2     # then: /workflow:principal-engineer <task>
-# 2. the engineer; it tells the principal it is here
-claude --model claude-opus-5-5      # then: /workflow:engineer <task>
-# 3. QA; it tells the principal it is here
-claude --model claude-opus-5-5      # then: /workflow:qa <task>
+claude --model claude-fable-5-2     # then type: /workflow:principal-engineer battery-fix
+# 2. the engineer
+claude --model claude-opus-5-5      # then type: /workflow:engineer battery-fix
+# 3. QA
+claude --model claude-opus-5-5      # then type: /workflow:qa battery-fix
 ```
 
-The role command names each session `<task>-<role>` for you, for example
-`battery-fix-engineer`. To come back to one later:
+1. In the principal's terminal, say what you want built and work out the plan with it.
+2. The engineer and QA tell the principal they are here, then wait. The principal
+   tells you who joined.
+3. When the plan is ready, the principal asks you to approve the start.
+   **Nothing starts until you approve, in the principal's terminal.**
+4. After that the sessions notify each other. You watch, and step in when one of them
+   asks you something.
+5. At the end the principal reports what was built, what was tested and what is open.
+   Nothing is committed unless you ask.
+
+Each role command names its session `<task>-<role>` (for example
+`battery-fix-engineer`), so you do not need `-n`.
+
+## The flow, step by step
+
+| # | Step | Who | File | Your part |
+|---|---|---|---|---|
+| 1 | Plan | principal, with you | `plan.md`, first line `Start: not approved` | Describe the task, shape the plan |
+| 2 | Start | you | first line becomes `Start: approved by the user` | **Approve the start** |
+| 3 | Implementation checklist | engineer | `impl-checklist.md` | — |
+| 4 | Review | principal | verdict appended to `impl-checklist.md` | Asked only after two rejections |
+| 5 | Test checklist | QA, with gaps from the engineer | `test-checklist.md` | — |
+| 6 | Review | principal | verdict appended to `test-checklist.md` | Asked only after two rejections |
+| 7 | Build | engineer | product code; `## Implementation done` in `impl-checklist.md` | — |
+| 8 | Tests | QA | test code, in the repo's own test framework | — |
+| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | Asked on `blocked`, or after two failed runs |
+| 10 | Close | principal | reads the report and the diff | Read the final report |
+
+The gates that are never skipped:
+
+- No checklist, code or test before you approve the start.
+- No product code before the implementation checklist is approved.
+- No test code from QA before the test checklist is approved.
+- QA runs nothing before the engineer marks the implementation done.
+
+Who may touch what:
+
+- The principal writes neither product code nor tests, and does not fix what it rejects.
+- The engineer owns the product code. It may write unit tests for its own code, but
+  not the tests in QA's checklist, and it never edits a QA test to make it pass.
+- QA owns the tests in its checklist and never changes product code.
+- A reviewer judges from the files and the diff, never from the author's summary.
+
+Special cases:
+
+- **QA cannot run the tests at all** (no documented command, or it is broken): QA
+  writes `Verdict: blocked`, says what it tried and asks you. It never reports "no
+  regressions" for tests it did not run.
+- **The engineer thinks a QA test is wrong:** it writes its reason under
+  `## Disputed tests` in `test-checklist.md`. QA decides against the plan. If the
+  engineer still disagrees, the principal rules, and that ruling is final.
+
+QA learns how to run and where to add tests from the repo itself: `CLAUDE.md`, the
+README, CI configuration and the existing tests. The better those are, the better QA is.
+
+## Where the task files are
+
+Outside the repo, in your home folder:
+
+```
+~/.workflow/<repo>/<task>/
+  sessions.md         which session holds which role
+  plan.md             the task, its scope and the plan
+  impl-checklist.md   the engineer's steps and the principal's verdicts
+  test-checklist.md   QA's cases, the engineer's gaps, the principal's verdicts
+  qa-report.md        what QA ran and the result
+~/.workflow/<repo>/repo.txt   the path of the repo this folder belongs to
+```
+
+`<repo>` is the repo's folder name plus six characters that keep two repos with the
+same name apart, for example `~/.workflow/my-app-3fa9c1/battery-fix/`. Each session is
+told the exact path when it takes its role, so you can also just ask it.
+
+What this gives you:
+
+- Nothing from a task shows up in `git status` or gets committed by accident.
+- Sessions in different git worktrees of one repo share the same task folder.
+- The files stay after the sessions are closed. Delete a task's folder when you no
+  longer want it.
+
+What to know:
+
+- The files do not travel with the repo. To keep a plan or report with the code, ask a
+  session to copy it in.
+- **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
+  session asks once for access to the folder; allow it for the session, or start the
+  session with `claude --add-dir ~/.workflow`.
+- Tasks started with plugin 0.5.0 or earlier kept their files in `docs/workflow/<task>/`
+  inside the repo. They are not moved.
+
+Useful commands:
 
 ```bash
-claude --resume battery-fix-engineer
+ls ~/.workflow/*/                      # every task, per repo
+cat ~/.workflow/*/repo.txt             # which folder belongs to which repo
+cat ~/.workflow/my-app-3fa9c1/battery-fix/qa-report.md
 ```
 
-Tell the principal what you want built and work out the plan with it. The engineer and
-QA only announce themselves and wait. **Nothing starts until you approve the start in
-the principal's terminal.** After that the sessions notify each other; you watch, and
-step in when one of them asks you something.
+## Coming back to a task
+
+- **Reopen a closed session:** `claude --resume battery-fix-engineer`. The role comes
+  back by itself, and the session updates its line in `sessions.md`.
+- **Or start fresh in that role:** open a new terminal and type the role command again.
+  The session reads the task folder, tells the others it joined, and the task carries
+  on from where the files say it stands.
+- **After `/compact`:** the role comes back by itself.
+- **After `/clear`:** the role is gone. Type the role command again.
 
 ## Several tasks at once
 
-The task name is the key. Each task has its own three sessions and its own folder
-`docs/workflow/<task>/`, and tasks never talk to each other:
+The task name is the key. Each task has its own three sessions and its own folder, and
+tasks never talk to each other:
 
 - A session holds one role on one task. For another task, open new terminals, or run
   `/clear` in a session and then the role command for the new task. A second role
@@ -82,31 +196,76 @@ The task name is the key. Each task has its own three sessions and its own folde
   the session listed for the role in the sender's own `sessions.md`, by short id.
 - If a notice for another task does arrive (for example from a stale `sessions.md`
   line), the receiving role does not act on it and tells you.
-- The block works on tasks whose sessions took their role through the role command on
-  this machine. It does not stop a role session from messaging a session that holds
-  no workflow role.
 
-## Things to know
+## When something stalls
 
-- The start is yours alone: the principal asks you once the plan is ready, and no
-  other session can approve it.
-- A role command needs a task name: letters, digits, dot, dash, underscore.
-- A role only reaches sessions that are open. If one is closed, the sender tells you
-  which terminal to open and stops. Open it and run its role command again: it reads
-  the task folder, tells the others it joined, and the task carries on.
-- Never put a role session in plan mode, and answer its dialogs: a session in plan
-  mode or waiting in a dialog does not act on notices.
-- The role command replaces any name you gave the session with `-n` or `/rename`.
-- The role comes back by itself after `/compact` and after `claude --resume`. It is
-  lost after `/clear`: retype the role command.
-- No role commits or pushes unless you ask it to.
-- When QA cannot run a repo's tests at all, it reports `Verdict: blocked` and asks you.
-- After each handoff a role tells you what it sent and what should appear next. If
-  that never appears, look at the terminal it named.
-- The model is not switched for you. A role warns once when the session runs a
+After every handoff a role tells you what it sent, to whom, and what should appear
+next. If that does not appear, look at the terminal it named.
+
+| What you see | Why | What to do |
+|---|---|---|
+| A role says another role cannot be reached | That terminal is closed | Reopen it (`claude --resume <task>-<role>`) or type its role command in a new terminal |
+| Nothing happens after a notice was sent | The receiving session is waiting in a dialog or a permission prompt | Answer the dialog in that terminal |
+| Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
+| Engineer or QA says "start the principal first" | It was opened before the principal | Open the principal; it finds them in `sessions.md` |
+| Everyone has joined and nobody moves | You have not approved the start | Approve it in the principal's terminal |
+| A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; if a role was reopened, it has a new id there |
+| A role asks for permission to read `~/.workflow/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
+| "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
+| A role warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
+| QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
+
+## What is enforced, and how
+
+Checked by the plugin's hook, in code:
+
+- A role command without exactly one valid task name is refused.
+- A session keeps one role on one task.
+- A workflow notice can only be sent by a session that holds a role, for its own task,
+  under its own role, to the session its task lists for the target role, pointing at a
+  file in its task folder.
+- A role session cannot send any message to a session listed for another task.
+- The role and the task folder are given back to the session after resume and compaction.
+
+Followed by the roles from their instructions:
+
+- The gates and the ownership rules in [the flow](#the-flow-step-by-step).
+- Acting only on notices for their own task from a session listed for it.
+- Never approving anything from a message. Only you approve the start.
+
+The full rules the roles read are in `workflow/RULES.md`.
+
+## Settings and limits
+
+- **Models:** a role does not switch the model. It warns once when the session runs a
   different model from the one it expects.
+- **Permission mode:** use the same mode for all three sessions, never plan mode.
+- **`WORKFLOW_HOME`:** set this environment variable to keep task files somewhere
+  other than `~/.workflow`. It must be the same for all three sessions.
+- **Session names:** the role command replaces any name you gave with `-n` or `/rename`.
+- **One machine:** the roles reach each other only on the same machine.
+- **Other skills:** a role may use other installed skills as its method. The role's
+  files, gates and limits win over them.
+- **No commits:** no role commits or pushes unless you ask it to.
 
 ## Developing the plugin
+
+```
+workflow/
+  .claude-plugin/plugin.json
+  RULES.md                          the shared rules, read by every role
+  skills/<role>/SKILL.md            the three role texts
+  hooks/hooks.json                  wires the hook to three events
+  hooks/role-hook.js                records the role, names the session, creates the
+                                    task folder, restores the role, guards messages
+  hooks/role-hook.test.js
+```
+
+Run the tests:
+
+```bash
+node --test workflow/hooks/role-hook.test.js
+```
 
 Try a change without installing anything:
 
@@ -122,10 +281,6 @@ role session is running. A marketplace name can be added once, so use either the
 clone or the GitHub source for `hien-tools`, not both.
 
 To release a change: bump `version` in `workflow/.claude-plugin/plugin.json`, commit,
-push, and run the two update commands above on each machine.
+push, and run the two update commands from [Install](#install) on each machine.
 
-## Tests
-
-```bash
-node --test workflow/hooks/role-hook.test.js
-```
+How the design was reached and what was tested live is in `docs/`.

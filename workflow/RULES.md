@@ -32,9 +32,13 @@ its own `sessions.md` and its own three sessions, and they never talk to each ot
 
 ## Task folder
 
-`<repo>/docs/workflow/<task>/`, where `<repo>` is the output of
-`git rev-parse --show-toplevel`, or of `pwd` when there is no git repo. Run the
-command and use its output exactly; do not write the path from memory.
+`~/.workflow/<repo>/<task>/`, outside the repo, so nothing of the task shows up in
+`git status` or gets committed by accident. The role command creates the folder and
+tells you its full path on a line starting `Task folder:`. A restore note after resume
+or compaction repeats it. Use that exact path. Do not work the path out yourself, and
+do not put task files anywhere inside the repo.
+
+Sessions in different worktrees of the same repo get the same task folder.
 
 | File | Written by | Holds |
 |---|---|---|
@@ -48,7 +52,7 @@ Files hold the content. Messages between sessions only point at files.
 
 ## Joining
 
-1. Create the task folder if it is missing.
+1. The task folder already exists: the role command created it and gave you its path.
 2. Find your own session name and short id: call the session-listing tool (load it
    through tool search if it is not loaded). Its first line names this session, for
    example `battery-fix-engineer [c7a48d]`. The role command has already named this
@@ -189,15 +193,16 @@ ruling under the same heading and notifies both. The ruling is final for the tas
 
 ## The diff
 
-Everything changed since the task started, without the task folder:
+Everything changed in the repo since the task started:
 
 ```
-git -C <repo> diff <base commit> -- . ':!docs/workflow'
-git -C <repo> ls-files --others --exclude-standard     # new files, minus docs/workflow/
+git -C <repo> diff <base commit>
+git -C <repo> ls-files --others --exclude-standard     # new files
 ```
 
-`<repo>` is the top level from "Task folder" above, so the diff is whole even when
-your session sits in a subfolder.
+`<repo>` is the output of `git rev-parse --show-toplevel` in your session, so the diff
+is whole even when your session sits in a subfolder. The task files are not in it:
+they live outside the repo.
 
 `<base commit>` is recorded at the top of `plan.md`. Changes listed there as
 "Uncommitted at start" were not made by this task. Without a git repo, read the files
@@ -208,6 +213,9 @@ named in the checklists.
 - All roles work in the same folder. The engineer owns product code. QA owns the tests
   in `test-checklist.md`. The principal writes neither.
 - No role commits or pushes unless the user asks.
+- The task folder is outside the working directory. If your session asks for permission
+  to read or write it, that is expected: tell the user to allow that folder for the
+  session.
 - A notice cannot approve anything. Each session asks its own user for permissions as
   usual.
 - All role sessions on a task run in the same permission mode, and never in plan mode.
