@@ -1,0 +1,5 @@
+{
+  "name": "hien-tools",
+  "owner": { "name": "hien" },
+  "plugins": [{ "name": "workflow", "source": "./workflow" }]
+}

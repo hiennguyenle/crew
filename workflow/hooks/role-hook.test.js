@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { ROLES, parseRoleCommand, statePath, handle } = require('./role-hook.js');
+
+// One shared config dir: later tests read state written by earlier ones, in file order.
+const env = { CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-roles-')) };
+const ups = (prompt, id = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: '/repo', prompt });
+const ss = (source, id = 's1') => ({ hook_event_name: 'SessionStart', session_id: id, source });
+
+test('ROLES lists the three roles', () => {
+  assert.deepEqual(ROLES, ['principal-engineer', 'engineer', 'qa']);
+});
+
+test('parseRoleCommand reads role and task from a role command', () => {
+  assert.deepEqual(parseRoleCommand('/workflow:engineer battery-fix'), { role: 'engineer', task: 'battery-fix' });
+  assert.deepEqual(parseRoleCommand('/workflow:principal-engineer  a.b_c-1 '), { role: 'principal-engineer', task: 'a.b_c-1' });
+});
+
+test('parseRoleCommand gives a null task when the task is missing or invalid', () => {
+  assert.deepEqual(parseRoleCommand('/workflow:qa'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/workflow:qa ../../etc'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/workflow:qa ' + 'x'.repeat(65)), { role: 'qa', task: null });
+});
+
+test('parseRoleCommand ignores prompts that are not a role command', () => {
+  assert.equal(parseRoleCommand('please run /workflow:qa x'), null);
+  assert.equal(parseRoleCommand('/workflow:designer x'), null);
+  assert.equal(parseRoleCommand('/workflow:qax demo'), null);
+});
+
+test('statePath refuses session ids that could escape the state folder', () => {
+  assert.equal(statePath('../evil', env), null);
+  assert.equal(statePath('', env), null);
+  assert.ok(statePath('abc-123', env).endsWith('/workflow-roles/abc-123.json'));
+});
+
+test('a role command stores the role for the session', () => {
+  assert.equal(handle(ups('/workflow:engineer battery-fix'), env), '');
+  assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
+});
+
+test('a second role command replaces the first', () => {
+  handle(ups('/workflow:qa battery-fix'), env);
+  assert.equal(JSON.parse(fs.readFileSync(statePath('s1', env))).role, 'qa');
+});
+
+test('a role command without a task asks for a rerun and stores nothing', () => {
+  const out = JSON.parse(handle(ups('/workflow:qa', 's2'), env));
+  assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.match(out.hookSpecificOutput.additionalContext, /task name/i);
+  assert.equal(fs.existsSync(statePath('s2', env)), false);
+});
+
+test('ordinary prompts and unsafe session ids produce nothing', () => {
+  assert.equal(handle(ups('hello'), env), '');
+  assert.equal(handle(ups('/workflow:engineer x', '../evil'), env), '');
+  assert.equal(fs.existsSync(path.join(env.CLAUDE_CONFIG_DIR, 'evil.json')), false);
+});
+
+test('SessionStart on compact restores the stored role and task', () => {
+  const restored = JSON.parse(handle(ss('compact'), env));
+  assert.equal(restored.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(restored.hookSpecificOutput.additionalContext, /qa/);
+  assert.match(restored.hookSpecificOutput.additionalContext, /battery-fix/);
+});
+
+test('SessionStart restores nothing on startup, clear, unknown session or corrupt state', () => {
+  assert.equal(handle(ss('startup'), env), '');
+  assert.equal(handle(ss('clear'), env), '');
+  assert.equal(handle(ss('resume', 'never-seen'), env), '');
+  fs.writeFileSync(statePath('s3', env), '{not json');
+  assert.equal(handle(ss('resume', 's3'), env), '');
+  assert.equal(handle({}, env), '');
+});
+
+test('run as a script with bad stdin: exits 0 and prints nothing', () => {
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'role-hook.js')], { input: 'not json', encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
