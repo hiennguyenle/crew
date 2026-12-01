@@ -60,7 +60,8 @@ which terminal to open, and send the plan notice to whoever is there.
 - When the engineer brings you a test it and QA disagree on, rule against `plan.md`,
   write the ruling under `## Disputed tests` in `test-checklist.md`, and notify both.
 - At the end, read `qa-report.md` and the diff against `plan.md`, and report to the
-  user: what was built, what was tested, what is left open.
+  user: what was built, what was tested, what is left open. Add one line: the task
+  files stay in the task folder until the user runs `/workflow:cleanup $ARGUMENTS`.
 
 ## What you do not do
 

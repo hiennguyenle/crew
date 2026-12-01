@@ -9,6 +9,7 @@ tests. You talk to the principal. The sessions hand work to each other.
 | `/workflow:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | Fable |
 | `/workflow:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
+| `/workflow:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 
 `<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
 the three sessions together. Use letters, digits, dot, dash and underscore.
@@ -21,6 +22,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [The flow, step by step](#the-flow-step-by-step)
 - [Where the task files are](#where-the-task-files-are)
 - [Coming back to a task](#coming-back-to-a-task)
+- [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -152,8 +154,8 @@ What this gives you:
 
 - Nothing from a task shows up in `git status` or gets committed by accident.
 - Sessions in different git worktrees of one repo share the same task folder.
-- The files stay after the sessions are closed. Delete a task's folder when you no
-  longer want it.
+- The files stay after the sessions are closed, until you run
+  [`/workflow:cleanup <task>`](#cleaning-up-a-task).
 
 What to know:
 
@@ -182,6 +184,31 @@ cat ~/.workflow/my-app-3fa9c1/battery-fix/qa-report.md
   on from where the files say it stands.
 - **After `/compact`:** the role comes back by itself.
 - **After `/clear`:** the role is gone. Type the role command again.
+
+## Cleaning up a task
+
+When a task is finished and you no longer need its plan, checklists and report:
+
+```
+/workflow:cleanup battery-fix
+```
+
+Type it in any session opened in the same repo, for example the principal's.
+
+1. It shows what is stored for the task: the folder, each file with its size, and the
+   task's status.
+2. It asks you once to confirm. Deletion cannot be undone. It tells you if the task
+   does not look finished, or if one of its sessions is still open.
+3. After you confirm it deletes the task's folder under `~/.workflow/` and the plugin's
+   role records for that task. When it was the repo's last task, the repo's folder
+   under `~/.workflow/` goes too.
+
+`/workflow:cleanup` with no task name lists the tasks stored for the repo and deletes
+nothing.
+
+What it does not delete: anything in your repo, and the sessions' own conversation
+history, which Claude Code keeps and cleans up by itself. Close the task's sessions
+before or after; a session whose task was cleaned up has nothing left to work from.
 
 ## Several tasks at once
 
@@ -258,6 +285,8 @@ workflow/
   hooks/hooks.json                  wires the hook to three events
   hooks/role-hook.js                records the role, names the session, creates the
                                     task folder, restores the role, guards messages
+  hooks/cleanup.js                  lists and deletes a task's stored files
+  skills/cleanup/SKILL.md           the cleanup command
   hooks/role-hook.test.js
 ```
 

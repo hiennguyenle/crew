@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// /workflow:cleanup <task>: shows, and with --delete removes, what the plugin stored for
+// one task: its folder ~/.workflow/<repo>/<task>/ and the role records of its sessions.
+// Session transcripts belong to Claude Code and are never touched.
+//
+// usage: node cleanup.js --cwd <folder in the repo> [<task>] [--delete]
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { TASK_RE, workflowHome, taskDir, statePath, readState } = require('./role-hook.js');
+
+function list(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+function human(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function firstLine(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n')[0].trim().slice(0, 80);
+  } catch {
+    return '';
+  }
+}
+
+// Every file under dir, as { name (relative), bytes }.
+function filesIn(dir, prefix = '') {
+  const out = [];
+  for (const e of list(dir)) {
+    const rel = prefix + e.name;
+    if (e.isDirectory()) out.push(...filesIn(path.join(dir, e.name), `${rel}/`));
+    else out.push({ name: rel, bytes: fs.lstatSync(path.join(dir, e.name)).size });
+  }
+  return out;
+}
+
+// Session ids whose stored role belongs to this task folder.
+function recordsFor(dir, env) {
+  const stateDir = path.dirname(statePath('x', env));
+  return list(stateDir)
+    .map((e) => e.name.replace(/\.json$/, ''))
+    .filter((id) => {
+      const state = readState(id, env);
+      return state && state.dir === dir;
+    });
+}
+
+function inspect(cwd, task, env) {
+  if (typeof task !== 'string' || !TASK_RE.test(task)) return null;
+  const dir = taskDir(cwd, task, env);
+  // Belt and braces: a task folder is always directly inside <home>/<repo>/.
+  if (path.dirname(path.dirname(dir)) !== workflowHome(env)) return null;
+  const exists = fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+  const files = exists ? filesIn(dir) : [];
+  return {
+    task,
+    dir,
+    exists,
+    files,
+    bytes: files.reduce((n, f) => n + f.bytes, 0),
+    records: recordsFor(dir, env),
+    plan: firstLine(path.join(dir, 'plan.md')),
+    verdict: firstLine(path.join(dir, 'qa-report.md')),
+  };
+}
+
+function tasksOf(cwd, env) {
+  const repoDir = path.dirname(taskDir(cwd, 'x', env));
+  return list(repoDir)
+    .filter((e) => e.isDirectory())
+    .map((e) => inspect(cwd, e.name, env))
+    .filter(Boolean);
+}
+
+function statusOf(info) {
+  return `plan "${info.plan || 'no plan.md'}"; QA report "${info.verdict || 'no qa-report.md'}"`;
+}
+
+function describe(info) {
+  if (!info.exists) return `Nothing to clean up: ${info.dir} does not exist.`;
+  const n = info.records.length;
+  return [
+    `Folder: ${info.dir}`,
+    ...info.files.map((f) => `  ${f.name}  ${human(f.bytes)}`),
+    `Total: ${human(info.bytes)} in ${info.files.length} file${info.files.length === 1 ? '' : 's'}, plus ${n} role record${n === 1 ? '' : 's'}.`,
+    `Status: ${statusOf(info)}.`,
+  ].join('\n');
+}
+
+function describeTasks(cwd, env) {
+  const tasks = tasksOf(cwd, env);
+  if (!tasks.length) return 'No workflow tasks are stored for this repo.';
+  return ['Tasks stored for this repo:', ...tasks.map((t) => `  ${t.task}  ${human(t.bytes)}  ${statusOf(t)}`)].join('\n');
+}
+
+function remove(cwd, task, env) {
+  const info = inspect(cwd, task, env);
+  if (!info || !info.exists) return info;
+  fs.rmSync(info.dir, { recursive: true, force: true });
+  for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
+  // The last task of a repo takes the repo's folder (and its repo.txt) with it.
+  const repoDir = path.dirname(info.dir);
+  if (!list(repoDir).some((e) => e.isDirectory())) fs.rmSync(repoDir, { recursive: true, force: true });
+  return info;
+}
+
+// The text the hook puts in front of the cleanup skill. It never deletes anything.
+function note(cwd, argText, sessionId, env) {
+  const arg = String(argText || '').trim();
+  if (!arg) {
+    return `WORKFLOW CLEANUP: no task name was given.\n${describeTasks(cwd, env)}\nDelete nothing. Ask the user which task to clean up; they rerun /workflow:cleanup <task>.`;
+  }
+  const info = inspect(cwd, arg, env);
+  if (!info) {
+    return `WORKFLOW CLEANUP: "${arg.slice(0, 80)}" is not a valid task name (one word of letters, digits, dot, dash, underscore).\n${describeTasks(cwd, env)}\nDelete nothing.`;
+  }
+  if (!info.exists) return `WORKFLOW CLEANUP for task ${arg}\n${describe(info)}\n${describeTasks(cwd, env)}\nDelete nothing.`;
+  const lines = [`WORKFLOW CLEANUP for task ${arg}`, describe(info)];
+  const mine = readState(sessionId, env);
+  if (mine && mine.dir === info.dir) {
+    lines.push(`This session holds the ${mine.role} role on this task. Its role record is removed too.`);
+  }
+  // The command is handed over ready to run, so no path is built by hand.
+  if (/^[A-Za-z0-9 _.,:@+=\/-]+$/.test(cwd) && /^[A-Za-z0-9 _.,:@+=\/-]+$/.test(__filename)) {
+    lines.push(
+      'Nothing has been deleted yet. After the user confirms, run exactly this, once:',
+      `node "${__filename}" --cwd "${cwd}" ${arg} --delete`
+    );
+  } else {
+    lines.push('Nothing has been deleted. The folder path has unusual characters, so no command is offered: tell the user to delete the folder above themselves.');
+  }
+  return lines.join('\n');
+}
+
+module.exports = { inspect, describe, remove, note };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const at = args.indexOf('--cwd');
+  const cwd = at >= 0 ? args[at + 1] : process.cwd();
+  const doDelete = args.includes('--delete');
+  const [task] = args.filter((a, i) => !a.startsWith('--') && i !== at + 1);
+  if (!task) {
+    console.log(describeTasks(cwd, process.env));
+  } else {
+    const info = doDelete ? remove(cwd, task, process.env) : inspect(cwd, task, process.env);
+    if (!info) {
+      console.error(`"${task}" is not a valid task name.`);
+      process.exitCode = 1;
+    } else if (!info.exists) {
+      console.log(describe(info));
+    } else if (doDelete) {
+      const n = info.records.length;
+      console.log(`Deleted ${info.dir} (${human(info.bytes)}, ${info.files.length} files) and ${n} role record${n === 1 ? '' : 's'}.`);
+    } else {
+      console.log(describe(info));
+    }
+  }
+}

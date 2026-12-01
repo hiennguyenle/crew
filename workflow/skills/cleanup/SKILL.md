@@ -1,0 +1,31 @@
+---
+name: cleanup
+description: Delete the stored files of a workflow task to free storage.
+argument-hint: <task>
+disable-model-invocation: true
+---
+
+Clean up workflow task: $ARGUMENTS
+
+This command takes no role. It deletes what the workflow plugin stored for one task:
+the task folder under `~/.workflow/` (plan, checklists, QA report, session list) and
+the plugin's role records for that task. It does not touch the repo or any session's
+conversation history.
+
+A note above this text, starting `WORKFLOW CLEANUP`, lists what exists for the task and
+gives the exact command that deletes it. Work only from that note.
+
+1. If the note says no task name was given, the name is not valid, or there is nothing
+   to clean up: show the user the tasks it lists and stop. Delete nothing.
+2. Otherwise show the user what will be deleted: the folder, its files and sizes, the
+   number of role records, and the task's status.
+3. Look at the session list. If a session named in the note's folder `sessions.md` is
+   still open, say which: it loses its task files and its stored role.
+4. Ask the user once to confirm. Say that deletion cannot be undone. If the status
+   shows the task is not finished (no QA report, or a verdict other than
+   `Verdict: pass`), say that in the same question.
+5. Only after the user confirms, run the exact command from the note, once, and report
+   what it printed.
+
+Never delete with `rm` or any other command, and never build the path yourself. If the
+note is missing, the plugin's hook did not run: tell the user and stop.

@@ -5,6 +5,7 @@
 //                     outside the repo: ~/.workflow/<repo>/<task>/
 //   SessionStart      puts the role text back after resume and compaction
 //   PreToolUse        blocks a workflow notice addressed outside the sender's own task
+// It also answers /workflow:cleanup with a note built by cleanup.js.
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
 
 const fs = require('node:fs');
@@ -117,6 +118,12 @@ function folderNote(dir) {
 }
 
 function onPrompt(input, env) {
+  // /workflow:cleanup is not a role: it only gets a note saying what exists and how to delete it.
+  const clean = /^\/workflow:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (clean) {
+    const cwd = safeCwd(input.cwd) || process.cwd();
+    return output('UserPromptSubmit', require('./cleanup.js').note(cwd, clean[1], input.session_id, env));
+  }
   const cmd = parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', NO_TASK);
@@ -308,7 +315,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, parseRoleCommand, statePath, taskDir, handle };
+module.exports = { ROLES, TASK_RE, parseRoleCommand, statePath, workflowHome, taskDir, readState, handle };
 
 if (require.main === module) {
   let raw = '';

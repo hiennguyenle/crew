@@ -405,3 +405,104 @@ test('no text still points at a task folder inside the repo', () => {
   const texts = [fs.readFileSync(RULES_PATH, 'utf8'), ...ROLES.map((r) => fs.readFileSync(path.join(__dirname, '..', 'skills', r, 'SKILL.md'), 'utf8')), fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8')];
   for (const t of texts) assert.ok(!t.includes('docs/workflow'), 'docs/workflow is gone');
 });
+
+// --- /workflow:cleanup <task>: delete a task's files, after showing them ---
+
+const cleanup = require('./cleanup.js');
+const CLEANUP_JS = path.join(__dirname, 'cleanup.js');
+const runCleanup = (...args) =>
+  spawnSync(process.execPath, [CLEANUP_JS, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+const crepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-clean-')));
+git(crepo, 'init', '-q');
+join('c1', 'principal-engineer', 'done-task', crepo);
+join('c2', 'engineer', 'done-task', crepo);
+join('c3', 'qa', 'keep-task', crepo);
+const doneDir = stateOf('c1').dir, keepDir = stateOf('c3').dir;
+fs.writeFileSync(path.join(doneDir, 'plan.md'), 'Start: approved by the user\n' + 'x'.repeat(1000));
+fs.writeFileSync(path.join(doneDir, 'qa-report.md'), 'Verdict: pass\n');
+fs.writeFileSync(path.join(keepDir, 'plan.md'), 'Start: not approved\n');
+const cleanupPrompt = (text, id = 'cx') =>
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: crepo, prompt: text }, env);
+
+test('cleanup is not a role: it stores nothing and renames nothing', () => {
+  assert.equal(parseRoleCommand('/workflow:cleanup done-task'), null);
+  const out = JSON.parse(cleanupPrompt('/workflow:cleanup done-task')).hookSpecificOutput;
+  assert.equal(out.sessionTitle, undefined);
+  assert.equal(fs.existsSync(statePath('cx', env)), false);
+});
+
+test('the cleanup command shows what exists and the exact delete command, and deletes nothing', () => {
+  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task')).hookSpecificOutput.additionalContext;
+  assert.match(note, /^WORKFLOW CLEANUP/);
+  assert.ok(note.includes(doneDir));
+  assert.match(note, /plan\.md/);
+  assert.match(note, /qa-report\.md/);
+  assert.match(note, /Verdict: pass/);
+  assert.match(note, /2 role records/);
+  assert.ok(note.includes(`node "${CLEANUP_JS}" --cwd "${crepo}" done-task --delete`), note);
+  assert.ok(fs.existsSync(path.join(doneDir, 'plan.md')), 'nothing is deleted by asking');
+});
+
+test('cleanup with no task lists this repo\'s tasks and gives no delete command', () => {
+  const note = JSON.parse(cleanupPrompt('/workflow:cleanup')).hookSpecificOutput.additionalContext;
+  assert.match(note, /done-task/);
+  assert.match(note, /keep-task/);
+  assert.ok(!note.includes('--delete'));
+});
+
+test('cleanup refuses a task name that is not a plain name, and an unknown task', () => {
+  for (const bad of ['../keep-task', 'done-task extra', '/etc']) {
+    const note = JSON.parse(cleanupPrompt(`/workflow:cleanup ${bad}`)).hookSpecificOutput.additionalContext;
+    assert.ok(!note.includes('--delete'), bad);
+  }
+  const none = JSON.parse(cleanupPrompt('/workflow:cleanup never-existed')).hookSpecificOutput.additionalContext;
+  assert.match(none, /Nothing to clean up/);
+  assert.ok(!none.includes('--delete'));
+  assert.equal(runCleanup('--cwd', crepo, '../keep-task', '--delete').status, 1);
+  assert.ok(fs.existsSync(keepDir));
+});
+
+test('a session that holds a role on the task is told so', () => {
+  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', 'c2')).hookSpecificOutput.additionalContext;
+  assert.match(note, /This session holds the engineer role on this task/);
+});
+
+test('the delete run removes the task folder and its role records, and nothing else', () => {
+  const before = cleanup.inspect(crepo, 'done-task', env);
+  assert.equal(before.exists, true);
+  assert.ok(before.bytes > 1000);
+  const dry = runCleanup('--cwd', crepo, 'done-task');
+  assert.equal(dry.status, 0);
+  assert.ok(fs.existsSync(doneDir), 'without --delete nothing is removed');
+  const r = runCleanup('--cwd', crepo, 'done-task', '--delete');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Deleted/);
+  assert.equal(fs.existsSync(doneDir), false);
+  assert.equal(fs.existsSync(statePath('c1', env)), false);
+  assert.equal(fs.existsSync(statePath('c2', env)), false);
+  assert.ok(fs.existsSync(path.join(keepDir, 'plan.md')), 'another task is untouched');
+  assert.ok(fs.existsSync(statePath('c3', env)), 'another task\'s role record is untouched');
+  assert.ok(fs.existsSync(statePath('ea', env)), 'another repo\'s role record is untouched');
+  assert.match(runCleanup('--cwd', crepo, 'done-task', '--delete').stdout, /Nothing to clean up/);
+});
+
+test('deleting the last task of a repo removes the repo\'s folder too', () => {
+  const repoDir = path.dirname(keepDir);
+  assert.equal(runCleanup('--cwd', crepo, 'keep-task', '--delete').status, 0);
+  assert.equal(fs.existsSync(repoDir), false);
+  assert.ok(fs.existsSync(env.WORKFLOW_HOME), 'the workflow home itself stays');
+});
+
+test('the cleanup skill asks before deleting and never deletes by hand', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'cleanup', 'SKILL.md'), 'utf8');
+  assert.match(text, /disable-model-invocation: true/);
+  assert.match(text, /WORKFLOW CLEANUP/);
+  assert.match(text, /confirm/i);
+  assert.match(text, /cannot be undone/);
+  assert.match(text, /never .*`rm`|do not delete .* by hand/i);
+});
+
+test('the principal tells the user how to clean the task up at the end', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'principal-engineer', 'SKILL.md'), 'utf8');
+  assert.match(text, /\/workflow:cleanup \$ARGUMENTS/);
+});
