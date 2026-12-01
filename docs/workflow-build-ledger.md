@@ -69,3 +69,9 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - User's choice: nothing is handed out until they approve the start ("Before anything is handed out").
 - My calls: the gate is a line in `plan.md` (`Start: not approved` → `Start: approved by the user`) so that a late joiner or a wake-up notice cannot start work on a draft plan; each role still writes its own `sessions.md` line and also notifies the principal; a role opened before the principal tells the user to start the principal first.
 - Test "the principal is the main session and nothing starts before the user approves" RED→GREEN, suite 25/25. Live run recorded in `docs/workflow-probe-results.md`.
+
+## 2026-12-01, 0.4.0: the task name is the key (user request)
+
+- My calls: enforce on the sender side in code (PreToolUse on SendMessage), because there is no hook on incoming messages; match the target on the short id from `sessions.md`, since session names repeat across tasks; refuse a second role or task in one session rather than replace it, because the earlier role text stays in that session's context; leave non-workflow messages untouched.
+- Cost if wrong: a legitimate notice with an unusual address form is blocked and the role tells the user; the deny text says what to fix.
+- Tests: 13 new, suite 38/38; removing the address check or the task check fails the suite. Live run in `docs/workflow-probe-results.md`.

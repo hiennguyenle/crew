@@ -260,3 +260,7 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   QA send it a `joined` notice with their session name and short id. `plan.md` starts
   with `Start: not approved`, and no role does anything with the plan until the user
   approves the start in the principal's terminal. This replaces flow step 1 above.
+- **0.4.0:** the task name is the key. The hook blocks a workflow notice that is not
+  addressed to the session listed for the target role in the sender's own task, and
+  refuses a second role or task in a session that already holds one. Receivers ignore
+  notices for other tasks.

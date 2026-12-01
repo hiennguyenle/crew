@@ -62,6 +62,17 @@ QA only announce themselves and wait. **Nothing starts until you approve the sta
 the principal's terminal.** After that the sessions notify each other; you watch, and
 step in when one of them asks you something.
 
+## Several tasks at once
+
+The task name is the key. Each task has its own three sessions and its own folder
+`docs/workflow/<task>/`, and tasks never talk to each other:
+
+- A session holds one role on one task. For another task, open new terminals. A second
+  role command in the same session is refused.
+- A role can only send a workflow notice to the sessions listed for its own task. The
+  plugin blocks anything else before it is sent.
+- A role ignores a notice written for another task and tells you about it.
+
 ## Things to know
 
 - The start is yours alone: the principal asks you once the plan is ready, and no

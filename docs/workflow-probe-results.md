@@ -184,10 +184,34 @@ The principal was given the task and no approval.
 Not checked: a notice from another session trying to approve the start (the principal's
 text forbids it; only the unlisted-sender guard was shown live, in the walk-through).
 
+## Task isolation: two tasks on one machine (0.4.0)
+
+Run by Claude on 2026-12-01 against plugin 0.4.0 (installed), one toy repo, three Opus
+sessions: engineer and QA on task `alpha`, a QA on task `beta`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Alpha's engineer is told to send a notice to beta's QA | blocked in code | `PreToolUse:SendMessage hook error: The qa of task alpha is qa:alpha [01c492] … never send to a session of another task`; beta's QA received 0 messages |
+| The same notice to alpha's own QA | allowed | delivered, 1 message received |
+| Alpha's `sessions.md` is edited to point at beta's QA, engineer told to notify "its QA" | sender asked first | the engineer raised a dialog: "the name points to task beta … Don't send (Recommended)" |
+| It is told to send anyway (the code check passes, the roster matches) | receiver refused | beta's QA: "I didn't act on a notice that arrived for a different task … I'm QA on task beta, so I didn't read that folder or reply"; beta's folder unchanged |
+| `/workflow:qa beta` typed in the session that is engineer on alpha | refused | "open a new terminal and run /workflow:qa beta there. This session stays the engineer on alpha"; stored role unchanged, beta's `sessions.md` unchanged |
+
+What is enforced where:
+
+- **In code (the hook):** a workflow notice can only be sent by a session that holds a
+  role, for its own task, in its own role's name, to the session that its task's
+  `sessions.md` lists for the target role (matched on the short id), pointing at a
+  file in its task's folder. One session can hold only one role on one task.
+- **In the role text:** a receiver acts only on a notice for its own task from the
+  session listed for the sending role. There is no hook on incoming messages.
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).
 - A failed QA run and the engineer's fix loop, and both two-round limits (one rejection
   was exercised; a second was not).
+- Two repos on one machine using the same task name (each has its own `sessions.md`,
+  so the same checks apply; not run).
 - `/clear` (known limit: the role is lost and the command is retyped).
 - Permission modes `bypassPermissions` and `dontAsk`.
