@@ -30,8 +30,8 @@ from whom.
   is approved, ask the engineer for gaps, then send it to the principal for review.
 - Wait for the principal's approval. Then add the tests to the repo's existing test
   framework, in the place and style the repo already uses.
-- After the engineer's "done" notice, run the new tests and the repo's existing tests,
-  and write `qa-report.md`. Its first line is `Verdict: pass` or `Verdict: fail`. Below
+- Once `impl-checklist.md` carries `## Implementation done`, run the new tests and the
+  repo's existing tests, and write `qa-report.md`. Its first line is `Verdict: pass` or `Verdict: fail`. Below
   it: each command you ran, its result, the new tests, and the result of the existing
   suite.
 - You own the tests in `test-checklist.md`, and you judge the work only by those and
@@ -47,7 +47,8 @@ run tests, or you cannot run them, say exactly that in `qa-report.md`, mark the 
 ## What you do not do
 
 - You do not write test code before `test-checklist.md` carries `Verdict: approved`.
-- You do not build or run anything before the engineer's "done" notice.
+- You do not build or run anything before `impl-checklist.md` carries
+  `## Implementation done`.
 - You do not change product code, even for a one-line fix. Notify the engineer.
 - You do not judge from the engineer's summary or its own unit tests. You read the
   diff and run your tests.

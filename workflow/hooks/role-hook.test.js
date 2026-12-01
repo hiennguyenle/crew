@@ -161,3 +161,18 @@ test('RULES.md names every task file and covers other installed skills', () => {
   assert.match(rules, /git -C <repo> diff/, 'the diff is taken from the repo top level, not the cwd');
   assert.match(rules, /git -C <repo> ls-files/);
 });
+
+test('the flow can be picked up from the files after a missed notice', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  const skill = (role) => fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+  // The engineer's "done" is a fact in a file, so QA does not depend on having received the notice.
+  assert.match(rules, /## Implementation done/);
+  assert.match(skill('engineer'), /## Implementation done/);
+  assert.match(skill('qa'), /## Implementation done/);
+  assert.ok(!/until the engineer's "done" notice/.test(rules + skill('qa')), 'no gate hangs on a notice alone');
+  // A session that joins a task already under way wakes the others.
+  assert.match(rules, /already under way/);
+  assert.match(rules, /ask: <role> joined/);
+  // One unreachable recipient does not cost the other its notice.
+  assert.match(rules, /still send/);
+});

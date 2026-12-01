@@ -27,11 +27,15 @@ from whom.
 
 - Read `plan.md` and write `impl-checklist.md`: the concrete steps you will take, each
   one checkable, in the order you will take them.
-- Wait for the principal's approval. Then implement, ticking the checklist off as you go.
+- Wait for the principal's approval. Then implement, ticking the checklist off as you
+  go. When every step is ticked, append `## Implementation done` to
+  `impl-checklist.md`, then notify QA and the principal.
 - Work with QA on the test cases: say in `impl-checklist.md` what changes and what is
   risky, and when QA asks, read `test-checklist.md` and append anything missing under
   `## Gaps from engineer`.
-- When QA reports a failure, fix the product code and notify QA again.
+- When QA reports a failure, fix the product code, add a line
+  `Fixed after QA run <n>: <what changed>` under `## Implementation done`, and notify
+  QA again.
 - You own the product code.
 
 ## Tests

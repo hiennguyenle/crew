@@ -36,8 +36,14 @@ Files hold the content. Messages between sessions only point at files.
    ```
 
    If your role's line already names another session, replace it and tell the user.
-4. Read every file in the task folder, work out where the flow stands, and do your
-   step if it is your turn. Otherwise tell the user in one line what you are waiting for.
+4. Read every file in the task folder and work out where the flow stands. The files
+   say whose turn it is, not the notices: a notice you missed while your terminal was
+   closed still counts if the file it pointed at is there.
+5. If the task is already under way (the folder holds more than `sessions.md`), send
+   each other role listed in `sessions.md` one notice with
+   `ask: <role> joined; re-read the task folder and do your step if it is your turn`.
+6. Do your step if it is your turn. Otherwise tell the user in one line what you are
+   waiting for.
 
 ## The flow
 
@@ -53,13 +59,16 @@ Files hold the content. Messages between sessions only point at files.
    anything missing under `## Gaps from engineer`, and notifies QA. QA folds the gaps
    in and notifies the principal, who reviews it the same way as step 3 and notifies QA.
 5. **Build.** The engineer implements only after `impl-checklist.md` carries
-   `Verdict: approved`, ticks the checklist off as it goes, and when done notifies QA
-   and the principal. QA writes its test files only after `test-checklist.md` carries
+   `Verdict: approved`, ticks the checklist off as it goes, and when done appends
+   `## Implementation done` to `impl-checklist.md` and notifies QA and the principal.
+   QA writes its test files only after `test-checklist.md` carries
    `Verdict: approved`. It may write them while the engineer is still implementing,
-   but builds and runs nothing until the engineer's "done" notice.
+   but builds and runs nothing until `impl-checklist.md` carries
+   `## Implementation done`.
 6. **Verify.** QA runs the new tests and the repo's existing tests and writes
-   `qa-report.md`. Fail: notify the engineer, who fixes and notifies QA again. Pass:
-   notify the principal.
+   `qa-report.md`. Fail: notify the engineer, who fixes, adds a line
+   `Fixed after QA run <n>: <what changed>` under `## Implementation done`, and
+   notifies QA again. Pass: notify the principal.
 7. **Close.** The principal reads `qa-report.md` and the diff against `plan.md` and
    reports to the user.
 
@@ -82,6 +91,9 @@ ask: <one line saying what the receiver should do next>
 
 It carries no opinion of the work. The receiver reads the file and judges for itself.
 
+A notice is a wake-up. The files say where the flow stands. On any notice, re-read the
+task folder and do the step that is now yours. If nothing is yours, do nothing.
+
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
 short id, because session names are not unique. Then tell the user in one line what
@@ -90,7 +102,9 @@ you sent and to whom, and end your turn.
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the
 send fails, or the session is not listed as reachable: tell the user which role's
 terminal to open and the command to run there (`/workflow:<role> <task>`), and stop.
-Do not do the other role's step yourself.
+Do not do the other role's step yourself. If the notice had a second recipient that
+is reachable, still send that one. A reopened session reads the files, tells you it
+joined, and the flow carries on from there.
 
 **When nothing comes back.** A session that is closed, sitting in an open dialog, or in
 plan mode does not act on a notice, and the sender is told nothing. Whenever you become
