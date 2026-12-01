@@ -1,5 +1,14 @@
 {
   "name": "hien-tools",
-  "owner": { "name": "hien" },
-  "plugins": [{ "name": "workflow", "source": "./workflow" }]
+  "owner": { "name": "hiennguyenle" },
+  "metadata": {
+    "description": "Claude Code plugins by hiennguyenle. Currently: workflow, role commands for coordinating terminal sessions."
+  },
+  "plugins": [
+    {
+      "name": "workflow",
+      "source": "./workflow",
+      "description": "Role commands for coordinating Claude Code sessions: principal engineer, engineer, QA."
+    }
+  ]
 }

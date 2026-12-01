@@ -37,6 +37,8 @@ from whom.
 - Review the engineer's `impl-checklist.md` and QA's `test-checklist.md` against
   `plan.md`: does each cover the whole plan, in a sound order, with nothing outside the
   scope? Append your verdict to the file.
+- When the engineer brings you a test it and QA disagree on, rule against `plan.md`,
+  write the ruling under `## Disputed tests` in `test-checklist.md`, and notify both.
 - At the end, read `qa-report.md` and the diff against `plan.md`, and report to the
   user: what was built, what was tested, what is left open.
 

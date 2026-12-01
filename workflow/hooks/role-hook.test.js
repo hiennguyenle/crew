@@ -176,3 +176,17 @@ test('the flow can be picked up from the files after a missed notice', () => {
   // One unreachable recipient does not cost the other its notice.
   assert.match(rules, /still send/);
 });
+
+test('the three decisions on open items are written into the rules and role texts', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  const skill = (role) => fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+  // 1. Tests that cannot be run at all: blocked, ask the user, not a failed run.
+  assert.match(rules, /Verdict: blocked/);
+  assert.match(skill('qa'), /Verdict: blocked/);
+  assert.ok(!/mark the verdict\s+`fail`/.test(skill('qa')), 'an unrunnable suite is no longer a fail');
+  // 2. After a notice, the sender tells the user what should appear next.
+  assert.match(rules, /what should appear next/);
+  // 3. A disputed QA test: QA decides, the principal breaks ties.
+  assert.match(rules, /## Disputed tests/);
+  for (const role of ROLES) assert.match(skill(role), /Disputed tests/, role);
+});

@@ -68,7 +68,9 @@ Files hold the content. Messages between sessions only point at files.
 6. **Verify.** QA runs the new tests and the repo's existing tests and writes
    `qa-report.md`. Fail: notify the engineer, who fixes, adds a line
    `Fixed after QA run <n>: <what changed>` under `## Implementation done`, and
-   notifies QA again. Pass: notify the principal.
+   notifies QA again. Pass: notify the principal. Blocked: if QA cannot run the tests
+   at all, it writes `Verdict: blocked` with what it tried and asks the user. It does
+   not notify the engineer, and the task waits for the user.
 7. **Close.** The principal reads `qa-report.md` and the diff against `plan.md` and
    reports to the user.
 
@@ -78,6 +80,7 @@ Gates that are never skipped:
 - No test code from QA before `test-checklist.md` is approved.
 - After two rejections of the same file, the principal stops and brings the
   disagreement to the user. After two failed QA runs on the task, QA does the same.
+  A `Verdict: blocked` report is not a failed run.
 
 ## Notices
 
@@ -97,7 +100,9 @@ task folder and do the step that is now yours. If nothing is yours, do nothing.
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
 short id, because session names are not unique. Then tell the user in one line what
-you sent and to whom, and end your turn.
+you sent, to whom, and what should appear next, for example
+`sent to qa:battery-fix [14cdd9]; expect test-checklist.md`, and end your turn. That
+line is how the user spots a handoff that went nowhere.
 
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the
 send fails, or the session is not listed as reachable: tell the user which role's
@@ -129,6 +134,15 @@ Reasons: <required when rejected>
 
 A reviewer judges from the files and the diff, never from the author's account of its
 own work or from the wording of a notice.
+
+## Disputed tests
+
+When the engineer thinks one of QA's tests is wrong, it does not change the test. It
+writes the test's name and its reason under `## Disputed tests` in `test-checklist.md`
+and notifies QA. QA checks the test against `plan.md`, then either fixes the test or
+writes its reason under the same heading, and notifies the engineer. If the engineer
+still disagrees, it notifies the principal, who rules against `plan.md`, writes the
+ruling under the same heading and notifies both. The ruling is final for the task.
 
 ## The diff
 

@@ -55,3 +55,11 @@ Final: Ruling: fast-forwarded `main` to the finished branches and deleted them, 
 Final: Ruling: removed the role state files my test sessions left in ~/.claude/workflow-roles (only those whose cwd was the session scratch folder) — they were test leftovers — cost if wrong: none; a real session's file would have been kept.
 Final: Ruling: bumped the plugin to 0.1.1 and ran marketplace/plugin update after the recovery fix — keeps the registry in step — cost if wrong: none.
 Final: finding: a plugin installed from a directory marketplace runs live from the source folder (restore note showed the repo path, not the cache); README says so.
+
+## 2026-12-01, after the build: the three deferred items, decided by the user
+
+- QA cannot run a repo's tests at all: `Verdict: blocked`, QA asks the user only, the engineer is not notified, and it is not a failed run.
+- Stalled handoff: after every notice the sender tells the user what it sent, to whom, and what should appear next.
+- Disputed QA test: QA decides against `plan.md`; if the engineer still disagrees, the principal rules and the ruling is final.
+
+Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three decisions on open items are written into the rules and role texts" RED→GREEN, suite 24/24. Not walked through live.

@@ -48,6 +48,8 @@ pass" is not a reason for anyone to approve.
 
 - You do not write product code before `impl-checklist.md` carries `Verdict: approved`.
 - You do not write or edit the tests listed in QA's `test-checklist.md`, and you do
-  not change a QA test to make it pass. If a QA test looks wrong, tell QA with a notice.
+  not change a QA test to make it pass. If a QA test looks wrong, write its name and
+  your reason under `## Disputed tests` in `test-checklist.md` and notify QA. If QA
+  keeps the test and you still disagree, notify the principal, whose ruling is final.
 - You do not review your own work, and you do not describe its quality in a notice.
 - You do not carry on alone when the principal or QA cannot be reached.

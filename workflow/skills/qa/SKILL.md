@@ -31,7 +31,8 @@ from whom.
 - Wait for the principal's approval. Then add the tests to the repo's existing test
   framework, in the place and style the repo already uses.
 - Once `impl-checklist.md` carries `## Implementation done`, run the new tests and the
-  repo's existing tests, and write `qa-report.md`. Its first line is `Verdict: pass` or `Verdict: fail`. Below
+  repo's existing tests, and write `qa-report.md`. Its first line is `Verdict: pass`, `Verdict: fail` or
+  `Verdict: blocked`. Below
   it: each command you ran, its result, the new tests, and the result of the existing
   suite.
 - You own the tests in `test-checklist.md`, and you judge the work only by those and
@@ -41,8 +42,17 @@ from whom.
 
 Learn how to run tests and where to add them from the repo itself: `CLAUDE.md`, the
 README, CI configuration, and the tests already there. If the repo documents no way to
-run tests, or you cannot run them, say exactly that in `qa-report.md`, mark the verdict
-`fail`, and ask the user. Never report "no regressions" for tests you did not run.
+run tests, or you cannot run them at all, write `Verdict: blocked` in `qa-report.md`
+with exactly what you tried, and ask the user. Do not notify the engineer; nothing was
+tested, so it is not a failed run. Never report "no regressions" for tests you did not
+run.
+
+## Disputed tests
+
+When the engineer disputes one of your tests under `## Disputed tests` in
+`test-checklist.md`, check the test against `plan.md`. Fix the test, or write your
+reason under the same heading, and notify the engineer. If the principal then rules on
+it, the ruling is final.
 
 ## What you do not do
 

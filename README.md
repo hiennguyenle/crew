@@ -15,12 +15,33 @@ you are working in: `plan.md`, `impl-checklist.md`, `test-checklist.md`,
 
 ## Install
 
+Inside Claude Code:
+
+```
+/plugin marketplace add hiennguyenle/workflow
+/plugin install workflow@hien-tools
+```
+
+Or from a shell:
+
 ```bash
-claude plugin marketplace add /Users/hien/Repositories/claude
+claude plugin marketplace add hiennguyenle/workflow
 claude plugin install workflow@hien-tools
 ```
 
-Requires Claude Code 2.1.224 or later.
+Then restart open sessions. Requires Claude Code 2.1.224 or later and `node` on your
+PATH (the plugin's hook is a small node script with no dependencies).
+
+The repository is private, so the machine needs git access to it (for example
+`gh auth login`, or an SSH key and `git@github.com:hiennguyenle/workflow.git` as the
+marketplace source).
+
+To update later:
+
+```bash
+claude plugin marketplace update hien-tools
+claude plugin update workflow@hien-tools
+```
 
 ## Daily use
 
@@ -47,23 +68,29 @@ and step in when one of them asks you something.
 - The role comes back by itself after `/compact` and after `claude --resume`. It is
   lost after `/clear`: retype the role command.
 - No role commits or pushes unless you ask it to.
+- When QA cannot run a repo's tests at all, it reports `Verdict: blocked` and asks you.
+- After each handoff a role tells you what it sent and what should appear next. If
+  that never appears, look at the terminal it named.
 - The model is not switched for you. A role warns once when the session runs a
   different model from the one it expects.
 
-## After editing the plugin
+## Developing the plugin
 
-Claude Code reads this plugin live from this folder, so whatever is checked out here
-is what every session runs. Keep `main` checked out with a clean working tree, and
-edit on a branch only while no role session is running.
-
-After a change, bump `version` in `workflow/.claude-plugin/plugin.json`, then:
+Try a change without installing anything:
 
 ```bash
-claude plugin marketplace update hien-tools
-claude plugin update workflow@hien-tools
+claude --plugin-dir /path/to/this/repo/workflow
 ```
 
-Restart open sessions to pick the change up.
+You can also add your clone as the marketplace
+(`claude plugin marketplace add /path/to/this/repo`). Claude Code then runs the plugin
+live from that folder, so whatever is checked out there is what every session runs:
+keep `main` checked out with a clean working tree, and edit on a branch only while no
+role session is running. A marketplace name can be added once, so use either the
+clone or the GitHub source for `hien-tools`, not both.
+
+To release a change: bump `version` in `workflow/.claude-plugin/plugin.json`, commit,
+push, and run the two update commands above on each machine.
 
 ## Tests
 
