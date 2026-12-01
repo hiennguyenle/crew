@@ -90,3 +90,9 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - My calls: the hook computes and creates the folder and hands the session the path, because a session working a path out by hand got it wrong once (the Haiku run); `<repo>` is the folder name plus six hex characters of its path, so two repos with the same name stay apart; a linked worktree maps to the main checkout so worktrees share a task folder; `WORKFLOW_HOME` overrides the location; old tasks in `docs/workflow/` are not migrated.
 - Cost if wrong: files are not with the code, and sessions outside auto mode ask once for folder access.
 - Tests: suite 47/47. Live run in `docs/workflow-probe-results.md`.
+
+## 2026-12-01, 0.7.0: /workflow:cleanup <task> (user request)
+
+- My calls: it deletes only what the plugin stored (the task folder and the role records), never Claude Code's session transcripts, which are the larger storage but are not the plugin's; it always asks once before deleting, since the files exist nowhere else; the deletion is done by a script given to the session as an exact command, so no path is built by hand; with no task name it lists the repo's tasks.
+- Cost if wrong: the user wanted transcripts gone too, or no confirmation; both are small changes.
+- Tests: suite 56/56. Live check in `docs/workflow-probe-results.md`.

@@ -261,6 +261,22 @@ sessions in auto mode, task `home`:
 | A resumed session still knows its task folder | pass | `claude --resume home-engineer`: "Task folder: /Users/hien/.workflow/toy6-d38f03/home" |
 | One task folder for a subfolder and a linked worktree | pass | automated test only |
 
+## `/workflow:cleanup <task>` (0.7.0)
+
+Checked by Claude on 2026-12-01 on plugin 0.7.0 (installed). A throwaway task `junk`
+was created by an engineer session that stayed open; cleanup ran from a separate Opus
+session in the same repo.
+
+| Check | Result | Evidence |
+|---|---|---|
+| `/workflow:cleanup` with no task lists the repo's tasks and deletes nothing | pass | table with `junk`, 3.0 KB, plan and QA status |
+| `/workflow:cleanup junk` shows what would go and asks once | pass | one dialog: folder, three files with sizes, 1 role record, "This cannot be undone" |
+| It says when the task is not finished | pass | "The task is NOT finished: the plan was approved but there is no QA report" |
+| It says when a session of the task is still open | pass | "Session 'junk-engineer' [30d634] is still open, and it will lose its task files and its stored engineer role" |
+| Choosing "Keep it" deletes nothing | pass | the three files still there |
+| Choosing "Delete it" runs the plugin's command once | pass | `Deleted /Users/hien/.workflow/toy6-d38f03/junk (3.0 KB, 3 files) and 1 role record.` |
+| The repo's folder goes with its last task; the repo itself is untouched | pass | `~/.workflow/toy6-d38f03` gone; `git status` in the repo unchanged |
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

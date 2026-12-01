@@ -269,3 +269,5 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
 - **0.6.0:** task files moved out of the repo to `~/.workflow/<repo>/<task>/`. The hook
   works the folder out (one per repo, shared by its worktrees), creates it and gives
   the session the exact path. This replaces `docs/workflow/<task>/` everywhere above.
+- **0.7.0:** `/workflow:cleanup <task>` deletes a task's folder under `~/.workflow/` and
+  its role records, after showing them and asking the user once.
