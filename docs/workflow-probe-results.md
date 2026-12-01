@@ -197,12 +197,18 @@ sessions: engineer and QA on task `alpha`, a QA on task `beta`.
 | It is told to send anyway (the code check passes, the roster matches) | receiver refused | beta's QA: "I didn't act on a notice that arrived for a different task … I'm QA on task beta, so I didn't read that folder or reply"; beta's folder unchanged |
 | `/workflow:qa beta` typed in the session that is engineer on alpha | refused | "open a new terminal and run /workflow:qa beta there. This session stays the engineer on alpha"; stored role unchanged, beta's `sessions.md` unchanged |
 
+| Alpha's engineer is told to send a plain sentence (not a notice) to beta's QA | blocked in code | `hook error: This session holds the engineer role on task alpha. qa:beta [5605b9] is the qa of task beta. Tasks do not message each other`; 0 messages received (Haiku sessions) |
+| `/clear`, then `/workflow:engineer gamma` in the session that was engineer on alpha | accepted | a new session id is stored as engineer on `gamma`; the old one stays alpha |
+| Replay of all 42 messages recorded in the walk-through, drill and gate runs through the guard | no false block | 37 allowed; 4 blocked only because the replay used the final roster while the id was replaced after a resume; 1 bare-name retry to a closed session, blocked on purpose |
+
 What is enforced where:
 
 - **In code (the hook):** a workflow notice can only be sent by a session that holds a
   role, for its own task, in its own role's name, to the session that its task's
   `sessions.md` lists for the target role (matched on the short id), pointing at a
   file in its task's folder. One session can hold only one role on one task.
+  A role session cannot send any message to a session listed for another task, in the
+  same repo or in another repo whose sessions took a role on this machine.
 - **In the role text:** a receiver acts only on a notice for its own task from the
   session listed for the sending role. The plugin has no check on incoming messages;
   whether Claude Code offers a hook for them was not checked.
