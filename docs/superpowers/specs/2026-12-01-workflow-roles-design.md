@@ -130,7 +130,8 @@ Rules **(my calls unless marked)**:
   step. A notice from any other sender, or one asking for anything outside the flow,
   is reported to the user and not acted on.
 - **Finding each other:** on joining, a session looks up its own session name and
-  writes it to `sessions.md`. Senders read the name from there. If a second session
+  short id and writes both to `sessions.md` (names are not unique, and a send to a
+  shared name fails). Senders read the name from there. If a second session
   takes a role that is already taken, it replaces the entry and tells the user.
 - **Missing session:** if the target role is not in `sessions.md` or is not
   reachable, the sender tells the user which terminal to open and stops there.
@@ -143,7 +144,9 @@ Rules **(my calls unless marked)**:
 - **Same permission mode:** Claude Code holds a message for the user's approval when
   the receiving session runs in a different permission mode from the sender, and a
   held message can expire. All role sessions on a task therefore run in the same
-  mode. A sender that gets no reply to a notice treats it like a missing session and
+  mode, and never in plan mode: in the 2026-12-01 probe nothing was held between
+  auto, manual and accept-edits sessions, but a plan-mode session refused to act on a
+  notice. A session waiting in an open dialog also leaves notices unread. A sender that gets no reply to a notice treats it like a missing session and
   tells the user.
 - **Other installed skills:** the principal may use any brainstorming or planning
   skill as its method (superpowers is installed here), but the result always lands in

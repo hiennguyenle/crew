@@ -53,19 +53,37 @@ Answers:
 1. An idle session starts a turn and acts on a message from another session without
    the user typing in it, when the user's own instruction covers that message. **Yes.**
    No permission prompt appeared in either session in auto mode.
-2. Different permission modes (B in accept-edits, then plan; A in auto): **not tested
-   yet.** The account hit its 5-hour usage limit on the first mixed-mode send, before
-   the message left A. To be rerun after the limit resets.
+2. Different permission modes, sender A in auto mode, rerun after the usage limit reset:
+
+   | B's mode | Delivered to B | B acted without the user | Notes |
+   |---|---|---|---|
+   | accept edits | yes | yes | replied `beta` |
+   | manual | yes | yes | replied `zeta`, no permission prompt |
+   | plan | yes | **unreliable** | replied to the first request, refused the next ("plan mode rules out sending") and opened a question dialog |
+
+   Nothing was held for approval in any pair, in either direction (B's replies reached
+   auto-mode A from all three modes). Not tested: `bypassPermissions` and `dontAsk`.
 3. What the sender sees on a normal send: a "sent to <name>" line and "in that
    session's inbox but hasn't been read yet". The reply arrives later as its own
    `@ <name>>` message, so "no reply" is visible to the sender only as silence.
 
 Also seen:
 
+- A session sitting in an open dialog (a question or permission prompt) does not read
+  incoming messages. They queue and are handled after the dialog closes. The sender is
+  told nothing.
+- When two listed sessions share a name, the send fails with "Not sent - 2 agents are
+  named 'probe-b'" and the sender has to pick one by its short id.
 - Permission modes on this machine cycle auto -> manual -> accept edits with shift+tab.
 - Closed sessions with the same names (`probe-a2`, `probe-b`) were still listed as
   offline. The bare name reached the live session, but names are not unique, so
   `sessions.md` records the name together with the short id the session list prints.
 
-Decision (plan Task 2, Step 4): continue. The "Same permission mode" rule keeps the
-design's wording until answer 2 is known.
+Decision (plan Task 2, Step 4): continue. Changes that follow from the findings:
+
+- `sessions.md` records each session as `name [short id]`, and notices are addressed
+  with both, because names are not unique.
+- The "Same permission mode" rule stays as the simple rule and adds: never plan mode.
+- "No reply" has two more causes the sender cannot see (the receiver is in a dialog, or
+  in plan mode), so the sender's fallback is the same in every case: tell the user
+  which role's terminal to look at, and stop.
