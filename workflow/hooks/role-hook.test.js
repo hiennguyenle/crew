@@ -43,9 +43,19 @@ test('a role command stores the role for the session', () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
 });
 
-test('a second role command replaces the first', () => {
-  handle(ups('/workflow:qa battery-fix'), env);
-  assert.equal(JSON.parse(fs.readFileSync(statePath('s1', env))).role, 'qa');
+test('repeating the same role command keeps the stored role', () => {
+  assert.equal(handle(ups('/workflow:engineer battery-fix'), env), '');
+  assert.equal(JSON.parse(fs.readFileSync(statePath('s1', env))).role, 'engineer');
+});
+
+test('a session that holds a role cannot take another role or another task', () => {
+  for (const cmd of ['/workflow:qa battery-fix', '/workflow:engineer other-task']) {
+    const out = JSON.parse(handle(ups(cmd), env));
+    assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(out.hookSpecificOutput.additionalContext, /already holds the engineer role on task battery-fix/);
+    assert.match(out.hookSpecificOutput.additionalContext, /new terminal/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(statePath('s1', env))), { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
+  }
 });
 
 test('a role command without a task asks for a rerun and stores nothing', () => {
@@ -64,7 +74,7 @@ test('ordinary prompts and unsafe session ids produce nothing', () => {
 test('SessionStart on compact restores the stored role and task', () => {
   const restored = JSON.parse(handle(ss('compact'), env));
   assert.equal(restored.hookSpecificOutput.hookEventName, 'SessionStart');
-  assert.match(restored.hookSpecificOutput.additionalContext, /qa/);
+  assert.match(restored.hookSpecificOutput.additionalContext, /engineer/);
   assert.match(restored.hookSpecificOutput.additionalContext, /battery-fix/);
 });
 
@@ -97,7 +107,7 @@ test('a role command with extra words stores nothing and asks for a rerun', () =
 
 test('SessionStart on resume restores the stored role', () => {
   const restored = JSON.parse(handle(ss('resume'), env));
-  assert.match(restored.hookSpecificOutput.additionalContext, /holds the qa role on task battery-fix/);
+  assert.match(restored.hookSpecificOutput.additionalContext, /holds the engineer role on task battery-fix/);
 });
 
 test('a state file with the wrong shape restores nothing', () => {
@@ -209,4 +219,93 @@ test('the principal is the main session and nothing starts before the user appro
   assert.match(skill('principal-engineer'), /tell the user in one line who joined/);
   // A role opened before the principal says so instead of guessing.
   assert.match(rules, /start the principal first/);
+});
+
+// --- the task is the key: a notice may only go to the roles listed for the sender's own task ---
+
+const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo-'));
+const roster = (task, text) => {
+  fs.mkdirSync(path.join(repo, 'docs', 'workflow', task), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', 'workflow', task, 'sessions.md'), text);
+};
+roster('alpha', 'principal-engineer: pe:alpha [aaa111]\nengineer: engineer:alpha [bbb222]\nqa: qa:alpha [ccc333]\n');
+roster('beta', 'principal-engineer: pe:beta [eee555]\nqa: qa:beta [ddd444]\n');
+roster('gamma', 'engineer: engineer:gamma [fff666]\n');
+fs.mkdirSync(path.join(repo, 'src'));
+const join = (id, role, task) =>
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: `/workflow:${role} ${task}` }, env);
+join('ea', 'engineer', 'alpha');
+join('eg', 'engineer', 'gamma');
+const notice = (task, from, to, file = `${repo}/docs/workflow/${task}/impl-checklist.md`) =>
+  `[workflow] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
+const send = (to, message, id = 'ea', tool = 'SendMessage') =>
+  handle({ hook_event_name: 'PreToolUse', tool_name: tool, session_id: id, cwd: path.join(repo, 'src'), tool_input: { to, message } }, env);
+const denied = (out, re) => {
+  const o = JSON.parse(out).hookSpecificOutput;
+  assert.equal(o.hookEventName, 'PreToolUse');
+  assert.equal(o.permissionDecision, 'deny');
+  assert.match(o.permissionDecisionReason, re);
+};
+
+test('a notice to the role listed for the sender\'s own task is allowed', () => {
+  assert.equal(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa')), '');
+  assert.equal(send('pe:alpha [aaa111]', notice('alpha', 'engineer', 'principal-engineer')), '');
+});
+
+test('a notice addressed to a session of another task is blocked', () => {
+  denied(send('qa:beta [ddd444]', notice('alpha', 'engineer', 'qa')), /qa:alpha \[ccc333\]/);
+  denied(send('pe:beta [eee555]', notice('alpha', 'engineer', 'principal-engineer')), /task alpha/);
+});
+
+test('a notice written for another task is blocked', () => {
+  denied(send('qa:beta [ddd444]', notice('beta', 'engineer', 'qa')), /holds the engineer role on task alpha/);
+  denied(send('qa:alpha [ccc333]', notice('beta', 'engineer', 'qa')), /task alpha/);
+});
+
+test('a notice that names another role as its sender is blocked', () => {
+  denied(send('pe:alpha [aaa111]', notice('alpha', 'qa', 'principal-engineer')), /from=engineer/);
+});
+
+test('a notice must carry the short id from sessions.md, not a bare name', () => {
+  denied(send('qa:alpha', notice('alpha', 'engineer', 'qa')), /qa:alpha \[ccc333\]/);
+});
+
+test('a notice that points at a file outside the task folder is blocked', () => {
+  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa', `${repo}/docs/workflow/beta/plan.md`)), /docs\/workflow\/alpha\//);
+});
+
+test('a notice to a role that has not joined the task is blocked', () => {
+  denied(send('qa:alpha [ccc333]', notice('gamma', 'engineer', 'qa'), 'eg'), /No qa has joined task gamma/);
+});
+
+test('a session without a workflow role cannot send a workflow notice', () => {
+  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa'), 'nobody'), /holds no workflow role/);
+});
+
+test('a malformed workflow header is blocked with the expected form', () => {
+  denied(send('qa:alpha [ccc333]', '[workflow] hello qa, please test'), /\[workflow\] task=<task> from=<role> to=<role>/);
+});
+
+test('messages that are not workflow notices, and other tools, are left alone', () => {
+  assert.equal(send('anyone', 'hello there'), '');
+  assert.equal(send('anyone', 'hello there', 'nobody'), '');
+  assert.equal(send('qa:beta [ddd444]', notice('alpha', 'engineer', 'qa'), 'ea', 'Bash'), '');
+  assert.equal(handle({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: 'ea' }, env), '');
+});
+
+test('hooks.json runs the hook before SendMessage', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.equal(hooks.PreToolUse[0].matcher, 'SendMessage');
+  assert.match(hooks.PreToolUse[0].hooks[0].command, /role-hook\.js/);
+});
+
+test('the rules and role texts make the task name the key', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  assert.match(rules, /## One task, one team/);
+  assert.match(rules, /only address book/);
+  for (const role of ROLES) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+    assert.match(text, /A notice for any other task/, role);
+    assert.match(text, /inside this\s+task's folder/, role);
+  }
 });

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Records which workflow role a session holds (UserPromptSubmit) and puts the role
-// text back after resume and compaction (SessionStart). Must never block a prompt:
-// any failure prints nothing and exits 0.
+// Workflow role hook. Three jobs, all keyed on the session id:
+//   UserPromptSubmit  records which role and task a session holds (one role, one task)
+//   SessionStart      puts the role text back after resume and compaction
+//   PreToolUse        blocks a workflow notice addressed outside the sender's own task
+// Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -47,12 +49,39 @@ function output(event, context) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: context } });
 }
 
+// A stored state is re-validated on every read: its role becomes part of a path.
+function readState(sessionId, env) {
+  const file = statePath(sessionId, env);
+  if (!file) return null;
+  let state;
+  try {
+    state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!state || typeof state !== 'object') return null;
+  const { role, task } = state;
+  if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return null;
+  return { role, task, cwd: safeCwd(state.cwd) };
+}
+
 function onPrompt(input, env) {
   const cmd = parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', NO_TASK);
   const file = statePath(input.session_id, env);
   if (!file) return '';
+  const held = readState(input.session_id, env);
+  if (held && (held.role !== cmd.role || held.task !== cmd.task)) {
+    // One session, one role, one task: a second role text in the same context would mix tasks.
+    return output(
+      'UserPromptSubmit',
+      `This session already holds the ${held.role} role on task ${held.task}. One session holds ` +
+        `one role on one task, so that tasks cannot mix. Do not take the new role and do not act ` +
+        `on the role text that was just loaded. Tell the user to open a new terminal for ` +
+        `/workflow:${cmd.role} ${cmd.task}. This session stays ${held.role} on ${held.task}.`
+    );
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd: safeCwd(input.cwd) }));
   return '';
@@ -60,14 +89,9 @@ function onPrompt(input, env) {
 
 function onSessionStart(input, env) {
   if (!RESTORE_SOURCES.includes(input.source)) return '';
-  const file = statePath(input.session_id, env);
-  if (!file) return '';
-  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!state || typeof state !== 'object') return '';
-  const { role, task } = state;
-  // The state file is re-validated: its role becomes part of a path below.
-  if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return '';
-  const cwd = safeCwd(state.cwd);
+  const state = readState(input.session_id, env);
+  if (!state) return '';
+  const { role, task, cwd } = state;
   const skill = readText('skills', role, 'SKILL.md')
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
@@ -81,10 +105,88 @@ function onSessionStart(input, env) {
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
+const NOTICE_FORM = '[workflow] task=<task> from=<role> to=<role>';
+
+function deny(reason) {
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+  });
+}
+
+// The task's sessions.md, found by walking up from the session's folder to the repo top level.
+function readRoster(task, startDirs) {
+  for (const start of startDirs) {
+    if (typeof start !== 'string' || !path.isAbsolute(start)) continue;
+    for (let dir = start; ; dir = path.dirname(dir)) {
+      const file = path.join(dir, 'docs', 'workflow', task, 'sessions.md');
+      if (fs.existsSync(file)) {
+        const entries = {};
+        for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+          const m = /^(principal-engineer|engineer|qa):\s*(\S.*?)\s*$/.exec(line);
+          if (m) entries[m[1]] = m[2];
+        }
+        return { file, entries };
+      }
+      if (dir === path.dirname(dir)) break;
+    }
+  }
+  return null;
+}
+
+// The task name is the key: a workflow notice may only go to the session that this
+// task's sessions.md lists for the role it names. Other messages are not touched.
+function onSendMessage(input, env) {
+  if (input.tool_name !== 'SendMessage') return '';
+  const to = input.tool_input && input.tool_input.to;
+  const message = input.tool_input && input.tool_input.message;
+  if (typeof message !== 'string' || !message.trimStart().startsWith('[workflow]')) return '';
+
+  const state = readState(input.session_id, env);
+  if (!state) {
+    return deny('This session holds no workflow role, so it cannot send a workflow notice. A role is taken with /workflow:<role> <task>.');
+  }
+  const mine = `This session holds the ${state.role} role on task ${state.task}`;
+  const head = /^\[workflow\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/.exec(message.trimStart());
+  if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
+  const [, task, from, target] = head;
+  if (task !== state.task) {
+    return deny(`${mine}. It cannot send a notice for task ${task}. Notices never cross tasks.`);
+  }
+  if (from !== state.role) return deny(`${mine}. Its notices carry from=${state.role}, not from=${from}.`);
+  if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
+
+  const roster = readRoster(state.task, [input.cwd, state.cwd]);
+  if (!roster) {
+    return deny(`No docs/workflow/${state.task}/sessions.md was found above this folder. Do the Joining steps first.`);
+  }
+  const entry = roster.entries[target];
+  if (!entry) {
+    return deny(
+      `No ${target} has joined task ${state.task} (${roster.file} has no ${target} line). ` +
+        `Tell the user to open that terminal and run /workflow:${target} ${state.task}. Do not send it anywhere else.`
+    );
+  }
+  // The short id is the address: session names are not unique across tasks.
+  const id = /\[([^\]\s]+)\]\s*$/.exec(entry);
+  const addressed = typeof to === 'string' && (id ? to.includes(`[${id[1]}]`) : to.trim() === entry);
+  if (!addressed) {
+    return deny(
+      `The ${target} of task ${state.task} is ${entry}, from ${roster.file}. Address the notice to exactly ` +
+        `that, name and short id. If it cannot be reached, tell the user to reopen it; never send to a session of another task.`
+    );
+  }
+  const file = /^file:[ \t]*(.+)$/m.exec(message);
+  if (file && !file[1].includes(`docs/workflow/${state.task}/`)) {
+    return deny(`A notice for task ${state.task} points at a file inside docs/workflow/${state.task}/, not ${file[1].trim()}.`);
+  }
+  return '';
+}
+
 function handle(input, env) {
   try {
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
+    if (input.hook_event_name === 'PreToolUse') return onSendMessage(input, env);
   } catch {
     // fall through: a broken hook must stay silent
   }
