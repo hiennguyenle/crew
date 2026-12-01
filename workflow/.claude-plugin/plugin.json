@@ -1,7 +1,10 @@
 {
   "name": "workflow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Role commands for coordinating Claude Code sessions: principal engineer, engineer, QA.",
-  "author": { "name": "hiennguyenle", "url": "https://github.com/hiennguyenle" },
+  "author": {
+    "name": "hiennguyenle",
+    "url": "https://github.com/hiennguyenle"
+  },
   "repository": "https://github.com/hiennguyenle/workflow"
 }

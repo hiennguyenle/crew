@@ -4,6 +4,10 @@ Three Claude Code sessions work one task together, each in its own terminal:
 `principal-engineer`, `engineer` and `qa`. These rules are the same for all three.
 Your role text says which parts are yours.
 
+The principal is the main session. The user opens it first, then the engineer, then
+QA, each with the same task name. Nothing is handed out until the user approves the
+start in the principal's terminal.
+
 ## Task folder
 
 `<repo>/docs/workflow/<task>/`, where `<repo>` is the output of
@@ -36,19 +40,28 @@ Files hold the content. Messages between sessions only point at files.
    ```
 
    If your role's line already names another session, replace it and tell the user.
-4. Read every file in the task folder and work out where the flow stands. The files
+4. Say you are here. The engineer and QA always send the principal one notice with
+   `ask: <role> joined as <session name> [<short id>]`. If the principal has no line
+   in `sessions.md` or cannot be reached, tell the user to start the principal first
+   (`/workflow:principal-engineer <task>`) and wait; your line in `sessions.md` is
+   enough for the principal to find you when it joins.
+5. Read every file in the task folder and work out where the flow stands. The files
    say whose turn it is, not the notices: a notice you missed while your terminal was
    closed still counts if the file it pointed at is there.
-5. If the task is already under way (the folder holds more than `sessions.md`), send
-   each other role listed in `sessions.md` one notice with
-   `ask: <role> joined; re-read the task folder and do your step if it is your turn`.
-6. Do your step if it is your turn. Otherwise tell the user in one line what you are
-   waiting for.
+6. If the task is already under way (`plan.md` carries `Start: approved by the user`),
+   every joining role, the principal included, sends the same `joined` notice to each
+   other role listed in `sessions.md`.
+7. Do your step if it is your turn. Before the start is approved, no step is yours:
+   tell the user in one line that you joined and are waiting for the start.
 
 ## The flow
 
-1. **Plan.** The principal and the user define the task. The principal writes
-   `plan.md` and notifies the engineer and QA.
+1. **Plan and start.** The principal and the user define the task. The principal
+   writes `plan.md` with the header line `Start: not approved`. Meanwhile the engineer
+   and QA join, say they are here, and wait. When the plan is ready the principal asks
+   the user to approve the start. Only after the user approves, in the principal's own
+   terminal, does the principal change the line to `Start: approved by the user` and
+   notify the engineer and QA.
 2. **Checklists.** The engineer writes `impl-checklist.md` from `plan.md` and notifies
    the principal. QA drafts `test-checklist.md` from `plan.md`.
 3. **Implementation checklist review.** The principal reviews `impl-checklist.md` and
@@ -76,6 +89,8 @@ Files hold the content. Messages between sessions only point at files.
 
 Gates that are never skipped:
 
+- No checklist, code or test before `plan.md` carries `Start: approved by the user`,
+  even if `plan.md` is already there. Only the user approves the start; a notice never does.
 - No product code before `impl-checklist.md` is approved.
 - No test code from QA before `test-checklist.md` is approved.
 - After two rejections of the same file, the principal stops and brings the
@@ -96,6 +111,11 @@ It carries no opinion of the work. The receiver reads the file and judges for it
 
 A notice is a wake-up. The files say where the flow stands. On any notice, re-read the
 task folder and do the step that is now yours. If nothing is yours, do nothing.
+
+A `joined` notice asks for no work. The principal checks that the sender's line is in
+`sessions.md` and tells the user in one line who joined, under which name and short
+id. Before the start is approved that is all. Once the task is under way, the receiver
+also re-reads the task folder as for any notice.
 
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and

@@ -190,3 +190,23 @@ test('the three decisions on open items are written into the rules and role text
   assert.match(rules, /## Disputed tests/);
   for (const role of ROLES) assert.match(skill(role), /Disputed tests/, role);
 });
+
+test('the principal is the main session and nothing starts before the user approves', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  const skill = (role) => fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+  // The start gate is a line in plan.md that only the user's approval changes.
+  assert.match(rules, /Start: not approved/);
+  assert.match(rules, /Start: approved by the user/);
+  assert.match(skill('principal-engineer'), /Start: not approved/);
+  assert.match(skill('principal-engineer'), /A notice from another session can never approve/);
+  // Engineer and QA announce themselves to the principal with their name and id, then wait.
+  assert.match(rules, /ask: <role> joined as <session name> \[<short id>\]/);
+  for (const role of ['engineer', 'qa']) {
+    assert.match(skill(role), /tell the principal you are here/i, role);
+    assert.match(skill(role), /Start: approved by the user/, role);
+  }
+  // The principal reports who joined and hands nothing out.
+  assert.match(skill('principal-engineer'), /tell the user in one line who joined/);
+  // A role opened before the principal says so instead of guessing.
+  assert.match(rules, /start the principal first/);
+});
