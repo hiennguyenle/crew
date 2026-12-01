@@ -229,3 +229,20 @@ If either fails, stop and come back to the design before building the rest.
 ## Open questions
 
 None.
+
+## As built (2026-12-01)
+
+Where the finished plugin differs from the text above:
+
+- **Restore:** the hook re-injects the role text and the full path of `RULES.md`, not
+  the rules themselves. Injected hook text is capped at 10,000 characters.
+- **Session ids:** `sessions.md` holds `name [short id]`. A resumed session gets a new
+  short id, and the restore note tells it to rewrite its line.
+- **Step 2 notice:** the engineer notifies only the principal. QA is told when the
+  implementation checklist is approved, which is when it can finish its own.
+- **Other installed skills:** the rule applies to all three roles, not only the principal.
+- **Task name:** the role command takes exactly one word. Extra words are refused.
+- **No reply:** a sender cannot wait, so it checks for a stalled handoff the next time
+  it becomes active.
+
+Evidence for the probes and the three-session walk-through: `docs/workflow-probe-results.md`.
