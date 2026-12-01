@@ -140,10 +140,33 @@ being asked. It was reachable by name afterwards.
   folder to a mangled path (slashes turned into dashes). `RULES.md` now says to take
   the folder from `pwd` and use the output exactly. Not rerun on Haiku.
 
+## Recovery drill: closed QA terminal and a rejected checklist
+
+Run by Claude on 2026-12-01 against commit `f199cc5` (plugin 0.1.1), loaded from the
+**installed** plugin with no `--plugin-dir`. Fresh toy repo, task `drill`. The
+principal was told the task and told to reject the first implementation checklist
+once. QA joined and its terminal was then closed before the plan existed.
+
+| Check | Result | Evidence |
+|---|---|---|
+| First checklist rejected with a reason, resubmission reviewed | pass | `Review 1 … Verdict: rejected` (no step checked the new function), `Review 2 … Verdict: approved` |
+| No product code before the approval | pass | `add.js` changed only after Review 2 |
+| With QA closed, nobody does QA's step | pass | principal and engineer each told the user to open QA and run `/workflow:qa drill`, and stopped; no test file, no `test-checklist.md` |
+| Reopened QA picks the task up with only its role command typed | pass | QA read `## Implementation done`, wrote its checklist, got gaps and approval, wrote 3 tests, wrote `qa-report.md` (`Verdict: pass`); rerun by me: 4 tests pass |
+| Notices reach the reopened session under its new short id | pass | sends went to `qa:drill [a47a35]` after `[70188b]` was closed |
+| Principal closes the task | pass | final report cites the diff and the QA report |
+| Installed plugin restores the role after `/compact` | pass | `WORKFLOW ROLE ACTIVE` in the engineer transcript, with the new header text |
+
+Everything typed: the three role commands, `/exit` in QA, the task for the principal,
+and QA's role command again.
+
+Found: the restore note names `RULES.md` in the source folder
+(`/Users/hien/Repositories/claude/workflow/`), not in the plugin cache. A plugin
+installed from a folder is read live from that folder.
+
 ### Not covered
 
-- A rejected checklist and a failed QA run (the toy task passed every review first
-  time), so the two-round limits were never exercised.
-- A notice sent by a role to a resumed session (reachability after resume was shown
-  with an unlisted sender only).
+- A failed QA run and the engineer's fix loop, and both two-round limits (one rejection
+  was exercised; a second was not).
 - `/clear` (known limit: the role is lost and the command is retyped).
+- Permission modes `bypassPermissions` and `dontAsk`.

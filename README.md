@@ -40,7 +40,8 @@ and step in when one of them asks you something.
 
 - A role command needs a task name: letters, digits, dot, dash, underscore.
 - A role only reaches sessions that are open. If one is closed, the sender tells you
-  which terminal to open and stops.
+  which terminal to open and stops. Open it and run its role command again: it reads
+  the task folder, tells the others it joined, and the task carries on.
 - Never put a role session in plan mode, and answer its dialogs: a session in plan
   mode or waiting in a dialog does not act on notices.
 - The role comes back by itself after `/compact` and after `claude --resume`. It is
@@ -51,14 +52,18 @@ and step in when one of them asks you something.
 
 ## After editing the plugin
 
-Bump `version` in `workflow/.claude-plugin/plugin.json`, then:
+Claude Code reads this plugin live from this folder, so whatever is checked out here
+is what every session runs. Keep `main` checked out with a clean working tree, and
+edit on a branch only while no role session is running.
+
+After a change, bump `version` in `workflow/.claude-plugin/plugin.json`, then:
 
 ```bash
 claude plugin marketplace update hien-tools
 claude plugin update workflow@hien-tools
 ```
 
-To try changes without installing: `claude --plugin-dir /Users/hien/Repositories/claude/workflow`.
+Restart open sessions to pick the change up.
 
 ## Tests
 

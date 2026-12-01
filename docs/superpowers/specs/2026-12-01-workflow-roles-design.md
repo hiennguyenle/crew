@@ -242,6 +242,10 @@ Where the finished plugin differs from the text above:
   implementation checklist is approved, which is when it can finish its own.
 - **Other installed skills:** the rule applies to all three roles, not only the principal.
 - **Task name:** the role command takes exactly one word. Extra words are refused.
+- **Gates live in files:** the engineer marks completion by appending
+  `## Implementation done` to `impl-checklist.md`. QA's gate reads that line, not the
+  notice, so a session that was closed when a notice was sent picks the task up from
+  the files. A session joining a task already under way tells the other roles it joined.
 - **No reply:** a sender cannot wait, so it checks for a stalled handoff the next time
   it becomes active.
 
