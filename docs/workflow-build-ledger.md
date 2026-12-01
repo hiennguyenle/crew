@@ -83,3 +83,10 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - User's choice: always rename, replacing a name they set themselves.
 - Mechanism: `sessionTitle` in the `UserPromptSubmit` hook output, set only when the role command is accepted (not on a refused or task-less command).
 - Tests: suite 42/42. Live check in `docs/workflow-probe-results.md`.
+
+## 2026-12-01, 0.6.0: task files outside the repo (user request)
+
+- User's choice: `~/.workflow/<repo>/<task>/`.
+- My calls: the hook computes and creates the folder and hands the session the path, because a session working a path out by hand got it wrong once (the Haiku run); `<repo>` is the folder name plus six hex characters of its path, so two repos with the same name stay apart; a linked worktree maps to the main checkout so worktrees share a task folder; `WORKFLOW_HOME` overrides the location; old tasks in `docs/workflow/` are not migrated.
+- Cost if wrong: files are not with the code, and sessions outside auto mode ask once for folder access.
+- Tests: suite 47/47. Live run in `docs/workflow-probe-results.md`.

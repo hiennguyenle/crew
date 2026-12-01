@@ -229,12 +229,46 @@ Checked by Claude on 2026-12-01. Claude Code lets a `UserPromptSubmit` hook retu
 Not checked: two repos using the same task name give two sessions the same name, so
 `claude --resume <name>` would have to choose between them.
 
+## Task files outside the repo (0.6.0)
+
+Checked by Claude on 2026-12-01. How superpowers stores its files, read from its
+scripts: working files in `<repo>/.superpowers/sdd/` (inside the repo, git-ignored),
+design docs in `<repo>/docs/superpowers/` (committed), and `~/.superpowers/` for one
+diagnostic skill only.
+
+Permission probe, writing and reading a file outside the working directory:
+
+| Session mode | `~/.workflow/...` | Plugin data folder under `~/.claude/` |
+|---|---|---|
+| auto | allowed, no prompt | allowed, no prompt |
+| manual | one prompt, with "always allow for this session" | not run |
+| accept edits | one prompt, with "always allow for this session" | not run |
+
+The plugin data folder was not chosen: its path depends on how the plugin was
+installed, so sessions loading the plugin differently would not share a task folder.
+
+Full run on plugin 0.6.0 (installed), fresh toy repo, Fable principal and two Opus
+sessions in auto mode, task `home`:
+
+| Check | Result | Evidence |
+|---|---|---|
+| The role command creates the task folder outside the repo and tells the session | pass | `~/.workflow/toy6-d38f03/home/`, with `repo.txt` naming the repo |
+| All five task files land there | pass | `sessions.md`, `plan.md`, both checklists, `qa-report.md` |
+| The repo holds nothing from the task | pass | `git status`: only `add.js` and `add.test.js` modified; no `docs/` folder |
+| The flow runs to the end after approval | pass | `Start: approved by the user`, `Verdict: pass`, 4 tests pass on rerun |
+| The message guard works from the new location | pass | 25 notices sent, 0 blocked |
+| No permission prompt in auto mode | pass | none in any of the three panes |
+| A resumed session still knows its task folder | pass | `claude --resume home-engineer`: "Task folder: /Users/hien/.workflow/toy6-d38f03/home" |
+| One task folder for a subfolder and a linked worktree | pass | automated test only |
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).
 - A failed QA run and the engineer's fix loop, and both two-round limits (one rejection
   was exercised; a second was not).
-- Two repos on one machine using the same task name (each has its own `sessions.md`,
-  so the same checks apply; not run).
+- A live run with role sessions in different worktrees, or in manual or accept-edits
+  mode with the task folder outside the repo.
+- Two repos on one machine using the same task name (each has its own task folder,
+  so the same checks apply; not run live).
 - `/clear` (known limit: the role is lost and the command is retyped).
 - Permission modes `bypassPermissions` and `dontAsk`.

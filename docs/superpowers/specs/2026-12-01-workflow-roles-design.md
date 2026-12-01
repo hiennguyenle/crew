@@ -266,3 +266,6 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   notices for other tasks.
 - **0.5.0:** the role command names the session `<task>-<role>` through the hook, so
   `claude --resume <task>-<role>` reopens it. It replaces a name the user set.
+- **0.6.0:** task files moved out of the repo to `~/.workflow/<repo>/<task>/`. The hook
+  works the folder out (one per repo, shared by its worktrees), creates it and gives
+  the session the exact path. This replaces `docs/workflow/<task>/` everywhere above.
