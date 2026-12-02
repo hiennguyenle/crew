@@ -138,7 +138,7 @@ Outside the repo, in your home folder:
 
 ```
 ~/.workflow/<repo>/<task>/
-  sessions.md         which session holds which role
+  sessions.md         which session holds which role, with its Claude session id
   plan.md             the task, its scope and the plan
   impl-checklist.md   the engineer's steps and the principal's verdicts
   test-checklist.md   QA's cases, the engineer's gaps, the principal's verdicts
@@ -149,6 +149,19 @@ Outside the repo, in your home folder:
 `<repo>` is the repo's folder name plus six characters that keep two repos with the
 same name apart, for example `~/.workflow/my-app-3fa9c1/battery-fix/`. Each session is
 told the exact path when it takes its role, so you can also just ask it.
+
+Each line of `sessions.md` names one session:
+
+```
+engineer: battery-fix-engineer [c7a48d] session abbe8156-65c9-4d92-a0d8-1de38e9e1c72
+```
+
+- `battery-fix-engineer [c7a48d]` is the address the roles use to message each other.
+  The short id in brackets comes from Claude Code's session list and changes each time
+  the session is reopened.
+- The id after `session` is Claude Code's own Session ID, the one `/usage` shows on its
+  Status tab in that terminal. The plugin does not make ids up. This one never changes,
+  so it tells you which terminal a line belongs to.
 
 What this gives you:
 
@@ -177,8 +190,9 @@ cat ~/.workflow/my-app-3fa9c1/battery-fix/qa-report.md
 
 ## Coming back to a task
 
-- **Reopen a closed session:** `claude --resume battery-fix-engineer`. The role comes
-  back by itself, and the session updates its line in `sessions.md`.
+- **Reopen a closed session:** `claude --resume battery-fix-engineer`, or
+  `claude --resume <session id>` with the id from `sessions.md`. The role comes back by
+  itself, and the session updates its line in `sessions.md`.
 - **Or start fresh in that role:** open a new terminal and type the role command again.
   The session reads the task folder, tells the others it joined, and the task carries
   on from where the files say it stands.
@@ -236,7 +250,7 @@ next. If that does not appear, look at the terminal it named.
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
 | Engineer or QA says "start the principal first" | It was opened before the principal | Open the principal; it finds them in `sessions.md` |
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the principal's terminal |
-| A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; if a role was reopened, it has a new id there |
+| A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read `~/.workflow/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | A role warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |

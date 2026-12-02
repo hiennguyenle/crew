@@ -271,3 +271,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   the session the exact path. This replaces `docs/workflow/<task>/` everywhere above.
 - **0.7.0:** `/workflow:cleanup <task>` deletes a task's folder under `~/.workflow/` and
   its role records, after showing them and asking the user once.
+
+- **0.8.0 (2026-12-02): Claude's Session ID in `sessions.md`.** Each line is now
+  `<role>: <session name> [<short id>] session <session id>`. The session id is Claude
+  Code's own (the `Session ID` on the Status tab of `/usage`), handed to the session by
+  the hook on a `Session id:` line. The name and short id stay the message address.

@@ -277,6 +277,27 @@ session in the same repo.
 | Choosing "Delete it" runs the plugin's command once | pass | `Deleted /Users/hien/.workflow/toy6-d38f03/junk (3.0 KB, 3 files) and 1 role record.` |
 | The repo's folder goes with its last task; the repo itself is untouched | pass | `~/.workflow/toy6-d38f03` gone; `git status` in the repo unchanged |
 
+## Session ids in `sessions.md` (0.8.0)
+
+Checked by Claude on 2026-12-02 on plugin 0.8.0 (installed), with a principal and an
+engineer session on a throwaway task `idcheck`.
+
+The plugin makes up no session id. Two ids appear, and both come from Claude Code:
+
+| Id | Example | Where it comes from | Reopen |
+|---|---|---|---|
+| Session id | `e953e472-22e8-428b-838a-dfec1f196e98` | the hook's `session_id`; the same value as `Session ID` on the Status tab of `/usage` | stays the same |
+| Short id | `[1e22e5]` | the session list; it is the message address and is not part of the session id | changes |
+
+| Check | Result | Evidence |
+|---|---|---|
+| The role record is named after the terminal's own Session ID | pass | Status tab `abbe8156-65c9-4d92-a0d8-1de38e9e1c72`; record `abbe8156-65c9-4d92-a0d8-1de38e9e1c72.json` |
+| A message cannot be addressed to the full Session ID | pass (one send) | `No agent named 'abbe8156-...' is reachable`, so the short id stays as the address |
+| Each role writes its line with its Session ID | pass | `engineer: idcheck-engineer [1e22e5] session e953e472-22e8-428b-838a-dfec1f196e98` |
+| That id equals the terminal's Status tab and the role record | pass | Status tab `Session ID: e953e472-22e8-428b-838a-dfec1f196e98`; record `e953e472-....json` |
+| A notice is still addressed by name and short id only | pass | `joined` notice reached `idcheck-principal-engineer`, with the Session ID in its `ask:` line |
+| After `claude --resume <session id>` the Session ID is the same and the short id is new | pass | line became `engineer: idcheck-engineer [11518f] session e953e472-22e8-428b-838a-dfec1f196e98` |
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

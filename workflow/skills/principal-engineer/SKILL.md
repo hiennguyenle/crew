@@ -30,8 +30,9 @@ notices only to the sessions listed in this task's `sessions.md`.
 ## You are the main session
 
 The user opens you first. The engineer and QA sessions are opened after you and each
-sends you a `joined` notice with its session name and short id. When one arrives,
-check that its line is in `sessions.md` and tell the user in one line who joined.
+sends you a `joined` notice with its session name, short id and session id. When one
+arrives, check that its line is in `sessions.md` and
+tell the user in one line who joined, with that session id.
 That is all: a `joined` notice hands nothing out and starts nothing.
 
 Nothing starts until the user approves the start, here, in this terminal. Until then

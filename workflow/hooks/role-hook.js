@@ -108,12 +108,17 @@ function readState(sessionId, env) {
   return { role, task, cwd, dir };
 }
 
-function folderNote(dir) {
+// sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
+function folderNote(dir, sessionId) {
   return (
     `Task folder: ${dir}\n` +
     `This folder is outside the repo and already exists. It holds sessions.md, plan.md, both ` +
     `checklists and qa-report.md for this task. Use this exact path wherever the role text and ` +
-    `the rules say "the task folder".`
+    `the rules say "the task folder".\n` +
+    `Session id: ${sessionId}\n` +
+    `This is Claude Code's own id for this session, the one /usage shows on its Status tab. It ` +
+    `stays the same after resume and compaction. End your line in sessions.md with exactly: ` +
+    `session ${sessionId}`
   );
 }
 
@@ -154,7 +159,7 @@ function onPrompt(input, env) {
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
       sessionTitle: `${cmd.task}-${cmd.role}`,
-      additionalContext: folderNote(dir),
+      additionalContext: folderNote(dir, input.session_id),
     },
   });
 }
@@ -170,10 +175,10 @@ function onSessionStart(input, env) {
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const header =
     `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}` +
-    `${cwd ? ` (started in ${cwd})` : ''}.\n${folderNote(dir)}\n` +
+    `${cwd ? ` (started in ${cwd})` : ''}.\n${folderNote(dir, input.session_id)}\n` +
     `The role text follows. Before acting, read the workflow rules at ` +
     `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
-    `line in sessions.md still names this session (name and short id); rewrite it if not.`;
+    `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
@@ -185,9 +190,16 @@ function deny(reason) {
   });
 }
 
+// A roster entry is `<session name> [<short id>]`, optionally followed by `session <session id>`.
 function splitEntry(entry) {
-  const m = /^(.*?)\s*\[([^\]\s]+)\]\s*$/.exec(entry);
+  const m = /^(.*?)\s*\[([^\]\s]+)\](?:\s+session\s+\S+)?\s*$/.exec(entry);
   return m ? { name: m[1], id: m[2] } : { name: entry.trim(), id: null };
+}
+
+// What a message is addressed to: name and short id. The session id is not an address.
+function address(entry) {
+  const { name, id } = splitEntry(entry);
+  return id ? `${name} [${id}]` : name;
 }
 
 function rosterIn(taskDir) {
@@ -234,7 +246,7 @@ function foreignOwner(to, own, ownDir, env) {
   if (own && Object.values(own.entries).some((e) => splitEntry(e).id && target.includes(`[${splitEntry(e).id}]`))) return null;
   for (const roster of otherRosters(ownDir, env)) {
     for (const [role, entry] of Object.entries(roster.entries)) {
-      if (hit(entry)) return { role, task: roster.task, entry };
+      if (hit(entry)) return { role, task: roster.task, entry: address(entry) };
     }
   }
   return null;
@@ -293,7 +305,7 @@ function onSendMessage(input, env) {
   const addressed = typeof to === 'string' && (id ? to.includes(`[${id}]`) : to.trim() === entry);
   if (!addressed) {
     return deny(
-      `The ${target} of task ${state.task} is ${entry}, from ${roster.file}. Address the notice to exactly ` +
+      `The ${target} of task ${state.task} is ${address(entry)}, from ${roster.file}. Address the notice to exactly ` +
         `that, name and short id. If it cannot be reached, tell the user to reopen it; never send to a session of another task.`
     );
   }

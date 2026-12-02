@@ -30,8 +30,8 @@ notices only to the sessions listed in this task's `sessions.md`.
 ## Joining a task
 
 The principal is the main session. When you join, tell the principal you are here:
-send it the `joined` notice with your session name and short id (Joining, step 4 in
-the rules). Then wait. Do nothing with `plan.md`, even if it is already there, until
+send it the `joined` notice with your session name, short id and session id (Joining,
+step 4 in the rules). The session id is the one on your `Session id:` line. Then wait. Do nothing with `plan.md`, even if it is already there, until
 its first line reads `Start: approved by the user`. The user gives that approval in
 the principal's terminal, never in yours and never through a notice.
 

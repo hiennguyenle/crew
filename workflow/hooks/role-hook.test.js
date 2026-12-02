@@ -336,6 +336,55 @@ test('tasks in another repo on the same machine are also off limits', () => {
   denied(send('qa:delta [999aaa]', 'hello from alpha'), /qa of task delta/);
 });
 
+// --- the session id is Claude's own: the one /usage shows on its Status tab ---
+
+test('a role command hands the session its own Claude session id', () => {
+  const text = titled(join('abbe8156-65c9-4d92-a0d8-1de38e9e1c72', 'qa', 'alpha')).additionalContext;
+  assert.ok(text.includes('Session id: abbe8156-65c9-4d92-a0d8-1de38e9e1c72'), text);
+  assert.ok(text.includes('session abbe8156-65c9-4d92-a0d8-1de38e9e1c72'), 'the tail of its sessions.md line is given ready-made');
+});
+
+test('the restore note repeats the session id', () => {
+  const text = JSON.parse(handle(ss('resume', 'abbe8156-65c9-4d92-a0d8-1de38e9e1c72'), env)).hookSpecificOutput.additionalContext;
+  assert.ok(text.includes('Session id: abbe8156-65c9-4d92-a0d8-1de38e9e1c72'), text);
+});
+
+test('sessions.md lines that end with the session id still give the address', () => {
+  roster(
+    'alpha',
+    'principal-engineer: pe:alpha [aaa111] session 11111111-1111-4111-8111-111111111111\n' +
+      'engineer: engineer:alpha [bbb222] session 22222222-2222-4222-8222-222222222222\n' +
+      'qa: qa:alpha [ccc333]\n' // an old line without a session id still works
+  );
+  roster('beta', 'principal-engineer: pe:beta [eee555] session 55555555-5555-4555-8555-555555555555\nqa: qa:beta [ddd444] session 44444444-4444-4444-8444-444444444444\n');
+  assert.equal(send('pe:alpha [aaa111]', notice('alpha', 'engineer', 'principal-engineer')), '');
+  assert.equal(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa')), '');
+  // The other task stays off limits, by short id and by bare name.
+  denied(send('qa:beta [ddd444]', 'hello'), /qa of task beta/);
+  denied(send('qa:beta', 'hello'), /qa of task beta/);
+  denied(send('pe:beta [eee555]', notice('alpha', 'engineer', 'principal-engineer')), /task alpha/);
+});
+
+test('a denial quotes the address, never the session id', () => {
+  const reason = (out) => JSON.parse(out).hookSpecificOutput.permissionDecisionReason;
+  const wrong = reason(send('pe:alpha', notice('alpha', 'engineer', 'principal-engineer')));
+  assert.ok(wrong.includes('pe:alpha [aaa111]'), wrong);
+  assert.ok(!wrong.includes('11111111'), wrong);
+  const foreign = reason(send('qa:beta [ddd444]', 'hello'));
+  assert.ok(foreign.includes('qa:beta [ddd444]') && !foreign.includes('44444444'), foreign);
+});
+
+test('the rules and role texts record the Claude session id in sessions.md', () => {
+  const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8');
+  assert.match(rules, /engineer: <session name> \[<short id>\] session <session id>/);
+  assert.match(rules, /`Session id:`/);
+  assert.match(rules, /\/usage/);
+  for (const role of ROLES) {
+    const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+    assert.match(skill, /session id/i, role);
+  }
+});
+
 test('hooks.json runs the hook before SendMessage', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
   assert.equal(hooks.PreToolUse[0].matcher, 'SendMessage');

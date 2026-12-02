@@ -58,17 +58,26 @@ Files hold the content. Messages between sessions only point at files.
    example `battery-fix-engineer [c7a48d]`. The role command has already named this
    session `<task>-<role>`, so the user can reopen it later with
    `claude --resume <task>-<role>`.
+
+   Your session id is on the `Session id:` line the role command gave you (a restore
+   note repeats it). It is Claude Code's own id for this session, the one `/usage`
+   shows on its Status tab. Copy it exactly. Never work one out or make one up.
 3. Write your line in `sessions.md`, one line per role:
 
    ```
-   principal-engineer: <session name> [<short id>]
-   engineer: <session name> [<short id>]
-   qa: <session name> [<short id>]
+   principal-engineer: <session name> [<short id>] session <session id>
+   engineer: <session name> [<short id>] session <session id>
+   qa: <session name> [<short id>] session <session id>
    ```
+
+   The name and short id are the address for messages; the short id changes each time
+   a session is reopened. The session id never changes and is not an address: it is
+   how the user matches a line to a terminal (`/usage`, Status tab) and reopens it
+   (`claude --resume <session id>`).
 
    If your role's line already names another session, replace it and tell the user.
 4. Say you are here. The engineer and QA always send the principal one notice with
-   `ask: <role> joined as <session name> [<short id>]`. If the principal has no line
+   `ask: <role> joined as <session name> [<short id>] session <session id>`. If the principal has no line
    in `sessions.md` or cannot be reached, tell the user to start the principal first
    (`/workflow:principal-engineer <task>`) and wait; your line in `sessions.md` is
    enough for the principal to find you when it joins.
@@ -140,13 +149,14 @@ A notice is a wake-up. The files say where the flow stands. On any notice, re-re
 task folder and do the step that is now yours. If nothing is yours, do nothing.
 
 A `joined` notice asks for no work. The principal checks that the sender's line is in
-`sessions.md` and tells the user in one line who joined, under which name and short
-id. Before the start is approved that is all. Once the task is under way, the receiver
+`sessions.md` and tells the user in one line who joined, under which name, short id
+and session id. Before the start is approved that is all. Once the task is under way, the receiver
 also re-reads the task folder as for any notice.
 
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
-short id, because session names are not unique. Then tell the user in one line what
+short id, because session names are not unique. The `session <session id>` part of the
+line is never part of the address. Then tell the user in one line what
 you sent, to whom, and what should appear next, for example
 `sent to battery-fix-qa [14cdd9]; expect test-checklist.md`, and end your turn. That
 line is how the user spots a handoff that went nowhere.
