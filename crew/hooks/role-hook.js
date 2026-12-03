@@ -480,9 +480,9 @@ function standupNote(sessionId, argText, env) {
     );
   }
   const file = (name) => path.join(state.dir, name);
-  const ask = (role) => [
+  const ask = (role, name = role) => [
     `[crew] task=${state.task} from=${state.role} to=${role}`,
-    `file: ${file(`standup-${role}.md`)}`,
+    `file: ${file(`standup-${name}.md`)}`,
     'ask: standup: write this file, then reply with one standup report notice',
   ];
   if (state.mode === 'team') {
@@ -494,10 +494,13 @@ function standupNote(sessionId, argText, env) {
       `Your own report: ${file(`standup-${state.role}.md`)}`,
       `Summary: ${file('standup.md')}`,
       `Your address on the team is "team-lead". Reports come back to that address.`,
-      ...TEAMMATES.flatMap((role) =>
-        members.includes(role)
-          ? [`${role}: address "${role}". Send it this notice, unchanged:`, ...ask(role)]
-          : [`${role}: not spawned (not on the team). Send it nothing.`]
+      // engineer and qa are on every team; a numbered teammate is asked only when it is on this one.
+      ...TEAM_ORDER.flatMap((name) =>
+        members.includes(name)
+          ? [`${name}: address "${name}". Send it this notice, unchanged:`, ...ask(nameRole(name), name)]
+          : TEAMMATES.includes(name)
+            ? [`${name}: not spawned (not on the team). Send it nothing.`]
+            : []
       ),
     ].join('\n');
   }
@@ -538,7 +541,7 @@ function onSendMessage(input, env) {
   // In-process the teammate's task is the principal's; in its own pane the hook cannot know it.
   if (mate) {
     const known = input.agent_id ? state : null;
-    if (isNotice) return mateNotice(mate, to, message, known);
+    if (isNotice) return mateNotice(mate, to, message, known, mateName(input, state));
     return crossTask(to, `You are the ${mate} teammate of a crew`, null, known ? known.dir : '', env, true);
   }
   // Any other call with an agent id inside a team lead's session is a subagent, not the principal.
@@ -564,8 +567,12 @@ function onSendMessage(input, env) {
 
   if (team) {
     if (!TEAMMATES.includes(target)) return deny(`${mine}, as the lead of a team. Its notices go to engineer or qa, not to=${target}.`);
-    if (typeof to !== 'string' || to.trim() !== target) {
-      return deny(`On a team the ${target} is addressed as "${target}", exactly that. If it does not answer, spawn it again (Team mode, in the crew rules).`);
+    const name = typeof to === 'string' ? to.trim() : '';
+    if (nameRole(name) !== target) {
+      return deny(`On a team the ${target} is addressed as "${target}", exactly that${target === 'qa' ? ' (a second QA as "qa-2")' : ' (a numbered engineer by its name, "engineer-2" to "engineer-5")'}. If it does not answer, spawn it again (Team mode, in the crew rules).`);
+    }
+    if (name !== target && !teamMembers(input.session_id, env).includes(name)) {
+      return deny(`${name} is not on the team. If plan.md names it, spawn it first, with the request from the team note; otherwise address the ${target} the plan names.`);
     }
     return outsideFolder(message, state);
   }
@@ -594,8 +601,8 @@ function onSendMessage(input, env) {
 // A plain message goes anywhere except to a session that belongs to another task.
 function crossTask(to, who, roster, ownDir, env, team) {
   if (typeof to !== 'string') return '';
-  // A team's own three names are never another task's sessions.
-  if (team && Object.values(TEAM_NAME).includes(to.trim())) return '';
+  // A team's own names are never another task's sessions.
+  if (team && (to.trim() === 'team-lead' || nameRole(to.trim()))) return '';
   const foreign = foreignOwner(to, roster, ownDir, env);
   if (!foreign) return '';
   return deny(
@@ -615,7 +622,7 @@ function outsideFolder(message, state) {
 
 // A teammate's notice: its own role in from=, another role in to=, and that role's team name as
 // the address. `known` is the principal's record when the hook can tell the task (in-process).
-function mateNotice(mate, to, message, known) {
+function mateNotice(mate, to, message, known, own) {
   const head = NOTICE_HEAD.exec(message.trimStart());
   if (!head) return deny(`A crew notice starts with the line: ${NOTICE_FORM}`);
   const [, task, from, target] = head;
@@ -625,9 +632,13 @@ function mateNotice(mate, to, message, known) {
     return deny(`The header names roles, not team names: write to=principal-engineer in the header, and address the message to "team-lead".`);
   }
   if (!ROLES.includes(target)) return deny(`to=${target} is not a crew role. Roles: ${ROLES.join(', ')}.`);
-  if (target === mate) return deny(`A notice goes to another role, not to yourself.`);
-  if (typeof to !== 'string' || to.trim() !== TEAM_NAME[target]) {
-    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that. If it does not answer, tell team-lead.`);
+  const name = typeof to === 'string' ? to.trim() : '';
+  // The two QA work on one run: qa-2 hands its tests to qa, and qa sends a wrong test back. Engineers never share a file.
+  if (target === mate && (mate !== 'qa' || name === own)) {
+    return deny(`A notice goes to another role, not to yourself.${mate === 'qa' ? '' : ' What crosses two engineers goes to team-lead.'}`);
+  }
+  if (target === 'principal-engineer' ? name !== 'team-lead' : nameRole(name) !== target) {
+    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that${target === 'principal-engineer' ? '' : ', or by the numbered name plan.md gives it'}. If it does not answer, tell team-lead.`);
   }
   return known ? outsideFolder(message, known) : '';
 }

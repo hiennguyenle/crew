@@ -977,12 +977,14 @@ test('a teammate\'s notices carry its own role and go to the target role\'s team
     denied(tsend(mate('engineer'), 'team-lead', tnotice('qa', 'principal-engineer')), /from=engineer/);
     denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'principal-engineer')), /"team-lead"/);
     denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer"/);
-    denied(tsend(mate('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
+    denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'engineer')), /yourself/);
     denied(tsend(mate('qa'), 'team-lead', '[crew] done'), /A crew notice starts with the line/);
     // Seen live: a teammate puts the team name in the header. The refusal gives the right line.
     denied(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'team-lead')), /to=principal-engineer/);
   }
-  // In-process the hook knows the task, so the task name and the file are checked too.
+  // In-process the hook knows the task, so the task name and the file are checked too, and a QA's own name
+  // (0.19.0: the two QA may notify each other, so in its own pane a QA-to-QA notice can no longer be refused).
+  denied(tsend(mateIn('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
   denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'principal-engineer', '/etc/passwd')), /inside/);
   denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'principal-engineer', undefined, 'other')), /Notices never cross tasks/);
 });
@@ -1867,4 +1869,46 @@ test('the team note carries the rule for a numbered teammate and stays under the
   assert.match(note, /engineer-2 to engineer-5, qa-2/);
   assert.match(note, /Name on the team: <name>/);
   assert.ok(note.length < 9800, `${note.length}`);
+});
+
+test('the lead addresses a numbered teammate by its name, when it is on the team', () => {
+  teamFile(['engineer', 'engineer-2', 'qa']);
+  assert.equal(tsend(lead, 'engineer-2', tnotice('principal-engineer', 'engineer')), '');
+  denied(tsend(lead, 'qa-2', tnotice('principal-engineer', 'qa')), /qa-2 is not on the team[\s\S]*spawn/);
+  denied(tsend(lead, 'engineer-2', tnotice('principal-engineer', 'qa')), /addressed as/);
+  // after a resume there is no team file: the plain names pass as before, a numbered one is spawned first
+  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${TP.slice(0, 8)}`), { recursive: true, force: true });
+  denied(tsend(lead, 'engineer-2', tnotice('principal-engineer', 'engineer')), /engineer-2 is not on the team[\s\S]*spawn/);
+  assert.equal(tsend(lead, 'engineer', tnotice('principal-engineer', 'engineer')), '');
+});
+
+test('a teammate sends to team-lead or to a name of the other role', () => {
+  for (const who of [mateSplit('engineer'), mateInAs('engineer-2')]) {
+    assert.equal(tsend(who, 'qa-2', tnotice('engineer', 'qa')), '');
+    assert.equal(tsend(who, 'team-lead', tnotice('engineer', 'principal-engineer')), '');
+    denied(tsend(who, 'engineer-2', tnotice('engineer', 'engineer')), /not to yourself[\s\S]*team-lead/);
+    denied(tsend(who, 'qa-3', tnotice('engineer', 'qa')), /addressed as/);
+  }
+  assert.equal(tsend(mateInAs('qa-2'), 'engineer-3', tnotice('qa', 'engineer')), '');
+  // the two QA work on one run: qa-2 hands its tests to qa; nobody sends a notice to itself
+  assert.equal(tsend(mateInAs('qa-2'), 'qa', tnotice('qa', 'qa')), '');
+  assert.equal(tsend(mateSplit('qa'), 'qa-2', tnotice('qa', 'qa')), '');
+  denied(tsend(mateInAs('qa-2'), 'qa-2', tnotice('qa', 'qa')), /not to yourself/);
+  denied(tsend(mateInAs('qa'), 'engineer', tnotice('qa', 'qa')), /addressed as/);
+  // a plain message between teammates of one team is never another task's
+  assert.equal(tsend(mateInAs('qa-2'), 'engineer-3', 'which file do you mean?'), '');
+});
+
+test('the standup asks every teammate on the team, each with its own file', () => {
+  teamFile(['engineer', 'engineer-3', 'qa-2']);
+  const note = ctx(tprompt('/crew:standup')).additionalContext;
+  assert.match(note, /engineer-3: address "engineer-3"[\s\S]*to=engineer\nfile: .*standup-engineer-3\.md/);
+  assert.match(note, /qa-2: address "qa-2"[\s\S]*to=qa\nfile: .*standup-qa-2\.md/);
+  assert.match(note, /qa: not spawned/);
+  assert.doesNotMatch(note, /engineer-2/);
+  // the ready-made notice for engineer-3 passes the lead's own notice check
+  const lines = note.split('\n');
+  const at = lines.findIndex((l) => l.endsWith('standup-engineer-3.md') && l.startsWith('file: '));
+  assert.equal(tsend(lead, 'engineer-3', lines.slice(at - 1, at + 2).join('\n')), '');
+  teamFile([]);
 });

@@ -249,7 +249,9 @@ checklist that holds only its changes.
 - The lead's notice to an engineer or QA must be addressed to a name of that role that
   is on the team.
 - A teammate's notice goes to `team-lead` or to a name of the other role. A notice from
-  an engineer to an engineer is refused with: tell `team-lead`.
+  an engineer to an engineer is refused with: tell `team-lead`. The two QA may notify
+  each other (`from=qa to=qa`): `qa-2` hands its tests to `qa`, and `qa` sends a wrong
+  test back.
 - The standup asks every teammate on the team, each with its own standup file.
 
 ### What the plugin changes
