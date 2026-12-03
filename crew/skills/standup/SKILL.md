@@ -1,17 +1,17 @@
 ---
 name: standup
-description: Collect where every role on this session's workflow task stands, and report it to the user.
+description: Collect where every role on this session's crew task stands, and report it to the user.
 disable-model-invocation: true
 ---
 
-Hold a standup for this session's workflow task. $ARGUMENTS
+Hold a standup for this session's crew task. $ARGUMENTS
 
 Like a daily standup: every role says what it has done, what it is doing and what is
 still pending, and the principal gives the user one summary. It is held in the
 principal's terminal. It is read-only: it starts no step, approves nothing and changes
 no task file except the standup files. The rules ("Standup") say what each role does.
 
-A note above this text, starting `WORKFLOW STANDUP`, names this session's task and
+A note above this text, starting `CREW STANDUP`, names this session's task and
 role, the standup files, each other role's address and the exact notice to send it.
 Work only from that note. If the note is missing, the plugin's hook did not run: tell
 the user and stop.

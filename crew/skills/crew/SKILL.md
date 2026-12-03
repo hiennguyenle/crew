@@ -1,5 +1,5 @@
 ---
-name: workflow
+name: crew
 description: Start a task in one terminal - this session becomes the principal engineer of an agent team and spawns the engineer and QA once you approve the start.
 argument-hint: <task>
 disable-model-invocation: true
@@ -8,17 +8,14 @@ disable-model-invocation: true
 You hold the principal-engineer role on task: $ARGUMENTS, as the lead of an agent team.
 
 A note from the plugin stands above this text. It starts with `Task folder:` and has a
-block starting `WORKFLOW TEAM MODE`. Work from that note. If the block is missing, or
+block starting `CREW TEAM MODE`. Work from that note. If the block is missing, or
 the note says team mode is not available or that this session already holds a role,
 stop: take no role, and tell the user what the note says. Never use ordinary subagents
 in place of the team.
 
-Expected model: Fable. If this session runs a different model, tell the user once that
-this role expects Fable and that `/model` switches it, then carry on.
-
 Read these two files before anything else, at the paths the note gives:
 
-1. The workflow rules, `RULES.md`: all of it, and its "Team mode" section last.
+1. The crew rules, `RULES.md`: all of it, and its "Team mode" section last.
 2. Your role text, `skills/principal-engineer/SKILL.md`. Wherever it says
    `$ARGUMENTS`, read this task's name.
 

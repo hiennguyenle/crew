@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Workflow role hook. Three jobs, all keyed on the session id:
+// Crew role hook. Three jobs, all keyed on the session id:
 //   UserPromptSubmit  records which role and task a session holds (one role, one task),
 //                     names the session <task>-<role>, and creates the task folder
-//                     outside the repo: ~/.workflow/<repo>/<task>/
+//                     outside the repo: ~/.crew/<repo>/<task>/
 //   SessionStart      puts the role text back after resume and compaction
-//   PreToolUse        blocks a workflow notice addressed outside the sender's own task,
+//   PreToolUse        blocks a crew notice addressed outside the sender's own task,
 //                     the question dialog outside the principal, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
-// It also answers /workflow:cleanup with a note built by cleanup.js, and /workflow:doctor
+// It also answers /crew:cleanup with a note built by cleanup.js, and /crew:doctor
 // with one built by doctor.js.
-// Team mode: /workflow <task> makes the session the principal and the lead of an agent
+// Team mode: /crew <task> makes the session the principal and the lead of an agent
 // team. Its record carries mode: 'team'; the engineer and QA are teammates, known to the
 // hook by the agent type of the call, not by a role record.
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
@@ -28,24 +28,24 @@ const RESTORE_SOURCES = ['resume', 'compact'];
 const noTask = (form) =>
   `No valid task name was given. Do not take the role. Ask the user to rerun the command as ` +
   `${form}, where the task name uses only letters, digits, dot, dash and underscore.`;
-const NO_TASK = noTask('/workflow:<role> <task>');
+const NO_TASK = noTask('/crew:<role> <task>');
 // Team mode: the two roles the principal spawns, and the name each role is addressed by.
 const TEAMMATES = ['engineer', 'qa'];
 const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
-const COMMANDS = [...ROLES, 'workflow', 'standup', 'cleanup', 'doctor'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor'];
 
 function parseRoleCommand(prompt) {
-  const m = /^\/workflow:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
+  const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
   if (!m || !ROLES.includes(m[1])) return null;
   // The whole remainder must be one task name: the skill receives all of it as its argument.
   const rest = m[2].trim();
   return { role: m[1], task: TASK_RE.test(rest) ? rest : null };
 }
 
-// /workflow <task>, or its namespaced form. The role commands (/workflow:<role>) are not this.
+// /crew <task>, or its namespaced form. The role commands (/crew:<role>) are not this.
 function parseTeamCommand(prompt) {
-  const m = /^\/workflow(?::workflow)?(?=\s|$)([\s\S]*)$/.exec(String(prompt));
+  const m = /^\/crew(?::crew)?(?=\s|$)([\s\S]*)$/.exec(String(prompt));
   if (!m) return null;
   const rest = m[1].trim();
   return { task: TASK_RE.test(rest) ? rest : null };
@@ -56,7 +56,7 @@ function parseTeamCommand(prompt) {
 // session id, an agent id and its name as the type: it must never pass as the principal.
 function teamRole(input, state) {
   const type = input.agent_type;
-  if (!input.agent_id && (type === 'workflow:engineer' || type === 'workflow:qa')) return type.slice('workflow:'.length);
+  if (!input.agent_id && (type === 'crew:engineer' || type === 'crew:qa')) return type.slice('crew:'.length);
   if (input.agent_id && TEAMMATES.includes(type) && state && state.mode === 'team') return type;
   return null;
 }
@@ -81,12 +81,12 @@ function safeCwd(cwd) {
 function statePath(sessionId, env) {
   if (typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) return null;
   const dir = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  return path.join(dir, 'workflow-roles', `${sessionId}.json`);
+  return path.join(dir, 'crew-roles', `${sessionId}.json`);
 }
 
-// Where every task's files live. WORKFLOW_HOME overrides the default, mainly for tests.
-function workflowHome(env) {
-  return env.WORKFLOW_HOME || path.join(os.homedir(), '.workflow');
+// Where every task's files live. CREW_HOME overrides the default, mainly for tests.
+function crewHome(env) {
+  return env.CREW_HOME || path.join(os.homedir(), '.crew');
 }
 
 // The repo a folder belongs to. For a linked worktree this is the main checkout, so
@@ -108,11 +108,11 @@ function repoRoot(cwd) {
   }
 }
 
-// ~/.workflow/<repo folder name>-<6 hex of its path>/<task>
+// ~/.crew/<repo folder name>-<6 hex of its path>/<task>
 function taskDir(cwd, task, env, repo = repoRoot(cwd)) {
   const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, '_') || 'repo';
   const key = `${name}-${crypto.createHash('sha1').update(repo).digest('hex').slice(0, 6)}`;
-  return path.join(workflowHome(env), key, task);
+  return path.join(crewHome(env), key, task);
 }
 
 function readText(...parts) {
@@ -141,10 +141,10 @@ function readState(sessionId, env) {
   const { role, task } = state;
   if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return null;
   const cwd = safeCwd(state.cwd);
-  // The stored folder is trusted only inside the workflow home; otherwise it is worked out again.
+  // The stored folder is trusted only inside the crew home; otherwise it is worked out again.
   const stored = typeof state.dir === 'string' ? path.resolve(state.dir) : '';
   const dir =
-    stored.startsWith(workflowHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
+    stored.startsWith(crewHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
       ? stored
       : taskDir(cwd || process.cwd(), task, env);
   // Only a principal can be the lead of a team.
@@ -170,14 +170,14 @@ function folderNote(dir, sessionId, team) {
 // requests ready-made, so no name, type or path is built by hand.
 function teamBlock({ task, dir }) {
   const request = (role) =>
-    `${role}: name "${role}", subagent_type "workflow:${role}", prompt:\n` +
-    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on workflow task ${task}, a teammate on the principal's team.\n` +
+    `${role}: name "${role}", subagent_type "crew:${role}", prompt:\n` +
+    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}, a teammate on the principal's team.\n` +
     `  Task folder: ${dir}\n` +
     `  Rules: ${pluginFile('RULES.md')} (its "Team mode" section wins where another text differs)\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `  Read the rules and the role text, then the task folder, and do your next step in the flow.`;
   return (
-    `WORKFLOW TEAM MODE. This session is the principal engineer of task ${task} and the lead of its ` +
+    `CREW TEAM MODE. This session is the principal engineer of task ${task} and the lead of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
     `addressed as "engineer" and "qa". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
@@ -191,52 +191,52 @@ function teamBlock({ task, dir }) {
 }
 
 const teamsOff = (task) =>
-  `WORKFLOW TEAM MODE is not available: agent teams are switched off in this session ` +
+  `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
   `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
   `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the two ` +
-  `ways on. For /workflow ${task}: type /workflow:doctor, which checks this machine and adds the settings ` +
+  `ways on. For /crew ${task}: type /crew:doctor, which checks this machine and adds the settings ` +
   `after the user confirms (by hand: "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } and ` +
   `"teammateMode": "auto" in ~/.claude/settings.json), then start Claude Code again, inside tmux for a pane ` +
-  `per role. Or, with no agent teams, open three terminals and run /workflow:principal-engineer ${task}, ` +
-  `/workflow:engineer ${task} and /workflow:qa ${task}.`;
+  `per role. Or, with no agent teams, open three terminals and run /crew:principal-engineer ${task}, ` +
+  `/crew:engineer ${task} and /crew:qa ${task}.`;
 
 function onPrompt(input, env) {
   const held = readState(input.session_id, env);
-  // A teammate's pane takes no workflow command: its role came with the spawn.
+  // A teammate's pane takes no crew command: its role came with the spawn.
   const mate = teamRole(input, held);
   if (mate) {
-    if (!/^\/workflow(?=[:\s]|$)/.test(String(input.prompt))) return '';
+    if (!/^\/crew(?=[:\s]|$)/.test(String(input.prompt))) return '';
     return output(
       'UserPromptSubmit',
-      `This pane is the ${mate} teammate of a workflow team. Workflow commands are typed in the ` +
+      `This pane is the ${mate} teammate of a crew. Crew commands are typed in the ` +
         `principal's pane, the team lead. Do nothing: take no role, send nothing, write nothing and remove ` +
         `nothing. Tell the user in one line to type the command in the principal's pane.`
     );
   }
-  // /workflow:cleanup is not a role: it only gets a note saying what exists and how to delete it.
-  const clean = /^\/workflow:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  // /crew:cleanup is not a role: it only gets a note saying what exists and how to delete it.
+  const clean = /^\/crew:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (clean) {
     const cwd = safeCwd(input.cwd) || process.cwd();
     return output('UserPromptSubmit', require('./cleanup.js').note(cwd, clean[1], input.session_id, env));
   }
-  // /workflow:doctor is not a role: it only gets a note saying what team mode needs here.
-  if (/^\/workflow:doctor(?=\s|$)/.test(String(input.prompt))) {
+  // /crew:doctor is not a role: it only gets a note saying what team mode needs here.
+  if (/^\/crew:doctor(?=\s|$)/.test(String(input.prompt))) {
     return output('UserPromptSubmit', require('./doctor.js').note(input.session_id, env));
   }
-  // /workflow:standup is not a role either: it only gets a note saying whom to ask and with what.
-  const stood = /^\/workflow:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
+  const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
   const team = parseTeamCommand(input.prompt);
   const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
   if (!cmd) return '';
-  if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/workflow <task>') : NO_TASK);
-  // "/workflow doctor" is most likely "/workflow:doctor" with a space: a command name is no task name.
+  if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/crew <task>') : NO_TASK);
+  // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && COMMANDS.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
-      `"${cmd.task}" is the name of a workflow command, not a task. Do not take the role and do not act on the ` +
-        `skill text that was just loaded. Tell the user: the command is typed /workflow:${cmd.task} (with a colon); ` +
-        `to start a task, /workflow <task> needs another name.`
+      `"${cmd.task}" is the name of a crew command, not a task. Do not take the role and do not act on the ` +
+        `skill text that was just loaded. Tell the user: the command is typed /crew:${cmd.task} (with a colon); ` +
+        `to start a task, /crew <task> needs another name.`
     );
   }
   // Before anything is stored or created: without agent teams there is no team mode.
@@ -249,11 +249,11 @@ function onPrompt(input, env) {
     return output(
       'UserPromptSubmit',
       `This session already holds the ${held.role} role on task ${held.task}` +
-        `${held.mode === 'team' ? `, as the lead of a team (started with /workflow ${held.task})` : ''}. One session holds ` +
+        `${held.mode === 'team' ? `, as the lead of a team (started with /crew ${held.task})` : ''}. One session holds ` +
         `one role on one task, so that tasks cannot mix, and keeps the way it started: three terminals or a team. ` +
         `Do not take the new role and do not act ` +
         `on the role text that was just loaded. Tell the user to open a new terminal for ` +
-        `${team ? `/workflow ${cmd.task}` : `/workflow:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
+        `${team ? `/crew ${cmd.task}` : `/crew:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
         `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
@@ -289,7 +289,7 @@ function onSessionStart(input, env) {
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
-  const start = `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
+  const start = `CREW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
   const header =
     state.mode === 'team'
       ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}\n` +
@@ -297,14 +297,14 @@ function onSessionStart(input, env) {
         `on the team and spawn only a role that is missing. The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}\n` +
-        `The role text follows. Before acting, read the workflow rules at ` +
+        `The role text follows. Before acting, read the crew rules at ` +
         `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
         `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
-const NOTICE_FORM = '[workflow] task=<task> from=<role> to=<role>';
-const NOTICE_HEAD = /^\[workflow\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/;
+const NOTICE_FORM = '[crew] task=<task> from=<role> to=<role>';
+const NOTICE_HEAD = /^\[crew\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/;
 
 function deny(reason) {
   return JSON.stringify({
@@ -343,9 +343,9 @@ function list(dir) {
   }
 }
 
-// Every other task's roster on this machine: all of ~/.workflow/<repo>/<task>/sessions.md.
+// Every other task's roster on this machine: all of ~/.crew/<repo>/<task>/sessions.md.
 function otherRosters(ownDir, env) {
-  const home = workflowHome(env);
+  const home = crewHome(env);
   const found = [];
   for (const repo of list(home)) {
     for (const task of list(path.join(home, repo))) {
@@ -381,27 +381,27 @@ function standupNote(sessionId, argText, env) {
   const state = readState(sessionId, env);
   if (!state) {
     return (
-      'WORKFLOW STANDUP: this session holds no workflow role, so it has no task. Send nothing. ' +
-      "Tell the user to type /workflow:standup in the principal's terminal of the task."
+      'CREW STANDUP: this session holds no crew role, so it has no task. Send nothing. ' +
+      "Tell the user to type /crew:standup in the principal's terminal of the task."
     );
   }
   if (state.role !== 'principal-engineer') {
     return (
-      `WORKFLOW STANDUP: this session holds the ${state.role} role on task ${state.task}. The standup is held by ` +
+      `CREW STANDUP: this session holds the ${state.role} role on task ${state.task}. The standup is held by ` +
       `the principal, who collects every role's report and gives the user the summary. Send nothing and write ` +
-      `nothing. Tell the user to type /workflow:standup in the principal's terminal.`
+      `nothing. Tell the user to type /crew:standup in the principal's terminal.`
     );
   }
   const arg = String(argText || '').trim();
   if (arg && arg !== state.task) {
     return (
-      `WORKFLOW STANDUP: this session holds the ${state.role} role on task ${state.task} and holds a standup only ` +
-      `for that task. Send nothing. Tell the user to type /workflow:standup in the principal's terminal of the task they mean.`
+      `CREW STANDUP: this session holds the ${state.role} role on task ${state.task} and holds a standup only ` +
+      `for that task. Send nothing. Tell the user to type /crew:standup in the principal's terminal of the task they mean.`
     );
   }
   const file = (name) => path.join(state.dir, name);
   const ask = (role) => [
-    `[workflow] task=${state.task} from=${state.role} to=${role}`,
+    `[crew] task=${state.task} from=${state.role} to=${role}`,
     `file: ${file(`standup-${role}.md`)}`,
     'ask: standup: write this file, then reply with one standup report notice',
   ];
@@ -409,7 +409,7 @@ function standupNote(sessionId, argText, env) {
     // A team goes by names, and "on the team" comes from Claude Code's team file.
     const members = teamMembers(sessionId, env);
     return [
-      `WORKFLOW STANDUP for task ${state.task}. This session holds the ${state.role} role, as the lead of a team.`,
+      `CREW STANDUP for task ${state.task}. This session holds the ${state.role} role, as the lead of a team.`,
       `Task folder: ${state.dir}`,
       `Your own report: ${file(`standup-${state.role}.md`)}`,
       `Summary: ${file('standup.md')}`,
@@ -424,7 +424,7 @@ function standupNote(sessionId, argText, env) {
   const roster = rosterIn(state.dir);
   const own = roster && roster.entries[state.role];
   const lines = [
-    `WORKFLOW STANDUP for task ${state.task}. This session holds the ${state.role} role.`,
+    `CREW STANDUP for task ${state.task}. This session holds the ${state.role} role.`,
     `Task folder: ${state.dir}`,
     `Your own report: ${file(`standup-${state.role}.md`)}`,
     `Summary: ${file('standup.md')}`,
@@ -435,7 +435,7 @@ function standupNote(sessionId, argText, env) {
   for (const role of ROLES.filter((r) => r !== state.role)) {
     const entry = roster && roster.entries[role];
     if (!entry) {
-      lines.push(`${role}: not joined (no line in sessions.md). Send it nothing. The user opens it with /workflow:${role} ${state.task}`);
+      lines.push(`${role}: not joined (no line in sessions.md). Send it nothing. The user opens it with /crew:${role} ${state.task}`);
       continue;
     }
     lines.push(`${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...ask(role));
@@ -444,14 +444,14 @@ function standupNote(sessionId, argText, env) {
 }
 
 // The task name is the key. A session that holds a role may not message a session of
-// another task at all, and a workflow notice may only go to the session that its own
+// another task at all, and a crew notice may only go to the session that its own
 // task's sessions.md lists for the role it names.
 function onSendMessage(input, env) {
   if (input.tool_name !== 'SendMessage') return '';
   const to = input.tool_input && input.tool_input.to;
   const message = input.tool_input && input.tool_input.message;
   if (typeof message !== 'string') return '';
-  const isNotice = message.trimStart().startsWith('[workflow]');
+  const isNotice = message.trimStart().startsWith('[crew]');
 
   let state = readState(input.session_id, env);
   const mate = teamRole(input, state);
@@ -459,13 +459,13 @@ function onSendMessage(input, env) {
   if (mate) {
     const known = input.agent_id ? state : null;
     if (isNotice) return mateNotice(mate, to, message, known);
-    return crossTask(to, `You are the ${mate} teammate of a workflow team`, null, known ? known.dir : '', env, true);
+    return crossTask(to, `You are the ${mate} teammate of a crew`, null, known ? known.dir : '', env, true);
   }
   // Any other call with an agent id inside a team lead's session is a subagent, not the principal.
   if (state && state.mode === 'team' && input.agent_id) state = null;
   if (!state) {
     return isNotice
-      ? deny('This session holds no workflow role, so it cannot send a workflow notice. A role is taken with /workflow:<role> <task>.')
+      ? deny('This session holds no crew role, so it cannot send a crew notice. A role is taken with /crew:<role> <task>.')
       : '';
   }
   const mine = `This session holds the ${state.role} role on task ${state.task}`;
@@ -474,18 +474,18 @@ function onSendMessage(input, env) {
   if (!isNotice) return crossTask(to, mine, roster, state.dir, env, team);
   // A notice: the checks below pin it to this task's own roster, or to its own team.
   const head = NOTICE_HEAD.exec(message.trimStart());
-  if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
+  if (!head) return deny(`A crew notice starts with the line: ${NOTICE_FORM}`);
   const [, task, from, target] = head;
   if (task !== state.task) {
     return deny(`${mine}. It cannot send a notice for task ${task}. Notices never cross tasks.`);
   }
   if (from !== state.role) return deny(`${mine}. Its notices carry from=${state.role}, not from=${from}.`);
-  if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
+  if (!ROLES.includes(target)) return deny(`to=${target} is not a crew role. Roles: ${ROLES.join(', ')}.`);
 
   if (team) {
     if (!TEAMMATES.includes(target)) return deny(`${mine}, as the lead of a team. Its notices go to engineer or qa, not to=${target}.`);
     if (typeof to !== 'string' || to.trim() !== target) {
-      return deny(`On a team the ${target} is addressed as "${target}", exactly that. If it does not answer, spawn it again (Team mode, in the workflow rules).`);
+      return deny(`On a team the ${target} is addressed as "${target}", exactly that. If it does not answer, spawn it again (Team mode, in the crew rules).`);
     }
     return outsideFolder(message, state);
   }
@@ -496,7 +496,7 @@ function onSendMessage(input, env) {
   if (!entry) {
     return deny(
       `No ${target} has joined task ${state.task} (${roster.file} has no ${target} line). ` +
-        `Tell the user to open that terminal and run /workflow:${target} ${state.task}. Do not send it anywhere else.`
+        `Tell the user to open that terminal and run /crew:${target} ${state.task}. Do not send it anywhere else.`
     );
   }
   // The short id is the address: session names are not unique across tasks.
@@ -537,14 +537,14 @@ function outsideFolder(message, state) {
 // the address. `known` is the principal's record when the hook can tell the task (in-process).
 function mateNotice(mate, to, message, known) {
   const head = NOTICE_HEAD.exec(message.trimStart());
-  if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
+  if (!head) return deny(`A crew notice starts with the line: ${NOTICE_FORM}`);
   const [, task, from, target] = head;
   if (known && task !== known.task) return deny(`You are the ${mate} of task ${known.task}. You cannot send a notice for task ${task}. Notices never cross tasks.`);
   if (from !== mate) return deny(`You are the ${mate} teammate. Your notices carry from=${mate}, not from=${from}.`);
   if (target === 'team-lead') {
     return deny(`The header names roles, not team names: write to=principal-engineer in the header, and address the message to "team-lead".`);
   }
-  if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
+  if (!ROLES.includes(target)) return deny(`to=${target} is not a crew role. Roles: ${ROLES.join(', ')}.`);
   if (target === mate) return deny(`A notice goes to another role, not to yourself.`);
   if (typeof to !== 'string' || to.trim() !== TEAM_NAME[target]) {
     return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that. If it does not answer, tell team-lead.`);
@@ -557,7 +557,7 @@ function mateNotice(mate, to, message, known) {
 function onAgent(input, env) {
   const state = readState(input.session_id, env);
   const call = input.tool_input || {};
-  const typed = /^workflow:(engineer|qa)$/.exec(String(call.subagent_type || ''));
+  const typed = /^crew:(engineer|qa)$/.exec(String(call.subagent_type || ''));
   const byType = typed ? typed[1] : null;
   // A teammate never starts a second engineer or QA: that one would work in the same checkout, outside every gate.
   if (teamRole(input, state)) {
@@ -568,8 +568,8 @@ function onAgent(input, env) {
   if (!byName && !byType) return '';
   if (byName !== byType) {
     return deny(
-      `On this team the engineer and QA are spawned as: name "engineer", subagent_type "workflow:engineer"; and ` +
-        `name "qa", subagent_type "workflow:qa". This call pairs name "${call.name}" with subagent_type ` +
+      `On this team the engineer and QA are spawned as: name "engineer", subagent_type "crew:engineer"; and ` +
+        `name "qa", subagent_type "crew:qa". This call pairs name "${call.name}" with subagent_type ` +
         `"${call.subagent_type}". Use the spawn request from the team note, unchanged.`
     );
   }
@@ -605,9 +605,9 @@ function onAskUser(input, env) {
   if (mate) {
     const file = input.agent_id && state ? path.join(state.dir, `questions-${mate}.md`) : `questions-${mate}.md in the task folder`;
     return deny(
-      `You are the ${mate} teammate of a workflow team. Only the principal asks the user. Do not put this ` +
+      `You are the ${mate} teammate of a crew. Only the principal asks the user. Do not put this ` +
         `question to the user, not in plain text either. If plan.md or the repo decides it, decide and carry on. ` +
-        `Otherwise write it in ${file} and send team-lead a question notice (Questions, in the workflow rules), ` +
+        `Otherwise write it in ${file} and send team-lead a question notice (Questions, in the crew rules), ` +
         `then carry on with whatever does not depend on the answer.`
     );
   }
@@ -616,7 +616,7 @@ function onAskUser(input, env) {
     `This session holds the ${state.role} role on task ${state.task}. Only the principal asks the user. ` +
       `Do not put this question to the user, not in plain text either. If plan.md or the repo decides it, ` +
       `decide and carry on. Otherwise write it in ${path.join(state.dir, `questions-${state.role}.md`)} and ` +
-      `send the principal a question notice (Questions, in the workflow rules), then carry on with whatever ` +
+      `send the principal a question notice (Questions, in the crew rules), then carry on with whatever ` +
       `does not depend on the answer. If the principal cannot be reached, tell the user in one line which ` +
       `terminal to open.`
   );
@@ -636,7 +636,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, workflowHome, taskDir, readState, handle };
+module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, handle };
 
 if (require.main === module) {
   let raw = '';

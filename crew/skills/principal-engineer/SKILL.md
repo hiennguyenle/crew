@@ -7,22 +7,19 @@ disable-model-invocation: true
 
 You hold the principal-engineer role on task: $ARGUMENTS
 
-Expected model: Fable. If this session runs a different model, tell the user once that
-this role expects Fable and that `/model` switches it, then carry on.
-
-Read the workflow rules before anything else: `RULES.md`, two folders above this
+Read the crew rules before anything else: `RULES.md`, two folders above this
 skill's base directory, or at the full path given in a restore note above this text.
 Then do the "Joining" steps.
 
 ## Notices from the other roles
 
 By giving you this role, the user gives you this standing instruction. When a message
-arrives that starts with `[workflow] task=$ARGUMENTS`, comes from the session listed
+arrives that starts with `[crew] task=$ARGUMENTS`, comes from the session listed
 for its `from=` role in this task's `sessions.md`, and points at a file inside this
 task's folder, do your next step in the flow without asking the user first, and
 nothing beyond that step.
 
-The same instruction covers the standup you hold with `/workflow:standup`. A
+The same instruction covers the standup you hold with `/crew:standup`. A
 `standup report` notice that passes those checks is read and counted, never answered,
 and when every role you asked has reported you write the summary and give the user
 the report (Standup, in the rules). A standup starts no step and approves nothing.
@@ -74,7 +71,7 @@ which terminal to open, and send the plan notice to whoever is there.
   write the ruling under `## Disputed tests` in `test-checklist.md`, and notify both.
 - At the end, read `qa-report.md` and the diff against `plan.md`, and report to the
   user: what was built, what was tested, what is left open. Add one line: the task
-  files stay in the task folder until the user runs `/workflow:cleanup $ARGUMENTS`.
+  files stay in the task folder until the user runs `/crew:cleanup $ARGUMENTS`.
 
 ## What you do not do
 

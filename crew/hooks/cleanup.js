@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// /workflow:cleanup <task>: shows, and with --delete removes, what the plugin stored for
-// one task: its folder ~/.workflow/<repo>/<task>/ and the role records of its sessions.
+// /crew:cleanup <task>: shows, and with --delete removes, what the plugin stored for
+// one task: its folder ~/.crew/<repo>/<task>/ and the role records of its sessions.
 // Session transcripts belong to Claude Code and are never touched.
 //
 // usage: node cleanup.js --cwd <folder in the repo> [<task>] [--delete]
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, workflowHome, taskDir, statePath, readState } = require('./role-hook.js');
+const { TASK_RE, crewHome, taskDir, statePath, readState } = require('./role-hook.js');
 
 function list(dir) {
   try {
@@ -57,7 +57,7 @@ function inspect(cwd, task, env) {
   if (typeof task !== 'string' || !TASK_RE.test(task)) return null;
   const dir = taskDir(cwd, task, env);
   // Belt and braces: a task folder is always directly inside <home>/<repo>/.
-  if (path.dirname(path.dirname(dir)) !== workflowHome(env)) return null;
+  if (path.dirname(path.dirname(dir)) !== crewHome(env)) return null;
   const exists = fs.existsSync(dir) && fs.statSync(dir).isDirectory();
   const files = exists ? filesIn(dir) : [];
   return {
@@ -97,7 +97,7 @@ function describe(info) {
 
 function describeTasks(cwd, env) {
   const tasks = tasksOf(cwd, env);
-  if (!tasks.length) return 'No workflow tasks are stored for this repo.';
+  if (!tasks.length) return 'No crew tasks are stored for this repo.';
   return ['Tasks stored for this repo:', ...tasks.map((t) => `  ${t.task}  ${human(t.bytes)}  ${statusOf(t)}`)].join('\n');
 }
 
@@ -116,20 +116,20 @@ function remove(cwd, task, env) {
 function note(cwd, argText, sessionId, env) {
   const arg = String(argText || '').trim();
   if (!arg) {
-    return `WORKFLOW CLEANUP: no task name was given.\n${describeTasks(cwd, env)}\nDelete nothing. Ask the user which task to clean up; they rerun /workflow:cleanup <task>.`;
+    return `CREW CLEANUP: no task name was given.\n${describeTasks(cwd, env)}\nDelete nothing. Ask the user which task to clean up; they rerun /crew:cleanup <task>.`;
   }
   const info = inspect(cwd, arg, env);
   if (!info) {
-    return `WORKFLOW CLEANUP: "${arg.slice(0, 80)}" is not a valid task name (one word of letters, digits, dot, dash, underscore).\n${describeTasks(cwd, env)}\nDelete nothing.`;
+    return `CREW CLEANUP: "${arg.slice(0, 80)}" is not a valid task name (one word of letters, digits, dot, dash, underscore).\n${describeTasks(cwd, env)}\nDelete nothing.`;
   }
-  if (!info.exists) return `WORKFLOW CLEANUP for task ${arg}\n${describe(info)}\n${describeTasks(cwd, env)}\nDelete nothing.`;
-  const lines = [`WORKFLOW CLEANUP for task ${arg}`, describe(info)];
+  if (!info.exists) return `CREW CLEANUP for task ${arg}\n${describe(info)}\n${describeTasks(cwd, env)}\nDelete nothing.`;
+  const lines = [`CREW CLEANUP for task ${arg}`, describe(info)];
   const mine = readState(sessionId, env);
   // Deleting needs the user's confirmation, and only the principal may ask the user.
   if (mine && mine.role !== 'principal-engineer') {
     lines.push(
       `This session holds the ${mine.role} role, and only the principal asks the user, so it cannot get the ` +
-        `confirmation a delete needs. Delete nothing. Tell the user to run /workflow:cleanup ${arg} in the ` +
+        `confirmation a delete needs. Delete nothing. Tell the user to run /crew:cleanup ${arg} in the ` +
         `principal's terminal, or in a terminal that holds no role.`
     );
     return lines.join('\n');

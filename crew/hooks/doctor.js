@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// /workflow:doctor: checks what team mode (/workflow <task>) needs on this machine, and with
+// /crew:doctor: checks what team mode (/crew <task>) needs on this machine, and with
 // --fix adds the two settings it can add to the user's settings.json. The check changes
 // nothing. The fix touches only the two keys below, never prints any other part of the file,
 // and keeps a copy of the file as it was.
@@ -17,9 +17,9 @@ const RESTART =
   'Close this session and start Claude Code again: a session that was already running sees the new ' +
   'setting but still cannot make a team.';
 
-// WORKFLOW_DOCTOR_SETTINGS overrides the file, mainly for tests (as WORKFLOW_HOME does for task folders).
+// CREW_DOCTOR_SETTINGS overrides the file, mainly for tests (as CREW_HOME does for task folders).
 function settingsFile(env) {
-  return env.WORKFLOW_DOCTOR_SETTINGS || path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
+  return env.CREW_DOCTOR_SETTINGS || path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
 }
 
 // { file, json } with json null when the file exists and is not a JSON object. No file: {}.
@@ -131,7 +131,7 @@ function older(version, min) {
 function note(sessionId, env) {
   const info = inspect(env);
   const todo = missing(info);
-  const lines = ['WORKFLOW DOCTOR: what team mode (/workflow <task>) needs on this machine.', `Settings file: ${info.file}`];
+  const lines = ['CREW DOCTOR: what team mode (/crew <task>) needs on this machine.', `Settings file: ${info.file}`];
 
   if (info.bad) {
     lines.push('Settings file: FOR THE USER: it is not valid JSON, so it was not read and nothing can be added to it.');
@@ -139,7 +139,7 @@ function note(sessionId, env) {
   if (info.flagHere) {
     lines.push(
       `Agent teams switch (${FLAG}=1): on in this session's environment. The doctor cannot tell whether this session ` +
-        `started with it: if it was added while this session was running, start Claude Code again before /workflow <task>.` +
+        `started with it: if it was added while this session was running, start Claude Code again before /crew <task>.` +
         (info.flagInFile || info.bad ? '' : ' It is not in the settings file, so it comes from the shell or a project\'s settings; a session started elsewhere may not have it.')
     );
   } else if (info.flagInFile) {
@@ -150,8 +150,8 @@ function note(sessionId, env) {
   } else if (!info.bad) {
     lines.push(
       info.flagOther
-        ? `Agent teams switch: TO SET UP: ${FLAG} is ${info.flagOther} in the settings file, so /workflow <task> refuses. The fix changes it to "1".`
-        : `Agent teams switch: TO SET UP: ${FLAG} is not set, so /workflow <task> refuses. The fix adds it to "env" in the settings file.`
+        ? `Agent teams switch: TO SET UP: ${FLAG} is ${info.flagOther} in the settings file, so /crew <task> refuses. The fix changes it to "1".`
+        : `Agent teams switch: TO SET UP: ${FLAG} is not set, so /crew <task> refuses. The fix adds it to "env" in the settings file.`
     );
   } else {
     lines.push(`Agent teams switch: FOR THE USER: ${FLAG} is not on in this session.`);
@@ -190,7 +190,7 @@ function note(sessionId, env) {
   if (mine && mine.role !== 'principal-engineer') {
     lines.push(
       `This session holds the ${mine.role} role, and only the principal asks the user, so it cannot get the ` +
-        `confirmation a settings change needs. Change nothing. Tell the user to run /workflow:doctor in the ` +
+        `confirmation a settings change needs. Change nothing. Tell the user to run /crew:doctor in the ` +
         `principal's terminal, or in a terminal that holds no role.`
     );
     return lines.join('\n');
@@ -226,7 +226,7 @@ function fix(env) {
   }
   let backup = null;
   if (info.exists) {
-    backup = `${info.file}.before-workflow-doctor`;
+    backup = `${info.file}.before-crew-doctor`;
     fs.copyFileSync(info.file, backup);
   } else {
     fs.mkdirSync(path.dirname(info.file), { recursive: true });

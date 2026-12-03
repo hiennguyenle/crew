@@ -1,4 +1,4 @@
-# Workflow rules
+# Crew rules
 
 Three Claude Code sessions work one task together, each in its own terminal:
 `principal-engineer`, `engineer` and `qa`. These rules are the same for all three.
@@ -8,7 +8,7 @@ The principal is the main session. The user opens it first, then the engineer, t
 QA, each with the same task name. Nothing is handed out until the user approves the
 start in the principal's terminal.
 
-A task started with `/workflow <task>` runs in one terminal, as a team the principal
+A task started with `/crew <task>` runs in one terminal, as a team the principal
 spawns. "Team mode", the last section, says what differs for such a task.
 
 ## One task, one team
@@ -35,7 +35,7 @@ its own `sessions.md` and its own three sessions, and they never talk to each ot
 
 ## Task folder
 
-`~/.workflow/<repo>/<task>/`, outside the repo, so nothing of the task shows up in
+`~/.crew/<repo>/<task>/`, outside the repo, so nothing of the task shows up in
 `git status` or gets committed by accident. The role command creates the folder and
 tells you its full path on a line starting `Task folder:`. A restore note after resume
 or compaction repeats it. Use that exact path. Do not work the path out yourself, and
@@ -84,7 +84,7 @@ Files hold the content. Messages between sessions only point at files.
 4. Say you are here. The engineer and QA always send the principal one notice with
    `ask: <role> joined as <session name> [<short id>] session <session id>`. If the principal has no line
    in `sessions.md` or cannot be reached, tell the user to start the principal first
-   (`/workflow:principal-engineer <task>`) and wait; your line in `sessions.md` is
+   (`/crew:principal-engineer <task>`) and wait; your line in `sessions.md` is
    enough for the principal to find you when it joins.
 5. Read every file in the task folder and work out where the flow stands. The files
    say whose turn it is, not the notices: a notice you missed while your terminal was
@@ -144,7 +144,7 @@ Gates that are never skipped:
 A notice is plain text in exactly this form:
 
 ```
-[workflow] task=<task> from=<role> to=<role>
+[crew] task=<task> from=<role> to=<role>
 file: <absolute path>
 ask: <one line saying what the receiver should do next>
 ```
@@ -171,7 +171,7 @@ line is how the user spots a handoff that went nowhere.
 
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the
 send fails, or the session is not listed as reachable: tell the user which role's
-terminal to open and the command to run there (`/workflow:<role> <task>`), and stop.
+terminal to open and the command to run there (`/crew:<role> <task>`), and stop.
 Do not do the other role's step yourself. If the notice had a second recipient that
 is reachable, still send that one. A reopened session reads the files, tells you it
 joined, and the flow carries on from there.
@@ -227,7 +227,7 @@ its own, and no role can approve one for another session.
 
 ## Standup
 
-`/workflow:standup`, typed in the principal's terminal, collects where every role
+`/crew:standup`, typed in the principal's terminal, collects where every role
 stands, the way a daily standup does: what is done, what is in progress, what is still
 pending. The principal gives the user the summary.
 
@@ -341,7 +341,7 @@ cannot read notices.
 
 ## Team mode
 
-`/workflow <task>` starts a task in one terminal instead of three. The session that
+`/crew <task>` starts a task in one terminal instead of three. The session that
 typed it is the principal and the lead of an agent team. It spawns the engineer and
 QA as teammates, each in its own pane, once the user has approved the start.
 
@@ -386,7 +386,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   the user.
 - **Standup.** As in "Standup", by team names. "Not joined" reads "not spawned", and
   no line in `sessions.md` is checked or rewritten.
-- **Commands.** `/workflow:standup` and `/workflow:cleanup` are typed in the
-  principal's pane only. A teammate's pane takes no workflow command.
+- **Commands.** `/crew:standup` and `/crew:cleanup` are typed in the
+  principal's pane only. A teammate's pane takes no crew command.
 - **"Tell the user"** in another section reads, for the engineer and QA, "tell
   `team-lead`": the user talks to the principal.

@@ -154,3 +154,15 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: `/workflow <command name>` (`/workflow doctor`) is refused with the colon form — it is the likely typo — costs that a task cannot be named `doctor`, `standup`, `cleanup`, `workflow` or after a role.
 - Corrected from 0.12.0: the README and the teams-off note said tmux alone gives a pane per role; it also needs `teammateMode`.
 
+
+## 2026-12-03, 0.14.0: the plugin is renamed `crew`; no model is asked of the principal (user request)
+
+- The user ruled: `/workflow` sits next to Claude Code's built-in `/workflows`, so the plugin gets a new name, `crew`, and the rename covers everything: plugin, commands, agent types, the notice tag, the data folders and the environment variables.
+- Renamed: plugin folder `workflow/` to `crew/`; `/workflow <task>` and `/workflow:<command>` to `/crew <task>` and `/crew:<command>`; agent types `crew:engineer` and `crew:qa`; notice tag `[crew]`; `~/.workflow` to `~/.crew`; `~/.claude/workflow-roles` to `~/.claude/crew-roles`; `WORKFLOW_HOME` and `WORKFLOW_DOCTOR_SETTINGS` to `CREW_HOME` and `CREW_DOCTOR_SETTINGS`; the doctor's backup to `settings.json.before-crew-doctor`.
+- Ruling: no code reads the old names — one user, and moving two folders is enough: a role record whose stored folder lies under the old home is not trusted and is worked out again under the new one (a test holds this) — costs one manual step, written in the README under "Coming from `workflow`".
+- Ruling: tasks and teams running under the old name finish before the switch — their sessions send `[workflow]` notices and their teammates have the type `workflow:engineer`, and the new plugin checks neither.
+- Ruling: the GitHub repository keeps the name `workflow` until the user decides otherwise — renaming it is outside the plugin.
+- Ruling: the records in `docs/` dated before this entry keep the old names — they say what was built and seen then.
+- The user ruled: nothing asks the principal for a model. The line "Expected model: Fable" is gone from the principal's role text and the team skill, and the README starts the principal with plain `claude`. The engineer and QA keep their Opus line.
+- Checked for the name: Claude Code 2.1.335 has no built-in command or alias `crew`, and no installed skill or plugin is named so.
+- Seen live (2.1.335, real tmux, the old plugin switched off in the project): typing `/crew` lists only the plugin's commands; `/crew smoke` opened the task and wrote the plan; after the start was approved the team file listed `engineer` as `crew:engineer` and `qa` as `crew:qa`, each in its own pane.

@@ -1,4 +1,4 @@
-# workflow: role commands for Claude Code sessions
+# crew: role commands for Claude Code sessions
 
 A Claude Code plugin that runs one task as a small team: a principal engineer who plans
 and reviews, an engineer who builds, and a QA who tests. You talk to the principal. The
@@ -6,20 +6,20 @@ roles hand work to each other.
 
 Two ways to start a task:
 
-- **One terminal:** `/workflow <task>`. The session becomes the principal. Once you
+- **One terminal:** `/crew <task>`. The session becomes the principal. Once you
   approve the start, it opens the engineer and QA itself, each in its own pane. Needs
   Claude Code's agent teams, which are experimental: see [Team mode](#team-mode-one-terminal).
 - **Three terminals:** one role command in each. Needs nothing extra.
 
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
-| `/workflow <task>` | Main session and team lead | The principal below, in team mode: it spawns the engineer and QA after you approve the start. | Fable |
-| `/workflow:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | Fable |
-| `/workflow:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
-| `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
-| `/workflow:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
-| `/workflow:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
-| `/workflow:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
+| `/crew <task>` | Main session and team lead | The principal below, in team mode: it spawns the engineer and QA after you approve the start. | any |
+| `/crew:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | any |
+| `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
+| `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
+| `/crew:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
+| `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
+| `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
 `<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
 the three sessions together. Use letters, digits, dot, dash and underscore.
@@ -56,14 +56,14 @@ Inside Claude Code:
 
 ```
 /plugin marketplace add hiennguyenle/workflow
-/plugin install workflow@hien-tools
+/plugin install crew@hien-tools
 ```
 
 Or from a shell:
 
 ```bash
 claude plugin marketplace add hiennguyenle/workflow
-claude plugin install workflow@hien-tools
+claude plugin install crew@hien-tools
 ```
 
 Then restart open sessions. The repository is private, so the machine needs git access
@@ -74,8 +74,37 @@ To update later:
 
 ```bash
 claude plugin marketplace update hien-tools
-claude plugin update workflow@hien-tools
+claude plugin update crew@hien-tools
 ```
+
+### Coming from `workflow` (0.13.0 or earlier)
+
+Until 0.13.0 the plugin was named `workflow` and its commands started with `/workflow`,
+right next to Claude Code's built-in `/workflows`. From 0.14.0 it is `crew`. To switch:
+
+1. Finish or stop the tasks that are running. A session started under the old name keeps
+   sending `[workflow]` notices, which the new plugin does not check, and a running team
+   cannot be carried over.
+2. Replace the plugin:
+
+   ```bash
+   claude plugin marketplace update hien-tools
+   claude plugin uninstall workflow@hien-tools
+   claude plugin install crew@hien-tools
+   ```
+
+3. Move the stored tasks and role records. Each line does nothing if the new folder
+   already exists:
+
+   ```bash
+   [ -e ~/.crew ] || mv ~/.workflow ~/.crew
+   [ -e ~/.claude/crew-roles ] || mv ~/.claude/workflow-roles ~/.claude/crew-roles
+   ```
+
+4. Restart open sessions.
+
+`WORKFLOW_HOME` and `WORKFLOW_DOCTOR_SETTINGS` are now `CREW_HOME` and
+`CREW_DOCTOR_SETTINGS`.
 
 ## Quick start
 
@@ -83,11 +112,11 @@ Open three terminals in your repo, in this order, all in the same permission mod
 
 ```bash
 # 1. the main session
-claude --model claude-fable-5-2     # then type: /workflow:principal-engineer battery-fix
+claude                              # then type: /crew:principal-engineer battery-fix
 # 2. the engineer
-claude --model claude-opus-5-5      # then type: /workflow:engineer battery-fix
+claude --model claude-opus-5-5      # then type: /crew:engineer battery-fix
 # 3. QA
-claude --model claude-opus-5-5      # then type: /workflow:qa battery-fix
+claude --model claude-opus-5-5      # then type: /crew:qa battery-fix
 ```
 
 1. In the principal's terminal, say what you want built and work out the plan with it.
@@ -106,12 +135,12 @@ Each role command names its session `<task>-<role>` (for example
 
 ## Team mode: one terminal
 
-First time on a machine, type `/workflow:doctor` in any Claude Code session. It checks
+First time on a machine, type `/crew:doctor` in any Claude Code session. It checks
 what team mode needs and sets up the settings after you confirm. Then:
 
 ```bash
 tmux                                  # a pane per role needs tmux (or iTerm2)
-claude --model claude-fable-5-2       # then type: /workflow battery-fix
+claude                                # then type: /crew battery-fix
 ```
 
 1. The session becomes the principal. Say what you want built and work out the plan
@@ -121,10 +150,10 @@ claude --model claude-fable-5-2       # then type: /workflow battery-fix
    pane of the same tmux window, and the flow runs as in the three-terminal way: same
    files, same gates, same reviews. Only the principal asks you anything.
 
-**What it needs** (`/workflow:doctor` checks all of this)
+**What it needs** (`/crew:doctor` checks all of this)
 
 - Agent teams switched on. They are experimental and off by default. With them off,
-  `/workflow <task>` stores nothing and points you at the doctor.
+  `/crew <task>` stores nothing and points you at the doctor.
 - `teammateMode` set for panes. Without it the engineer and QA run inside the
   principal's own terminal (in-process), which works but shows no panes.
 - tmux, or iTerm2 with the `it2` CLI, and `claude` started inside it.
@@ -145,9 +174,9 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the principal), `engineer`, `qa`.
-- `/workflow:standup` and `/workflow:cleanup` are typed in the principal's pane.
+- `/crew:standup` and `/crew:cleanup` are typed in the principal's pane.
 - A session keeps the way it started. A role command in a team principal's session is
-  refused, and so is `/workflow <task>` in a session that took a role command.
+  refused, and so is `/crew <task>` in a session that took a role command.
 - The principal is woken each time a teammate ends a turn, so it takes more turns.
 
 **Coming back**
@@ -212,7 +241,7 @@ README, CI configuration and the existing tests. The better those are, the bette
 Outside the repo, in your home folder:
 
 ```
-~/.workflow/<repo>/<task>/
+~/.crew/<repo>/<task>/
   sessions.md         which session holds which role, with its Claude session id
   plan.md             the task, its scope and the plan
   impl-checklist.md   the engineer's steps and the principal's verdicts
@@ -221,11 +250,11 @@ Outside the repo, in your home folder:
   questions-<role>.md the engineer's and QA's questions, with the principal's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the principal's summary of the latest standup
-~/.workflow/<repo>/repo.txt   the path of the repo this folder belongs to
+~/.crew/<repo>/repo.txt   the path of the repo this folder belongs to
 ```
 
 `<repo>` is the repo's folder name plus six characters that keep two repos with the
-same name apart, for example `~/.workflow/my-app-3fa9c1/battery-fix/`. Each session is
+same name apart, for example `~/.crew/my-app-3fa9c1/battery-fix/`. Each session is
 told the exact path when it takes its role, so you can also just ask it.
 
 Each line of `sessions.md` names one session:
@@ -246,7 +275,7 @@ What this gives you:
 - Nothing from a task shows up in `git status` or gets committed by accident.
 - Sessions in different git worktrees of one repo share the same task folder.
 - The files stay after the sessions are closed, until you run
-  [`/workflow:cleanup <task>`](#cleaning-up-a-task).
+  [`/crew:cleanup <task>`](#cleaning-up-a-task).
 
 What to know:
 
@@ -254,16 +283,16 @@ What to know:
   session to copy it in.
 - **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
   session asks once for access to the folder; allow it for the session, or start the
-  session with `claude --add-dir ~/.workflow`.
+  session with `claude --add-dir ~/.crew`.
 - Tasks started with plugin 0.5.0 or earlier kept their files in `docs/workflow/<task>/`
   inside the repo. They are not moved.
 
 Useful commands:
 
 ```bash
-ls ~/.workflow/*/                      # every task, per repo
-cat ~/.workflow/*/repo.txt             # which folder belongs to which repo
-cat ~/.workflow/my-app-3fa9c1/battery-fix/qa-report.md
+ls ~/.crew/*/                      # every task, per repo
+cat ~/.crew/*/repo.txt             # which folder belongs to which repo
+cat ~/.crew/my-app-3fa9c1/battery-fix/qa-report.md
 ```
 
 ## Coming back to a task
@@ -282,7 +311,7 @@ cat ~/.workflow/my-app-3fa9c1/battery-fix/qa-report.md
 When a task is finished and you no longer need its plan, checklists and report:
 
 ```
-/workflow:cleanup battery-fix
+/crew:cleanup battery-fix
 ```
 
 Type it in the principal's terminal, or in any session in the same repo that holds no
@@ -293,11 +322,11 @@ deletes nothing.
    task's status.
 2. It asks you once to confirm. Deletion cannot be undone. It tells you if the task
    does not look finished, or if one of its sessions is still open.
-3. After you confirm it deletes the task's folder under `~/.workflow/` and the plugin's
+3. After you confirm it deletes the task's folder under `~/.crew/` and the plugin's
    role records for that task. When it was the repo's last task, the repo's folder
-   under `~/.workflow/` goes too.
+   under `~/.crew/` goes too.
 
-`/workflow:cleanup` with no task name lists the tasks stored for the repo and deletes
+`/crew:cleanup` with no task name lists the tasks stored for the repo and deletes
 nothing.
 
 What it does not delete: anything in your repo, and the sessions' own conversation
@@ -313,7 +342,7 @@ tasks never talk to each other:
   `/clear` in a session and then the role command for the new task. A second role
   command in a session that still holds a role is refused.
 - A role session cannot message a session that belongs to another task, in any form.
-  The plugin blocks the send. Workflow notices are held tighter still: they go only to
+  The plugin blocks the send. Crew notices are held tighter still: they go only to
   the session listed for the role in the sender's own `sessions.md`, by short id.
 - If a notice for another task does arrive (for example from a stale `sessions.md`
   line), the receiving role does not act on it and tells you.
@@ -330,11 +359,11 @@ next. If that does not appear, look at the terminal it named.
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
 | Engineer or QA says "start the principal first" | It was opened before the principal | Open the principal; it finds them in `sessions.md` |
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the principal's terminal |
-| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/workflow:standup`](#standup-where-the-task-stands) in the principal's terminal |
+| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the principal's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
-| A role asks for permission to read `~/.workflow/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
+| A role asks for permission to read `~/.crew/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
-| A role warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
+| The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
 
 ## Only the principal asks you
@@ -368,7 +397,7 @@ the QA verdict stay where the flow puts them.
 Type this in the principal's terminal at any time:
 
 ```
-/workflow:standup
+/crew:standup
 ```
 
 It works like a daily standup. Every role reports its own work, and the principal
@@ -404,14 +433,14 @@ Checked by the plugin's hook, in code:
 
 - A role command without exactly one valid task name is refused.
 - A session keeps one role on one task, and the way it started (three terminals or a team).
-- `/workflow:doctor` changes only two keys of your settings file, only after you
+- `/crew:doctor` changes only two keys of your settings file, only after you
   confirm, and never from an engineer's or QA's session.
-- Team mode: `/workflow <task>` stores nothing while agent teams are off. The engineer
+- Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the principal is in plan mode, or a second time under a name that is on the team.
 - Team mode: a notice goes to the team name of the role it names, under the sender's
   own role. A teammate cannot open a question dialog to you.
-- A workflow notice can only be sent by a session that holds a role, for its own task,
+- A crew notice can only be sent by a session that holds a role, for its own task,
   under its own role, to the session its task lists for the target role, pointing at a
   file in its task folder.
 - A role session cannot send any message to a session listed for another task.
@@ -425,17 +454,18 @@ Followed by the roles from their instructions:
 - Acting only on notices for their own task from a session listed for it.
 - Never approving anything from a message. Only you approve the start.
 
-The full rules the roles read are in `workflow/RULES.md`.
+The full rules the roles read are in `crew/RULES.md`.
 
 ## Settings and limits
 
-- **Models:** a role does not switch the model. It warns once when the session runs a
-  different model from the one it expects.
+- **Models:** a role does not switch the model. The principal runs on whatever model
+  the session has. The engineer and QA warn once when their session runs a different
+  model from the one they expect.
 - **Permission mode:** use the same mode for all three sessions, never plan mode.
-- **`WORKFLOW_DOCTOR_SETTINGS`:** points `/workflow:doctor` at another settings file
+- **`CREW_DOCTOR_SETTINGS`:** points `/crew:doctor` at another settings file
   than `~/.claude/settings.json`. Meant for testing.
-- **`WORKFLOW_HOME`:** set this environment variable to keep task files somewhere
-  other than `~/.workflow`. It must be the same for all three sessions.
+- **`CREW_HOME`:** set this environment variable to keep task files somewhere
+  other than `~/.crew`. It must be the same for all three sessions.
 - **Session names:** the role command replaces any name you gave with `-n` or `/rename`.
 - **One machine:** the roles reach each other only on the same machine.
 - **Other skills:** a role may use other installed skills as its method. The role's
@@ -450,7 +480,7 @@ The full rules the roles read are in `workflow/RULES.md`.
 ## Developing the plugin
 
 ```
-workflow/
+crew/
   .claude-plugin/plugin.json
   RULES.md                          the shared rules, read by every role
   skills/<role>/SKILL.md            the three role texts
@@ -466,13 +496,13 @@ workflow/
 Run the tests:
 
 ```bash
-node --test workflow/hooks/role-hook.test.js
+node --test crew/hooks/role-hook.test.js
 ```
 
 Try a change without installing anything:
 
 ```bash
-claude --plugin-dir /path/to/this/repo/workflow
+claude --plugin-dir /path/to/this/repo/crew
 ```
 
 You can also add your clone as the marketplace
@@ -482,7 +512,7 @@ keep `main` checked out with a clean working tree, and edit on a branch only whi
 role session is running. A marketplace name can be added once, so use either the
 clone or the GitHub source for `hien-tools`, not both.
 
-To release a change: bump `version` in `workflow/.claude-plugin/plugin.json`, commit,
+To release a change: bump `version` in `crew/.claude-plugin/plugin.json`, commit,
 push, and run the two update commands from [Install](#install) on each machine.
 
 How the design was reached and what was tested live is in `docs/`.

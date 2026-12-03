@@ -8,9 +8,9 @@ const { ROLES, parseRoleCommand, statePath, taskDir, handle } = require('./role-
 
 // One shared config dir: later tests read state written by earlier ones, in file order.
 const env = {
-  CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-roles-')),
+  CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-roles-')),
   // Task folders live outside every repo; the tests point that home at a temp folder.
-  WORKFLOW_HOME: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-home-'))),
+  CREW_HOME: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-home-'))),
 };
 const stateOf = (id) => JSON.parse(fs.readFileSync(statePath(id, env)));
 const ups = (prompt, id = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: '/repo', prompt });
@@ -21,49 +21,49 @@ test('ROLES lists the three roles', () => {
 });
 
 test('parseRoleCommand reads role and task from a role command', () => {
-  assert.deepEqual(parseRoleCommand('/workflow:engineer battery-fix'), { role: 'engineer', task: 'battery-fix' });
-  assert.deepEqual(parseRoleCommand('/workflow:principal-engineer  a.b_c-1 '), { role: 'principal-engineer', task: 'a.b_c-1' });
+  assert.deepEqual(parseRoleCommand('/crew:engineer battery-fix'), { role: 'engineer', task: 'battery-fix' });
+  assert.deepEqual(parseRoleCommand('/crew:principal-engineer  a.b_c-1 '), { role: 'principal-engineer', task: 'a.b_c-1' });
 });
 
 test('parseRoleCommand gives a null task when the task is missing or invalid', () => {
-  assert.deepEqual(parseRoleCommand('/workflow:qa'), { role: 'qa', task: null });
-  assert.deepEqual(parseRoleCommand('/workflow:qa ../../etc'), { role: 'qa', task: null });
-  assert.deepEqual(parseRoleCommand('/workflow:qa ' + 'x'.repeat(65)), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa ../../etc'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa ' + 'x'.repeat(65)), { role: 'qa', task: null });
 });
 
 test('parseRoleCommand ignores prompts that are not a role command', () => {
-  assert.equal(parseRoleCommand('please run /workflow:qa x'), null);
-  assert.equal(parseRoleCommand('/workflow:designer x'), null);
-  assert.equal(parseRoleCommand('/workflow:qax demo'), null);
+  assert.equal(parseRoleCommand('please run /crew:qa x'), null);
+  assert.equal(parseRoleCommand('/crew:designer x'), null);
+  assert.equal(parseRoleCommand('/crew:qax demo'), null);
 });
 
 test('statePath refuses session ids that could escape the state folder', () => {
   assert.equal(statePath('../evil', env), null);
   assert.equal(statePath('', env), null);
-  assert.ok(statePath('abc-123', env).endsWith('/workflow-roles/abc-123.json'));
+  assert.ok(statePath('abc-123', env).endsWith('/crew-roles/abc-123.json'));
 });
 
 const titled = (out) => JSON.parse(out).hookSpecificOutput;
 
 test('a role command stores the role for the session and names it <task>-<role>', () => {
-  const out = titled(handle(ups('/workflow:engineer battery-fix'), env));
+  const out = titled(handle(ups('/crew:engineer battery-fix'), env));
   assert.equal(out.hookEventName, 'UserPromptSubmit');
   assert.equal(out.sessionTitle, 'battery-fix-engineer');
   const st = stateOf('s1');
   assert.deepEqual({ role: st.role, task: st.task, cwd: st.cwd }, { role: 'engineer', task: 'battery-fix', cwd: '/repo' });
   // The hook creates the task folder outside the repo and tells the session its exact path.
-  assert.ok(st.dir.startsWith(env.WORKFLOW_HOME + path.sep) && st.dir.endsWith(path.sep + 'battery-fix'), st.dir);
+  assert.ok(st.dir.startsWith(env.CREW_HOME + path.sep) && st.dir.endsWith(path.sep + 'battery-fix'), st.dir);
   assert.ok(fs.statSync(st.dir).isDirectory());
   assert.ok(out.additionalContext.includes(`Task folder: ${st.dir}`), out.additionalContext);
 });
 
 test('repeating the same role command keeps the stored role', () => {
-  assert.equal(titled(handle(ups('/workflow:engineer battery-fix'), env)).sessionTitle, 'battery-fix-engineer');
+  assert.equal(titled(handle(ups('/crew:engineer battery-fix'), env)).sessionTitle, 'battery-fix-engineer');
   assert.equal(JSON.parse(fs.readFileSync(statePath('s1', env))).role, 'engineer');
 });
 
 test('a session that holds a role cannot take another role or another task', () => {
-  for (const cmd of ['/workflow:qa battery-fix', '/workflow:engineer other-task']) {
+  for (const cmd of ['/crew:qa battery-fix', '/crew:engineer other-task']) {
     const out = JSON.parse(handle(ups(cmd), env));
     assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
     assert.match(out.hookSpecificOutput.additionalContext, /already holds the engineer role on task battery-fix/);
@@ -75,7 +75,7 @@ test('a session that holds a role cannot take another role or another task', () 
 });
 
 test('a role command without a task asks for a rerun and stores nothing', () => {
-  const out = JSON.parse(handle(ups('/workflow:qa', 's2'), env));
+  const out = JSON.parse(handle(ups('/crew:qa', 's2'), env));
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
   assert.match(out.hookSpecificOutput.additionalContext, /task name/i);
   assert.equal(out.hookSpecificOutput.sessionTitle, undefined);
@@ -84,7 +84,7 @@ test('a role command without a task asks for a rerun and stores nothing', () => 
 
 test('ordinary prompts and unsafe session ids produce nothing', () => {
   assert.equal(handle(ups('hello'), env), '');
-  assert.equal(handle(ups('/workflow:engineer x', '../evil'), env), '');
+  assert.equal(handle(ups('/crew:engineer x', '../evil'), env), '');
   assert.equal(fs.existsSync(path.join(env.CLAUDE_CONFIG_DIR, 'evil.json')), false);
 });
 
@@ -111,13 +111,13 @@ test('run as a script with bad stdin: exits 0 and prints nothing', () => {
 });
 
 test('parseRoleCommand rejects extra words after the task name', () => {
-  assert.deepEqual(parseRoleCommand('/workflow:qa fix the battery'), { role: 'qa', task: null });
-  assert.deepEqual(parseRoleCommand('/workflow:qa demo ../x'), { role: 'qa', task: null });
-  assert.deepEqual(parseRoleCommand('/workflow:qa demo\nand then some'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa fix the battery'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa demo ../x'), { role: 'qa', task: null });
+  assert.deepEqual(parseRoleCommand('/crew:qa demo\nand then some'), { role: 'qa', task: null });
 });
 
 test('a role command with extra words stores nothing and asks for a rerun', () => {
-  const out = JSON.parse(handle(ups('/workflow:engineer fix the battery', 's4'), env));
+  const out = JSON.parse(handle(ups('/crew:engineer fix the battery', 's4'), env));
   assert.match(out.hookSpecificOutput.additionalContext, /task name/i);
   assert.equal(fs.existsSync(statePath('s4', env)), false);
 });
@@ -153,7 +153,7 @@ test('run as a script with a valid payload: prints the restore JSON on stdout', 
     env: { ...process.env, CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR },
   });
   assert.equal(r.status, 0);
-  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /WORKFLOW ROLE ACTIVE/);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /CREW ROLE ACTIVE/);
 });
 
 const RULES_PATH = path.join(__dirname, '..', 'RULES.md');
@@ -161,12 +161,14 @@ const RULES_PATH = path.join(__dirname, '..', 'RULES.md');
 for (const role of ROLES) {
   test(`restored text for ${role} carries the role text and points at the shared rules`, () => {
     const id = `r-${role}`;
-    handle(ups(`/workflow:${role} demo`, id), env);
+    handle(ups(`/crew:${role} demo`, id), env);
     const text = JSON.parse(handle(ss('compact', id), env)).hookSpecificOutput.additionalContext;
-    assert.match(text, role === 'principal-engineer' ? /Expected model: Fable/ : /Expected model: Opus 5\.5/);
+    // The principal runs on whatever model the user chose: no model is expected of it.
+    if (role === 'principal-engineer') assert.ok(!/Expected model|Fable/.test(text), 'no model is asked of the principal');
+    else assert.match(text, /Expected model: Opus 5\.5/);
     assert.match(text, new RegExp(`You hold the ${role} role on task: demo`));
     assert.match(text, /standing instruction/, 'the act-on-a-notice instruction is in the role text itself');
-    assert.match(text, /\[workflow\] task=demo/);
+    assert.match(text, /\[crew\] task=demo/);
     assert.ok(text.includes(RULES_PATH), 'gives the absolute path of RULES.md');
     assert.match(text, /sessions\.md still names this session/, 'a resumed session may have a new short id');
     assert.ok(text.includes(`Task folder: ${stateOf(id).dir}`), 'the restore note gives the task folder path');
@@ -179,12 +181,12 @@ for (const role of ROLES) {
 
 test('RULES.md names every task file and covers other installed skills', () => {
   const rules = fs.readFileSync(RULES_PATH, 'utf8');
-  assert.match(rules, /^# Workflow rules$/m);
+  assert.match(rules, /^# Crew rules$/m);
   for (const f of ['sessions.md', 'plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) {
     assert.ok(rules.includes(f), `mentions ${f}`);
   }
   assert.match(rules, /Other installed skills/);
-  assert.match(rules, /~\/\.workflow\/<repo>\/<task>\//, 'the task folder is outside the repo');
+  assert.match(rules, /~\/\.crew\/<repo>\/<task>\//, 'the task folder is outside the repo');
   assert.match(rules, /Task folder:/, 'the path comes from the role command, not from the session working it out');
   assert.match(rules, /git -C <repo> diff/, 'the diff is taken from the repo top level, not the cwd');
   assert.match(rules, /git -C <repo> ls-files/);
@@ -242,12 +244,12 @@ test('the principal is the main session and nothing starts before the user appro
 // --- the task is the key: a notice may only go to the roles listed for the sender's own task ---
 
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' });
-const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo-')));
+const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-repo-')));
 git(repo, 'init', '-q');
 git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
 fs.mkdirSync(path.join(repo, 'src'));
 const join = (id, role, task, cwd = path.join(repo, 'src')) =>
-  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt: `/workflow:${role} ${task}` }, env);
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt: `/crew:${role} ${task}` }, env);
 join('ea', 'engineer', 'alpha');
 join('eg', 'engineer', 'gamma');
 const dirOf = (task) => path.join(path.dirname(stateOf('ea').dir), task);
@@ -259,7 +261,7 @@ roster('alpha', 'principal-engineer: pe:alpha [aaa111]\nengineer: engineer:alpha
 roster('beta', 'principal-engineer: pe:beta [eee555]\nqa: qa:beta [ddd444]\n');
 roster('gamma', 'engineer: engineer:gamma [fff666]\n');
 const notice = (task, from, to, file = path.join(dirOf(task), 'impl-checklist.md')) =>
-  `[workflow] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
+  `[crew] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
 const send = (to, message, id = 'ea', tool = 'SendMessage') =>
   handle({ hook_event_name: 'PreToolUse', tool_name: tool, session_id: id, cwd: path.join(repo, 'src'), tool_input: { to, message } }, env);
 const denied = (out, re) => {
@@ -301,15 +303,15 @@ test('a notice to a role that has not joined the task is blocked', () => {
   denied(send('qa:alpha [ccc333]', notice('gamma', 'engineer', 'qa'), 'eg'), /No qa has joined task gamma/);
 });
 
-test('a session without a workflow role cannot send a workflow notice', () => {
-  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa'), 'nobody'), /holds no workflow role/);
+test('a session without a crew role cannot send a crew notice', () => {
+  denied(send('qa:alpha [ccc333]', notice('alpha', 'engineer', 'qa'), 'nobody'), /holds no crew role/);
 });
 
-test('a malformed workflow header is blocked with the expected form', () => {
-  denied(send('qa:alpha [ccc333]', '[workflow] hello qa, please test'), /\[workflow\] task=<task> from=<role> to=<role>/);
+test('a malformed crew header is blocked with the expected form', () => {
+  denied(send('qa:alpha [ccc333]', '[crew] hello qa, please test'), /\[crew\] task=<task> from=<role> to=<role>/);
 });
 
-test('messages that are not workflow notices, and other tools, are left alone', () => {
+test('messages that are not crew notices, and other tools, are left alone', () => {
   assert.equal(send('anyone', 'hello there'), '');
   assert.equal(send('anyone', 'hello there', 'nobody'), '');
   assert.equal(send('qa:beta [ddd444]', notice('alpha', 'engineer', 'qa'), 'ea', 'Bash'), '');
@@ -329,7 +331,7 @@ test('a role session can still message its own team, and sessions that hold no r
 });
 
 test('tasks in another repo on the same machine are also off limits', () => {
-  const repo2 = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-repo2-'));
+  const repo2 = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-repo2-'));
   join('qd', 'qa', 'delta', repo2);
   assert.notEqual(path.dirname(stateOf('qd').dir), path.dirname(stateOf('ea').dir));
   fs.writeFileSync(path.join(stateOf('qd').dir, 'sessions.md'), 'qa: qa:delta [999aaa]\n');
@@ -385,14 +387,14 @@ test('the rules and role texts record the Claude session id in sessions.md', () 
   }
 });
 
-// --- /workflow:standup: the principal collects where every role stands; read-only ---
+// --- /crew:standup: the principal collects where every role stands; read-only ---
 
-const standup = (id, text = '/workflow:standup') =>
+const standup = (id, text = '/crew:standup') =>
   JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: text }, env)).hookSpecificOutput;
 // The ready-made notice the note gives for one role: its header line and the two lines after it.
 const standupNotice = (note, role) => {
   const lines = note.split('\n');
-  const at = lines.findIndex((l) => l.startsWith('[workflow]') && l.endsWith(`to=${role}`));
+  const at = lines.findIndex((l) => l.startsWith('[crew]') && l.endsWith(`to=${role}`));
   assert.ok(at >= 0, `no ready-made notice for ${role} in:\n${note}`);
   return lines.slice(at, at + 3).join('\n');
 };
@@ -400,15 +402,15 @@ join('pa', 'principal-engineer', 'alpha');
 join('pg', 'principal-engineer', 'gamma');
 
 test('standup is not a role: it stores nothing, renames nothing and creates no folder', () => {
-  assert.equal(parseRoleCommand('/workflow:standup'), null);
-  const homeBefore = fs.readdirSync(env.WORKFLOW_HOME).length;
+  assert.equal(parseRoleCommand('/crew:standup'), null);
+  const homeBefore = fs.readdirSync(env.CREW_HOME).length;
   const out = standup('standup-without-role');
   assert.equal(out.sessionTitle, undefined);
   assert.equal(fs.existsSync(statePath('standup-without-role', env)), false);
-  assert.equal(fs.readdirSync(env.WORKFLOW_HOME).length, homeBefore);
-  assert.match(out.additionalContext, /^WORKFLOW STANDUP: this session holds no workflow role/);
+  assert.equal(fs.readdirSync(env.CREW_HOME).length, homeBefore);
+  assert.match(out.additionalContext, /^CREW STANDUP: this session holds no crew role/);
   assert.match(out.additionalContext, /Send nothing/);
-  assert.ok(!out.additionalContext.includes('[workflow] task='), 'no notice to send');
+  assert.ok(!out.additionalContext.includes('[crew] task='), 'no notice to send');
 });
 
 test('standup gives the principal each role\'s address, file and a ready-made notice that passes the guard', () => {
@@ -418,7 +420,7 @@ test('standup gives the principal each role\'s address, file and a ready-made no
   const dir = dirOf('alpha');
   assert.equal(out.sessionTitle, undefined);
   assert.equal(JSON.stringify(stateOf('pa')), before);
-  assert.match(note, /^WORKFLOW STANDUP for task alpha\. This session holds the principal-engineer role\./);
+  assert.match(note, /^CREW STANDUP for task alpha\. This session holds the principal-engineer role\./);
   assert.ok(note.includes(`Task folder: ${dir}`), note);
   assert.ok(note.includes(`Your own report: ${path.join(dir, 'standup-principal-engineer.md')}`), note);
   assert.ok(note.includes(`Summary: ${path.join(dir, 'standup.md')}`), note);
@@ -435,15 +437,15 @@ test('standup gives the principal each role\'s address, file and a ready-made no
 
 test('a standup report to the principal and the principal\'s summary pointer pass the guard', () => {
   const dir = dirOf('alpha');
-  const report = `[workflow] task=alpha from=engineer to=principal-engineer\nfile: ${path.join(dir, 'standup-engineer.md')}\nask: standup report: checklist approved, 2 of 5 steps done`;
+  const report = `[crew] task=alpha from=engineer to=principal-engineer\nfile: ${path.join(dir, 'standup-engineer.md')}\nask: standup report: checklist approved, 2 of 5 steps done`;
   assert.equal(send('pe:alpha [aaa111]', report), '');
-  const summary = `[workflow] task=alpha from=principal-engineer to=qa\nfile: ${path.join(dir, 'standup.md')}\nask: standup summary: read it, no reply`;
+  const summary = `[crew] task=alpha from=principal-engineer to=qa\nfile: ${path.join(dir, 'standup.md')}\nask: standup summary: read it, no reply`;
   assert.equal(send('qa:alpha [ccc333]', summary, 'pa'), '');
 });
 
 test('standup says which roles have not joined, and that the principal has no line yet', () => {
   const note = standup('pg').additionalContext;
-  assert.match(note, /qa: not joined.*\/workflow:qa gamma/);
+  assert.match(note, /qa: not joined.*\/crew:qa gamma/);
   assert.match(note, /You have no line in sessions\.md/);
   assert.ok(note.includes('"engineer:gamma [fff666]"'), note);
   assert.ok(!note.includes('to=qa'), note);
@@ -451,17 +453,17 @@ test('standup says which roles have not joined, and that the principal has no li
 
 test('standup is held in the principal\'s terminal only, and for the session\'s own task only', () => {
   const eng = standup('ea').additionalContext;
-  assert.match(eng, /^WORKFLOW STANDUP: this session holds the engineer role on task alpha\. The standup is held by the principal/);
+  assert.match(eng, /^CREW STANDUP: this session holds the engineer role on task alpha\. The standup is held by the principal/);
   assert.match(eng, /Send nothing/);
-  assert.ok(!eng.includes('[workflow] task='), eng);
-  assert.match(standup('pa', '/workflow:standup alpha').additionalContext, /^WORKFLOW STANDUP for task alpha/);
-  const other = standup('pa', '/workflow:standup beta').additionalContext;
+  assert.ok(!eng.includes('[crew] task='), eng);
+  assert.match(standup('pa', '/crew:standup alpha').additionalContext, /^CREW STANDUP for task alpha/);
+  const other = standup('pa', '/crew:standup beta').additionalContext;
   assert.match(other, /holds a standup only for that task/);
-  assert.ok(!other.includes('[workflow] task=') && !other.includes('ddd444'), other);
+  assert.ok(!other.includes('[crew] task=') && !other.includes('ddd444'), other);
 });
 
 test('the old ping command is gone', () => {
-  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: repo, prompt: '/workflow:ping' }, env), '');
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: repo, prompt: '/crew:ping' }, env), '');
   assert.equal(fs.existsSync(path.join(__dirname, '..', 'skills', 'ping')), false);
   for (const f of ['RULES.md', 'skills/standup/SKILL.md', '../README.md', ...ROLES.map((r) => `skills/${r}/SKILL.md`)]) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /\bping\b/i, f);
@@ -472,7 +474,7 @@ test('the standup skill, the rules and the role texts agree, and a standup start
   const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'standup', 'SKILL.md'), 'utf8');
   assert.match(text, /^name: standup$/m);
   assert.match(text, /disable-model-invocation: true/);
-  assert.match(text, /WORKFLOW STANDUP/);
+  assert.match(text, /CREW STANDUP/);
   assert.match(text, /session-listing tool/);
   assert.match(text, /Never pick a session with a similar name/);
   assert.match(text, /open no dialog/);
@@ -494,7 +496,7 @@ test('the standup skill, the rules and the role texts agree, and a standup start
     assert.match(skill, /starts no step/, role);
   }
   const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
-  assert.match(readme, /\/workflow:standup/);
+  assert.match(readme, /\/crew:standup/);
 });
 
 test('every restore note still fits under the 10,000 character cap', () => {
@@ -532,9 +534,9 @@ test('the principal, and a session without a role, keep the question dialog', ()
 
 test('a question to the principal and its answer pass the guard', () => {
   const file = path.join(dirOf('alpha'), 'questions-engineer.md');
-  const question = `[workflow] task=alpha from=engineer to=principal-engineer\nfile: ${file}\nask: question 1: answer it in this file`;
+  const question = `[crew] task=alpha from=engineer to=principal-engineer\nfile: ${file}\nask: question 1: answer it in this file`;
   assert.equal(send('pe:alpha [aaa111]', question), '');
-  const answer = `[workflow] task=alpha from=principal-engineer to=engineer\nfile: ${file}\nask: answer 1: read it and carry on`;
+  const answer = `[crew] task=alpha from=principal-engineer to=engineer\nfile: ${file}\nask: answer 1: read it and carry on`;
   assert.equal(send('engineer:alpha [bbb222]', answer, 'pa'), '');
 });
 
@@ -579,14 +581,14 @@ test('the rules and role texts make the task name the key', () => {
 });
 
 test('every role gets its own session name, and the rules use that form', () => {
-  assert.equal(titled(handle(ups('/workflow:principal-engineer a.b_c-1', 'n1'), env)).sessionTitle, 'a.b_c-1-principal-engineer');
-  assert.equal(titled(handle(ups('/workflow:qa a.b_c-1', 'n2'), env)).sessionTitle, 'a.b_c-1-qa');
+  assert.equal(titled(handle(ups('/crew:principal-engineer a.b_c-1', 'n1'), env)).sessionTitle, 'a.b_c-1-principal-engineer');
+  assert.equal(titled(handle(ups('/crew:qa a.b_c-1', 'n2'), env)).sessionTitle, 'a.b_c-1-qa');
   const rules = fs.readFileSync(RULES_PATH, 'utf8');
   assert.match(rules, /battery-fix-engineer \[c7a48d\]/);
   assert.ok(!/\/rename/.test(rules), 'no manual rename step is left in the rules');
 });
 
-// --- task files live outside the repo, in ~/.workflow/<repo>/<task>/ ---
+// --- task files live outside the repo, in ~/.crew/<repo>/<task>/ ---
 
 test('one repo gives one task folder, from a subfolder and from a linked worktree alike', () => {
   const wt = path.join(path.dirname(repo), path.basename(repo) + '-wt');
@@ -597,7 +599,7 @@ test('one repo gives one task folder, from a subfolder and from a linked worktre
   const dir = stateOf('t1').dir;
   assert.equal(stateOf('t2').dir, dir);
   assert.equal(stateOf('t3').dir, dir);
-  assert.ok(dir.startsWith(env.WORKFLOW_HOME + path.sep));
+  assert.ok(dir.startsWith(env.CREW_HOME + path.sep));
   assert.ok(!dir.startsWith(repo + path.sep), 'not inside the repo');
   assert.ok(path.basename(path.dirname(dir)).startsWith(path.basename(repo) + '-'), 'the repo folder name is readable');
   assert.equal(fs.readFileSync(path.join(path.dirname(dir), 'repo.txt'), 'utf8').trim(), repo);
@@ -619,11 +621,18 @@ test('the restored text names the task folder, also for a state saved before 0.6
   assert.ok(again.includes(`Task folder: ${stateOf('t1').dir}`));
 });
 
-test('a stored task folder outside the workflow home is not trusted', () => {
+test('a stored task folder outside the crew home is not trusted', () => {
   fs.writeFileSync(statePath('t9', env), JSON.stringify({ role: 'qa', task: 'shared', cwd: repo, dir: '/etc' }));
   const text = JSON.parse(handle(ss('resume', 't9'), env)).hookSpecificOutput.additionalContext;
   assert.ok(!text.includes('Task folder: /etc'));
   assert.ok(text.includes(`Task folder: ${stateOf('t1').dir}`));
+});
+
+test('a role record from before the rename (folder under ~/.workflow) resolves to the same task under the crew home', () => {
+  const old = path.join(os.tmpdir(), '.workflow', path.basename(path.dirname(stateOf('t1').dir)), 'shared');
+  fs.writeFileSync(statePath('t8', env), JSON.stringify({ role: 'qa', task: 'shared', cwd: repo, dir: old }));
+  const text = JSON.parse(handle(ss('resume', 't8'), env)).hookSpecificOutput.additionalContext;
+  assert.ok(text.includes(`Task folder: ${stateOf('t1').dir}`) && !text.includes(old), text.slice(0, 300));
 });
 
 test('no text still points at a task folder inside the repo', () => {
@@ -631,13 +640,13 @@ test('no text still points at a task folder inside the repo', () => {
   for (const t of texts) assert.ok(!t.includes('docs/workflow'), 'docs/workflow is gone');
 });
 
-// --- /workflow:cleanup <task>: delete a task's files, after showing them ---
+// --- /crew:cleanup <task>: delete a task's files, after showing them ---
 
 const cleanup = require('./cleanup.js');
 const CLEANUP_JS = path.join(__dirname, 'cleanup.js');
 const runCleanup = (...args) =>
   spawnSync(process.execPath, [CLEANUP_JS, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
-const crepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-clean-')));
+const crepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-clean-')));
 git(crepo, 'init', '-q');
 join('c1', 'principal-engineer', 'done-task', crepo);
 join('c2', 'engineer', 'done-task', crepo);
@@ -650,15 +659,15 @@ const cleanupPrompt = (text, id = 'cx') =>
   handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: crepo, prompt: text }, env);
 
 test('cleanup is not a role: it stores nothing and renames nothing', () => {
-  assert.equal(parseRoleCommand('/workflow:cleanup done-task'), null);
-  const out = JSON.parse(cleanupPrompt('/workflow:cleanup done-task')).hookSpecificOutput;
+  assert.equal(parseRoleCommand('/crew:cleanup done-task'), null);
+  const out = JSON.parse(cleanupPrompt('/crew:cleanup done-task')).hookSpecificOutput;
   assert.equal(out.sessionTitle, undefined);
   assert.equal(fs.existsSync(statePath('cx', env)), false);
 });
 
 test('the cleanup command shows what exists and the exact delete command, and deletes nothing', () => {
-  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task')).hookSpecificOutput.additionalContext;
-  assert.match(note, /^WORKFLOW CLEANUP/);
+  const note = JSON.parse(cleanupPrompt('/crew:cleanup done-task')).hookSpecificOutput.additionalContext;
+  assert.match(note, /^CREW CLEANUP/);
   assert.ok(note.includes(doneDir));
   assert.match(note, /plan\.md/);
   assert.match(note, /qa-report\.md/);
@@ -669,7 +678,7 @@ test('the cleanup command shows what exists and the exact delete command, and de
 });
 
 test('cleanup with no task lists this repo\'s tasks and gives no delete command', () => {
-  const note = JSON.parse(cleanupPrompt('/workflow:cleanup')).hookSpecificOutput.additionalContext;
+  const note = JSON.parse(cleanupPrompt('/crew:cleanup')).hookSpecificOutput.additionalContext;
   assert.match(note, /done-task/);
   assert.match(note, /keep-task/);
   assert.ok(!note.includes('--delete'));
@@ -677,10 +686,10 @@ test('cleanup with no task lists this repo\'s tasks and gives no delete command'
 
 test('cleanup refuses a task name that is not a plain name, and an unknown task', () => {
   for (const bad of ['../keep-task', 'done-task extra', '/etc']) {
-    const note = JSON.parse(cleanupPrompt(`/workflow:cleanup ${bad}`)).hookSpecificOutput.additionalContext;
+    const note = JSON.parse(cleanupPrompt(`/crew:cleanup ${bad}`)).hookSpecificOutput.additionalContext;
     assert.ok(!note.includes('--delete'), bad);
   }
-  const none = JSON.parse(cleanupPrompt('/workflow:cleanup never-existed')).hookSpecificOutput.additionalContext;
+  const none = JSON.parse(cleanupPrompt('/crew:cleanup never-existed')).hookSpecificOutput.additionalContext;
   assert.match(none, /Nothing to clean up/);
   assert.ok(!none.includes('--delete'));
   assert.equal(runCleanup('--cwd', crepo, '../keep-task', '--delete').status, 1);
@@ -688,15 +697,15 @@ test('cleanup refuses a task name that is not a plain name, and an unknown task'
 });
 
 test('a principal that holds a role on the task is told so', () => {
-  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', 'c1')).hookSpecificOutput.additionalContext;
+  const note = JSON.parse(cleanupPrompt('/crew:cleanup done-task', 'c1')).hookSpecificOutput.additionalContext;
   assert.match(note, /This session holds the principal-engineer role on this task/);
   assert.ok(note.includes('--delete'));
 });
 
 test('cleanup offers no delete command in an engineer or QA terminal, which cannot ask the user', () => {
   for (const id of ['c2', 'c3']) {
-    const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', id)).hookSpecificOutput.additionalContext;
-    assert.match(note, /^WORKFLOW CLEANUP/);
+    const note = JSON.parse(cleanupPrompt('/crew:cleanup done-task', id)).hookSpecificOutput.additionalContext;
+    assert.match(note, /^CREW CLEANUP/);
     assert.match(note, /Delete nothing/);
     assert.match(note, /principal's terminal/);
     assert.ok(!note.includes('--delete'), note);
@@ -726,13 +735,13 @@ test('deleting the last task of a repo removes the repo\'s folder too', () => {
   const repoDir = path.dirname(keepDir);
   assert.equal(runCleanup('--cwd', crepo, 'keep-task', '--delete').status, 0);
   assert.equal(fs.existsSync(repoDir), false);
-  assert.ok(fs.existsSync(env.WORKFLOW_HOME), 'the workflow home itself stays');
+  assert.ok(fs.existsSync(env.CREW_HOME), 'the crew home itself stays');
 });
 
 test('the cleanup skill asks before deleting and never deletes by hand', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'cleanup', 'SKILL.md'), 'utf8');
   assert.match(text, /disable-model-invocation: true/);
-  assert.match(text, /WORKFLOW CLEANUP/);
+  assert.match(text, /CREW CLEANUP/);
   assert.match(text, /confirm/i);
   assert.match(text, /cannot be undone/);
   assert.match(text, /never .*`rm`|do not delete .* by hand/i);
@@ -740,14 +749,14 @@ test('the cleanup skill asks before deleting and never deletes by hand', () => {
 
 test('the principal tells the user how to clean the task up at the end', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'principal-engineer', 'SKILL.md'), 'utf8');
-  assert.match(text, /\/workflow:cleanup \$ARGUMENTS/);
+  assert.match(text, /\/crew:cleanup \$ARGUMENTS/);
 });
 
-// --- team mode: /workflow <task> makes one session the principal of an agent team ---
+// --- team mode: /crew <task> makes one session the principal of an agent team ---
 
 const { parseTeamCommand } = require('./role-hook.js');
 const tenv = { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' };
-const trepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-team-')));
+const trepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-team-')));
 git(trepo, 'init', '-q');
 const TP = '11111111-aaaa-4bbb-8ccc-000000000001'; // the team principal of task tango
 const ctx = (out) => JSON.parse(out).hookSpecificOutput;
@@ -755,7 +764,7 @@ const tprompt = (prompt, id = TP, e = tenv, extra = {}) =>
   handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: trepo, prompt, ...extra }, e);
 const plugin = (...parts) => path.join(__dirname, '..', ...parts);
 // A teammate in its own pane has its own session id; an in-process one shares the principal's.
-const mateSplit = (role) => ({ session_id: `2222222${role === 'qa' ? 2 : 1}-aaaa-4bbb-8ccc-000000000002`, agent_type: `workflow:${role}` });
+const mateSplit = (role) => ({ session_id: `2222222${role === 'qa' ? 2 : 1}-aaaa-4bbb-8ccc-000000000002`, agent_type: `crew:${role}` });
 const mateIn = (role) => ({ session_id: TP, agent_id: `a${role}-0123456789abcdef`, agent_type: role });
 const lead = { session_id: TP };
 const pre = (tool, who, tool_input, extra = {}) =>
@@ -763,17 +772,17 @@ const pre = (tool, who, tool_input, extra = {}) =>
 const tdir = () => stateOf(TP).dir;
 
 test('parseTeamCommand reads the bare command and the namespaced one, and nothing else', () => {
-  assert.deepEqual(parseTeamCommand('/workflow tango'), { task: 'tango' });
-  assert.deepEqual(parseTeamCommand('/workflow:workflow  tango '), { task: 'tango' });
-  assert.deepEqual(parseTeamCommand('/workflow'), { task: null });
-  assert.deepEqual(parseTeamCommand('/workflow two words'), { task: null });
-  for (const p of ['/workflow:engineer x', '/workflow:standup', '/workflow:cleanup x', '/workflows x', '/workflow:workflow-x y', 'run /workflow x']) {
+  assert.deepEqual(parseTeamCommand('/crew tango'), { task: 'tango' });
+  assert.deepEqual(parseTeamCommand('/crew:crew  tango '), { task: 'tango' });
+  assert.deepEqual(parseTeamCommand('/crew'), { task: null });
+  assert.deepEqual(parseTeamCommand('/crew two words'), { task: null });
+  for (const p of ['/crew:engineer x', '/crew:standup', '/crew:cleanup x', '/crews x', '/crew:crew-x y', 'run /crew x']) {
     assert.equal(parseTeamCommand(p), null, p);
   }
 });
 
 test('the team command makes the session the principal of a team and hands over both spawn requests', () => {
-  const out = ctx(tprompt('/workflow tango'));
+  const out = ctx(tprompt('/crew tango'));
   assert.equal(out.sessionTitle, 'tango-principal-engineer');
   const st = stateOf(TP);
   assert.deepEqual({ role: st.role, task: st.task, mode: st.mode }, { role: 'principal-engineer', task: 'tango', mode: 'team' });
@@ -786,8 +795,8 @@ test('the team command makes the session the principal of a team and hands over 
     plugin('skills', 'principal-engineer', 'SKILL.md'),
     plugin('skills', 'engineer', 'SKILL.md'),
     plugin('skills', 'qa', 'SKILL.md'),
-    'name "engineer", subagent_type "workflow:engineer"',
-    'name "qa", subagent_type "workflow:qa"',
+    'name "engineer", subagent_type "crew:engineer"',
+    'name "qa", subagent_type "crew:qa"',
     'Start: approved by the user',
     'team-lead',
   ]) {
@@ -803,9 +812,9 @@ test('the team command makes the session the principal of a team and hands over 
 test('with agent teams off the team command stores nothing and says how to switch them on', () => {
   const id = '33333333-aaaa-4bbb-8ccc-000000000003';
   for (const e of [env, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' }]) {
-    const out = ctx(tprompt('/workflow offtask', id, e));
+    const out = ctx(tprompt('/crew offtask', id, e));
     assert.match(out.additionalContext, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/);
-    assert.match(out.additionalContext, /\/workflow:principal-engineer offtask/);
+    assert.match(out.additionalContext, /\/crew:principal-engineer offtask/);
     assert.match(out.additionalContext, /Do not take the role/);
     assert.equal(out.sessionTitle, undefined);
     assert.equal(fs.existsSync(statePath(id, env)), false);
@@ -815,16 +824,16 @@ test('with agent teams off the team command stores nothing and says how to switc
 
 test('the team command without a valid task name stores nothing', () => {
   const id = '44444444-aaaa-4bbb-8ccc-000000000004';
-  for (const p of ['/workflow', '/workflow ../x', '/workflow:workflow']) {
+  for (const p of ['/crew', '/crew ../x', '/crew:crew']) {
     const out = ctx(tprompt(p, id));
     assert.match(out.additionalContext, /task name/i);
-    assert.match(out.additionalContext, /\/workflow <task>/);
+    assert.match(out.additionalContext, /\/crew <task>/);
     assert.equal(fs.existsSync(statePath(id, env)), false);
   }
 });
 
 test('a session keeps the way it started: a role command cannot drop team mode, nor the team command add it', () => {
-  for (const p of ['/workflow:principal-engineer tango', '/workflow other', '/workflow:engineer tango']) {
+  for (const p of ['/crew:principal-engineer tango', '/crew other', '/crew:engineer tango']) {
     const out = ctx(tprompt(p));
     assert.match(out.additionalContext, /already holds the principal-engineer role on task tango/, p);
     assert.match(out.additionalContext, /team/, p);
@@ -833,12 +842,12 @@ test('a session keeps the way it started: a role command cannot drop team mode, 
     assert.equal(stateOf(TP).task, 'tango', p);
   }
   // 'pa' took the principal role on alpha with the three-terminal command.
-  const out = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: path.join(repo, 'src'), prompt: '/workflow alpha' }, tenv));
+  const out = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: path.join(repo, 'src'), prompt: '/crew alpha' }, tenv));
   assert.match(out.additionalContext, /already holds the principal-engineer role on task alpha/);
   assert.equal(out.sessionTitle, undefined);
   assert.equal(stateOf('pa').mode, undefined);
   // The very same command again is accepted and keeps the mode.
-  assert.equal(ctx(tprompt('/workflow tango')).sessionTitle, 'tango-principal-engineer');
+  assert.equal(ctx(tprompt('/crew tango')).sessionTitle, 'tango-principal-engineer');
   assert.equal(stateOf(TP).mode, 'team');
 });
 
@@ -853,22 +862,22 @@ test('the question dialog is denied to a teammate, in a pane or in-process, and 
   assert.ok(JSON.parse(inproc).hookSpecificOutput.permissionDecisionReason.includes(path.join(tdir(), 'questions-qa.md')));
   assert.equal(pre('AskUserQuestion', lead, {}), '');
   // An ordinary subagent of that type in a three-terminal session is no teammate: nothing changes there.
-  assert.equal(pre('AskUserQuestion', { session_id: 'pa', agent_id: 'a1b2c3', agent_type: 'workflow:engineer' }, {}), '');
+  assert.equal(pre('AskUserQuestion', { session_id: 'pa', agent_id: 'a1b2c3', agent_type: 'crew:engineer' }, {}), '');
 });
 
 test('nothing is restored into a teammate, even one that carries the principal\'s session id', () => {
   const start = (who, source) => handle({ hook_event_name: 'SessionStart', source, ...who }, tenv);
   for (const source of ['resume', 'compact']) {
     assert.equal(start(mateIn('engineer'), source), '');
-    assert.equal(start({ session_id: TP, agent_type: 'workflow:qa' }, source), '');
+    assert.equal(start({ session_id: TP, agent_type: 'crew:qa' }, source), '');
     assert.equal(start(mateSplit('engineer'), source), '');
     assert.notEqual(start(lead, source), '');
   }
 });
 
-test('a workflow command typed in a teammate\'s pane stores nothing and points at the principal\'s pane', () => {
+test('a crew command typed in a teammate\'s pane stores nothing and points at the principal\'s pane', () => {
   const who = mateSplit('engineer');
-  for (const p of ['/workflow:engineer tango', '/workflow tango', '/workflow:cleanup tango', '/workflow:standup', '/workflow:doctor']) {
+  for (const p of ['/crew:engineer tango', '/crew tango', '/crew:cleanup tango', '/crew:standup', '/crew:doctor']) {
     const out = ctx(tprompt(p, who.session_id, tenv, { agent_type: who.agent_type }));
     assert.match(out.additionalContext, /engineer teammate/, p);
     assert.match(out.additionalContext, /principal's pane/, p);
@@ -889,36 +898,36 @@ const teamFile = (names) => {
 };
 
 test('no engineer or QA is spawned before the user approved the start', () => {
-  denied(spawn('engineer', 'workflow:engineer'), /Start: approved by the user/);
+  denied(spawn('engineer', 'crew:engineer'), /Start: approved by the user/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\nThe plan says "Start: approved by the user" comes later.\n');
-  denied(spawn('engineer', 'workflow:engineer'), /Start: approved by the user/);
-  denied(spawn('qa', 'workflow:qa'), /Start: approved by the user/);
+  denied(spawn('engineer', 'crew:engineer'), /Start: approved by the user/);
+  denied(spawn('qa', 'crew:qa'), /Start: approved by the user/);
   // Only the first line counts: the same words alone on a later line (an example, a quote) approve nothing.
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\n```\nStart: approved by the user\n```\n');
-  denied(spawn('engineer', 'workflow:engineer'), /first line/);
+  denied(spawn('engineer', 'crew:engineer'), /first line/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), '# Plan\nStart: approved by the user\n');
-  denied(spawn('engineer', 'workflow:engineer'), /first line/);
+  denied(spawn('engineer', 'crew:engineer'), /first line/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: approved by the user\nBase commit: none\n');
-  assert.equal(spawn('engineer', 'workflow:engineer'), '');
-  assert.equal(spawn('qa', 'workflow:qa'), '');
+  assert.equal(spawn('engineer', 'crew:engineer'), '');
+  assert.equal(spawn('qa', 'crew:qa'), '');
 });
 
 test('a spawn is refused in plan mode, and when name and agent type do not pair up', () => {
-  denied(spawn('engineer', 'workflow:engineer', { permission_mode: 'plan' }), /plan mode/);
-  for (const [name, type] of [['engineer', 'workflow:qa'], ['engineer', 'general-purpose'], ['helper', 'workflow:engineer'], [undefined, 'workflow:qa'], ['engineer-2', 'workflow:engineer'], ['qa', undefined]]) {
-    denied(spawn(name, type), /name "(engineer|qa)", subagent_type "workflow:\1"/);
+  denied(spawn('engineer', 'crew:engineer', { permission_mode: 'plan' }), /plan mode/);
+  for (const [name, type] of [['engineer', 'crew:qa'], ['engineer', 'general-purpose'], ['helper', 'crew:engineer'], [undefined, 'crew:qa'], ['engineer-2', 'crew:engineer'], ['qa', undefined]]) {
+    denied(spawn(name, type), /name "(engineer|qa)", subagent_type "crew:\1"/);
   }
 });
 
 test('a role that is already on the team is not spawned a second time', () => {
   teamFile(['team-lead', 'engineer']);
-  denied(spawn('engineer', 'workflow:engineer'), /already on the team/);
+  denied(spawn('engineer', 'crew:engineer'), /already on the team/);
   // A dead teammate stays listed: the refusal says how to clear it.
-  denied(spawn('engineer', 'workflow:engineer'), /TaskStop/);
-  assert.equal(spawn('qa', 'workflow:qa'), '');
+  denied(spawn('engineer', 'crew:engineer'), /TaskStop/);
+  assert.equal(spawn('qa', 'crew:qa'), '');
   // After a resume the team file lists the lead only: the first respawn is allowed.
   teamFile(['team-lead']);
-  assert.equal(spawn('engineer', 'workflow:engineer'), '');
+  assert.equal(spawn('engineer', 'crew:engineer'), '');
 });
 
 test('the spawn gate leaves other agents, teammates\' own calls and other sessions alone', () => {
@@ -929,11 +938,11 @@ test('the spawn gate leaves other agents, teammates\' own calls and other sessio
   assert.equal(spawn('helper', 'Explore', {}, mateIn('qa')), '');
   assert.equal(spawn(undefined, 'general-purpose', {}, mateSplit('engineer')), '');
   for (const who of [mateIn('qa'), mateSplit('qa'), mateSplit('engineer')]) {
-    denied(spawn('engineer', 'workflow:engineer', {}, who), /Only the principal spawns/);
-    denied(spawn(undefined, 'workflow:qa', {}, who), /Only the principal spawns/);
+    denied(spawn('engineer', 'crew:engineer', {}, who), /Only the principal spawns/);
+    denied(spawn(undefined, 'crew:qa', {}, who), /Only the principal spawns/);
   }
-  assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'pa' }), '');
-  assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'nobody' }), '');
+  assert.equal(spawn('engineer', 'crew:engineer', {}, { session_id: 'pa' }), '');
+  assert.equal(spawn('engineer', 'crew:engineer', {}, { session_id: 'nobody' }), '');
 });
 
 test('hooks.json also runs the hook before the Agent tool', () => {
@@ -945,7 +954,7 @@ test('hooks.json also runs the hook before the Agent tool', () => {
 
 const tsend = (who, to, message) => pre('SendMessage', who, { to, message });
 const tnotice = (from, to, file = path.join(tdir(), 'plan.md'), task = 'tango') =>
-  `[workflow] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
+  `[crew] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
 
 test('the team principal\'s notices go to engineer and qa by name, with no sessions.md', () => {
   assert.equal(fs.existsSync(path.join(tdir(), 'sessions.md')), false);
@@ -957,7 +966,7 @@ test('the team principal\'s notices go to engineer and qa by name, with no sessi
   denied(tsend(lead, 'engineer', tnotice('engineer', 'qa')), /from=principal-engineer/);
   denied(tsend(lead, 'engineer', tnotice('principal-engineer', 'engineer', '/etc/passwd')), /inside/);
   denied(tsend(lead, 'team-lead', tnotice('principal-engineer', 'principal-engineer')), /engineer or qa/);
-  denied(tsend(lead, 'engineer', '[workflow] hello'), /A workflow notice starts with the line/);
+  denied(tsend(lead, 'engineer', '[crew] hello'), /A crew notice starts with the line/);
 });
 
 test('a teammate\'s notices carry its own role and go to the target role\'s team name', () => {
@@ -969,7 +978,7 @@ test('a teammate\'s notices carry its own role and go to the target role\'s team
     denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'principal-engineer')), /"team-lead"/);
     denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer"/);
     denied(tsend(mate('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
-    denied(tsend(mate('qa'), 'team-lead', '[workflow] done'), /A workflow notice starts with the line/);
+    denied(tsend(mate('qa'), 'team-lead', '[crew] done'), /A crew notice starts with the line/);
     // Seen live: a teammate puts the team name in the header. The refusal gives the right line.
     denied(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'team-lead')), /to=principal-engineer/);
   }
@@ -988,13 +997,13 @@ test('plain messages pass inside a team, and the block on other tasks\' sessions
   denied(tsend(mateIn('qa'), 'pe:beta [eee555]', 'hello'), /Tasks do not message each other/);
   assert.equal(tsend(mateSplit('engineer'), 'some-other-session [zzz999]', 'hello'), '');
   // An ordinary subagent of the principal is not the principal: it sends no notices.
-  denied(tsend({ session_id: TP, agent_id: 'a1b2c3', agent_type: 'Explore' }, 'engineer', tnotice('principal-engineer', 'engineer')), /cannot send a workflow notice/);
+  denied(tsend({ session_id: TP, agent_id: 'a1b2c3', agent_type: 'Explore' }, 'engineer', tnotice('principal-engineer', 'engineer')), /cannot send a crew notice/);
 });
 
 test('the standup note for a team principal goes by team names and says who is not spawned', () => {
   teamFile(['team-lead', 'engineer']);
-  const note = ctx(tprompt('/workflow:standup')).additionalContext;
-  assert.match(note, /WORKFLOW STANDUP for task tango/);
+  const note = ctx(tprompt('/crew:standup')).additionalContext;
+  assert.match(note, /CREW STANDUP for task tango/);
   assert.match(note, /"team-lead"/);
   assert.match(note, /engineer: address "engineer"/);
   assert.equal(tsend(lead, 'engineer', standupNotice(note, 'engineer')), '');
@@ -1002,7 +1011,7 @@ test('the standup note for a team principal goes by team names and says who is n
   assert.match(note, /qa: not spawned/);
   assert.doesNotMatch(note, /sessions\.md/);
   teamFile(['team-lead', 'engineer', 'qa']);
-  const both = ctx(tprompt('/workflow:standup')).additionalContext;
+  const both = ctx(tprompt('/crew:standup')).additionalContext;
   assert.equal(tsend(lead, 'qa', standupNotice(both, 'qa')), '');
   assert.doesNotMatch(both, /not spawned/);
 });
@@ -1013,8 +1022,8 @@ test('a team principal gets its role text and the team block back after resume a
     assert.match(text, /principal-engineer role on task tango/);
     assert.match(text, /Only you ask the user/);
     assert.ok(text.includes(`Task folder: ${tdir()}`));
-    assert.ok(text.includes('name "engineer", subagent_type "workflow:engineer"'));
-    assert.ok(text.includes('name "qa", subagent_type "workflow:qa"'));
+    assert.ok(text.includes('name "engineer", subagent_type "crew:engineer"'));
+    assert.ok(text.includes('name "qa", subagent_type "crew:qa"'));
     assert.match(text, /only a role that is missing/);
     assert.doesNotMatch(text, /your line in sessions\.md still names/);
   }
@@ -1022,14 +1031,14 @@ test('a team principal gets its role text and the team block back after resume a
 
 test('the team principal\'s restore note fits under the 10,000 character cap with room to spare', () => {
   const id = '55555555-aaaa-4bbb-8ccc-000000000005';
-  tprompt('/workflow a-long-task-name-for-the-size-check-0123456789', id);
+  tprompt('/crew a-long-task-name-for-the-size-check-0123456789', id);
   const text = ctx(handle({ hook_event_name: 'SessionStart', session_id: id, source: 'resume' }, tenv)).additionalContext;
   assert.ok(text.length < 9000, `${text.length}`);
 });
 
 test('cleanup in the team principal\'s pane offers the delete command', () => {
-  const note = ctx(tprompt('/workflow:cleanup tango')).additionalContext;
-  assert.match(note, /WORKFLOW CLEANUP for task tango/);
+  const note = ctx(tprompt('/crew:cleanup tango')).additionalContext;
+  assert.match(note, /CREW CLEANUP for task tango/);
   assert.match(note, /--delete/);
 });
 
@@ -1037,12 +1046,12 @@ test('cleanup in the team principal\'s pane offers the delete command', () => {
 
 const readPlugin = (...parts) => fs.readFileSync(plugin(...parts), 'utf8');
 
-test('the workflow skill is the team command: it works from the note and never falls back to subagents', () => {
-  const text = readPlugin('skills', 'workflow', 'SKILL.md');
-  assert.match(text, /^name: workflow$/m);
+test('the crew skill is the team command: it works from the note and never falls back to subagents', () => {
+  const text = readPlugin('skills', 'crew', 'SKILL.md');
+  assert.match(text, /^name: crew$/m);
   assert.match(text, /disable-model-invocation: true/);
   assert.match(text, /\$ARGUMENTS/);
-  assert.match(text, /WORKFLOW TEAM MODE/);
+  assert.match(text, /CREW TEAM MODE/);
   assert.match(text, /"Team mode"/);
   assert.match(text, /ordinary subagents/);
   assert.match(text, /Start: approved by the user/);
@@ -1056,7 +1065,7 @@ test('both agent definitions carry what must survive a compaction', () => {
     assert.match(text, new RegExp(`^name: ${role}$`, 'm'), role);
     assert.match(text, /^model: opus$/m, role);
     for (const name of ['team-lead', 'engineer', 'qa']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
-    assert.ok(text.includes('[workflow] task=<task> from=<role> to=<role>'), role);
+    assert.ok(text.includes('[crew] task=<task> from=<role> to=<role>'), role);
     assert.ok(text.includes(`from=${role}`), role);
     assert.ok(text.includes('to=principal-engineer'), role);
     assert.match(text, /never ask the user/i, role);
@@ -1076,7 +1085,7 @@ test('the rules have one Team mode section that says only what differs', () => {
   assert.ok(at > 0, 'no "## Team mode" section');
   const section = rules.slice(at + 1, rules.indexOf('\n## ', at + 1));
   for (const re of [
-    /`\/workflow <task>`/,
+    /`\/crew <task>`/,
     /this section wins/,
     /\$ARGUMENTS/,
     /no `sessions\.md`/,
@@ -1098,37 +1107,42 @@ test('the rules have one Team mode section that says only what differs', () => {
   }
 });
 
+test('nothing asks the principal for a model: the team skill and the README name none', () => {
+  assert.ok(!/Expected model|Fable/.test(readPlugin('skills', 'crew', 'SKILL.md')));
+  assert.ok(!/fable/i.test(fs.readFileSync(plugin('..', 'README.md'), 'utf8')));
+});
+
 test('the standup skill, the README and the version know team mode', () => {
   assert.match(readPlugin('skills', 'standup', 'SKILL.md'), /not spawned/);
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
-  for (const re of [/`\/workflow <task>`/, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/, /tmux/, /claude --resume/, /experimental/, /three role commands/]) {
+  for (const re of [/`\/crew <task>`/, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/, /tmux/, /claude --resume/, /experimental/, /three role commands/]) {
     assert.match(readme, re);
   }
 });
 
-// --- /workflow:doctor: checks what team mode needs and sets up the settings after the user confirms ---
+// --- /crew:doctor: checks what team mode needs and sets up the settings after the user confirms ---
 
 const doctor = require('./doctor.js');
 // Each case gets its own config folder, and a PATH that holds only the tools the case says are installed.
 const denv = (settings, extra = {}, tools = ['git']) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-doctor-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-doctor-'));
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   for (const tool of tools) fs.writeFileSync(path.join(bin, tool), tool === 'claude' ? '#!/bin/sh\necho "2.1.335 (Claude Code)"\n' : '#!/bin/sh\n', { mode: 0o755 });
   if (settings !== undefined) fs.writeFileSync(path.join(dir, 'settings.json'), typeof settings === 'string' ? settings : JSON.stringify(settings, null, 2));
-  return { CLAUDE_CONFIG_DIR: dir, WORKFLOW_HOME: env.WORKFLOW_HOME, PATH: bin, ...extra };
+  return { CLAUDE_CONFIG_DIR: dir, CREW_HOME: env.CREW_HOME, PATH: bin, ...extra };
 };
 const settingsOf = (e) => JSON.parse(fs.readFileSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json'), 'utf8'));
 const dnote = (e, id = 'doc-1', extra = {}) =>
-  ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: trepo, prompt: '/workflow:doctor', ...extra }, e));
+  ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: trepo, prompt: '/crew:doctor', ...extra }, e));
 const FIX = `node "${path.join(__dirname, 'doctor.js')}" --fix`;
 const ON = { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' };
 
 test('doctor is not a role: it stores nothing, renames nothing and changes nothing', () => {
   const e = denv(undefined);
   const out = dnote(e);
-  assert.equal(parseRoleCommand('/workflow:doctor'), null);
-  assert.equal(parseTeamCommand('/workflow:doctor'), null);
+  assert.equal(parseRoleCommand('/crew:doctor'), null);
+  assert.equal(parseTeamCommand('/crew:doctor'), null);
   assert.equal(out.sessionTitle, undefined);
   assert.equal(fs.existsSync(statePath('doc-1', e)), false);
   assert.equal(fs.existsSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')), false, 'the note never writes');
@@ -1137,7 +1151,7 @@ test('doctor is not a role: it stores nothing, renames nothing and changes nothi
 test('on a machine with nothing set up, doctor names both settings and hands over the fix command', () => {
   const e = denv({ theme: 'dark' });
   const note = dnote(e).additionalContext;
-  assert.match(note, /^WORKFLOW DOCTOR/);
+  assert.match(note, /^CREW DOCTOR/);
   assert.ok(note.includes(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')));
   assert.match(note, /TO SET UP: .*CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/);
   assert.match(note, /TO SET UP: .*teammateMode/);
@@ -1237,23 +1251,23 @@ test('doctor says what the terminal gives: tmux, iTerm2, or neither', () => {
 
 test('doctor offers no fix where the user cannot be asked: an engineer or QA session, and a teammate\'s pane', () => {
   const e = denv({ theme: 'dark' });
-  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'doc-en', cwd: trepo, prompt: '/workflow:engineer doctask' }, e);
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'doc-en', cwd: trepo, prompt: '/crew:engineer doctask' }, e);
   const note = dnote(e, 'doc-en').additionalContext;
   assert.match(note, /TO SET UP/);
   assert.match(note, /only the principal asks the user/);
   assert.ok(!note.includes('--fix'));
-  const pane = dnote(e, mateSplit('qa').session_id, { agent_type: 'workflow:qa' }).additionalContext;
+  const pane = dnote(e, mateSplit('qa').session_id, { agent_type: 'crew:qa' }).additionalContext;
   assert.match(pane, /principal's pane/);
   assert.ok(!pane.includes('--fix'));
 });
 
 test('the team command points at the doctor, and a command name is not a task name', () => {
-  const off = ctx(tprompt('/workflow offtask', '66666666-aaaa-4bbb-8ccc-000000000006', env)).additionalContext;
-  assert.match(off, /\/workflow:doctor/);
+  const off = ctx(tprompt('/crew offtask', '66666666-aaaa-4bbb-8ccc-000000000006', env)).additionalContext;
+  assert.match(off, /\/crew:doctor/);
   for (const name of ['doctor', 'standup', 'cleanup', 'engineer', 'qa']) {
     const id = '77777777-aaaa-4bbb-8ccc-000000000007';
-    const out = ctx(tprompt(`/workflow ${name}`, id));
-    assert.match(out.additionalContext, new RegExp(`/workflow:${name}`), name);
+    const out = ctx(tprompt(`/crew ${name}`, id));
+    assert.match(out.additionalContext, new RegExp(`/crew:${name}`), name);
     assert.match(out.additionalContext, /Do not take the role/, name);
     assert.equal(fs.existsSync(statePath(id, env)), false, name);
   }
@@ -1263,15 +1277,15 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   const text = readPlugin('skills', 'doctor', 'SKILL.md');
   assert.match(text, /^name: doctor$/m);
   assert.match(text, /disable-model-invocation: true/);
-  assert.match(text, /WORKFLOW DOCTOR/);
+  assert.match(text, /CREW DOCTOR/);
   assert.match(text, /confirm/i);
   assert.match(text, /never edit .*settings/i);
   assert.match(text, /start Claude Code again/);
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
-  assert.match(readme, /`\/workflow:doctor`/);
+  assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
-  assert.match(readPlugin('skills', 'workflow', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.13.0');
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.14.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1310,11 +1324,11 @@ test('a switch that is in the file with another value is named, and the fix sets
   assert.deepEqual(settingsOf(e).env, { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1', OTHER: 'x' });
 });
 
-test('WORKFLOW_DOCTOR_SETTINGS points the doctor at another settings file', () => {
+test('CREW_DOCTOR_SETTINGS points the doctor at another settings file', () => {
   const e = denv({ theme: 'dark' });
   const other = path.join(e.CLAUDE_CONFIG_DIR, 'elsewhere.json');
   fs.writeFileSync(other, '{}');
-  const e2 = { ...e, WORKFLOW_DOCTOR_SETTINGS: other };
+  const e2 = { ...e, CREW_DOCTOR_SETTINGS: other };
   assert.ok(dnote(e2).additionalContext.includes(`Settings file: ${other}`));
   doctor.fix(e2);
   assert.equal(JSON.parse(fs.readFileSync(other, 'utf8')).teammateMode, 'auto');

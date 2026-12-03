@@ -1,6 +1,6 @@
 {
-  "name": "workflow",
-  "version": "0.13.0",
+  "name": "crew",
+  "version": "0.14.0",
   "description": "Role commands for coordinating Claude Code sessions: principal engineer, engineer, QA.",
   "author": {
     "name": "hiennguyenle",

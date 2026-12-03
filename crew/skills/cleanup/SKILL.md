@@ -1,18 +1,18 @@
 ---
 name: cleanup
-description: Delete the stored files of a workflow task to free storage.
+description: Delete the stored files of a crew task to free storage.
 argument-hint: <task>
 disable-model-invocation: true
 ---
 
-Clean up workflow task: $ARGUMENTS
+Clean up crew task: $ARGUMENTS
 
-This command takes no role. It deletes what the workflow plugin stored for one task:
-the task folder under `~/.workflow/` (plan, checklists, QA report, session list) and
+This command takes no role. It deletes what the crew plugin stored for one task:
+the task folder under `~/.crew/` (plan, checklists, QA report, session list) and
 the plugin's role records for that task. It does not touch the repo or any session's
 conversation history.
 
-A note above this text, starting `WORKFLOW CLEANUP`, lists what exists for the task and
+A note above this text, starting `CREW CLEANUP`, lists what exists for the task and
 gives the exact command that deletes it. Work only from that note.
 
 1. If the note says no task name was given, the name is not valid, or there is nothing

@@ -300,3 +300,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   version, git) and, after the user confirms, adds the two settings to the user's
   settings file with `doctor.js --fix`. It installs nothing and overwrites no setting
   the user chose.
+- **0.14.0 (2026-12-03): renamed `crew`.** The plugin, its commands (`/crew <task>`,
+  `/crew:<command>`), agent types, notice tag (`[crew]`), data folders (`~/.crew`,
+  `~/.claude/crew-roles`) and environment variables (`CREW_*`) carry the new name,
+  because `/workflow` sat next to the built-in `/workflows`. Everything above this
+  line uses the old names. No model is asked of the principal any more.
