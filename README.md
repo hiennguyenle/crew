@@ -432,6 +432,8 @@ The full rules the roles read are in `workflow/RULES.md`.
 - **Models:** a role does not switch the model. It warns once when the session runs a
   different model from the one it expects.
 - **Permission mode:** use the same mode for all three sessions, never plan mode.
+- **`WORKFLOW_DOCTOR_SETTINGS`:** points `/workflow:doctor` at another settings file
+  than `~/.claude/settings.json`. Meant for testing.
 - **`WORKFLOW_HOME`:** set this environment variable to keep task files somewhere
   other than `~/.workflow`. It must be the same for all three sessions.
 - **Session names:** the role command replaces any name you gave with `-n` or `/rename`.

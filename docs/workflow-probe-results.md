@@ -444,12 +444,14 @@ Facts probed before the build:
 |---|---|---|
 | Everything in place | pass (live) | in tmux with complete settings: "Team mode is ready on this machine ... I changed nothing"; no command offered |
 | Switch in the settings file, session started without it | pass (live) | "set in ... settings.json, but this session started without it. Close this session and start Claude Code again"; no command offered |
-| Nothing set up: both settings named and the fix command handed over | automated tests only | the note marks both `TO SET UP` and gives `node ".../doctor.js" --fix` |
-| The fix adds only the two keys, keeps the rest, leaves a copy, and is refused for a file that is not valid JSON | automated tests only, against scratch settings files | merge with another `env` entry kept; second run writes nothing; exit 1 and the by-hand snippet on failure |
+| Nothing set up: the two settings are named, the user is asked once, the fix runs | pass (live, against a scratch settings file) | the session listed both under "The doctor can set these up", named the file and the two keys, asked "Run the doctor's fix ...?"; after "Yes" it ran the command once; the file gained `"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"` inside the existing `env` (the other entry kept) and `"teammateMode": "auto"`; the copy `settings.json.before-workflow-doctor` holds the file as it was; "Close this session. Start Claude Code again inside tmux" |
+| The real settings file was not touched by any of this | pass | same checksum before and after |
+| A file that is not valid JSON, a second run, a failing write, a `teammateMode` the user chose, `iterm2` and `tmux` modes in the wrong terminal | automated tests only | scratch settings files |
 
-The fix was not run live: a live run would have to change the real settings file of the
-machine, and a session with its own config folder starts at the login screen. A project
-`env` entry does not move the hook's config folder either (tried).
+The live fix used `WORKFLOW_DOCTOR_SETTINGS` to point the doctor at a scratch file, with
+the session in auto permission mode. Not shown: whether a user's permission mode or
+sandbox lets a session run a command that writes the real settings file. If it does
+not, the note gives the lines to add by hand.
 
 ### Not covered
 
