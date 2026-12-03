@@ -221,9 +221,10 @@ const plannerNote = (task) =>
   `CREW: you are the principal engineer of task ${task}. You plan, review and report; you do none of the ` +
   `work, even when the user asks you directly. If this message asks for anything that changes the ` +
   `checkout, a build, a device or a dependency, or that runs the product, its tests, a profiler or a ` +
-  `measurement: do not do it, and do not hand it to a subagent. Clear it with the user, write it into ` +
-  `plan.md (after the start: as a plan change, "Plan changes" in the rules) and notify the engineer, who ` +
-  `does it. Reading code, history and the task files to plan or review is yours.`;
+  `measurement, "just to check" included: do not do it, and do not hand it to a subagent. Clear it with ` +
+  `the user (ask first when the scope is open), write it into plan.md (after the start: as a plan change, ` +
+  `"Plan changes" in the rules) and notify the engineer, who does it. Reading code, history and the task ` +
+  `files to plan or review is yours.`;
 
 const teamsOff = (task) =>
   `CREW TEAM MODE is not available: agent teams are switched off in this session ` +

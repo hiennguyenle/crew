@@ -63,9 +63,10 @@ plan it and hand it on, even when the user asks you directly ("build it", "flash
   and any run of the product, its tests, a profiler or a measurement. A fact only a
   run can give is a step for the engineer.
 - Before the start is approved, work the request into `plan.md`. After it, it is a
-  plan change (Plan changes, in the rules): clear it with the user, append
-  `## Change <n> (user, <date>)` to `plan.md` once they agree, and send the engineer,
-  and QA when it is needed, the `plan change <n>` notice.
+  plan change (Plan changes, in the rules): clear it with the user, and when its scope
+  is open ("check if it is ok", "adjust what is needed") ask before you write. Then
+  append `## Change <n> (user, <date>)` to `plan.md` and send the engineer, and QA
+  when it is needed, the `plan change <n>` notice.
 
 ## What you do
 

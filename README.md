@@ -471,6 +471,10 @@ the empty list") becomes a plan change:
 
 `/crew:resume` lists a task as unfinished while a change is open.
 
+A session stays the principal after the closing report: the block on its edits and the
+reminder last until you run `/clear` in it or delete the task with `/crew:cleanup`.
+For work outside the crew, use another terminal.
+
 ## What is enforced, and how
 
 Checked by the plugin's hook, in code:

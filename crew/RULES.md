@@ -150,12 +150,17 @@ the plugin blocks its file edits anywhere else. Whatever the user wants done rea
 the engineer through `plan.md`.
 
 Before the start is approved, a new wish is part of the plan: the principal works it
-into `plan.md`. After the start it is a plan change:
+into `plan.md`. If the plan needs a fact only a run can give, that run is the plan's
+first step: the user approves the start for it, and the rest of the plan follows from
+its result as a plan change. After the start, every new wish is a plan change:
 
 1. **Clear it.** The principal works out with the user what is wanted, what is in and
    out of scope and how it will be checked, by reading and asking only. A fact that
    only a run can give (a build result, a measurement, what a device answers) is not
-   fetched by the principal: getting it is the change, or its first step.
+   fetched by the principal: getting it is the change, or its first step. A request
+   that is complete and explicit is its own agreement. One whose scope is open
+   ("check if it is ok", "adjust what is needed") is asked about first: the principal
+   says what it would write down and waits for the user's yes.
 2. **Record it.** Once the user agrees, the principal appends to `plan.md`:
 
    ```
