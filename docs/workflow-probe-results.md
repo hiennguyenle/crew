@@ -428,6 +428,29 @@ pair, a name already on the team and a teammate's own spawn (automated tests onl
 no role ever tried), two spawns of one name in the same turn (both would pass the
 gate, because the team file is written after it), iTerm2 panes, and the principal on Fable.
 
+## `/workflow:doctor` (0.13.0)
+
+Claude Code 2.1.335, 2026-12-03.
+
+Facts probed before the build:
+
+| Fact | Evidence |
+|---|---|
+| `teammateMode` `auto` opens panes inside tmux | `--teammate-mode auto` inside tmux: the teammate opened as a second pane |
+| The documentation says teammates run in-process until `teammateMode` is changed | agent-teams page: "Teammates run in-process until you change the `teammateMode` setting"; values named: `auto`, `tmux`, `iterm2` |
+| A switch added to settings while a session runs reaches that session's hooks, but the session still cannot make a team | session started with the flag `0`; after the settings change the hook saw `1`; the named spawn became an ordinary subagent (`agent_id`, no pane): "It's still an ordinary subagent, not a named teammate. No team tool was available" |
+
+| Check | Result | Evidence |
+|---|---|---|
+| Everything in place | pass (live) | in tmux with complete settings: "Team mode is ready on this machine ... I changed nothing"; no command offered |
+| Switch in the settings file, session started without it | pass (live) | "set in ... settings.json, but this session started without it. Close this session and start Claude Code again"; no command offered |
+| Nothing set up: both settings named and the fix command handed over | automated tests only | the note marks both `TO SET UP` and gives `node ".../doctor.js" --fix` |
+| The fix adds only the two keys, keeps the rest, leaves a copy, and is refused for a file that is not valid JSON | automated tests only, against scratch settings files | merge with another `env` entry kept; second run writes nothing; exit 1 and the by-hand snippet on failure |
+
+The fix was not run live: a live run would have to change the real settings file of the
+machine, and a session with its own config folder starts at the login screen. A project
+`env` entry does not move the hook's config folder either (tried).
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

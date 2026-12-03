@@ -295,3 +295,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   once the user approved the start. Same files, flow and gates; addresses are team
   names instead of `sessions.md`. The three role commands are unchanged. Design:
   `2026-12-03-workflow-team-mode-design.md`.
+- **0.13.0 (2026-12-03): `/workflow:doctor`.** Checks what team mode needs on the
+  machine (the agent-teams switch, `teammateMode`, tmux or iTerm2, Claude Code's
+  version, git) and, after the user confirms, adds the two settings to the user's
+  settings file with `doctor.js --fix`. It installs nothing and overwrites no setting
+  the user chose.

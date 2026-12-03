@@ -142,3 +142,15 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: the role texts stay single-sourced in `skills/<role>/SKILL.md`; the agent definitions hold only what must survive a compaction, and the rules' "Team mode" section says what differs and wins — two copies of a role would drift — costs the teammates reading text about `sessions.md` that does not apply to them.
 - Ruling: the live runs used Sonnet for the principal — usage — costs that the principal on Fable in team mode was not run.
 
+## 2026-12-03, 0.13.0: /workflow:doctor (user request)
+
+- The user ruled: a doctor command reviews the settings, the environment and the terminal and sets up what team mode needs, instead of the user doing it by hand.
+- Ruling: same shape as cleanup: the hook's note lists the checks and hands over one command, the skill asks once and runs exactly it — the settings file is the user's, and no path or JSON is built by the model — costs one confirmation.
+- Ruling: the fix writes two keys and nothing else: the agent-teams switch, and `teammateMode: "auto"` when the key is not set — the documentation says teammates run in-process until that key is changed, and `auto` was seen opening panes in tmux — a `teammateMode` the user chose is reported and never overwritten.
+- Ruling: installing tmux and starting `claude` inside it stay with the user; the doctor says when they are missing — installing software is not a settings change — costs one manual step on a machine without tmux.
+- Ruling: after a fix the doctor insists on a new session — seen live: a running session sees the new switch in its hooks but its spawns are ordinary subagents — costs that `/workflow <task>` typed in the old session passes the hook's check; the team skill now tells the principal to stop when a spawn comes back as an ordinary subagent.
+- Ruling: the note and the fix never print any other content of the settings file — it can hold tokens in `env`.
+- Ruling: no fix command in an engineer's or QA's session, as for cleanup — they cannot ask the user.
+- Ruling: `/workflow <command name>` (`/workflow doctor`) is refused with the colon form — it is the likely typo — costs that a task cannot be named `doctor`, `standup`, `cleanup`, `workflow` or after a role.
+- Corrected from 0.12.0: the README and the teams-off note said tmux alone gives a pane per role; it also needs `teammateMode`.
+
