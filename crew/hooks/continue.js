@@ -1,4 +1,4 @@
-// /crew:resume [task]: brings a stored task back as a team. It works out which task is
+// /crew:continue [task]: brings a stored task back as a team. It works out which task is
 // meant and what the note says; role-hook.js stores the role. It never creates a task
 // folder and never changes a task file. Nothing a task file says is echoed into a note:
 // only which gates the files carry.
@@ -121,7 +121,7 @@ function block(task, dir, sessionId, env) {
         `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
         `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
         `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${task}-principal-engineer and type /crew:resume there.`
+        `one, run claude --resume ${task}-principal-engineer and type /crew:continue there.`
     );
   }
   if (read(dir, 'sessions.md') !== null) {
@@ -132,7 +132,7 @@ function block(task, dir, sessionId, env) {
     );
   }
   return [
-    `CREW RESUME for task ${task}. This session takes the task up from its files. Nothing in the task folder was changed.`,
+    `CREW CONTINUE for task ${task}. This session takes the task up from its files. Nothing in the task folder was changed.`,
     `Where the files stand: ${text}.`,
     ...TEAMMATES.map((role) => `${role}: ${members.includes(role) ? 'on the team. Do not spawn it again' : 'not on the team'}.`),
     ...ask,
@@ -154,8 +154,8 @@ function resolve(cwd, argText, sessionId, held, env) {
   if (env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') {
     return {
       note:
-        `CREW RESUME is not available: agent teams are switched off in this session ` +
-        `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1), and resume brings a task back as a team. Nothing was ` +
+        `CREW CONTINUE is not available: agent teams are switched off in this session ` +
+        `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1), and this command brings a task back as a team. Nothing was ` +
         `stored. Take no role and do not use ordinary subagents instead. Tell the user the two ways on: type ` +
         `/crew:doctor, which sets up what a team needs after they confirm, start Claude Code again and type the ` +
         `command again; or reopen each role in its own terminal with claude --resume ${named}-principal-engineer, ` +
@@ -166,22 +166,22 @@ function resolve(cwd, argText, sessionId, held, env) {
     if (arg && arg !== held.task) {
       return {
         note:
-          `CREW RESUME: this session already holds the principal-engineer role on task ${held.task}, as the lead of ` +
+          `CREW CONTINUE: this session already holds the principal-engineer role on task ${held.task}, as the lead of ` +
           `a team. One session holds one task. Do nothing here for "${arg.slice(0, 80)}". Tell the user to open a ` +
-          `new terminal in the repo and type /crew:resume there.`,
+          `new terminal in the repo and type /crew:continue there.`,
       };
     }
     if (!fs.existsSync(held.dir)) {
-      return { note: `CREW RESUME: the folder of task ${held.task} is gone (${held.dir}), so there is nothing to resume. Spawn nobody and create nothing. Tell the user.` };
+      return { note: `CREW CONTINUE: the folder of task ${held.task} is gone (${held.dir}), so there is nothing to continue. Spawn nobody and create nothing. Tell the user.` };
     }
     return { task: held.task, dir: held.dir };
   }
   if (held) {
     return {
       note:
-        `CREW RESUME: this session holds the ${held.role} role on task ${held.task}, in the three-terminal way. ` +
-        `Resume makes a session that holds no role the principal of a team. Take no new role, spawn nobody and ` +
-        `change nothing. Tell the user to open a new terminal in the repo and type /crew:resume ${held.task} ` +
+        `CREW CONTINUE: this session holds the ${held.role} role on task ${held.task}, in the three-terminal way. ` +
+        `This command makes a session that holds no role the principal of a team. Take no new role, spawn nobody and ` +
+        `change nothing. Tell the user to open a new terminal in the repo and type /crew:continue ${held.task} ` +
         `there, after closing the task's other terminals; or to carry on in three terminals as before.`,
     };
   }
@@ -192,24 +192,24 @@ function resolve(cwd, argText, sessionId, held, env) {
     if (found) return { task: found.task, dir: found.dir };
     return {
       note:
-        `CREW RESUME: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} Show the user this ` +
-        `list; a new task is started with /crew <task>, a stored one resumed with /crew:resume <task>.\n${listing(tasks)}`,
+        `CREW CONTINUE: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} Show the user this ` +
+        `list; a new task is started with /crew <task>, a stored one continued with /crew:continue <task>.\n${listing(tasks)}`,
     };
   }
   const pending = tasks.filter((t) => !t.passed);
   if (pending.length === 1) return { task: pending[0].task, dir: pending[0].dir };
-  if (!tasks.length) return { note: `CREW RESUME: no crew tasks are stored for this repo. ${none} A task is started with /crew <task>.` };
+  if (!tasks.length) return { note: `CREW CONTINUE: no crew tasks are stored for this repo. ${none} A task is started with /crew <task>.` };
   if (!pending.length) {
     return {
       note:
-        `CREW RESUME: no task of this repo is waiting; QA passed all of them. ${none} Show the user this list; ` +
-        `one of them is taken up again with /crew:resume <task>, and removed with /crew:cleanup <task>.\n${listing(tasks)}`,
+        `CREW CONTINUE: no task of this repo is waiting; QA passed all of them. ${none} Show the user this list; ` +
+        `one of them is taken up again with /crew:continue <task>, and removed with /crew:cleanup <task>.\n${listing(tasks)}`,
     };
   }
   return {
     note:
-      `CREW RESUME: ${pending.length} tasks of this repo are not finished, and one session works one task. ${none} ` +
-      `Show the user this list, ask which task they mean, and tell them to type /crew:resume <task>. Each ` +
+      `CREW CONTINUE: ${pending.length} tasks of this repo are not finished, and one session works one task. ${none} ` +
+      `Show the user this list, ask which task they mean, and tell them to type /crew:continue <task>. Each ` +
       `further task needs its own terminal.\n${listing(tasks)}`,
   };
 }

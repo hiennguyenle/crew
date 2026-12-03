@@ -212,3 +212,10 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: a complete, explicit request is its own agreement; one whose scope is open ("check if it is ok", "adjust what is needed") is asked about before it is written down — the user's words were "after all clear".
 - Seen live, three terminals, no engineer open: "please do check whether multiply is ok with negative numbers and fractions, and adjust what is needed". The principal ran nothing (it judged by reading and said so), asked which scope to record, wrote `## Change 1` with `QA: needed`, and told the user to open the engineer's and QA's terminals.
 - Not seen live: a build or flash typed as a direct request (the toy repo has neither), and the principal's own subagent being blocked (a unit test holds it).
+
+## 2026-12-03, 0.18.0: /crew:resume becomes /crew:continue (user request)
+
+- The user ruled: the command that brings a stored task back is named `/crew:continue`.
+- Renamed: the command and its skill folder (`skills/continue`), its code (`hooks/continue.js`), and its note heading (`CREW CONTINUE`). No alias for the old name — the command was three releases old and had one user.
+- Kept: `claude --resume <task>-principal-engineer` (Claude Code's own flag), and the word "resume" where it means Claude Code resuming a session.
+- Checked for the name (2.1.335): the built-in `/resume` has the alias `/continue`. The plugin's command is typed `/crew:continue`, so the two differ the same way `/crew:resume` and `/resume` did.

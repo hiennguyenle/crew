@@ -436,12 +436,12 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   stuck is stopped first, with the task-stop tool and the role's name as the task id,
   and then spawned once. The new one reads the task folder and carries on from the
   files. Nobody does another role's step.
-- **After the principal's terminal was closed.** `/crew:resume`, typed in a new
+- **After the principal's terminal was closed.** `/crew:continue`, typed in a new
   session in the repo, makes that session the principal of a stored task: it takes the
   task up from its files, keeps `plan.md` and every approval the files carry, and
   spawns the roles that are not on the team. `claude --resume <task>-principal-engineer`
   brings the old principal back with its conversation; its teammates are gone, so it
-  spawns both again (`/crew:resume` there names who is missing). If an old engineer
+  spawns both again (`/crew:continue` there names who is missing). If an old engineer
   or QA pane is still open, the user closes it first. If the team cannot
   be brought back at all, the task is not lost: with the three role commands, in
   three terminals, the user finishes it on the same task name and the same files. One

@@ -18,7 +18,7 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
-| `/crew:resume [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the principal's role on one, and spawns the engineer and QA again. | any |
+| `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the principal's role on one, and spawns the engineer and QA again. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
@@ -192,7 +192,7 @@ stay with you; the doctor tells you when they are missing.
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the principal), `engineer`, `qa`.
 - `/crew:standup` and `/crew:cleanup` are typed in the principal's pane.
-- `/crew:resume` is typed in a session that holds no role, or in the team principal's own.
+- `/crew:continue` is typed in a session that holds no role, or in the team principal's own.
 - A session keeps the way it started. A role command in a team principal's session is
   refused, and so is `/crew <task>` in a session that took a role command.
 - The principal is woken each time a teammate ends a turn, so it takes more turns.
@@ -201,15 +201,15 @@ stay with you; the doctor tells you when they are missing.
 
 - **After `/compact`:** the role and the team come back by themselves.
 - **After the principal's terminal was closed:** open a terminal in the repo, start
-  `claude` and type `/crew:resume`. It lists the repo's tasks that QA has not passed
+  `claude` and type `/crew:continue`. It lists the repo's tasks that QA has not passed
   and where each stands (start, checklists, implementation, QA verdict). With one
-  such task, or with a name (`/crew:resume battery-fix`), the session becomes the
+  such task, or with a name (`/crew:continue battery-fix`), the session becomes the
   principal, reads the task files, and spawns the engineer and QA again. With several
   it shows the list and you choose; each further task needs its own terminal.
   - Nobody's conversation comes back this way: all three carry on from the task
     files, and a role has lost what it had in mind in the middle of a step. To keep
     the principal's conversation, run `claude --resume battery-fix-principal-engineer`
-    instead and type `/crew:resume` there: it then only brings back the engineer and
+    instead and type `/crew:continue` there: it then only brings back the engineer and
     QA.
   - Before it spawns, the principal asks you once if another session still holds the
     task or the task was run in three terminals. Close those first: two crews on one
@@ -469,7 +469,7 @@ the empty list") becomes a plan change:
    change and writes the results under `## Change <n> done` in `impl-checklist.md`.
 4. QA tests it when files changed, and the principal reports back to you.
 
-`/crew:resume` lists a task as unfinished while a change is open.
+`/crew:continue` lists a task as unfinished while a change is open.
 
 A session stays the principal after the closing report: the block on its edits and the
 reminder last until you run `/clear` in it or delete the task with `/crew:cleanup`.
@@ -542,8 +542,8 @@ crew/
   hooks/role-hook.js                records the role, names the session, creates the
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files
-  hooks/resume.js                   finds the task to resume and says where it stands
-  skills/resume/SKILL.md            the resume command
+  hooks/continue.js                 finds the task to continue and says where it stands
+  skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
   hooks/role-hook.test.js

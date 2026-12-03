@@ -317,3 +317,4 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   a direct request: the hook blocks its file edits outside the task folder and
   reminds it at every user message. A request after the start is a plan change
   (`## Change <n>` in `plan.md`) that the engineer does and QA tests.
+- **0.18.0 (2026-12-03):** `/crew:resume` is renamed `/crew:continue`. Nothing else changes.

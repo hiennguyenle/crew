@@ -1,14 +1,14 @@
 ---
-name: resume
+name: continue
 description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the principal of one, and spawns the engineer and QA again, who carry on from the task files.
 argument-hint: [task]
 disable-model-invocation: true
 ---
 
-Resume a crew task. $ARGUMENTS
+Continue a crew task. $ARGUMENTS
 
-A note from the plugin stands above this text. It starts with `CREW RESUME`, or with
-`Task folder:` and has a block starting `CREW RESUME for task`. Work only from that
+A note from the plugin stands above this text. It starts with `CREW CONTINUE`, or with
+`Task folder:` and has a block starting `CREW CONTINUE for task`. Work only from that
 note. If it is missing, the plugin's hook did not run: tell the user and stop.
 
 ## The note has no block starting `CREW TEAM MODE`
@@ -16,7 +16,7 @@ note. If it is missing, the plugin's hook did not run: tell the user and stop.
 No role was taken, and you take none. Show the user what the note says: the tasks of
 this repo and where each stands, or why the command was refused. If it lists more
 than one unfinished task, ask the user which one they mean and tell them to type
-`/crew:resume <task>`. Then stop. Create nothing, spawn nobody, and never use an
+`/crew:continue <task>`. Then stop. Create nothing, spawn nobody, and never use an
 ordinary subagent in place of a role.
 
 ## The note has the `CREW TEAM MODE` block
@@ -52,7 +52,7 @@ commands in it yourself.
 A spawn must give a teammate. If it comes back as an ordinary subagent instead (it ran
 and returned a result, or the Agent tool took no name), this session cannot make a
 team: stop, and tell the user to close this session, start Claude Code again and type
-`/crew:resume` once more.
+`/crew:continue` once more.
 
 You are `team-lead`; the others are `engineer` and `qa`. You never do their work: if a
 role is missing or does not answer, bring it back as "Team mode" says. What the user
