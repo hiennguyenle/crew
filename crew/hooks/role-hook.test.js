@@ -1912,3 +1912,59 @@ test('the standup asks every teammate on the team, each with its own file', () =
   assert.equal(tsend(lead, 'engineer-3', lines.slice(at - 1, at + 2).join('\n')), '');
   teamFile([]);
 });
+
+const { stage } = require('./continue.js');
+const PARTS = '## Part 1: a\nEngineer: engineer\nQA: qa\nFiles: a.js\n## Part 2: b\nEngineer: engineer-2\nQA: qa-2\nFiles: b.js\n';
+const DONE = 'x\n## Review 1 by principal-engineer\nVerdict: approved\n## Implementation done\n';
+
+test('stage reads every staffed engineer checklist', () => {
+  task('par1', { 'plan.md': APPROVED + PARTS, 'impl-checklist.md': DONE });
+  const s = stage(rdir('par1'));
+  assert.match(s.text, /impl-checklist approved, implementation done; no impl-checklist-engineer-2\.md/);
+  assert.deepEqual(s.busy, ['engineer-2']);
+  assert.equal(s.passed, false);
+  fs.writeFileSync(path.join(rdir('par1'), 'impl-checklist-engineer-2.md'), 'steps\n');
+  assert.match(stage(rdir('par1')).text, /implementation done; impl-checklist-engineer-2 not reviewed; no test-checklist/);
+});
+
+test('a change is looked up in its own engineer checklist, and a change-only engineer is never waited on for "Implementation done"', () => {
+  task('par2', {
+    'plan.md': `${APPROVED}## Change 1 (user, 2026-12-04)\nEngineer: engineer-3\nQA: qa\nwhat\n`,
+    'impl-checklist.md': DONE,
+    'impl-checklist-engineer-3.md': '## Change 1\n- [x] step\n## Review 1 by principal-engineer (Change 1)\nVerdict: approved\n',
+    'qa-report.md': 'Verdict: pass\n',
+  });
+  let s = stage(rdir('par2'));
+  assert.match(s.text, /change 1 open: steps approved/);
+  assert.doesNotMatch(s.text, /impl-checklist-engineer-3/);
+  assert.deepEqual(s.busy, ['engineer-3']);
+  fs.appendFileSync(path.join(rdir('par2'), 'impl-checklist-engineer-3.md'), '## Change 1 done\nran\n');
+  fs.appendFileSync(path.join(rdir('par2'), 'qa-report.md'), 'Change 1: pass\n');
+  s = stage(rdir('par2'));
+  assert.deepEqual(s.busy, []);
+  assert.equal(s.passed, true);
+});
+
+test('a plan with no parts reads exactly as before', () => {
+  task('par3', { 'plan.md': APPROVED, 'impl-checklist.md': 'x\n' });
+  const s = stage(rdir('par3'));
+  assert.equal(s.text, 'start approved; impl-checklist not reviewed; no test-checklist.md; no qa-report.md');
+  assert.deepEqual(s.busy, ['engineer']);
+});
+
+test('continue names every staffed teammate, and brings back only engineers with open work', () => {
+  task('par4', {
+    'plan.md': APPROVED + PARTS + '## Part 3: c\nEngineer: engineer-3\nQA: qa\nFiles: c.js\n',
+    'impl-checklist-engineer-3.md': DONE,
+  });
+  const note = rnote('/crew:continue par4', '99999994-aaaa-4bbb-8ccc-000000000009');
+  assert.match(note, /engineer: not on the team\./);
+  assert.match(note, /engineer-2: not on the team, work open\. Spawn it/);
+  assert.match(note, /engineer-3: not on the team, all its work done\. Do not spawn it until something comes back to it/);
+  assert.match(note, /qa-2: not on the team\./);
+  assert.match(note, /Name on the team: <name>/);
+  assert.ok(note.length < 10000, `${note.length}`);
+  // a task with one engineer and one QA is told nothing about numbered teammates
+  const plain = rnote('/crew:continue par3', '99999995-aaaa-4bbb-8ccc-000000000009');
+  assert.doesNotMatch(plain.slice(plain.indexOf('CREW CONTINUE')), /engineer-2|work open|numbered/);
+});

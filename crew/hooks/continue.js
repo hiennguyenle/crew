@@ -5,9 +5,15 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskDir, statePath, readState, teamMembers } = require('./role-hook.js');
+const { TASK_RE, taskDir, statePath, readState, teamMembers, nameRole, staffed } = require('./role-hook.js');
 
-const TEAMMATES = ['engineer', 'qa'];
+// An engineer's checklist carries its name; the first engineer's keeps the plain one.
+const checklist = (name) => (name === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
+const ENGINEER_LINE = /^Engineer:[ \t]*([a-z]+(?:-\d+)?)(?![\w-])/m;
+const engineerOf = (section) => {
+  const m = ENGINEER_LINE.exec(section);
+  return m && nameRole(m[1]) === 'engineer' ? m[1] : 'engineer';
+};
 const LIST_MAX = 20;
 
 function read(dir, name) {
@@ -27,7 +33,9 @@ function names(dir) {
 }
 
 // Where a task stands, read from the gates in its files. A checklist's last verdict counts;
-// the QA verdict is the first line of qa-report.md.
+// the QA verdict is the first line of qa-report.md. With several engineers each one that owns
+// a part of the plan has a checklist of its own, and a change is looked up in all of them.
+// busy: the engineers with open work (a part not done, or an open change).
 function stage(dir) {
   const first = (text) => text.split('\n')[0].trim();
   const verdict = (text) => {
@@ -35,7 +43,14 @@ function stage(dir) {
     return all ? all[all.length - 1].trim().slice('Verdict: '.length) : 'not reviewed';
   };
   const plan = read(dir, 'plan.md');
-  const impl = read(dir, 'impl-checklist.md');
+  const engineers = staffed(dir).filter((name) => nameRole(name) === 'engineer');
+  const lists = Object.fromEntries(engineers.map((name) => [name, read(dir, `${checklist(name)}.md`)]));
+  const impl = engineers.map((name) => lists[name]).filter((text) => text !== null).join('\n');
+  // Who owns a part. A plan with no parts is one engineer's.
+  const parts = [...(plan || '').matchAll(/^## Part \d+\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map(([, body]) => engineerOf(body));
+  const owners = engineers.filter((name) => (parts.length ? parts.includes(name) : name === 'engineer'));
+  const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(text);
+  const busy = new Set(owners.filter((name) => !built(lists[name])));
   const tests = read(dir, 'test-checklist.md');
   const qa = read(dir, 'qa-report.md');
   const result = qa === null ? null : (/^Verdict: (pass|fail|blocked)$/.exec(first(qa)) || [])[1];
@@ -46,9 +61,10 @@ function stage(dir) {
   for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
     const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
     const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
-    const reviews = [...(impl || '').matchAll(new RegExp(`^## Review \\d+ by principal-engineer \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
+    const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by principal-engineer \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
     const done = has(impl, `^## Change ${n} done\\b`);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
+    if (!done) busy.add(engineerOf(section));
     open.push(
       `change ${n} open: ` +
         (done
@@ -63,9 +79,12 @@ function stage(dir) {
   return {
     approved,
     passed: result === 'pass' && !open.length,
+    busy: engineers.filter((name) => busy.has(name)),
     text: [
       plan === null ? 'no plan.md' : approved ? 'start approved' : 'start not approved',
-      impl === null ? 'no impl-checklist.md' : `impl-checklist ${verdict(impl)}${/^## Implementation done[ \t]*$/m.test(impl) ? ', implementation done' : ''}`,
+      ...owners.map((name) =>
+        lists[name] === null ? `no ${checklist(name)}.md` : `${checklist(name)} ${verdict(lists[name])}${built(lists[name]) ? ', implementation done' : ''}`
+      ),
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
@@ -105,12 +124,14 @@ function otherPrincipals(dir, sessionId, env) {
       const state = readState(id, env);
       return state && state.dir === dir && state.role === 'principal-engineer';
     })
-    .map((id) => ({ id, team: teamMembers(id, env).filter((name) => TEAMMATES.includes(name)) }));
+    .map((id) => ({ id, team: teamMembers(id, env).filter((name) => nameRole(name)) }));
 }
 
 // The block that follows the team note once the role is taken.
 function block(task, dir, sessionId, env) {
-  const { approved, text } = stage(dir);
+  const { approved, text, busy } = stage(dir);
+  const names = staffed(dir);
+  const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
   const others = otherPrincipals(dir, sessionId, env);
   const ask = [];
@@ -134,14 +155,25 @@ function block(task, dir, sessionId, env) {
   return [
     `CREW CONTINUE for task ${task}. This session takes the task up from its files. Nothing in the task folder was changed.`,
     `Where the files stand: ${text}.`,
-    ...TEAMMATES.map((role) => `${role}: ${members.includes(role) ? 'on the team. Do not spawn it again' : 'not on the team'}.`),
+    ...names.map((name) => {
+      if (members.includes(name)) return `${name}: on the team. Do not spawn it again.`;
+      // A numbered engineer whose parts and changes are done is not brought back for nothing: it is an Opus session.
+      if (nameRole(name) !== 'engineer' || name === 'engineer') return `${name}: not on the team.`;
+      return busy.includes(name)
+        ? `${name}: not on the team, work open. Spawn it.`
+        : `${name}: not on the team, all its work done. Do not spawn it until something comes back to it.`;
+    }),
     ...ask,
     `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
-        `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.`
+        `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
+        (numbered
+          ? ` A numbered teammate is spawned as the team note says (its name, and the prompt line "Name on the team: <name>"); ` +
+            `of the numbered engineers, only those marked "work open".`
+          : '')
       : `The start is not approved: spawn nobody, and carry on with the plan and the user as your role text says.`,
   ].join('\n');
 }
