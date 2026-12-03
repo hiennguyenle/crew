@@ -1,11 +1,19 @@
 # workflow: role commands for Claude Code sessions
 
-A Claude Code plugin that turns three terminal sessions into a small team working one
-task: a principal engineer who plans and reviews, an engineer who builds, and a QA who
-tests. You talk to the principal. The sessions hand work to each other.
+A Claude Code plugin that runs one task as a small team: a principal engineer who plans
+and reviews, an engineer who builds, and a QA who tests. You talk to the principal. The
+roles hand work to each other.
+
+Two ways to start a task:
+
+- **One terminal:** `/workflow <task>`. The session becomes the principal. Once you
+  approve the start, it opens the engineer and QA itself, each in its own pane. Needs
+  Claude Code's agent teams, which are experimental: see [Team mode](#team-mode-one-terminal).
+- **Three terminals:** one role command in each. Needs nothing extra.
 
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
+| `/workflow <task>` | Main session and team lead | The principal below, in team mode: it spawns the engineer and QA after you approve the start. | Fable |
 | `/workflow:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | Fable |
 | `/workflow:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
@@ -20,6 +28,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Requirements](#requirements)
 - [Install](#install)
 - [Quick start](#quick-start)
+- [Team mode: one terminal](#team-mode-one-terminal)
 - [The flow, step by step](#the-flow-step-by-step)
 - [Where the task files are](#where-the-task-files-are)
 - [Coming back to a task](#coming-back-to-a-task)
@@ -93,6 +102,58 @@ claude --model claude-opus-5-5      # then type: /workflow:qa battery-fix
 
 Each role command names its session `<task>-<role>` (for example
 `battery-fix-engineer`), so you do not need `-n`.
+
+## Team mode: one terminal
+
+```bash
+tmux                                  # a pane per role needs tmux (or iTerm2)
+claude --model claude-fable-5-2       # then type: /workflow battery-fix
+```
+
+1. The session becomes the principal. Say what you want built and work out the plan
+   with it. Nobody else exists yet.
+2. When the plan is ready, the principal asks you to approve the start.
+3. After you approve, the principal spawns the engineer and QA. Each opens in its own
+   pane of the same tmux window, and the flow runs as in the three-terminal way: same
+   files, same gates, same reviews. Only the principal asks you anything.
+
+**What it needs**
+
+- Agent teams switched on. They are experimental and off by default. In
+  `~/.claude/settings.json`:
+
+  ```json
+  { "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } }
+  ```
+
+  Then start Claude Code again. With agent teams off, `/workflow <task>` stores
+  nothing and tells you how to switch them on.
+- tmux or iTerm2 for a pane per role. Start `claude` inside tmux. Without panes the
+  teammates run inside the principal's own terminal (in-process).
+- The engineer and QA run on Opus, from the plugin's agent definitions.
+
+**What differs from three terminals**
+
+- No `sessions.md` and no joining. The roles address each other by team name:
+  `team-lead` (the principal), `engineer`, `qa`.
+- `/workflow:standup` and `/workflow:cleanup` are typed in the principal's pane.
+- A session keeps the way it started. A role command in a team principal's session is
+  refused, and so is `/workflow <task>` in a session that took a role command.
+- The principal is woken each time a teammate ends a turn, so it takes more turns.
+
+**Coming back**
+
+- **After `/compact`:** the role and the team come back by themselves.
+- **After the principal's terminal was closed:** `claude --resume battery-fix-principal-engineer`.
+  Claude Code does not bring teammates back, so the principal spawns the engineer and
+  QA again and they carry on from the task files. A respawned role has lost what it
+  had in mind in the middle of a step. If an old engineer or QA pane is still open,
+  close it first.
+- **A pane was closed by hand, or a role is stuck:** tell the principal. It stops that
+  teammate and spawns it once more.
+- **The team cannot be brought back** (agent teams changed, or are off): the task is
+  not lost. Open three terminals and type the three role commands for the same task.
+  Each role reads the task folder and carries on. Use one way at a time.
 
 ## The flow, step by step
 
@@ -333,7 +394,12 @@ What to know:
 Checked by the plugin's hook, in code:
 
 - A role command without exactly one valid task name is refused.
-- A session keeps one role on one task.
+- A session keeps one role on one task, and the way it started (three terminals or a team).
+- Team mode: `/workflow <task>` stores nothing while agent teams are off. The engineer
+  and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
+  while the principal is in plan mode, or a second time under a name that is on the team.
+- Team mode: a notice goes to the team name of the role it names, under the sender's
+  own role. A teammate cannot open a question dialog to you.
 - A workflow notice can only be sent by a session that holds a role, for its own task,
   under its own role, to the session its task lists for the target role, pointing at a
   file in its task folder.
@@ -362,6 +428,11 @@ The full rules the roles read are in `workflow/RULES.md`.
 - **Other skills:** a role may use other installed skills as its method. The role's
   files, gates and limits win over them.
 - **No commits:** no role commits or pushes unless you ask it to.
+- **Team mode is built on an experimental feature.** Agent teams may change. Teammates
+  are not restored when the principal's session ends. In a pane, the engineer and QA
+  run on the plugin's agent definition instead of Claude Code's default system prompt.
+  For a teammate in its own pane the plugin checks a notice's form and address, not
+  its task folder.
 
 ## Developing the plugin
 

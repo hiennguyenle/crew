@@ -8,6 +8,9 @@ The principal is the main session. The user opens it first, then the engineer, t
 QA, each with the same task name. Nothing is handed out until the user approves the
 start in the principal's terminal.
 
+A task started with `/workflow <task>` runs in one terminal, as a team the principal
+spawns. "Team mode", the last section, says what differs for such a task.
+
 ## One task, one team
 
 The task name is the key that ties one principal, one engineer and one QA together.
@@ -335,3 +338,53 @@ If that skill tells you to ask the user, the engineer and QA ask the principal i
 (see "Questions"). The principal asks the user only when the flow says to bring
 something to the user or `plan.md` does not decide it. A session waiting in a dialog
 cannot read notices.
+
+## Team mode
+
+`/workflow <task>` starts a task in one terminal instead of three. The session that
+typed it is the principal and the lead of an agent team. It spawns the engineer and
+QA as teammates, each in its own pane, once the user has approved the start.
+
+Everything in these rules holds for such a task, except what this section says. Where
+this section and another text differ (a role text, another section), this section wins.
+A role text read from its file shows `$ARGUMENTS`: it means your task's name.
+
+- **No Joining.** There is no `sessions.md`, no session name or short id to look up,
+  and no `joined` notice. The principal's note and each teammate's spawn message name
+  the task folder, these rules and the role text.
+- **Three addresses, and no others.** `team-lead` is the principal, `engineer` the
+  engineer, `qa` QA. A notice goes to exactly that name. Never pick another target
+  from the session list. The plugin blocks a notice with another address.
+- **A notice you receive counts** when its `task=` is your task, it comes from one of
+  those three, and its file is inside the task folder.
+- **The start.** Until `plan.md` carries `Start: approved by the user` the principal
+  works alone with the user, and nobody else exists. The plugin refuses to spawn the
+  engineer or QA before that line is there, while the principal is in plan mode, and
+  a second time under a name that is on the team. After the approval the principal
+  spawns both, each with the spawn request from its note, unchanged. The spawn is the
+  role's first wake-up: it reads the rules, its role text and the task folder and does
+  the step that is its own. The principal sends no plan notice after it.
+- **A teammate's turn ending is not a notice.** Claude Code wakes the principal each
+  time a teammate goes idle. That text hands nothing out and approves nothing. The
+  principal re-reads the task folder; if no step is its own, it does nothing.
+- **A role that cannot be reached.** The engineer and QA tell `team-lead` and stop
+  there. The principal looks at the team. A role that is missing is spawned again
+  with the same request. A role that is listed but dead (its pane was closed) or
+  stuck is stopped first, with the task-stop tool and the role's name as the task id,
+  and then spawned once. The new one reads the task folder and carries on from the
+  files. Nobody does another role's step.
+- **After the principal's terminal was closed.** `claude --resume <task>-principal-engineer`
+  brings the principal back. Its teammates are gone, so it spawns both again. If an
+  old engineer or QA pane is still open, the user closes it first. If the team cannot
+  be brought back at all, the task is not lost: with the three role commands, in
+  three terminals, the user finishes it on the same task name and the same files. One
+  way at a time.
+- **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission
+  prompt may appear in the principal's pane. Nothing else of a teammate's is put to
+  the user.
+- **Standup.** As in "Standup", by team names. "Not joined" reads "not spawned", and
+  no line in `sessions.md` is checked or rewritten.
+- **Commands.** `/workflow:standup` and `/workflow:cleanup` are typed in the
+  principal's pane only. A teammate's pane takes no workflow command.
+- **"Tell the user"** in another section reads, for the engineer and QA, "tell
+  `team-lead`": the user talks to the principal.

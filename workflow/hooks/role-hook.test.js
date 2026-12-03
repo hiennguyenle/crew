@@ -1014,3 +1014,75 @@ test('cleanup in the team principal\'s pane offers the delete command', () => {
   assert.match(note, /WORKFLOW CLEANUP for task tango/);
   assert.match(note, /--delete/);
 });
+
+// --- team mode: the texts ---
+
+const readPlugin = (...parts) => fs.readFileSync(plugin(...parts), 'utf8');
+
+test('the workflow skill is the team command: it works from the note and never falls back to subagents', () => {
+  const text = readPlugin('skills', 'workflow', 'SKILL.md');
+  assert.match(text, /^name: workflow$/m);
+  assert.match(text, /disable-model-invocation: true/);
+  assert.match(text, /\$ARGUMENTS/);
+  assert.match(text, /WORKFLOW TEAM MODE/);
+  assert.match(text, /"Team mode"/);
+  assert.match(text, /ordinary subagents/);
+  assert.match(text, /Start: approved by the user/);
+  assert.match(text, /plan mode/);
+  assert.match(text, /unchanged/);
+});
+
+test('both agent definitions carry what must survive a compaction', () => {
+  for (const role of ['engineer', 'qa']) {
+    const text = readPlugin('agents', `${role}.md`);
+    assert.match(text, new RegExp(`^name: ${role}$`, 'm'), role);
+    assert.match(text, /^model: opus$/m, role);
+    for (const name of ['team-lead', 'engineer', 'qa']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
+    assert.ok(text.includes('[workflow] task=<task> from=<role> to=<role>'), role);
+    assert.ok(text.includes(`from=${role}`), role);
+    assert.match(text, /never ask the user/i, role);
+    assert.ok(text.includes(`questions-${role}.md`), role);
+    assert.match(text, /Start: approved by the user/, role);
+    assert.match(text, /"Team mode"/, role);
+    assert.match(text, /\$ARGUMENTS/, role);
+    assert.match(text, /ask `team-lead` for/, role);
+  }
+  assert.match(readPlugin('agents', 'engineer.md'), /## Implementation done/);
+  assert.match(readPlugin('agents', 'qa.md'), /Verdict: blocked/);
+});
+
+test('the rules have one Team mode section that says only what differs', () => {
+  const rules = readPlugin('RULES.md');
+  const at = rules.indexOf('\n## Team mode\n');
+  assert.ok(at > 0, 'no "## Team mode" section');
+  const section = rules.slice(at + 1, rules.indexOf('\n## ', at + 1));
+  for (const re of [
+    /`\/workflow <task>`/,
+    /this section wins/,
+    /\$ARGUMENTS/,
+    /no `sessions\.md`/,
+    /no `joined` notice/,
+    /`team-lead`/,
+    /`engineer`/,
+    /`qa`/,
+    /Start: approved by the user/,
+    /plan mode/,
+    /not a notice/,
+    /spawned again/,
+    /task id/,
+    /claude --resume/,
+    /not spawned/,
+    /three role commands/,
+  ]) {
+    assert.match(section, re);
+  }
+});
+
+test('the standup skill, the README and the version know team mode', () => {
+  assert.match(readPlugin('skills', 'standup', 'SKILL.md'), /not spawned/);
+  const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
+  for (const re of [/`\/workflow <task>`/, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/, /tmux/, /claude --resume/, /experimental/, /three role commands/]) {
+    assert.match(readme, re);
+  }
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.12.0');
+});

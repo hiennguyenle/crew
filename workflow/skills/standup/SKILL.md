@@ -43,3 +43,8 @@ the user and stop.
    the standup as the rules say (Standup, step 3): write the summary file, give the
    user the report, and send each role that reported the `standup summary` notice.
    If you asked no role, close it right after step 5.
+
+On a team (the note says "as the lead of a team"): skip step 2, there is no
+`sessions.md`. In step 4 send each notice to the name the note gives, `engineer` or
+`qa`, unchanged. A role the note calls not spawned gets nothing: in step 5 say it is
+not spawned, and that you spawn it once the start is approved.
