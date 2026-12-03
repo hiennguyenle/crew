@@ -39,6 +39,7 @@ const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa:
 // A team has up to five engineers and two QA: engineer, engineer-2 … engineer-5, qa, qa-2.
 // The role of such a name, or null for any other.
 const nameRole = (name) => (/^(?:(engineer)(?:-[2-5])?|(qa)(?:-2)?)$/.exec(typeof name === 'string' ? name : '') || []).slice(1).find(Boolean) || null;
+const TEAM_ORDER = ['engineer', 'engineer-2', 'engineer-3', 'engineer-4', 'engineer-5', 'qa', 'qa-2'];
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue'];
 
@@ -81,6 +82,21 @@ function teamMembers(sessionId, env) {
   } catch {
     return [];
   }
+}
+
+// The teammates a task's plan staffs. engineer and qa are on every team; a numbered one only
+// when a line of plan.md names it: "Engineer: engineer-2" in a part or a plan change, "QA: qa-2".
+// The team file is gone after a resume, so the plan is the only record of the team.
+function staffed(dir) {
+  let plan = '';
+  try {
+    plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  } catch {}
+  const named = new Set(['engineer', 'qa']);
+  for (const [, label, name] of plan.matchAll(/^(Engineer|QA):[ \t]*([a-z]+(?:-\d+)?)(?![\w-])/gm)) {
+    if (nameRole(name) === (label === 'QA' ? 'qa' : 'engineer')) named.add(name);
+  }
+  return TEAM_ORDER.filter((name) => named.has(name));
 }
 
 // A cwd is echoed into the restored text, so it must be one bounded line.
@@ -183,9 +199,9 @@ function teamBlock({ task, dir }) {
     `${role}: name "${role}", subagent_type "crew:${role}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}, a teammate on the principal's team.\n` +
     `  Task folder: ${dir}\n` +
-    `  Rules: ${pluginFile('RULES.md')} (its "Team mode" section wins where another text differs)\n` +
+    `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
-    `  Read the rules and the role text, then the task folder, and do your next step in the flow.`;
+    `  Read both, then the task folder, and do your next step in the flow.`;
   return (
     `CREW TEAM MODE. This session is the principal engineer of task ${task} and the lead of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
@@ -193,10 +209,11 @@ function teamBlock({ task, dir }) {
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'principal-engineer', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
-    `session is out of plan mode. The plugin refuses a spawn before that, and a second teammate under a ` +
-    `name that is already on the team. Then spawn each role once with the Agent tool, with exactly this ` +
+    `session is out of plan mode. Then spawn each role once with the Agent tool, with exactly this ` +
     `name, subagent_type and prompt:\n` +
-    TEAMMATES.map(request).join('\n')
+    TEAMMATES.map(request).join('\n') +
+    `\nA numbered teammate (engineer-2 to engineer-5, qa-2), only when plan.md names it: the same request ` +
+    `under that name, plus the prompt line: Name on the team: <name>`
   );
 }
 
@@ -627,9 +644,12 @@ function onAgent(input, env) {
     return byType ? deny(`Only the principal spawns the engineer and QA, once each. If the ${byType} does not answer, tell team-lead.`) : '';
   }
   if (input.agent_id || !state || state.mode !== 'team') return '';
-  const byName = TEAMMATES.includes(call.name) ? call.name : null;
+  if (/^(engineer|qa)-\d+$/.test(String(call.name)) && !nameRole(call.name)) {
+    return deny(`A team has at most 5 engineers and 2 QA: engineer, engineer-2 to engineer-5, qa and qa-2. "${call.name}" is none of them.`);
+  }
+  const byName = nameRole(call.name) ? call.name : null;
   if (!byName && !byType) return '';
-  if (byName !== byType) {
+  if (nameRole(byName) !== byType) {
     return deny(
       `On this team the engineer and QA are spawned as: name "engineer", subagent_type "crew:engineer"; and ` +
         `name "qa", subagent_type "crew:qa". This call pairs name "${call.name}" with subagent_type ` +
@@ -650,6 +670,19 @@ function onAgent(input, env) {
   }
   if (input.permission_mode === 'plan') {
     return deny(`This session is in plan mode, and a teammate spawned now would start in plan mode and could not work. Leave plan mode first, then spawn the ${byName}.`);
+  }
+  // A numbered teammate is one the plan names: nobody the user did not approve with the plan, and it must know its name.
+  if (!TEAMMATES.includes(byName)) {
+    if (!staffed(state.dir).includes(byName)) {
+      return deny(
+        `plan.md names no ${byName}. A numbered teammate is spawned only when a part or a plan change in ` +
+          `${path.join(state.dir, 'plan.md')} carries the line "${byType === 'qa' ? 'QA' : 'Engineer'}: ${byName}" ("More than one engineer or QA", in the crew rules). ` +
+          `Without such a line the team is name "engineer", subagent_type "crew:engineer" and name "qa", subagent_type "crew:qa".`
+      );
+    }
+    if (!new RegExp(`^[ \\t]*Name on the team: ${byName}[ \\t]*$`, 'm').test(String(call.prompt))) {
+      return deny(`The prompt of ${byName} needs this line, so that it knows its name and its files: Name on the team: ${byName}`);
+    }
   }
   if (teamMembers(input.session_id, env).includes(byName)) {
     return deny(
@@ -727,7 +760,7 @@ function onSpawned(input, env) {
   if (input.tool_name !== 'Agent' || input.agent_id) return '';
   const state = readState(input.session_id, env);
   if (!state || state.mode !== 'team') return '';
-  if (!TEAMMATES.includes((input.tool_input || {}).name)) return '';
+  if (!nameRole((input.tool_input || {}).name)) return '';
   const text = require('./panes.js').show(env);
   return text ? output('PostToolUse', text) : '';
 }
@@ -748,7 +781,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
+module.exports = { nameRole, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';

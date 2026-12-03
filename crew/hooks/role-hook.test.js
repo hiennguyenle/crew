@@ -1827,3 +1827,44 @@ test('an agent named engineer-2 outside a team is no teammate', () => {
   // three-terminal principal: its subagent is still held by the principal's write gate
   denied(handle({ hook_event_name: 'PreToolUse', tool_name: 'Edit', cwd: repo, tool_input: { file_path: path.join(repo, 'a.js'), old_string: 'a', new_string: 'b' }, ...who }, env), /only in the task folder/);
 });
+
+const planWith = (body) => fs.writeFileSync(path.join(tdir(), 'plan.md'), `${APPROVED}\n${body}`);
+const spawnAs = (name, type, prompt = `Name on the team: ${name}\nrest`) => pre('Agent', lead, { name, subagent_type: type, prompt });
+
+test('staffed reads the Engineer: and QA: lines of plan.md', () => {
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-2 (new, engineer is busy)\r\nQA: qa-2\n## Change 1 (user, 2026-12-04)\nEngineer: engineer-4\nQA: not needed (a run)\n');
+  assert.deepEqual(staffed(tdir()), ['engineer', 'engineer-2', 'engineer-4', 'qa', 'qa-2']);
+  planWith('Engineer: engineer-22\nQA: engineer-3\nEngineer: qa-2\n  Engineer: engineer-5\nengineer-2 does part 2\n');
+  assert.deepEqual(staffed(tdir()), ['engineer', 'qa']);
+  assert.deepEqual(staffed(path.join(tdir(), 'nowhere')), ['engineer', 'qa']);
+});
+
+test('the spawn gate takes a numbered teammate only when the plan names it', () => {
+  teamFile([]);
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n');
+  denied(spawnAs('engineer-2', 'crew:engineer'), /plan\.md names no engineer-2/);
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-2\nQA: qa-2\n');
+  assert.equal(spawnAs('engineer-2', 'crew:engineer'), '');
+  assert.equal(spawnAs('qa-2', 'crew:qa'), '');
+  denied(spawnAs('engineer-2', 'crew:qa'), /pairs name "engineer-2"/);
+  denied(spawnAs('engineer-2', 'crew:engineer', 'no name line'), /Name on the team: engineer-2/);
+  denied(spawnAs('engineer-2', 'crew:engineer', 'Name on the team: engineer-22'), /Name on the team: engineer-2/);
+  denied(spawnAs('engineer-6', 'crew:engineer'), /at most 5 engineers and 2 QA/);
+  denied(spawnAs('qa-3', 'crew:qa'), /at most 5 engineers and 2 QA/);
+  // the plain names still need no name line
+  assert.equal(spawn('engineer', 'crew:engineer'), '');
+});
+
+test('a numbered teammate already on the team is not spawned twice', () => {
+  planWith('## Part 2: b\nEngineer: engineer-2\nQA: qa\n');
+  teamFile(['engineer', 'engineer-2']);
+  denied(spawnAs('engineer-2', 'crew:engineer'), /already on the team[\s\S]*TaskStop with task_id "engineer-2"/);
+  teamFile([]);
+});
+
+test('the team note carries the rule for a numbered teammate and stays under the cap', () => {
+  const note = ctx(tprompt('/crew tango')).additionalContext;
+  assert.match(note, /engineer-2 to engineer-5, qa-2/);
+  assert.match(note, /Name on the team: <name>/);
+  assert.ok(note.length < 9800, `${note.length}`);
+});
