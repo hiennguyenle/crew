@@ -19,6 +19,7 @@ Two ways to start a task:
 | `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/workflow:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
 | `/workflow:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
+| `/workflow:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
 `<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
 the three sessions together. Use letters, digits, dot, dash and underscore.
@@ -105,6 +106,9 @@ Each role command names its session `<task>-<role>` (for example
 
 ## Team mode: one terminal
 
+First time on a machine, type `/workflow:doctor` in any Claude Code session. It checks
+what team mode needs and sets up the settings after you confirm. Then:
+
 ```bash
 tmux                                  # a pane per role needs tmux (or iTerm2)
 claude --model claude-fable-5-2       # then type: /workflow battery-fix
@@ -117,19 +121,24 @@ claude --model claude-fable-5-2       # then type: /workflow battery-fix
    pane of the same tmux window, and the flow runs as in the three-terminal way: same
    files, same gates, same reviews. Only the principal asks you anything.
 
-**What it needs**
+**What it needs** (`/workflow:doctor` checks all of this)
 
-- Agent teams switched on. They are experimental and off by default. In
-  `~/.claude/settings.json`:
+- Agent teams switched on. They are experimental and off by default. With them off,
+  `/workflow <task>` stores nothing and points you at the doctor.
+- `teammateMode` set for panes. Without it the engineer and QA run inside the
+  principal's own terminal (in-process), which works but shows no panes.
+- tmux, or iTerm2 with the `it2` CLI, and `claude` started inside it.
 
-  ```json
-  { "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } }
-  ```
+The doctor adds the first two to `~/.claude/settings.json` after you confirm, keeps a
+copy of the file as it was, and touches nothing else. By hand it is:
 
-  Then start Claude Code again. With agent teams off, `/workflow <task>` stores
-  nothing and tells you how to switch them on.
-- tmux or iTerm2 for a pane per role. Start `claude` inside tmux. Without panes the
-  teammates run inside the principal's own terminal (in-process).
+```json
+{ "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" }, "teammateMode": "auto" }
+```
+
+Then **start Claude Code again**. A session that was already running sees the new
+setting but still cannot make a team. Installing tmux and starting `claude` inside it
+stay with you; the doctor tells you when they are missing.
 - The engineer and QA run on Opus, from the plugin's agent definitions.
 
 **What differs from three terminals**
@@ -395,6 +404,8 @@ Checked by the plugin's hook, in code:
 
 - A role command without exactly one valid task name is refused.
 - A session keeps one role on one task, and the way it started (three terminals or a team).
+- `/workflow:doctor` changes only two keys of your settings file, only after you
+  confirm, and never from an engineer's or QA's session.
 - Team mode: `/workflow <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the principal is in plan mode, or a second time under a name that is on the team.

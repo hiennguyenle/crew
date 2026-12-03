@@ -35,6 +35,12 @@ that means for you:
   the note: name, `subagent_type` and prompt, unchanged. The plugin refuses a spawn
   before the approval is in `plan.md`. The spawn is each role's first wake-up, so you
   send no plan notice after it.
+- **A spawn must give a teammate.** A teammate stays on the team under its name and
+  answers messages. If a spawn comes back as an ordinary subagent instead (it ran and
+  returned a result, or the Agent tool took no name), this session cannot make a team:
+  it was already running when agent teams were switched on. Stop, and tell the user to
+  close this session, start Claude Code again and run
+  `claude --resume $ARGUMENTS-principal-engineer`.
 - **Addresses.** You are `team-lead`. The others are `engineer` and `qa`. Notices go
   to exactly those names and keep the form the rules give.
 - **Wake-ups.** Claude Code wakes you each time a teammate ends a turn. That is not a

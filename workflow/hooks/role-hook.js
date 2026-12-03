@@ -7,7 +7,8 @@
 //   PreToolUse        blocks a workflow notice addressed outside the sender's own task,
 //                     the question dialog outside the principal, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
-// It also answers /workflow:cleanup with a note built by cleanup.js.
+// It also answers /workflow:cleanup with a note built by cleanup.js, and /workflow:doctor
+// with one built by doctor.js.
 // Team mode: /workflow <task> makes the session the principal and the lead of an agent
 // team. Its record carries mode: 'team'; the engineer and QA are teammates, known to the
 // hook by the agent type of the call, not by a role record.
@@ -32,6 +33,7 @@ const NO_TASK = noTask('/workflow:<role> <task>');
 const TEAMMATES = ['engineer', 'qa'];
 const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
+const COMMANDS = [...ROLES, 'workflow', 'standup', 'cleanup', 'doctor'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/workflow:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -192,10 +194,11 @@ const teamsOff = (task) =>
   `WORKFLOW TEAM MODE is not available: agent teams are switched off in this session ` +
   `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
   `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the two ` +
-  `ways on: for /workflow ${task}, add "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } to ` +
-  `~/.claude/settings.json and start Claude Code again, inside tmux to get a pane per role. Or, with no ` +
-  `agent teams, open three terminals and run /workflow:principal-engineer ${task}, /workflow:engineer ${task} ` +
-  `and /workflow:qa ${task}.`;
+  `ways on. For /workflow ${task}: type /workflow:doctor, which checks this machine and adds the settings ` +
+  `after the user confirms (by hand: "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } and ` +
+  `"teammateMode": "auto" in ~/.claude/settings.json), then start Claude Code again, inside tmux for a pane ` +
+  `per role. Or, with no agent teams, open three terminals and run /workflow:principal-engineer ${task}, ` +
+  `/workflow:engineer ${task} and /workflow:qa ${task}.`;
 
 function onPrompt(input, env) {
   const held = readState(input.session_id, env);
@@ -216,6 +219,10 @@ function onPrompt(input, env) {
     const cwd = safeCwd(input.cwd) || process.cwd();
     return output('UserPromptSubmit', require('./cleanup.js').note(cwd, clean[1], input.session_id, env));
   }
+  // /workflow:doctor is not a role: it only gets a note saying what team mode needs here.
+  if (/^\/workflow:doctor(?=\s|$)/.test(String(input.prompt))) {
+    return output('UserPromptSubmit', require('./doctor.js').note(input.session_id, env));
+  }
   // /workflow:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/workflow:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
@@ -223,6 +230,15 @@ function onPrompt(input, env) {
   const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/workflow <task>') : NO_TASK);
+  // "/workflow doctor" is most likely "/workflow:doctor" with a space: a command name is no task name.
+  if (team && COMMANDS.includes(cmd.task)) {
+    return output(
+      'UserPromptSubmit',
+      `"${cmd.task}" is the name of a workflow command, not a task. Do not take the role and do not act on the ` +
+        `skill text that was just loaded. Tell the user: the command is typed /workflow:${cmd.task} (with a colon); ` +
+        `to start a task, /workflow <task> needs another name.`
+    );
+  }
   // Before anything is stored or created: without agent teams there is no team mode.
   if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task));
   const file = statePath(input.session_id, env);

@@ -868,7 +868,7 @@ test('nothing is restored into a teammate, even one that carries the principal\'
 
 test('a workflow command typed in a teammate\'s pane stores nothing and points at the principal\'s pane', () => {
   const who = mateSplit('engineer');
-  for (const p of ['/workflow:engineer tango', '/workflow tango', '/workflow:cleanup tango', '/workflow:standup']) {
+  for (const p of ['/workflow:engineer tango', '/workflow tango', '/workflow:cleanup tango', '/workflow:standup', '/workflow:doctor']) {
     const out = ctx(tprompt(p, who.session_id, tenv, { agent_type: who.agent_type }));
     assert.match(out.additionalContext, /engineer teammate/, p);
     assert.match(out.additionalContext, /principal's pane/, p);
@@ -1104,5 +1104,172 @@ test('the standup skill, the README and the version know team mode', () => {
   for (const re of [/`\/workflow <task>`/, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/, /tmux/, /claude --resume/, /experimental/, /three role commands/]) {
     assert.match(readme, re);
   }
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.12.0');
+});
+
+// --- /workflow:doctor: checks what team mode needs and sets up the settings after the user confirms ---
+
+const doctor = require('./doctor.js');
+// Each case gets its own config folder, and a PATH that holds only the tools the case says are installed.
+const denv = (settings, extra = {}, tools = ['git']) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-doctor-'));
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  for (const tool of tools) fs.writeFileSync(path.join(bin, tool), tool === 'claude' ? '#!/bin/sh\necho "2.1.335 (Claude Code)"\n' : '#!/bin/sh\n', { mode: 0o755 });
+  if (settings !== undefined) fs.writeFileSync(path.join(dir, 'settings.json'), typeof settings === 'string' ? settings : JSON.stringify(settings, null, 2));
+  return { CLAUDE_CONFIG_DIR: dir, WORKFLOW_HOME: env.WORKFLOW_HOME, PATH: bin, ...extra };
+};
+const settingsOf = (e) => JSON.parse(fs.readFileSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json'), 'utf8'));
+const dnote = (e, id = 'doc-1', extra = {}) =>
+  ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: trepo, prompt: '/workflow:doctor', ...extra }, e));
+const FIX = `node "${path.join(__dirname, 'doctor.js')}" --fix`;
+const ON = { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' };
+
+test('doctor is not a role: it stores nothing, renames nothing and changes nothing', () => {
+  const e = denv(undefined);
+  const out = dnote(e);
+  assert.equal(parseRoleCommand('/workflow:doctor'), null);
+  assert.equal(parseTeamCommand('/workflow:doctor'), null);
+  assert.equal(out.sessionTitle, undefined);
+  assert.equal(fs.existsSync(statePath('doc-1', e)), false);
+  assert.equal(fs.existsSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')), false, 'the note never writes');
+});
+
+test('on a machine with nothing set up, doctor names both settings and hands over the fix command', () => {
+  const e = denv({ theme: 'dark' });
+  const note = dnote(e).additionalContext;
+  assert.match(note, /^WORKFLOW DOCTOR/);
+  assert.ok(note.includes(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')));
+  assert.match(note, /TO SET UP: .*CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/);
+  assert.match(note, /TO SET UP: .*teammateMode/);
+  assert.match(note, /Nothing has been changed yet/);
+  assert.ok(note.includes(FIX), note);
+  assert.match(note, /start Claude Code again/);
+  assert.deepEqual(settingsOf(e), { theme: 'dark' });
+});
+
+test('the fix adds only the two keys, keeps everything else, and leaves a copy of the file as it was', () => {
+  const before = { theme: 'dark', env: { OTHER_SECRET: 'keep-me' }, permissions: { allow: ['Bash(ls)'] } };
+  const e = denv(before);
+  const done = doctor.fix(e);
+  assert.equal(done.changed.length, 2);
+  assert.deepEqual(settingsOf(e), {
+    theme: 'dark',
+    env: { OTHER_SECRET: 'keep-me', CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' },
+    permissions: { allow: ['Bash(ls)'] },
+    teammateMode: 'auto',
+  });
+  assert.deepEqual(JSON.parse(fs.readFileSync(done.backup, 'utf8')), before);
+  // Nothing of the file's other content is echoed.
+  assert.doesNotMatch(JSON.stringify(done) + dnote(e).additionalContext, /keep-me|OTHER_SECRET/);
+  // A second run has nothing to change and writes nothing.
+  const stamp = fs.statSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')).mtimeMs;
+  assert.deepEqual(doctor.fix(e).changed, []);
+  assert.equal(fs.statSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json')).mtimeMs, stamp);
+});
+
+test('the fix creates the settings file when there is none, and never overwrites a teammateMode the user chose', () => {
+  const fresh = denv(undefined);
+  doctor.fix(fresh);
+  assert.deepEqual(settingsOf(fresh), { env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' }, teammateMode: 'auto' });
+  const chosen = denv({ teammateMode: 'in-process' });
+  assert.match(dnote(chosen).additionalContext, /"in-process"/);
+  assert.doesNotMatch(dnote(chosen).additionalContext, /TO SET UP: .*teammateMode/);
+  doctor.fix(chosen);
+  assert.equal(settingsOf(chosen).teammateMode, 'in-process');
+});
+
+test('a settings file that is not valid JSON is never written: no fix command, and the fix refuses', () => {
+  const e = denv('{ "theme": "dark", // my note\n}');
+  const note = dnote(e).additionalContext;
+  assert.match(note, /not valid JSON/);
+  assert.ok(!note.includes('--fix'));
+  assert.match(note, /"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"/, 'the snippet to add by hand');
+  assert.throws(() => doctor.fix(e), /not valid JSON/);
+  assert.equal(fs.readFileSync(path.join(e.CLAUDE_CONFIG_DIR, 'settings.json'), 'utf8'), '{ "theme": "dark", // my note\n}');
+});
+
+test('the fix run from the shell prints what it did, and on failure the snippet to add by hand', () => {
+  const run = (e) => spawnSync(process.execPath, [path.join(__dirname, 'doctor.js'), '--fix'], { env: e, encoding: 'utf8' });
+  const ok = run(denv({ theme: 'dark' }));
+  assert.equal(ok.status, 0);
+  assert.match(ok.stdout, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/);
+  assert.match(ok.stdout, /teammateMode/);
+  assert.match(ok.stdout, /start Claude Code again/);
+  const bad = run(denv('not json'));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Nothing was changed/);
+  assert.match(bad.stderr, /"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"/);
+});
+
+test('once the file is set up, a session that started without the switch is told to start again, with no fix command', () => {
+  const e = denv({ env: ON, teammateMode: 'auto' });
+  const note = dnote(e).additionalContext;
+  assert.match(note, /this session started without it/);
+  assert.match(note, /start Claude Code again/);
+  assert.ok(!note.includes('--fix'));
+});
+
+test('with everything in place doctor says so', () => {
+  const e = denv({ env: ON, teammateMode: 'auto' }, { ...ON, TMUX: '/tmp/tmux-501/default,1,0' }, ['git', 'tmux', 'claude']);
+  const note = dnote(e).additionalContext;
+  assert.match(note, /Nothing to set up/);
+  assert.match(note, /inside tmux/);
+  assert.match(note, /2\.1\.335/);
+  assert.ok(!note.includes('--fix'));
+  assert.doesNotMatch(note, /TO SET UP|FOR THE USER/);
+});
+
+test('doctor says what the terminal gives: tmux, iTerm2, or neither', () => {
+  const set = { env: ON, teammateMode: 'auto' };
+  const plain = dnote(denv(set, ON, ['git', 'tmux'])).additionalContext;
+  assert.match(plain, /FOR THE USER: .*not inside tmux/);
+  assert.match(plain, /run tmux first/);
+  const none = dnote(denv(set, ON, ['git'])).additionalContext;
+  assert.match(none, /FOR THE USER: .*tmux is not installed/);
+  const iterm = dnote(denv(set, { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git', 'it2'])).additionalContext;
+  assert.match(iterm, /Python API/);
+  assert.match(dnote(denv(set, { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git'])).additionalContext, /FOR THE USER: .*it2/);
+  // The plugin author's own machine: another terminal, tmux installed, teammateMode "tmux".
+  const sep = dnote(denv({ env: ON, teammateMode: 'tmux' }, { ...ON, TERM_PROGRAM: 'ghostty' }, ['git', 'tmux'])).additionalContext;
+  assert.match(sep, /separate tmux session/);
+  assert.match(dnote(denv(set, ON, [])).additionalContext, /FOR THE USER: .*git/);
+});
+
+test('doctor offers no fix where the user cannot be asked: an engineer or QA session, and a teammate\'s pane', () => {
+  const e = denv({ theme: 'dark' });
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'doc-en', cwd: trepo, prompt: '/workflow:engineer doctask' }, e);
+  const note = dnote(e, 'doc-en').additionalContext;
+  assert.match(note, /TO SET UP/);
+  assert.match(note, /only the principal asks the user/);
+  assert.ok(!note.includes('--fix'));
+  const pane = dnote(e, mateSplit('qa').session_id, { agent_type: 'workflow:qa' }).additionalContext;
+  assert.match(pane, /principal's pane/);
+  assert.ok(!pane.includes('--fix'));
+});
+
+test('the team command points at the doctor, and a command name is not a task name', () => {
+  const off = ctx(tprompt('/workflow offtask', '66666666-aaaa-4bbb-8ccc-000000000006', env)).additionalContext;
+  assert.match(off, /\/workflow:doctor/);
+  for (const name of ['doctor', 'standup', 'cleanup', 'engineer', 'qa']) {
+    const id = '77777777-aaaa-4bbb-8ccc-000000000007';
+    const out = ctx(tprompt(`/workflow ${name}`, id));
+    assert.match(out.additionalContext, new RegExp(`/workflow:${name}`), name);
+    assert.match(out.additionalContext, /Do not take the role/, name);
+    assert.equal(fs.existsSync(statePath(id, env)), false, name);
+  }
+});
+
+test('the doctor skill works from the note, asks before the fix and never edits settings by hand', () => {
+  const text = readPlugin('skills', 'doctor', 'SKILL.md');
+  assert.match(text, /^name: doctor$/m);
+  assert.match(text, /disable-model-invocation: true/);
+  assert.match(text, /WORKFLOW DOCTOR/);
+  assert.match(text, /confirm/i);
+  assert.match(text, /never edit .*settings/i);
+  assert.match(text, /start Claude Code again/);
+  const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
+  assert.match(readme, /`\/workflow:doctor`/);
+  assert.match(readme, /teammateMode/);
+  assert.match(readPlugin('skills', 'workflow', 'SKILL.md'), /ordinary subagent/);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.13.0');
 });
