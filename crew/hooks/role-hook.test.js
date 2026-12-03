@@ -1285,7 +1285,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.14.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.15.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1333,4 +1333,167 @@ test('CREW_DOCTOR_SETTINGS points the doctor at another settings file', () => {
   doctor.fix(e2);
   assert.equal(JSON.parse(fs.readFileSync(other, 'utf8')).teammateMode, 'auto');
   assert.deepEqual(settingsOf(e), { theme: 'dark' });
+});
+
+// --- /crew:resume [task]: a stored task comes back as a team, from its files ---
+
+const rrepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-resume-')));
+git(rrepo, 'init', '-q');
+const rdir = (task) => taskDir(rrepo, task, env);
+const R1 = '33333331-aaaa-4bbb-8ccc-000000000003'; // a fresh session that resumes
+const R2 = '33333332-aaaa-4bbb-8ccc-000000000003';
+const rprompt = (prompt, id = R1, e = tenv, extra = {}) =>
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: rrepo, prompt, ...extra }, e);
+const rnote = (...args) => ctx(rprompt(...args)).additionalContext;
+const APPROVED = 'Start: approved by the user\nBase commit: none\nUncommitted at start: clean\n';
+const task = (name, files = {}) => {
+  fs.mkdirSync(rdir(name), { recursive: true });
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(rdir(name), f), text);
+};
+const noRecord = (id) => assert.ok(!fs.existsSync(statePath(id, env)), 'no role record');
+const tasksOnDisk = () => fs.readdirSync(path.dirname(rdir('x'))).filter((n) => n !== 'repo.txt').sort();
+
+test('resume with nothing stored takes no role and creates nothing', () => {
+  const note = rnote('/crew:resume');
+  assert.match(note, /^CREW RESUME: no crew tasks are stored for this repo/);
+  assert.ok(!note.includes('CREW TEAM MODE'));
+  noRecord(R1);
+  assert.ok(!fs.existsSync(path.dirname(rdir('x'))), 'no folder for the repo');
+});
+
+test('resume of a name that is not stored takes no role and creates no task folder', () => {
+  task('alpha', { 'plan.md': APPROVED });
+  for (const p of ['/crew:resume typo', '/crew:resume two words', '/crew:resume ../alpha']) {
+    const note = rnote(p);
+    assert.match(note, /^CREW RESUME: /, p);
+    assert.ok(!note.includes('CREW TEAM MODE'), p);
+    assert.match(note, /alpha: start approved/, 'lists what is stored');
+  }
+  noRecord(R1);
+  assert.deepEqual(tasksOnDisk(), ['alpha']);
+});
+
+test('resume with one pending task makes the session its principal as a team lead, from the files', () => {
+  task('alpha', { 'impl-checklist.md': '- [ ] step\n\nVerdict: rejected\nwhy\n\nVerdict: approved\n' });
+  const before = fs.readFileSync(path.join(rdir('alpha'), 'plan.md'), 'utf8');
+  const out = ctx(rprompt('/crew:resume'));
+  assert.equal(out.sessionTitle, 'alpha-principal-engineer');
+  const st = stateOf(R1);
+  assert.deepEqual({ role: st.role, task: st.task, mode: st.mode, dir: st.dir }, { role: 'principal-engineer', task: 'alpha', mode: 'team', dir: rdir('alpha') });
+  const note = out.additionalContext;
+  for (const part of [
+    `Task folder: ${rdir('alpha')}`,
+    'CREW TEAM MODE',
+    'name "engineer", subagent_type "crew:engineer"',
+    'name "qa", subagent_type "crew:qa"',
+    'CREW RESUME for task alpha',
+    'start approved; impl-checklist approved; no test-checklist.md; no qa-report.md',
+    'engineer: not on the team',
+    'qa: not on the team',
+  ]) assert.ok(note.includes(part), part);
+  assert.match(note, /keep its first three lines/i, 'the plan is not restarted');
+  assert.ok(!note.includes('ASK FIRST'), 'nobody else holds this task');
+  assert.equal(fs.readFileSync(path.join(rdir('alpha'), 'plan.md'), 'utf8'), before, 'the plan is untouched');
+  assert.ok(note.length < 6000, `${note.length}`);
+});
+
+test('resume in the session that already leads the team names who is missing, and refuses another task', () => {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${R1.slice(0, 8)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'qa' }] }));
+  for (const p of ['/crew:resume', '/crew:resume alpha']) {
+    const note = rnote(p);
+    assert.ok(note.includes('engineer: not on the team') && note.includes('qa: on the team'), note.slice(-900));
+  }
+  // Typed from another folder, it stays on the held task and creates nothing there.
+  const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-else-')));
+  const far = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: R1, cwd: elsewhere, prompt: '/crew:resume' }, tenv)).additionalContext;
+  assert.ok(far.includes(`Task folder: ${rdir('alpha')}`) && !fs.existsSync(path.dirname(taskDir(elsewhere, 'x', env))));
+  const other = rnote('/crew:resume beta');
+  assert.match(other, /already holds the principal-engineer role on task alpha/);
+  assert.ok(!other.includes('CREW TEAM MODE'));
+  assert.equal(stateOf(R1).task, 'alpha');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('a task another session holds is resumed only after the user is asked', () => {
+  // R1 holds alpha as a team lead; a second fresh session resumes the same task.
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${R1.slice(0, 8)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer' }] }));
+  const note = rnote('/crew:resume alpha', R2);
+  assert.equal(stateOf(R2).task, 'alpha');
+  assert.match(note, /ASK FIRST/);
+  assert.ok(note.includes(R1) && /its team lists engineer/.test(note), 'names the other session and its team');
+  assert.match(note, /claude --resume alpha-principal-engineer/);
+  fs.rmSync(dir, { recursive: true });
+  fs.rmSync(statePath(R2, env));
+  // A task that was run in three terminals has a sessions.md: the same question.
+  task('gamma', { 'plan.md': APPROVED, 'sessions.md': 'principal-engineer: x [aaa111] session y\n' });
+  const three = rnote('/crew:resume gamma', R2);
+  assert.match(three, /ASK FIRST/);
+  assert.match(three, /three terminals/);
+  fs.rmSync(statePath(R2, env));
+});
+
+test('with several pending tasks resume lists them with where each stands, and takes no role', () => {
+  task('beta', { 'plan.md': 'Start: not approved\n' });
+  task('done', { 'plan.md': APPROVED, 'impl-checklist.md': 'Verdict: approved\n## Implementation done\n', 'test-checklist.md': 'Verdict: approved\n', 'qa-report.md': 'Verdict: pass\nall green\n' });
+  task('red', { 'plan.md': APPROVED, 'impl-checklist.md': 'Verdict: approved\n\n## Implementation done\n', 'test-checklist.md': 'x\nVerdict: approved\n', 'qa-report.md': 'Verdict: fail\n<script>\n' });
+  const note = rnote('/crew:resume', R2);
+  assert.match(note, /^CREW RESUME: 4 tasks of this repo are not finished/);
+  assert.ok(!note.includes('CREW TEAM MODE'));
+  for (const line of [
+    'alpha: start approved; impl-checklist approved; no test-checklist.md; no qa-report.md',
+    'beta: start not approved; no impl-checklist.md; no test-checklist.md; no qa-report.md',
+    'red: start approved; impl-checklist approved, implementation done; test-checklist approved; QA verdict fail',
+    'done: start approved; impl-checklist approved, implementation done; test-checklist approved; QA verdict pass',
+  ]) assert.ok(note.includes(line), line);
+  assert.ok(note.indexOf('done:') > note.indexOf('Passed by QA'), 'a passed task is listed apart');
+  assert.match(note, /\/crew:resume <task>/);
+  assert.ok(!note.includes('<script>'), 'file content is not echoed');
+  noRecord(R2);
+  // A passed task is resumed only by name: its closing report may still be open.
+  assert.ok(rnote('/crew:resume done', R2).includes('CREW RESUME for task done'));
+  fs.rmSync(statePath(R2, env));
+});
+
+test('the resume list stays under the 10,000 character cap with many tasks', () => {
+  const many = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-many-')));
+  for (let i = 0; i < 80; i++) fs.mkdirSync(taskDir(many, `a-long-task-name-number-${i}`, env), { recursive: true });
+  const note = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: R2, cwd: many, prompt: '/crew:resume' }, tenv)).additionalContext;
+  assert.ok(note.length < 6000, `${note.length}`);
+  assert.match(note, /and \d+ more/);
+});
+
+test('resume is refused in an engineer session, in a teammate pane, and with agent teams off', () => {
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'r-eng', cwd: rrepo, prompt: '/crew:engineer alpha' }, tenv);
+  const eng = rnote('/crew:resume', 'r-eng');
+  assert.match(eng, /^CREW RESUME: this session holds the engineer role on task alpha/);
+  assert.match(eng, /new terminal/);
+  assert.equal(stateOf('r-eng').role, 'engineer');
+  const pane = ctx(rprompt('/crew:resume alpha', mateSplit('qa').session_id, tenv, { agent_type: 'crew:qa' })).additionalContext;
+  assert.match(pane, /This pane is the qa teammate/);
+  const off = rnote('/crew:resume alpha', R2, env);
+  assert.match(off, /^CREW RESUME is not available/);
+  assert.match(off, /\/crew:doctor/);
+  assert.match(off, /claude --resume alpha-principal-engineer/);
+  noRecord(R2);
+});
+
+test('"/crew resume" with a space is taken for the command, not for a task', () => {
+  const note = rnote('/crew resume', R2);
+  assert.match(note, /\/crew:resume \(with a colon\)/);
+  noRecord(R2);
+});
+
+test('the resume skill works from the note, keeps the plan and asks before a second crew', () => {
+  const text = readPlugin('skills', 'resume', 'SKILL.md');
+  assert.match(text, /^name: resume$/m);
+  assert.match(text, /disable-model-invocation: true/);
+  for (const part of ['CREW RESUME', 'CREW TEAM MODE', 'ASK FIRST', 'first three lines', 'not on the team', 'ordinary subagent']) assert.ok(text.includes(part), part);
+  const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
+  assert.match(readme, /`\/crew:resume \[task\]`/);
+  assert.match(readPlugin('RULES.md'), /\/crew:resume/);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.15.0');
 });

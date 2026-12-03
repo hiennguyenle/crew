@@ -166,3 +166,16 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - The user ruled: nothing asks the principal for a model. The line "Expected model: Fable" is gone from the principal's role text and the team skill, and the README starts the principal with plain `claude`. The engineer and QA keep their Opus line.
 - Checked for the name: Claude Code 2.1.335 has no built-in command or alias `crew`, and no installed skill or plugin is named so.
 - Seen live (2.1.335, real tmux, the old plugin switched off in the project): typing `/crew` lists only the plugin's commands; `/crew smoke` opened the task and wrote the plan; after the start was approved the team file listed `engineer` as `crew:engineer` and `qa` as `crew:qa`, each in its own pane.
+
+## 2026-12-03, 0.15.0: /crew:resume (user request)
+
+- The user ruled: a resume command checks the pending tasks and brings the principal, the engineer and QA back.
+- Ruling: resume brings a task back as a team, from its files — Claude Code does not restore teammates, and a session cannot load another session's conversation from inside — costs that all three start from the files; `claude --resume <task>-principal-engineer` followed by `/crew:resume` keeps the principal's conversation and only spawns the missing roles.
+- Ruling: "pending" is every stored task of this repo whose `qa-report.md` does not start with `Verdict: pass` — the flow leaves no mark for the principal's closing report — costs that a passed task is resumed only by name.
+- Ruling: one pending task is resumed at once, several are listed and the user retypes the command with a name — the hook stores the role when the command is typed, and one session works one task.
+- Ruling: resume never creates a task folder and changes no task file; the note carries only which gates the files hold, never their text — a typo must not leave an empty task, and file content is not trusted text.
+- Ruling: when another session holds the principal role on the task, or the task has a `sessions.md`, the note says `ASK FIRST` and the principal gets the user's answer before any spawn — the spawn gate reads only this lead's team file, so it cannot see a second crew — costs one question on most resumes from a fresh session, since the old principal's record is still there.
+- Ruling: a task run in three terminals is resumed as a team too — same files and gates; `sessions.md` is left and no longer used.
+- Ruling: refused in an engineer's or QA's session and in a teammate's pane; with agent teams off it stores nothing and names the doctor and the three `claude --resume` commands.
+- Seen live (2.1.335, real tmux): typing `/resume` lists the built-in first and `/crew:resume` second, `/crew:res` lists only the plugin's; bare `/crew:resume` in a fresh session, with one hand-written task whose plan was approved, named the session `smoke-principal-engineer`, kept the plan's first three lines, and spawned `crew:engineer` and `crew:qa` in their own panes; the engineer wrote its checklist and the principal reviewed it.
+- Not seen live: resume in a session that already leads the team, the `ASK FIRST` question, and the list of several tasks. Unit tests hold them.

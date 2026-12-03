@@ -305,3 +305,7 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   `~/.claude/crew-roles`) and environment variables (`CREW_*`) carry the new name,
   because `/workflow` sat next to the built-in `/workflows`. Everything above this
   line uses the old names. No model is asked of the principal any more.
+- **0.15.0 (2026-12-03): `/crew:resume [task]`.** Lists the repo's tasks QA has not
+  passed and where each stands, makes the session the principal of one as a team
+  lead, and spawns the roles that are not on the team. It works from the task files,
+  creates no folder, and asks the user first when another session holds the task.

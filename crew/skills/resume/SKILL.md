@@ -1,0 +1,53 @@
+---
+name: resume
+description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the principal of one, and spawns the engineer and QA again, who carry on from the task files.
+argument-hint: [task]
+disable-model-invocation: true
+---
+
+Resume a crew task. $ARGUMENTS
+
+A note from the plugin stands above this text. It starts with `CREW RESUME`, or with
+`Task folder:` and has a block starting `CREW RESUME for task`. Work only from that
+note. If it is missing, the plugin's hook did not run: tell the user and stop.
+
+## The note has no block starting `CREW TEAM MODE`
+
+No role was taken, and you take none. Show the user what the note says: the tasks of
+this repo and where each stands, or why the command was refused. If it lists more
+than one unfinished task, ask the user which one they mean and tell them to type
+`/crew:resume <task>`. Then stop. Create nothing, spawn nobody, and never use an
+ordinary subagent in place of a role.
+
+## The note has the `CREW TEAM MODE` block
+
+You hold the principal-engineer role on the task the note names, as the lead of an
+agent team. The task is not new: its files say where it stands.
+
+1. Read the crew rules, `RULES.md`, all of it and its "Team mode" section last, and
+   your role text, `skills/principal-engineer/SKILL.md`, at the paths the note gives.
+   Wherever the role text says `$ARGUMENTS`, read the task the note names. "Team
+   mode" wins wherever another text differs.
+2. Read every file in the task folder. Change nothing yet. `plan.md` is kept: keep its
+   first three lines, write no new plan over it, and never ask again for an approval
+   the files already carry (the start, a checklist verdict, the QA verdict).
+3. Tell the user in two or three lines where the task stands and what happens next.
+4. If the note has a line starting `ASK FIRST`, put it to the user once, and wait for
+   the answer before any spawn. Without a yes, spawn nobody.
+5. The start is approved: spawn each role the note marks "not on the team", with its
+   spawn request from the note: name, `subagent_type` and prompt, unchanged. Do not
+   spawn a role that is on the team. The spawn is that role's wake-up: it reads the
+   task folder and does its next step, so you send no notice after it. It has no
+   memory of the earlier session; what it needs is in the files.
+   The start is not approved: spawn nobody, and carry on with the plan and the user
+   as your role text says.
+6. Then do the step that is yours, if the files show one: a review that is waiting, a
+   question in `questions-<role>.md`, the closing report.
+
+A spawn must give a teammate. If it comes back as an ordinary subagent instead (it ran
+and returned a result, or the Agent tool took no name), this session cannot make a
+team: stop, and tell the user to close this session, start Claude Code again and type
+`/crew:resume` once more.
+
+You are `team-lead`; the others are `engineer` and `qa`. You never do their work: if a
+role is missing or does not answer, bring it back as "Team mode" says.

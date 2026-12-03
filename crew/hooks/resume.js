@@ -1,0 +1,196 @@
+// /crew:resume [task]: brings a stored task back as a team. It works out which task is
+// meant and what the note says; role-hook.js stores the role. It never creates a task
+// folder and never changes a task file. Nothing a task file says is echoed into a note:
+// only which gates the files carry.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { TASK_RE, taskDir, statePath, readState, teamMembers } = require('./role-hook.js');
+
+const TEAMMATES = ['engineer', 'qa'];
+const LIST_MAX = 20;
+
+function read(dir, name) {
+  try {
+    return fs.readFileSync(path.join(dir, name), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function names(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+// Where a task stands, read from the gates in its files. A checklist's last verdict counts;
+// the QA verdict is the first line of qa-report.md.
+function stage(dir) {
+  const first = (text) => text.split('\n')[0].trim();
+  const verdict = (text) => {
+    const all = text.match(/^Verdict: (approved|rejected)[ \t]*$/gm);
+    return all ? all[all.length - 1].trim().slice('Verdict: '.length) : 'not reviewed';
+  };
+  const plan = read(dir, 'plan.md');
+  const impl = read(dir, 'impl-checklist.md');
+  const tests = read(dir, 'test-checklist.md');
+  const qa = read(dir, 'qa-report.md');
+  const result = qa === null ? null : (/^Verdict: (pass|fail|blocked)$/.exec(first(qa)) || [])[1];
+  const approved = plan !== null && first(plan) === 'Start: approved by the user';
+  return {
+    approved,
+    passed: result === 'pass',
+    text: [
+      plan === null ? 'no plan.md' : approved ? 'start approved' : 'start not approved',
+      impl === null ? 'no impl-checklist.md' : `impl-checklist ${verdict(impl)}${/^## Implementation done[ \t]*$/m.test(impl) ? ', implementation done' : ''}`,
+      tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
+      qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
+    ].join('; '),
+  };
+}
+
+// Every task stored for the repo of cwd, pending ones first, each group by name.
+function tasksOf(cwd, env) {
+  const repoDir = path.dirname(taskDir(cwd, 'x', env));
+  return names(repoDir)
+    .filter((e) => e.isDirectory() && TASK_RE.test(e.name))
+    .map((e) => ({ task: e.name, dir: path.join(repoDir, e.name), ...stage(path.join(repoDir, e.name)) }))
+    .sort((a, b) => a.passed - b.passed || a.task.localeCompare(b.task));
+}
+
+function listing(tasks) {
+  if (!tasks.length) return 'No crew tasks are stored for this repo.';
+  const lines = [];
+  const group = (title, items) => {
+    if (!items.length) return;
+    lines.push(title, ...items.slice(0, LIST_MAX).map((t) => `  ${t.task}: ${t.text}`));
+    if (items.length > LIST_MAX) lines.push(`  and ${items.length - LIST_MAX} more`);
+  };
+  group('Not finished:', tasks.filter((t) => !t.passed));
+  group('Passed by QA (only the principal\'s closing report can be open):', tasks.filter((t) => t.passed));
+  return lines.join('\n');
+}
+
+// Other sessions that hold the principal role on this task folder, with the teammates their team file lists.
+function otherPrincipals(dir, sessionId, env) {
+  const stateDir = path.dirname(statePath('x', env));
+  return names(stateDir)
+    .map((e) => e.name.replace(/\.json$/, ''))
+    .filter((id) => id !== sessionId)
+    .filter((id) => {
+      const state = readState(id, env);
+      return state && state.dir === dir && state.role === 'principal-engineer';
+    })
+    .map((id) => ({ id, team: teamMembers(id, env).filter((name) => TEAMMATES.includes(name)) }));
+}
+
+// The block that follows the team note once the role is taken.
+function block(task, dir, sessionId, env) {
+  const { approved, text } = stage(dir);
+  const members = teamMembers(sessionId, env);
+  const others = otherPrincipals(dir, sessionId, env);
+  const ask = [];
+  if (others.length) {
+    const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
+    ask.push(
+      `ASK FIRST: another session holds the principal role on this task: ${shown.join(', ')}` +
+        `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
+        `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
+        `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
+        `one, run claude --resume ${task}-principal-engineer and type /crew:resume there.`
+    );
+  }
+  if (read(dir, 'sessions.md') !== null) {
+    ask.push(
+      `ASK FIRST: this task was run in three terminals (it has a sessions.md). One way at a time: before any ` +
+        `spawn, ask the user once whether those terminals are closed, and spawn only after a yes. From here on ` +
+        `the task runs as a team and sessions.md is not used.`
+    );
+  }
+  return [
+    `CREW RESUME for task ${task}. This session takes the task up from its files. Nothing in the task folder was changed.`,
+    `Where the files stand: ${text}.`,
+    ...TEAMMATES.map((role) => `${role}: ${members.includes(role) ? 'on the team. Do not spawn it again' : 'not on the team'}.`),
+    ...ask,
+    `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
+      `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
+      `already carry. Tell the user in two or three lines where the task stands.`,
+    approved
+      ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
+        `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.`
+      : `The start is not approved: spawn nobody, and carry on with the plan and the user as your role text says.`,
+  ].join('\n');
+}
+
+// What the command means in this session: { task, dir } when the role is to be taken
+// (role-hook.js stores it and appends block()), otherwise { note } and nothing is stored.
+function resolve(cwd, argText, sessionId, held, env) {
+  const arg = String(argText || '').trim();
+  const named = TASK_RE.test(arg) ? arg : '<task>';
+  if (env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') {
+    return {
+      note:
+        `CREW RESUME is not available: agent teams are switched off in this session ` +
+        `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1), and resume brings a task back as a team. Nothing was ` +
+        `stored. Take no role and do not use ordinary subagents instead. Tell the user the two ways on: type ` +
+        `/crew:doctor, which sets up what a team needs after they confirm, start Claude Code again and type the ` +
+        `command again; or reopen each role in its own terminal with claude --resume ${named}-principal-engineer, ` +
+        `claude --resume ${named}-engineer and claude --resume ${named}-qa.\n${listing(tasksOf(cwd, env))}`,
+    };
+  }
+  if (held && held.role === 'principal-engineer' && held.mode === 'team') {
+    if (arg && arg !== held.task) {
+      return {
+        note:
+          `CREW RESUME: this session already holds the principal-engineer role on task ${held.task}, as the lead of ` +
+          `a team. One session holds one task. Do nothing here for "${arg.slice(0, 80)}". Tell the user to open a ` +
+          `new terminal in the repo and type /crew:resume there.`,
+      };
+    }
+    if (!fs.existsSync(held.dir)) {
+      return { note: `CREW RESUME: the folder of task ${held.task} is gone (${held.dir}), so there is nothing to resume. Spawn nobody and create nothing. Tell the user.` };
+    }
+    return { task: held.task, dir: held.dir };
+  }
+  if (held) {
+    return {
+      note:
+        `CREW RESUME: this session holds the ${held.role} role on task ${held.task}, in the three-terminal way. ` +
+        `Resume makes a session that holds no role the principal of a team. Take no new role, spawn nobody and ` +
+        `change nothing. Tell the user to open a new terminal in the repo and type /crew:resume ${held.task} ` +
+        `there, after closing the task's other terminals; or to carry on in three terminals as before.`,
+    };
+  }
+  const tasks = tasksOf(cwd, env);
+  const none = 'Take no role, spawn nobody and create nothing.';
+  if (arg) {
+    const found = TASK_RE.test(arg) && tasks.find((t) => t.task === arg);
+    if (found) return { task: found.task, dir: found.dir };
+    return {
+      note:
+        `CREW RESUME: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} Show the user this ` +
+        `list; a new task is started with /crew <task>, a stored one resumed with /crew:resume <task>.\n${listing(tasks)}`,
+    };
+  }
+  const pending = tasks.filter((t) => !t.passed);
+  if (pending.length === 1) return { task: pending[0].task, dir: pending[0].dir };
+  if (!tasks.length) return { note: `CREW RESUME: no crew tasks are stored for this repo. ${none} A task is started with /crew <task>.` };
+  if (!pending.length) {
+    return {
+      note:
+        `CREW RESUME: no task of this repo is waiting; QA passed all of them. ${none} Show the user this list; ` +
+        `one of them is taken up again with /crew:resume <task>, and removed with /crew:cleanup <task>.\n${listing(tasks)}`,
+    };
+  }
+  return {
+    note:
+      `CREW RESUME: ${pending.length} tasks of this repo are not finished, and one session works one task. ${none} ` +
+      `Show the user this list, ask which task they mean, and tell them to type /crew:resume <task>. Each ` +
+      `further task needs its own terminal.\n${listing(tasks)}`,
+  };
+}
+
+module.exports = { stage, tasksOf, resolve, block };

@@ -7,7 +7,8 @@
 //   PreToolUse        blocks a crew notice addressed outside the sender's own task,
 //                     the question dialog outside the principal, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
-// It also answers /crew:cleanup with a note built by cleanup.js, and /crew:doctor
+// It also answers /crew:cleanup with a note built by cleanup.js, /crew:resume with
+// resume.js (which task comes back as a team), and /crew:doctor
 // with one built by doctor.js.
 // Team mode: /crew <task> makes the session the principal and the lead of an agent
 // team. Its record carries mode: 'team'; the engineer and QA are teammates, known to the
@@ -33,7 +34,7 @@ const NO_TASK = noTask('/crew:<role> <task>');
 const TEAMMATES = ['engineer', 'qa'];
 const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'resume'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -226,12 +227,16 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  const team = parseTeamCommand(input.prompt);
+  // /crew:resume takes the principal's role as a team lead, on a task that is already stored.
+  const again = /^\/crew:resume(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  const resumed = again && require('./resume.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
+  if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
+  const team = resumed ? { task: resumed.task } : parseTeamCommand(input.prompt);
   const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
-  if (team && COMMANDS.includes(cmd.task)) {
+  if (team && !resumed && COMMANDS.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
       `"${cmd.task}" is the name of a crew command, not a task. Do not take the role and do not act on the ` +
@@ -259,10 +264,13 @@ function onPrompt(input, env) {
   }
   const cwd = safeCwd(input.cwd);
   const repo = repoRoot(cwd || process.cwd());
-  const dir = taskDir(cwd, cmd.task, env, repo);
-  fs.mkdirSync(dir, { recursive: true });
-  // For the human: which repo this folder of tasks belongs to.
-  fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${repo}\n`);
+  // A resumed task is an existing folder: resume never creates one.
+  const dir = resumed ? resumed.dir : taskDir(cwd, cmd.task, env, repo);
+  if (!resumed) {
+    fs.mkdirSync(dir, { recursive: true });
+    // For the human: which repo this folder of tasks belongs to.
+    fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${repo}\n`);
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}) }));
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
@@ -271,7 +279,8 @@ function onPrompt(input, env) {
       hookEventName: 'UserPromptSubmit',
       sessionTitle: `${cmd.task}-${cmd.role}`,
       additionalContext: team
-        ? `${folderNote(dir, input.session_id, true)}\n${teamBlock({ task: cmd.task, dir })}`
+        ? `${folderNote(dir, input.session_id, true)}\n${teamBlock({ task: cmd.task, dir })}` +
+          (resumed ? `\n${require('./resume.js').block(cmd.task, dir, input.session_id, env)}` : '')
         : folderNote(dir, input.session_id),
     },
   });
@@ -636,7 +645,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, handle };
+module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';
