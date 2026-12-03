@@ -313,3 +313,7 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   teammates in a hidden tmux server. After a spawn the plugin opens a cmux split
   attached to it (local tab or `cmux ssh` terminal), or hands the lead the attach
   command; the team note says beforehand what to expect.
+- **0.17.0 (2026-12-03): the principal plans only.** It does none of the work, even on
+  a direct request: the hook blocks its file edits outside the task folder and
+  reminds it at every user message. A request after the start is a plan change
+  (`## Change <n>` in `plan.md`) that the engineer does and QA tests.
