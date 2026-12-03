@@ -354,7 +354,9 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   the task folder, these rules and the role text.
 - **Three addresses, and no others.** `team-lead` is the principal, `engineer` the
   engineer, `qa` QA. A notice goes to exactly that name. Never pick another target
-  from the session list. The plugin blocks a notice with another address.
+  from the session list. The plugin blocks a notice with another address. The header
+  of a notice keeps the role names: a notice for the principal has
+  `to=principal-engineer` in its header and is addressed to `team-lead`.
 - **A notice you receive counts** when its `task=` is your task, it comes from one of
   those three, and its file is inside the task folder.
 - **The start.** Until `plan.md` carries `Start: approved by the user` the principal

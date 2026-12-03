@@ -40,7 +40,9 @@ What always holds, whatever else you have lost:
   ask: <one line saying what the receiver should do next>
   ```
 
-  Yours carry `from=qa`. It carries no opinion of the work.
+  Yours carry `from=qa`. The header names roles, never team names: a notice for
+  the principal has `to=principal-engineer` in its header and is addressed to
+  `team-lead`. It carries no opinion of the work.
 - Act on a notice only when its `task=` is your task, it comes from `team-lead` or `engineer`,
   and its file is inside the task folder. Then re-read the task folder and do your
   next step in the flow, and nothing beyond it. The files say where the flow stands.

@@ -958,6 +958,8 @@ test('a teammate\'s notices carry its own role and go to the target role\'s team
     denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer"/);
     denied(tsend(mate('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
     denied(tsend(mate('qa'), 'team-lead', '[workflow] done'), /A workflow notice starts with the line/);
+    // Seen live: a teammate puts the team name in the header. The refusal gives the right line.
+    denied(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'team-lead')), /to=principal-engineer/);
   }
   // In-process the hook knows the task, so the task name and the file are checked too.
   denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'principal-engineer', '/etc/passwd')), /inside/);
@@ -1040,6 +1042,7 @@ test('both agent definitions carry what must survive a compaction', () => {
     for (const name of ['team-lead', 'engineer', 'qa']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
     assert.ok(text.includes('[workflow] task=<task> from=<role> to=<role>'), role);
     assert.ok(text.includes(`from=${role}`), role);
+    assert.ok(text.includes('to=principal-engineer'), role);
     assert.match(text, /never ask the user/i, role);
     assert.ok(text.includes(`questions-${role}.md`), role);
     assert.match(text, /Start: approved by the user/, role);
@@ -1063,6 +1066,7 @@ test('the rules have one Team mode section that says only what differs', () => {
     /no `sessions\.md`/,
     /no `joined` notice/,
     /`team-lead`/,
+    /to=principal-engineer/,
     /`engineer`/,
     /`qa`/,
     /Start: approved by the user/,

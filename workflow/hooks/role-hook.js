@@ -518,6 +518,9 @@ function mateNotice(mate, to, message, known) {
   const [, task, from, target] = head;
   if (known && task !== known.task) return deny(`You are the ${mate} of task ${known.task}. You cannot send a notice for task ${task}. Notices never cross tasks.`);
   if (from !== mate) return deny(`You are the ${mate} teammate. Your notices carry from=${mate}, not from=${from}.`);
+  if (target === 'team-lead') {
+    return deny(`The header names roles, not team names: write to=principal-engineer in the header, and address the message to "team-lead".`);
+  }
   if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
   if (target === mate) return deny(`A notice goes to another role, not to yourself.`);
   if (typeof to !== 'string' || to.trim() !== TEAM_NAME[target]) {
