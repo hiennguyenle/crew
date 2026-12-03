@@ -23,8 +23,8 @@ the note is missing, the plugin's hook did not run: tell the user and stop.
 3. If the note gives a command: tell the user exactly which keys it adds to which
    file, and that a copy of the file as it was is kept next to it. Ask once to confirm.
 4. Only after the user confirms, run the exact command from the note, once, and report
-   what it printed. If it fails, show the user what it printed and stop: do not try
-   another way.
+   what it printed. If it is refused or fails, do not try another way: show the user
+   what it printed and the lines the note gives to add by hand, and stop.
 5. After a change, tell the user to close this session and start Claude Code again,
    inside tmux for a pane per role, and then to type `/workflow <task>`. A session
    that was already running cannot make a team, even though it sees the new setting.

@@ -17,8 +17,9 @@ const RESTART =
   'Close this session and start Claude Code again: a session that was already running sees the new ' +
   'setting but still cannot make a team.';
 
+// WORKFLOW_DOCTOR_SETTINGS overrides the file, mainly for tests (as WORKFLOW_HOME does for task folders).
 function settingsFile(env) {
-  return path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
+  return env.WORKFLOW_DOCTOR_SETTINGS || path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
 }
 
 // { file, json } with json null when the file exists and is not a JSON object. No file: {}.
@@ -71,6 +72,8 @@ function inspect(env) {
     bad: json === null,
     flagHere: env[FLAG] === '1',
     flagInFile: fileEnv[FLAG] === '1',
+    // Another value of this one key, shortened; no other content of the file leaves this function.
+    flagOther: fileEnv[FLAG] !== undefined && fileEnv[FLAG] !== '1' ? JSON.stringify(String(fileEnv[FLAG]).slice(0, 20)) : null,
     mode: json && typeof json.teammateMode === 'string' ? json.teammateMode : null,
     inTmux: Boolean(env.TMUX),
     iterm: env.TERM_PROGRAM === 'iTerm.app',
@@ -90,25 +93,31 @@ function missing(info) {
   return todo;
 }
 
+// One line on where the teammates will appear, judged by the mode that is set (or that the fix sets).
 function terminalLine(info) {
-  // What the fix will leave in place: an unset mode becomes "auto".
   const mode = info.mode || 'auto';
-  if (!['auto', 'tmux', 'iterm2'].includes(mode)) {
-    return `Terminal: not checked, because teammateMode "${mode}" opens no panes.`;
+  const itermHelp = 'Panes open if the Python API is on (iTerm2 > Settings > General > Magic > Enable Python API); that cannot be checked from here.';
+  if (mode === 'iterm2') {
+    return info.iterm && info.it2
+      ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`
+      : 'Terminal: FOR THE USER: teammateMode is "iterm2", and this session is not in iTerm2 with the it2 CLI. Per Claude Code\'s documentation teammates then do not start. Run claude in iTerm2 with it2 set up, or change the key to "auto".';
   }
+  if (mode === 'tmux') {
+    if (!info.tmux) return 'Terminal: FOR THE USER: teammateMode is "tmux", and tmux is not installed. Install tmux with the system\'s package manager (macOS: brew install tmux), or change the key to "auto".';
+    return info.inTmux
+      ? 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.'
+      : 'Terminal: this session is not inside tmux. With teammateMode "tmux" the panes open in a separate tmux session, and Claude Code shows the command to view them. For panes in this window: run tmux first, then claude inside it.';
+  }
+  if (mode !== 'auto') return null;
   if (info.inTmux) return 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.';
   if (info.iterm) {
     return info.it2
-      ? 'Terminal: iTerm2 with the it2 CLI. Panes open if the Python API is on (iTerm2 > Settings > General > Magic > Enable Python API); that cannot be checked from here.'
+      ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`
       : 'Terminal: FOR THE USER: iTerm2 without the it2 CLI, so teammates run inside the principal\'s terminal. For panes: install the it2 CLI and enable the Python API (iTerm2 > Settings > General > Magic), or run tmux first and claude inside it.';
   }
-  if (!info.tmux) {
-    return 'Terminal: FOR THE USER: tmux is not installed, and this is not iTerm2, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
-  }
-  if (mode === 'tmux') {
-    return 'Terminal: this session is not inside tmux. With teammateMode "tmux" the panes open in a separate tmux session, and Claude Code shows the command to view them. For panes in this window: run tmux first, then claude inside it.';
-  }
-  return 'Terminal: FOR THE USER: this session is not inside tmux, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.';
+  return info.tmux
+    ? 'Terminal: FOR THE USER: this session is not inside tmux, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.'
+    : 'Terminal: FOR THE USER: tmux is not installed, and this is not iTerm2, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
 }
 
 function older(version, min) {
@@ -129,13 +138,21 @@ function note(sessionId, env) {
   }
   if (info.flagHere) {
     lines.push(
-      `Agent teams switch (${FLAG}=1): ok, on in this session.` +
+      `Agent teams switch (${FLAG}=1): on in this session's environment. The doctor cannot tell whether this session ` +
+        `started with it: if it was added while this session was running, start Claude Code again before /workflow <task>.` +
         (info.flagInFile || info.bad ? '' : ' It is not in the settings file, so it comes from the shell or a project\'s settings; a session started elsewhere may not have it.')
     );
   } else if (info.flagInFile) {
-    lines.push(`Agent teams switch (${FLAG}=1): set in the settings file, but this session started without it. ${RESTART}`);
+    lines.push(
+      `Agent teams switch (${FLAG}=1): set in the settings file, but not on in this session: it started without it, ` +
+        `or a project's settings or the shell switch it off. ${RESTART}`
+    );
   } else if (!info.bad) {
-    lines.push(`Agent teams switch: TO SET UP: ${FLAG} is not set, so /workflow <task> refuses. The fix adds it to "env" in the settings file.`);
+    lines.push(
+      info.flagOther
+        ? `Agent teams switch: TO SET UP: ${FLAG} is ${info.flagOther} in the settings file, so /workflow <task> refuses. The fix changes it to "1".`
+        : `Agent teams switch: TO SET UP: ${FLAG} is not set, so /workflow <task> refuses. The fix adds it to "env" in the settings file.`
+    );
   } else {
     lines.push(`Agent teams switch: FOR THE USER: ${FLAG} is not on in this session.`);
   }
@@ -143,11 +160,12 @@ function note(sessionId, env) {
   if (info.mode === null && !info.bad) {
     lines.push('Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "auto": a pane per role inside tmux or iTerm2, in-process elsewhere.');
   } else if (info.mode !== null && ['auto', 'tmux', 'iterm2'].includes(info.mode)) {
-    lines.push(`Panes: ok, teammateMode is "${info.mode}".`);
+    lines.push(`Panes: teammateMode is "${info.mode}".`);
   } else if (info.mode !== null) {
     lines.push(`Panes: teammateMode is "${info.mode}", chosen in the settings file: teammates run inside the principal's terminal. It is left as it is. For a pane per role the user changes it to "auto".`);
   }
-  if (!info.bad) lines.push(terminalLine(info));
+  const terminal = info.bad ? null : terminalLine(info);
+  if (terminal) lines.push(terminal);
 
   lines.push(
     info.version
@@ -181,7 +199,8 @@ function note(sessionId, env) {
     lines.push(
       'Nothing has been changed yet. After the user confirms, run exactly this, once:',
       `node "${__filename}" --fix`,
-      `It adds only what is marked TO SET UP, keeps everything else in the file, and leaves a copy of the file as it was next to it. Afterwards: ${RESTART}`
+      `It adds only what is marked TO SET UP, keeps everything else in the file, and leaves a copy of the file as it was next to it. Afterwards: ${RESTART}`,
+      `If the command is refused or fails, do not try another way: tell the user to add this by hand: ${BY_HAND}`
     );
   } else {
     lines.push(`Nothing has been changed. The plugin's path has unusual characters, so no command is offered: tell the user to add this by hand: ${BY_HAND}`);

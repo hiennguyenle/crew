@@ -1204,7 +1204,7 @@ test('the fix run from the shell prints what it did, and on failure the snippet 
 test('once the file is set up, a session that started without the switch is told to start again, with no fix command', () => {
   const e = denv({ env: ON, teammateMode: 'auto' });
   const note = dnote(e).additionalContext;
-  assert.match(note, /this session started without it/);
+  assert.match(note, /not on in this session: it started without it/);
   assert.match(note, /start Claude Code again/);
   assert.ok(!note.includes('--fix'));
 });
@@ -1272,4 +1272,51 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'workflow', 'SKILL.md'), /ordinary subagent/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.13.0');
+});
+
+test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
+  const on = (mode) => ({ env: ON, teammateMode: mode });
+  // "iterm2" anywhere but iTerm2 with it2: per Claude Code's documentation teammates do not start.
+  for (const [extra, tools] of [[{ TMUX: '/tmp/t,1,0' }, ['git', 'tmux']], [{}, ['git', 'tmux']], [{ TERM_PROGRAM: 'iTerm.app' }, ['git']]]) {
+    const note = dnote(denv(on('iterm2'), { ...ON, ...extra }, tools)).additionalContext;
+    assert.match(note, /FOR THE USER: .*"iterm2"/);
+    assert.match(note, /do not start/);
+    assert.doesNotMatch(note, /Terminal: ok/);
+  }
+  assert.match(dnote(denv(on('iterm2'), { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git', 'it2'])).additionalContext, /Python API/);
+  // "tmux" without tmux: nothing is claimed about what happens then.
+  const noTmux = dnote(denv(on('tmux'), ON, ['git'])).additionalContext;
+  assert.match(noTmux, /FOR THE USER: .*"tmux".*tmux is not installed/);
+  assert.doesNotMatch(noTmux, /it works, without panes/);
+  assert.match(dnote(denv(on('tmux'), { ...ON, TMUX: '/tmp/t,1,0' }, ['git', 'tmux'])).additionalContext, /Terminal: ok.*pane of this window/);
+});
+
+test('doctor does not overclaim about the running session, and a refused command still leaves the by-hand lines', () => {
+  const ready = dnote(denv({ env: ON, teammateMode: 'auto' }, { ...ON, TMUX: '/tmp/t,1,0' }, ['git', 'tmux'])).additionalContext;
+  assert.match(ready, /cannot tell whether this session started with it/);
+  const late = dnote(denv({ env: ON, teammateMode: 'auto' })).additionalContext;
+  assert.match(late, /a project's settings or the shell/);
+  const todo = dnote(denv({ theme: 'dark' })).additionalContext;
+  assert.ok(todo.includes(FIX));
+  assert.match(todo, /refused or fails/);
+  assert.match(todo, /"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"/);
+});
+
+test('a switch that is in the file with another value is named, and the fix sets it to "1"', () => {
+  const e = denv({ env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', OTHER: 'x' }, teammateMode: 'tmux' });
+  const note = dnote(e).additionalContext;
+  assert.match(note, /TO SET UP: .*is "0" in the settings file.*changes it to "1"/);
+  doctor.fix(e);
+  assert.deepEqual(settingsOf(e).env, { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1', OTHER: 'x' });
+});
+
+test('WORKFLOW_DOCTOR_SETTINGS points the doctor at another settings file', () => {
+  const e = denv({ theme: 'dark' });
+  const other = path.join(e.CLAUDE_CONFIG_DIR, 'elsewhere.json');
+  fs.writeFileSync(other, '{}');
+  const e2 = { ...e, WORKFLOW_DOCTOR_SETTINGS: other };
+  assert.ok(dnote(e2).additionalContext.includes(`Settings file: ${other}`));
+  doctor.fix(e2);
+  assert.equal(JSON.parse(fs.readFileSync(other, 'utf8')).teammateMode, 'auto');
+  assert.deepEqual(settingsOf(e), { theme: 'dark' });
 });
