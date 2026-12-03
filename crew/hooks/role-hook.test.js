@@ -1626,3 +1626,18 @@ test('in cmux the doctor says how the split comes: by itself with teammateMode "
   assert.match(auto, /Terminal: FOR THE USER: this is cmux.*change the key to "tmux"/);
   assert.match(auto, /Nothing to set up in the settings file/, 'a mode the user has is never overwritten');
 });
+
+test('in cmux with tmux installed the doctor\'s fix sets teammateMode "tmux", so the split can come by itself', () => {
+  const cmux = { CMUX_TUI_TERMINAL_ID: 't', CMUX_TUI_SOCKET: '/x.sock' };
+  const e = denv({ model: 'x' }, cmux, ['git', 'tmux']);
+  const note = dnote(e).additionalContext;
+  assert.match(note, /Panes: TO SET UP: .*"teammateMode": "tmux"/);
+  const { fix } = require('./doctor.js');
+  assert.deepEqual(fix(e).changed, ['"env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" }', '"teammateMode": "tmux"']);
+  assert.equal(settingsOf(e).teammateMode, 'tmux');
+  assert.equal(settingsOf(e).model, 'x');
+  // Without tmux on the machine, or outside cmux, it stays "auto".
+  const bare = denv({}, cmux, ['git']);
+  fix(bare);
+  assert.equal(settingsOf(bare).teammateMode, 'auto');
+});

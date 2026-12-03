@@ -85,6 +85,9 @@ function inspect(env) {
   };
 }
 
+// The mode the fix sets when none is set. In cmux "tmux" lets the plugin show the teammates in a split.
+const wanted = (info) => (info.cmux && info.tmux ? 'tmux' : 'auto');
+
 // What the fix would add. Empty when the file is fine or cannot be read as JSON.
 function missing(info) {
   if (info.bad) return [];
@@ -96,7 +99,7 @@ function missing(info) {
 
 // One line on where the teammates will appear, judged by the mode that is set (or that the fix sets).
 function terminalLine(info) {
-  const mode = info.mode || 'auto';
+  const mode = info.mode || wanted(info);
   const itermHelp = 'Panes open if the Python API is on (iTerm2 > Settings > General > Magic > Enable Python API); that cannot be checked from here.';
   if (mode === 'iterm2') {
     return info.iterm && info.it2
@@ -161,7 +164,11 @@ function note(sessionId, env) {
   }
 
   if (info.mode === null && !info.bad) {
-    lines.push('Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "auto": a pane per role inside tmux or iTerm2, in-process elsewhere.');
+    lines.push(
+      wanted(info) === 'tmux'
+        ? 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "tmux": a pane per role inside tmux, and in cmux a split that the plugin opens after the spawn.'
+        : 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "auto": a pane per role inside tmux or iTerm2, in-process elsewhere.'
+    );
   } else if (info.mode !== null && ['auto', 'tmux', 'iterm2'].includes(info.mode)) {
     lines.push(`Panes: teammateMode is "${info.mode}".`);
   } else if (info.mode !== null) {
@@ -224,8 +231,8 @@ function fix(env) {
     changed.push(`"env": { "${FLAG}": "1" }`);
   }
   if (todo.includes('mode')) {
-    json.teammateMode = 'auto';
-    changed.push('"teammateMode": "auto"');
+    json.teammateMode = wanted(info);
+    changed.push(`"teammateMode": "${json.teammateMode}"`);
   }
   let backup = null;
   if (info.exists) {
