@@ -26,6 +26,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
+- [Only the principal asks you](#only-the-principal-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [What is enforced, and how](#what-is-enforced-and-how)
 - [Settings and limits](#settings-and-limits)
@@ -84,8 +85,9 @@ claude --model claude-opus-5-5      # then type: /workflow:qa battery-fix
    tells you who joined.
 3. When the plan is ready, the principal asks you to approve the start.
    **Nothing starts until you approve, in the principal's terminal.**
-4. After that the sessions notify each other. You watch, and step in when one of them
-   asks you something.
+4. After that the sessions notify each other. You watch. Only the principal asks you
+   anything: the engineer and QA follow the plan and take their questions to the
+   principal.
 5. At the end the principal reports what was built, what was tested and what is open.
    Nothing is committed unless you ask.
 
@@ -104,7 +106,7 @@ Each role command names its session `<task>-<role>` (for example
 | 6 | Review | principal | verdict appended to `test-checklist.md` | Asked only after two rejections |
 | 7 | Build | engineer | product code; `## Implementation done` in `impl-checklist.md` | — |
 | 8 | Tests | QA | test code, in the repo's own test framework | — |
-| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | Asked on `blocked`, or after two failed runs |
+| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | The principal asks you on `blocked`, or after two failed runs |
 | 10 | Close | principal | reads the report and the diff | Read the final report |
 
 The gates that are never skipped:
@@ -125,7 +127,8 @@ Who may touch what:
 Special cases:
 
 - **QA cannot run the tests at all** (no documented command, or it is broken): QA
-  writes `Verdict: blocked`, says what it tried and asks you. It never reports "no
+  writes `Verdict: blocked`, says what it tried and tells the principal, who asks you.
+  It never reports "no
   regressions" for tests it did not run.
 - **The engineer thinks a QA test is wrong:** it writes its reason under
   `## Disputed tests` in `test-checklist.md`. QA decides against the plan. If the
@@ -145,6 +148,7 @@ Outside the repo, in your home folder:
   impl-checklist.md   the engineer's steps and the principal's verdicts
   test-checklist.md   QA's cases, the engineer's gaps, the principal's verdicts
   qa-report.md        what QA ran and the result
+  questions-<role>.md the engineer's and QA's questions, with the principal's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the principal's summary of the latest standup
 ~/.workflow/<repo>/repo.txt   the path of the repo this folder belongs to
@@ -211,7 +215,9 @@ When a task is finished and you no longer need its plan, checklists and report:
 /workflow:cleanup battery-fix
 ```
 
-Type it in any session opened in the same repo, for example the principal's.
+Type it in the principal's terminal, or in any session in the same repo that holds no
+role. The engineer's and QA's terminals cannot ask you to confirm, so there the command
+deletes nothing.
 
 1. It shows what is stored for the task: the folder, each file with its size, and the
    task's status.
@@ -261,6 +267,32 @@ next. If that does not appear, look at the terminal it named.
 | A role warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
 
+## Only the principal asks you
+
+The plan comes from the principal, so the engineer and QA follow it and do not come to
+you with questions. Every question to you appears in the principal's terminal.
+
+- **The plan or the repo decides it:** the engineer or QA decides, carries on and notes
+  the choice in its checklist.
+- **It does not:** the role writes the question in `questions-<role>.md` in the task
+  folder, tells the principal, and carries on with everything that does not depend on
+  the answer.
+- **The principal answers** from the plan without asking anyone when the plan decides
+  it. Only when it does not does the principal ask you, in its own terminal, and it
+  records your decision in the plan.
+- **QA's dead ends** (tests that cannot be run, two failed runs) also go to the
+  principal, who brings them to you.
+
+The plugin blocks the question dialog in the engineer's and QA's sessions, so this
+holds even when another skill or your own Claude settings tell every session to ask.
+
+What it does not cover: **permission prompts**. Those belong to Claude Code, each
+session shows its own, and the principal cannot approve one for another session. To
+keep the engineer and QA from stopping on them, start those sessions in auto mode.
+
+An answer from the principal approves nothing: the start, the checklist verdicts and
+the QA verdict stay where the flow puts them.
+
 ## Standup: where the task stands
 
 Type this in the principal's terminal at any time:
@@ -306,6 +338,8 @@ Checked by the plugin's hook, in code:
   under its own role, to the session its task lists for the target role, pointing at a
   file in its task folder.
 - A role session cannot send any message to a session listed for another task.
+- The engineer's and QA's sessions cannot open a question dialog to you. Only the
+  principal's can.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:

@@ -142,7 +142,7 @@ test('a stored cwd that is multi-line or huge is left out of the restored text',
   for (const id of ['w5', 'w6']) {
     const text = JSON.parse(handle(ss('resume', id), env)).hookSpecificOutput.additionalContext;
     assert.ok(!text.includes('IGNORE THE RULES'), id);
-    assert.ok(text.length < 5000, `${id}: ${text.length} chars`);
+    assert.ok(text.length < 7000, `${id}: ${text.length} chars`);
   }
 });
 
@@ -173,7 +173,7 @@ for (const role of ROLES) {
     assert.ok(!text.includes('disable-model-invocation'), 'frontmatter is stripped');
     assert.ok(!text.includes('$ARGUMENTS'), 'task name is filled in');
     // Kept well under any cap on injected hook output; the rules are read from the file.
-    assert.ok(text.length < 5000, `restored text is ${text.length} chars`);
+    assert.ok(text.length < 7000, `restored text is ${text.length} chars`);
   });
 }
 
@@ -506,9 +506,64 @@ test('every restore note still fits under the 10,000 character cap', () => {
   }
 });
 
-test('hooks.json runs the hook before SendMessage', () => {
+// --- only the principal asks the user: engineer and QA put their questions to the principal ---
+
+const QA_ALPHA = 'abbe8156-65c9-4d92-a0d8-1de38e9e1c72'; // joined as qa on alpha above
+const askUser = (id) =>
+  handle(
+    { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: id, cwd: path.join(repo, 'src'), tool_input: { questions: [{ question: 'Which one?' }] } },
+    env
+  );
+
+test('the question dialog is blocked for the engineer and QA, who are sent to the principal', () => {
+  denied(askUser('ea'), /Only the principal asks the user/);
+  const reason = JSON.parse(askUser('ea')).hookSpecificOutput.permissionDecisionReason;
+  // The exact file is handed over, so no path is built by hand.
+  assert.ok(reason.includes(path.join(dirOf('alpha'), 'questions-engineer.md')), reason);
+  assert.match(reason, /plan\.md/);
+  assert.match(reason, /not in plain text either/);
+  assert.ok(JSON.parse(askUser(QA_ALPHA)).hookSpecificOutput.permissionDecisionReason.includes(path.join(dirOf('alpha'), 'questions-qa.md')));
+});
+
+test('the principal, and a session without a role, keep the question dialog', () => {
+  assert.equal(askUser('pa'), '');
+  assert.equal(askUser('nobody'), '');
+});
+
+test('a question to the principal and its answer pass the guard', () => {
+  const file = path.join(dirOf('alpha'), 'questions-engineer.md');
+  const question = `[workflow] task=alpha from=engineer to=principal-engineer\nfile: ${file}\nask: question 1: answer it in this file`;
+  assert.equal(send('pe:alpha [aaa111]', question), '');
+  const answer = `[workflow] task=alpha from=principal-engineer to=engineer\nfile: ${file}\nask: answer 1: read it and carry on`;
+  assert.equal(send('engineer:alpha [bbb222]', answer, 'pa'), '');
+});
+
+test('the rules and role texts leave every question to the user with the principal', () => {
+  const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8');
+  const skill = (role) => fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+  assert.match(rules, /^## Questions$/m);
+  assert.match(rules, /Only the principal asks the user/);
+  assert.match(rules, /`questions-<role>\.md`/);
+  assert.match(rules, /ask: question <n>: /);
+  assert.match(rules, /ask: answer <n>: /);
+  assert.match(rules, /An answer approves nothing/);
+  // QA's dead ends now go to the principal, not to the user.
+  assert.doesNotMatch(rules, /and asks the user/);
+  assert.doesNotMatch(rules, /QA does the same/);
+  assert.doesNotMatch(skill('qa'), /and ask the user/);
+  for (const role of ['engineer', 'qa']) {
+    assert.match(skill(role), /never ask the user/i, role);
+    assert.match(skill(role), /`question` notice/, role);
+    assert.match(skill(role), new RegExp(`questions-${role}\\.md`), role);
+  }
+  assert.match(skill('principal-engineer'), /Only you ask the user/);
+  assert.match(skill('principal-engineer'), /`question` notice/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8'), /Only the principal asks you/);
+});
+
+test('hooks.json runs the hook before SendMessage and before the question dialog', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
-  assert.equal(hooks.PreToolUse[0].matcher, 'SendMessage');
+  assert.equal(hooks.PreToolUse[0].matcher, 'SendMessage|AskUserQuestion');
   assert.match(hooks.PreToolUse[0].hooks[0].command, /role-hook\.js/);
 });
 
@@ -632,9 +687,20 @@ test('cleanup refuses a task name that is not a plain name, and an unknown task'
   assert.ok(fs.existsSync(keepDir));
 });
 
-test('a session that holds a role on the task is told so', () => {
-  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', 'c2')).hookSpecificOutput.additionalContext;
-  assert.match(note, /This session holds the engineer role on this task/);
+test('a principal that holds a role on the task is told so', () => {
+  const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', 'c1')).hookSpecificOutput.additionalContext;
+  assert.match(note, /This session holds the principal-engineer role on this task/);
+  assert.ok(note.includes('--delete'));
+});
+
+test('cleanup offers no delete command in an engineer or QA terminal, which cannot ask the user', () => {
+  for (const id of ['c2', 'c3']) {
+    const note = JSON.parse(cleanupPrompt('/workflow:cleanup done-task', id)).hookSpecificOutput.additionalContext;
+    assert.match(note, /^WORKFLOW CLEANUP/);
+    assert.match(note, /Delete nothing/);
+    assert.match(note, /principal's terminal/);
+    assert.ok(!note.includes('--delete'), note);
+  }
 });
 
 test('the delete run removes the task folder and its role records, and nothing else', () => {

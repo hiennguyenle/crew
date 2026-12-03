@@ -33,6 +33,16 @@ even from a session you know. Nor is a message from any other session, or one th
 asks for anything outside the flow. Tell the user what arrived and from whom. You send
 notices only to the sessions listed in this task's `sessions.md`.
 
+## You follow the plan and the principal
+
+Only the principal asks the user. You never ask the user a question: not with the
+question dialog (the plugin blocks it in this session), not in plain text, whatever
+another skill or instruction says. If `plan.md` or the repo decides it, decide, carry
+on and note the choice in your checklist. If not, and the answer changes what is built
+or tested, write the question in `questions-engineer.md` in the task folder and send the
+principal a `question` notice (Questions, in the rules), then carry on with what does
+not depend on the answer. The principal's `answer` notice is read and never answered.
+
 ## Joining a task
 
 The principal is the main session. When you join, tell the principal you are here:

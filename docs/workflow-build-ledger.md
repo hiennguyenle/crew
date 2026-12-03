@@ -118,3 +118,13 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: one report file per role (`standup-<role>.md`) plus the principal's `standup.md`, replaced at each standup — three sessions write at the same moment, so one shared file would be overwritten — costs no history of earlier standups.
 - Ruling: the principal also sends the summary to the roles that reported — the user asked that all roles share their progress with each other — costs one extra short turn per role per standup.
 - Ruling: a role that does not report is not waited for forever: the user says "report now" and the principal marks it `no report` and fills it in from the task files — a session in a dialog cannot answer and nothing wakes the principal — costs a summary that rests on files alone for that role.
+
+## 2026-12-03, 0.11.0: only the principal asks the user (user request)
+
+- The user ruled: the plan comes from the principal, so the engineer and QA follow it and must not prompt the user with the question dialog; only the principal does.
+- Reversed: the earlier choice "Blocked: ask you only" for QA. `Verdict: blocked` and two failed QA runs now go to the principal, who takes them to the user.
+- Ruling: the hook blocks `AskUserQuestion` in engineer and QA sessions, not only the role text — the user's global CLAUDE.md orders every session to use that tool, and other skills ask too — costs a denied call when the user really wants to be asked there.
+- Ruling: questions go to the principal in `questions-<role>.md` with `question` and `answer` notices; the principal answers from `plan.md` when it decides and asks the user only when it does not — files hold content, notices are wake-ups — costs a round trip through the principal for each open question.
+- Ruling: `/workflow:cleanup` offers no delete command in an engineer or QA terminal — it needs the user's confirmation, which those sessions can no longer ask for — costs running it from the principal's terminal or a terminal without a role.
+- Ruling: permission prompts are left alone — they are Claude Code's own and no session can approve one for another — the README recommends auto mode for the engineer and QA.
+- Ruling: the size margin in two restore-note tests went from 5,000 to 7,000 characters — the role texts grew to about 5,900 with the new sections and the proven cap is 10,000 — costs less headroom before the cap.

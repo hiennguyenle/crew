@@ -285,3 +285,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   pending, waiting on); the principal checks the reports against the task files,
   writes `standup.md`, gives the user the report and sends the summary to the roles.
   A standup is read-only: it starts no step and approves nothing.
+- **0.11.0 (2026-12-03): only the principal asks the user.** The hook blocks the
+  question dialog in engineer and QA sessions. They decide from `plan.md` when it
+  decides; otherwise they write the question in `questions-<role>.md` and notify the
+  principal, who answers from the plan or asks the user in its own terminal. QA's
+  `Verdict: blocked` and two failed runs also go to the principal.

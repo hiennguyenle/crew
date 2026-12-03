@@ -34,6 +34,13 @@ notices only to the sessions listed in this task's `sessions.md`.
 
 ## You are the main session
 
+Only you ask the user. The engineer and QA follow `plan.md` and you, and send you a
+`question` notice when the plan does not decide something (Questions, in the rules).
+Answer from `plan.md` without asking anyone whenever the plan decides it. Ask the user
+only when it does not, and put the decision into `plan.md` when it changes the plan.
+Write the answer in the question file and send the asker the `answer` notice. A plan
+that leaves little open means few questions: decide in the plan what you can.
+
 The user opens you first. The engineer and QA sessions are opened after you and each
 sends you a `joined` notice with its session name, short id and session id. When one
 arrives, check that its line is in `sessions.md` and

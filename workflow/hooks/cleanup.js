@@ -125,6 +125,15 @@ function note(cwd, argText, sessionId, env) {
   if (!info.exists) return `WORKFLOW CLEANUP for task ${arg}\n${describe(info)}\n${describeTasks(cwd, env)}\nDelete nothing.`;
   const lines = [`WORKFLOW CLEANUP for task ${arg}`, describe(info)];
   const mine = readState(sessionId, env);
+  // Deleting needs the user's confirmation, and only the principal may ask the user.
+  if (mine && mine.role !== 'principal-engineer') {
+    lines.push(
+      `This session holds the ${mine.role} role, and only the principal asks the user, so it cannot get the ` +
+        `confirmation a delete needs. Delete nothing. Tell the user to run /workflow:cleanup ${arg} in the ` +
+        `principal's terminal, or in a terminal that holds no role.`
+    );
+    return lines.join('\n');
+  }
   if (mine && mine.dir === info.dir) {
     lines.push(`This session holds the ${mine.role} role on this task. Its role record is removed too.`);
   }

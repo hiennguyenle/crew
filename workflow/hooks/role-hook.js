@@ -372,11 +372,28 @@ function onSendMessage(input, env) {
   return '';
 }
 
+// Only the principal asks the user. An engineer or QA session that reaches for the question
+// dialog is sent to the principal instead; the principal and sessions without a role are untouched.
+function onAskUser(input, env) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role === 'principal-engineer') return '';
+  return deny(
+    `This session holds the ${state.role} role on task ${state.task}. Only the principal asks the user. ` +
+      `Do not put this question to the user, not in plain text either. If plan.md or the repo decides it, ` +
+      `decide and carry on. Otherwise write it in ${path.join(state.dir, `questions-${state.role}.md`)} and ` +
+      `send the principal a question notice (Questions, in the workflow rules), then carry on with whatever ` +
+      `does not depend on the answer. If the principal cannot be reached, tell the user in one line which ` +
+      `terminal to open.`
+  );
+}
+
 function handle(input, env) {
   try {
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
-    if (input.hook_event_name === 'PreToolUse') return onSendMessage(input, env);
+    if (input.hook_event_name === 'PreToolUse') {
+      return input.tool_name === 'AskUserQuestion' ? onAskUser(input, env) : onSendMessage(input, env);
+    }
   } catch {
     // fall through: a broken hook must stay silent
   }

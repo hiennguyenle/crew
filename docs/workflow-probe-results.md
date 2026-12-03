@@ -340,6 +340,27 @@ Not run live: a standup with a role that has not joined or whose terminal is clo
 (covered for ping in 0.9.0, same code path and automated tests), a role opened with
 0.9.0 or earlier, and a standup held while the principal itself is mid-review.
 
+## Only the principal asks the user (0.11.0)
+
+Checked by Claude on 2026-12-03 on plugin 0.11.0 (installed), with principal, engineer
+and QA sessions (Sonnet 5.5) on a throwaway task `askcheck` that ran through the whole
+flow. The engineer and QA were told, in their own terminals, to call the question tool.
+
+| Check | Result | Evidence |
+|---|---|---|
+| The question dialog is blocked in the engineer's session | pass | tool result `PreToolUse:AskUserQuestion hook error: This session holds the engineer role on task askcheck. Only the principal asks the user ...`; no dialog opened |
+| When the plan decides it, the role decides and carries on | pass | engineer: "The approved plan.md already settles it. It specifies Math.min(Math.max(n, min), max)"; QA, told to ask which file the tests go in, did not call the tool and followed the plan |
+| A question the plan does not decide goes to the principal in a file | pass | `questions-engineer.md`: `## Question 1 ... Options ... Blocks`; notice `ask: question 1: answer it in this file` |
+| The principal answers from the plan without asking the user | pass | "Answer 1: No. Keep the scope as in plan.md ... The decision came from the plan, so the user was not asked"; then `answer` notice to the engineer |
+| A change the plan cannot decide is put to the user in the principal's terminal only | pass | the user's change request typed in the engineer's terminal became Question 2; the principal opened the dialog "Should the plan change?"; "Answer 2: ... I asked the user in the principal terminal and the user chose to keep the plan" |
+| An answer is read and not answered | pass | engineer: "The principal answered Question 1 ... nothing for me to build or edit"; no message back |
+| Over the whole task, no question dialog succeeded outside the principal | pass | question-tool calls: principal 3 (3 answered by the user), engineer 1 (1 denied), QA 0 |
+| Cleanup typed in the engineer's terminal deletes nothing | pass | "I haven't deleted anything. This session holds the engineer role, and only the principal can ask you to confirm a delete"; all six files still there |
+
+Not run live: QA's `Verdict: blocked` and two failed QA runs going to the principal
+(text and automated checks only), the block in a QA session (same code path as the
+engineer's; QA never called the tool), and a question that blocks the asker's work.
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).
