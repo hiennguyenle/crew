@@ -1800,3 +1800,30 @@ test('the command that brings a task back is /crew:continue; the old name /crew:
     assert.ok(!readPlugin(f).includes('/crew:resume'), f);
   }
 });
+
+// --- more than one engineer and QA ---
+
+const { nameRole, staffed } = require('./role-hook.js');
+const mateInAs = (name) => ({ session_id: TP, agent_id: `a${name}-0123456789abcdef`, agent_type: name });
+
+test('nameRole knows the seven names and nothing else', () => {
+  assert.deepEqual(['engineer', 'engineer-2', 'engineer-5', 'qa', 'qa-2'].map(nameRole), ['engineer', 'engineer', 'engineer', 'qa', 'qa']);
+  for (const n of ['engineer-1', 'engineer-6', 'engineer-22', 'qa-3', 'qa-1', 'team-lead', 'Engineer', '', null, 7]) assert.equal(nameRole(n), null, String(n));
+});
+
+test('an in-process engineer-2 is an engineer, never the principal', () => {
+  // the principal's write gate does not apply to it
+  assert.equal(pre('Edit', mateInAs('engineer-2'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  // the question dialog is blocked, and the reason names its own question file
+  denied(pre('AskUserQuestion', mateInAs('engineer-2'), { questions: [] }), /questions-engineer-2\.md/);
+  denied(pre('AskUserQuestion', mateInAs('qa-2'), { questions: [] }), /questions-qa-2\.md/);
+  // it cannot spawn
+  denied(pre('Agent', mateInAs('engineer-2'), { name: 'engineer-3', subagent_type: 'crew:engineer', prompt: 'x' }), /Only the principal spawns/);
+});
+
+test('an agent named engineer-2 outside a team is no teammate', () => {
+  join('99999991-aaaa-4bbb-8ccc-000000000009', 'principal-engineer', 'solo');
+  const who = { session_id: '99999991-aaaa-4bbb-8ccc-000000000009', agent_id: 'aengineer-2-0123456789abcdef', agent_type: 'engineer-2' };
+  // three-terminal principal: its subagent is still held by the principal's write gate
+  denied(handle({ hook_event_name: 'PreToolUse', tool_name: 'Edit', cwd: repo, tool_input: { file_path: path.join(repo, 'a.js'), old_string: 'a', new_string: 'b' }, ...who }, env), /only in the task folder/);
+});

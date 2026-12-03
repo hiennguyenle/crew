@@ -36,6 +36,9 @@ const NO_TASK = noTask('/crew:<role> <task>');
 // Team mode: the two roles the principal spawns, and the name each role is addressed by.
 const TEAMMATES = ['engineer', 'qa'];
 const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
+// A team has up to five engineers and two QA: engineer, engineer-2 … engineer-5, qa, qa-2.
+// The role of such a name, or null for any other.
+const nameRole = (name) => (/^(?:(engineer)(?:-[2-5])?|(qa)(?:-2)?)$/.exec(typeof name === 'string' ? name : '') || []).slice(1).find(Boolean) || null;
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue'];
 
@@ -61,9 +64,12 @@ function parseTeamCommand(prompt) {
 function teamRole(input, state) {
   const type = input.agent_type;
   if (!input.agent_id && (type === 'crew:engineer' || type === 'crew:qa')) return type.slice('crew:'.length);
-  if (input.agent_id && TEAMMATES.includes(type) && state && state.mode === 'team') return type;
+  if (input.agent_id && state && state.mode === 'team') return nameRole(type);
   return null;
 }
+
+// A teammate's own name, where the hook can know it: in-process. In its own pane it cannot.
+const mateName = (input, state) => (input.agent_id && teamRole(input, state) ? input.agent_type : null);
 
 // The names on the lead's team, from Claude Code's own team file. No file: no team yet.
 // A teammate that died without shutting down stays listed until the lead stops it.
@@ -660,7 +666,8 @@ function onAskUser(input, env) {
   const state = readState(input.session_id, env);
   const mate = teamRole(input, state);
   if (mate) {
-    const file = input.agent_id && state ? path.join(state.dir, `questions-${mate}.md`) : `questions-${mate}.md in the task folder`;
+    const name = mateName(input, state);
+    const file = name ? path.join(state.dir, `questions-${name}.md`) : `questions-${mate}.md in the task folder (questions-<your name>.md when your name carries a number)`;
     return deny(
       `You are the ${mate} teammate of a crew. Only the principal asks the user. Do not put this ` +
         `question to the user, not in plain text either. If plan.md or the repo decides it, decide and carry on. ` +
@@ -741,7 +748,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
+module.exports = { nameRole, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';
