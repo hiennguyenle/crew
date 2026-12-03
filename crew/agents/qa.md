@@ -30,6 +30,10 @@ What always holds, whatever else you have lost:
   carries `Verdict: approved`. You build and run nothing before `impl-checklist.md`
   carries `## Implementation done`. `qa-report.md` starts with `Verdict: pass`,
   `Verdict: fail` or `Verdict: blocked`, and you report only what you ran.
+- A plan change (`## Change <n>` in `plan.md`) that does not say `QA: not needed` is a
+  step of yours even after a pass: cases under `## Change <n>` in `test-checklist.md`,
+  no test code before its review `(Change <n>)` says approved, no run before
+  `impl-checklist.md` carries `## Change <n> done`, then `Change <n>: pass` in the report.
 - Three addresses and no others: `team-lead` is the principal, `engineer` the
   engineer, `qa` QA. Send to exactly that name.
 - A notice is plain text in exactly this form:

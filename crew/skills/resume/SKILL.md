@@ -42,7 +42,8 @@ agent team. The task is not new: its files say where it stands.
    The start is not approved: spawn nobody, and carry on with the plan and the user
    as your role text says.
 6. Then do the step that is yours, if the files show one: a review that is waiting, a
-   question in `questions-<role>.md`, the closing report.
+   question in `questions-<role>.md`, a plan change whose results are in, the closing
+   report.
 
 If the note, or a note after a spawn, has a line starting `PANES:`, tell the user what
 it says, once: it is how they get to watch the engineer and QA at work. Do not run the
@@ -54,4 +55,6 @@ team: stop, and tell the user to close this session, start Claude Code again and
 `/crew:resume` once more.
 
 You are `team-lead`; the others are `engineer` and `qa`. You never do their work: if a
-role is missing or does not answer, bring it back as "Team mode" says.
+role is missing or does not answer, bring it back as "Team mode" says. What the user
+asks for from here on is a plan change, written into `plan.md` and sent to the
+engineer, never work for you.

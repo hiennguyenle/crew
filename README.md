@@ -14,7 +14,7 @@ Two ways to start a task:
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
 | `/crew <task>` | Main session and team lead | The principal below, in team mode: it spawns the engineer and QA after you approve the start. | any |
-| `/crew:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | any |
+| `/crew:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
@@ -39,6 +39,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [When something stalls](#when-something-stalls)
 - [Only the principal asks you](#only-the-principal-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
+- [Asking for more after the start](#asking-for-more-after-the-start)
 - [What is enforced, and how](#what-is-enforced-and-how)
 - [Settings and limits](#settings-and-limits)
 - [Developing the plugin](#developing-the-plugin)
@@ -306,8 +307,8 @@ What this gives you:
 
 What to know:
 
-- The files do not travel with the repo. To keep a plan or report with the code, ask a
-  session to copy it in.
+- The files do not travel with the repo. To keep a plan or report with the code, copy
+  it in yourself or ask the engineer: the principal cannot write into the repo.
 - **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
   session asks once for access to the folder; allow it for the session, or start the
   session with `claude --add-dir ~/.crew`.
@@ -454,6 +455,22 @@ What to know:
 - Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
 
+## Asking for more after the start
+
+The principal plans and never does the work, also when you ask it directly. Whatever
+you ask it for after the start ("build the profiler image and flash it", "also handle
+the empty list") becomes a plan change:
+
+1. The principal clears it with you by reading and asking. It does not build, run or
+   edit anything to find out: if a fact needs a run, that run is the change.
+2. Once you agree it appends `## Change <n>` to `plan.md` and notifies the engineer,
+   and QA unless the change only runs things (a build, a flash, a capture).
+3. The engineer writes its steps, the principal reviews them, the engineer does the
+   change and writes the results under `## Change <n> done` in `impl-checklist.md`.
+4. QA tests it when files changed, and the principal reports back to you.
+
+`/crew:resume` lists a task as unfinished while a change is open.
+
 ## What is enforced, and how
 
 Checked by the plugin's hook, in code:
@@ -471,6 +488,9 @@ Checked by the plugin's hook, in code:
   under its own role, to the session its task lists for the target role, pointing at a
   file in its task folder.
 - A role session cannot send any message to a session listed for another task.
+- The principal, and any subagent of its own, cannot edit or create a file outside the
+  task folder (its plan-mode plan and its memory excepted). Every message you type to
+  the principal carries a one-line reminder that it plans and hands the work on.
 - The engineer's and QA's sessions cannot open a question dialog to you. Only the
   principal's can.
 - The role and the task folder are given back to the session after resume and compaction.
@@ -480,6 +500,9 @@ Followed by the roles from their instructions:
 - The gates and the ownership rules in [the flow](#the-flow-step-by-step).
 - Acting only on notices for their own task from a session listed for it.
 - Never approving anything from a message. Only you approve the start.
+- The principal running nothing itself. Shell commands are not blocked, because the
+  principal needs the shell to read the diff: a build, a flash or a file changed
+  through the shell is held by its instructions and the reminder only.
 
 The full rules the roles read are in `crew/RULES.md`.
 

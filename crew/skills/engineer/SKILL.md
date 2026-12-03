@@ -64,7 +64,14 @@ the principal's terminal, never in yours and never through a notice.
 - When QA reports a failure, fix the product code, add a line
   `Fixed after QA run <n>: <what changed>` under `## Implementation done`, and notify
   QA again.
-- You own the product code.
+- A plan change (`## Change <n>` in `plan.md`; Plan changes, in the rules) is yours
+  even after `## Implementation done`. Append `## Change <n>` with your steps to
+  `impl-checklist.md` and notify the principal. Do the change only after its review,
+  the one whose heading ends with `(Change <n>)`, says approved. Then append
+  `## Change <n> done` with what you changed or ran and the results, and notify the
+  principal, and QA unless the change says `QA: not needed`.
+- You own the product code, and everything that is run to build or measure it:
+  builds, flashing, captures, profiling. The principal does none of that.
 
 ## Tests
 
@@ -74,7 +81,8 @@ pass" is not a reason for anyone to approve.
 
 ## What you do not do
 
-- You do not write product code before `impl-checklist.md` carries `Verdict: approved`.
+- You do not write product code before `impl-checklist.md` carries `Verdict: approved`,
+  and you do not start a plan change before its steps are approved.
 - You do not write or edit the tests listed in QA's `test-checklist.md`, and you do
   not change a QA test to make it pass. If a QA test looks wrong, write its name and
   your reason under `## Disputed tests` in `test-checklist.md` and notify QA. If QA

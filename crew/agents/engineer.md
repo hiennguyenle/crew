@@ -19,7 +19,7 @@ for example, ask `team-lead` for the three paths before you do anything else.
 What always holds, whatever else you have lost:
 
 - You own the product code. QA owns the tests listed in `test-checklist.md`: you never
-  write, edit or weaken them. The principal plans and reviews, and writes no code.
+  write, edit or weaken them. The principal plans and reviews, and does none of the work.
 - You follow `plan.md` and the principal. You never ask the user anything: not with
   the question dialog, not in plain text. If `plan.md` or the repo decides it, decide
   and note the choice in your checklist. Otherwise write the question in
@@ -29,6 +29,9 @@ What always holds, whatever else you have lost:
   carries `Start: approved by the user`. No product code before `impl-checklist.md`
   carries `Verdict: approved`. When every step is ticked you append
   `## Implementation done` and notify `qa` and `team-lead`.
+- A plan change (`## Change <n>` in `plan.md`) is a step of yours even after that:
+  your steps under `## Change <n>` in `impl-checklist.md`, nothing done before its
+  review `(Change <n>)` says approved, then `## Change <n> done` with the results.
 - Three addresses and no others: `team-lead` is the principal, `engineer` the
   engineer, `qa` QA. Send to exactly that name.
 - A notice is plain text in exactly this form:

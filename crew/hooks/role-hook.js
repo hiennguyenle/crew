@@ -7,6 +7,8 @@
 //   PreToolUse        blocks a crew notice addressed outside the sender's own task,
 //                     the question dialog outside the principal, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
+//   PreToolUse        also blocks a principal's file edits outside its task folder: the
+//                     principal plans, the engineer does the work
 // After a team lead's spawn it shows the teammates when no terminal does (panes.js).
 // It also answers /crew:cleanup with a note built by cleanup.js, /crew:resume with
 // resume.js (which task comes back as a team), and /crew:doctor
@@ -206,13 +208,22 @@ function panesLine(task, env) {
     );
   }
   return (
-    `\nPANES: this session is not inside tmux, so the engineer and QA will not appear as panes of this ` +
-    `window. Tell the user this once, now, in two lines. For panes side by side: quit Claude Code, run ` +
-    `tmux new -As crew, and inside it claude --resume ${task}-principal-engineer. Or carry on here: they ` +
-    `run inside this terminal (Shift+Down shows them), or with teammateMode "tmux" in a tmux session of ` +
-    `their own, and the plugin gives you the command that opens it once they are spawned.`
+    `\nPANES: this session is not inside tmux, so the engineer and QA get no panes in this window. Tell ` +
+    `the user once, in two lines. For panes: quit, run tmux new -As crew, then inside it ` +
+    `claude --resume ${task}-principal-engineer. Otherwise they run inside this terminal (Shift+Down), or ` +
+    `with teammateMode "tmux" in a tmux session whose attach command follows the spawn.`
   );
 }
+
+// What the principal is told with every message the user types: the drift into doing the
+// work starts at a direct request ("build it", "fix this line"), long after the role text.
+const plannerNote = (task) =>
+  `CREW: you are the principal engineer of task ${task}. You plan, review and report; you do none of the ` +
+  `work, even when the user asks you directly. If this message asks for anything that changes the ` +
+  `checkout, a build, a device or a dependency, or that runs the product, its tests, a profiler or a ` +
+  `measurement: do not do it, and do not hand it to a subagent. Clear it with the user, write it into ` +
+  `plan.md (after the start: as a plan change, "Plan changes" in the rules) and notify the engineer, who ` +
+  `does it. Reading code, history and the task files to plan or review is yours.`;
 
 const teamsOff = (task) =>
   `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
@@ -256,7 +267,12 @@ function onPrompt(input, env) {
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
   const team = resumed ? { task: resumed.task } : parseTeamCommand(input.prompt);
   const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
-  if (!cmd) return '';
+  if (!cmd) {
+    // Not a crew command. What the user types to a principal carries the planner reminder;
+    // a slash command, a teammate's message or a background task's result is no request from the user.
+    const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
+    return held && held.role === 'principal-engineer' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
+  }
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && !resumed && COMMANDS.includes(cmd.task)) {
@@ -335,7 +351,12 @@ function onSessionStart(input, env) {
         `The role text follows. Before acting, read the crew rules at ` +
         `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
         `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
-  return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
+  const text = [header, skill.trim()].filter(Boolean).join('\n\n');
+  // Claude Code caps injected hook text at 10,000 characters. Past that, the role text is pointed at, not cut.
+  return output(
+    'SessionStart',
+    text.length <= 9800 ? text : `${header}\n\nYour role text is too long to repeat here. Read it now, before anything else: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})`
+  );
 }
 
 const NOTICE_FORM = '[crew] task=<task> from=<role> to=<role>';
@@ -657,6 +678,42 @@ function onAskUser(input, env) {
   );
 }
 
+// A path with its symlinks resolved as far as it exists, so /tmp and /private/tmp compare equal.
+function real(p) {
+  let rest = '';
+  for (let cur = p; ; cur = path.dirname(cur)) {
+    try {
+      return path.join(fs.realpathSync(cur), rest);
+    } catch {}
+    if (path.dirname(cur) === cur) return p;
+    rest = path.join(path.basename(cur), rest);
+  }
+}
+
+// The principal plans and never does the work: it, and any subagent of its own, writes
+// only the task files, its plan-mode plan and its memory. A shell command cannot be held
+// this way (the principal needs the shell to read the diff); the role text holds that.
+const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
+function onWrite(input, env) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role !== 'principal-engineer' || teamRole(input, state)) return '';
+  const call = input.tool_input || {};
+  const raw = call.file_path || call.notebook_path;
+  if (typeof raw !== 'string' || !raw) return '';
+  const file = real(path.resolve(safeCwd(input.cwd) || process.cwd(), raw));
+  const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
+  if (own.some((dir) => file === dir || file.startsWith(dir + path.sep))) return '';
+  return deny(
+    `This session is the principal engineer of task ${state.task}. The principal plans, reviews and reports, ` +
+      `and writes only in the task folder (${state.dir}); so does any subagent of its own. ${raw.slice(0, 300)} ` +
+      `is not the principal's to change, even when the user asks directly. Do not make the change another ` +
+      `way (a shell command, a script, a subagent). Write what is wanted into plan.md (after the start: as a ` +
+      `plan change, "Plan changes" in the rules) and notify the engineer` +
+      `${state.mode === 'team' ? ' ("engineer")' : ''}, who makes it.`
+  );
+}
+
 // After the team lead spawned the engineer or QA: show them, if no terminal does (panes.js).
 function onSpawned(input, env) {
   if (input.tool_name !== 'Agent' || input.agent_id) return '';
@@ -674,6 +731,7 @@ function handle(input, env) {
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
+      if (WRITE_TOOLS.includes(input.tool_name)) return onWrite(input, env);
       return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);
     }
   } catch {

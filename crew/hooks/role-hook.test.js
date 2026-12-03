@@ -1033,7 +1033,8 @@ test('the team principal\'s restore note fits under the 10,000 character cap wit
   const id = '55555555-aaaa-4bbb-8ccc-000000000005';
   tprompt('/crew a-long-task-name-for-the-size-check-0123456789', id);
   const text = ctx(handle({ hook_event_name: 'SessionStart', session_id: id, source: 'resume' }, tenv)).additionalContext;
-  assert.ok(text.length < 9000, `${text.length}`);
+  // 9,800 is where the hook stops inlining the role text and points at its file instead.
+  assert.ok(text.length < 9800 && text.includes('You plan. You never do the work'), `${text.length}`);
 });
 
 test('cleanup in the team principal\'s pane offers the delete command', () => {
@@ -1285,7 +1286,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.17.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1495,7 +1496,7 @@ test('the resume skill works from the note, keeps the plan and asks before a sec
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:resume \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:resume/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.17.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1536,7 +1537,7 @@ test('resume carries the panes line too, and the skills and README say what to d
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.17.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1640,4 +1641,151 @@ test('in cmux with tmux installed the doctor\'s fix sets teammateMode "tmux", so
   const bare = denv({}, cmux, ['git']);
   fix(bare);
   assert.equal(settingsOf(bare).teammateMode, 'auto');
+});
+
+// --- the principal plans and never does the work: write gate, reminder, plan changes ---
+
+const write = (who, file, { tool = 'Edit', cwd = path.join(repo, 'src'), e = env, key = 'file_path' } = {}) =>
+  handle({ hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { [key]: file, old_string: 'a', new_string: 'b', content: 'x' }, ...who }, e);
+const PA = { session_id: 'pa' }; // the three-terminal principal of task alpha
+
+test('hooks.json runs the hook before a file is written', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  const entry = hooks.PreToolUse.find((h) => /\bEdit\b/.test(h.matcher));
+  assert.ok(entry && /role-hook\.js/.test(entry.hooks[0].command));
+  for (const tool of ['Edit', 'Write', 'NotebookEdit']) assert.match(tool, new RegExp(`^(${entry.matcher})$`));
+});
+
+test('the principal cannot write a file of the repo: the change is the engineer\'s', () => {
+  const dir = stateOf('pa').dir;
+  for (const [file, opts] of [
+    [path.join(repo, 'src', 'app.js'), {}],
+    ['app.js', {}], // relative to the session's folder
+    [path.join(repo, 'src', 'new.py'), { tool: 'Write' }],
+    [path.join(repo, 'nb.ipynb'), { tool: 'NotebookEdit', key: 'notebook_path' }],
+    ['/opt/elsewhere/x.yml', {}], // outside the repo is no way round
+    [`${dir}-other/plan.md`, {}], // a folder that only starts like the task folder
+  ]) {
+    const out = write(PA, file, opts);
+    denied(out, /principal/);
+    denied(out, /plan\.md/);
+    denied(out, /engineer/);
+  }
+  // A workspace root that is no git repo, with the product in nested repos (as on the user's host).
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-ws-')));
+  fs.mkdirSync(path.join(ws, 'mijo', 'manifest'), { recursive: true });
+  git(path.join(ws, 'mijo', 'manifest'), 'init', '-q');
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: 'p-ws', cwd: ws, prompt: '/crew:principal-engineer wsx' }, env);
+  denied(write({ session_id: 'p-ws' }, path.join(ws, 'mijo', 'manifest', 'common.yml'), { cwd: ws }), /engineer/);
+});
+
+test('the principal still writes the task files, its plan-mode plan and its memory', () => {
+  const dir = stateOf('pa').dir;
+  for (const file of [
+    path.join(dir, 'plan.md'),
+    path.join(dir, 'questions-engineer.md'),
+    path.join(env.CLAUDE_CONFIG_DIR, 'plans', 'calm-river.md'),
+    path.join(env.CLAUDE_CONFIG_DIR, 'projects', '-repo', 'memory', 'note.md'),
+  ]) assert.equal(write(PA, file, { tool: 'Write' }), '', file);
+});
+
+test('the write gate is for the principal and its own subagents only', () => {
+  const file = path.join(repo, 'src', 'app.js');
+  assert.equal(write({ session_id: 'ea' }, file), '', 'the engineer owns the product code');
+  assert.equal(write({ session_id: 'nobody' }, file), '', 'a session with no role');
+  assert.equal(write(PA, undefined), '', 'a call with no path');
+  // The principal's ordinary subagent is no way round the gate.
+  denied(write({ session_id: 'pa', agent_id: 'a1', agent_type: 'general-purpose' }, file), /engineer/);
+  // On a team: the lead and its ordinary subagents are held, the in-process engineer and QA are not.
+  const tfile = path.join(trepo, 'add.js');
+  const t = { cwd: trepo, e: tenv };
+  denied(write(lead, tfile, t), /team-lead|engineer/);
+  denied(write({ session_id: TP, agent_id: 'a1', agent_type: 'Explore' }, tfile, t), /engineer/);
+  assert.equal(write(mateIn('engineer'), tfile, t), '');
+  assert.equal(write(mateIn('qa'), tfile, t), '');
+  assert.equal(write(mateSplit('engineer'), tfile, t), '');
+  assert.equal(write(lead, path.join(tdir(), 'plan.md'), t), '');
+});
+
+test('every message the user types to the principal carries the planner reminder; nobody else gets it', () => {
+  const say = (prompt, id, e = env, cwd = path.join(repo, 'src')) => handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt }, e);
+  const out = ctx(say('please build the profiler image and flash it', 'pa'));
+  const text = out.additionalContext;
+  assert.match(text, /^CREW: you are the principal engineer of task alpha/);
+  for (const part of ['plan.md', 'engineer', 'even when the user asks', 'subagent']) assert.ok(text.includes(part), part);
+  assert.ok(text.length < 900, `${text.length}`);
+  assert.equal(out.sessionTitle, undefined);
+  assert.match(ctx(say('next: review the image', TP, tenv, trepo)).additionalContext, /^CREW: you are the principal engineer of task tango/);
+  // Not the engineer, not a session with no role, not a teammate, and not a wake-up from a teammate or a background task.
+  assert.equal(say('please build it', 'ea'), '');
+  assert.equal(say('please build it', 'nobody'), '');
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', cwd: trepo, prompt: 'please build it', ...mateIn('engineer') }, tenv), '');
+  assert.equal(say('Another Claude session sent a message: <teammate-message teammate_id="qa">[crew] task=alpha</teammate-message>', 'pa'), '');
+  assert.equal(say('<task-notification><status>completed</status></task-notification>', 'pa'), '');
+});
+
+test('a plan change keeps a task open until the engineer has done it and QA has passed it', () => {
+  const { stage } = require('./resume.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-change-'));
+  const put = (files) => { for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text); };
+  const DONE = { 'impl-checklist.md': '- [x] a\n\n## Review 1 by principal-engineer\nVerdict: approved\n\n## Implementation done\n', 'test-checklist.md': 'Verdict: approved\n', 'qa-report.md': 'Verdict: pass\n' };
+  put({ 'plan.md': APPROVED, ...DONE });
+  assert.equal(stage(dir).passed, true);
+  put({ 'plan.md': `${APPROVED}\n## Change 1 (user, 2026-12-03)\nBuild the profiler image and take a capture.\n` });
+  assert.equal(stage(dir).passed, false, 'a new change opens a passed task again');
+  assert.match(stage(dir).text, /change 1 open: no steps yet/);
+  put({ 'impl-checklist.md': `${DONE['impl-checklist.md']}\n## Change 1\n- [ ] build\n` });
+  assert.match(stage(dir).text, /change 1 open: steps not reviewed/);
+  put({ 'impl-checklist.md': `${DONE['impl-checklist.md']}\n## Change 1\n- [ ] build\n\n## Review 2 by principal-engineer (Change 1)\nVerdict: approved\n` });
+  assert.match(stage(dir).text, /change 1 open: steps approved/);
+  put({ 'impl-checklist.md': `${DONE['impl-checklist.md']}\n## Change 1\n- [x] build\n\n## Review 2 by principal-engineer (Change 1)\nVerdict: approved\n\n## Change 1 done\nbuilt\n` });
+  assert.match(stage(dir).text, /change 1 open: done, QA not passed/);
+  assert.equal(stage(dir).passed, false);
+  put({ 'qa-report.md': 'Verdict: pass\nChange 1: pass\n' });
+  assert.equal(stage(dir).passed, true);
+  assert.ok(!stage(dir).text.includes('open'), stage(dir).text);
+  // A change that only runs things needs no QA: the plan says so, and the engineer's done line closes it.
+  put({ 'plan.md': `${APPROVED}\n## Change 1 (user, 2026-12-03)\nx\n\n## Change 2 (user, 2026-12-03)\nQA: not needed (only a capture, no file changes)\nTake a capture.\n` });
+  assert.match(stage(dir).text, /change 2 open: no steps yet/);
+  put({ 'impl-checklist.md': `${fs.readFileSync(path.join(dir, 'impl-checklist.md'), 'utf8')}\n## Change 2\n- [x] capture\n\n## Review 3 by principal-engineer (Change 2)\nVerdict: approved\n\n## Change 2 done\n` });
+  assert.equal(stage(dir).passed, true);
+});
+
+test('the rules and every role text carry the planner rule and the plan-change path', () => {
+  const rules = readPlugin('RULES.md');
+  assert.match(rules, /^## Plan changes$/m);
+  for (const part of ['## Change <n> (user, <date>)', '## Change <n> done', 'Change <n>: pass', 'QA: not needed', '(Change <n>)', 'plan change <n>']) assert.ok(rules.includes(part), part);
+  const principal = readPlugin('skills', 'principal-engineer', 'SKILL.md');
+  assert.match(principal, /^## You plan\. You never do the work$/m);
+  for (const part of ['even when the user asks you directly', 'subagent', 'Plan changes', 'only in the task folder']) assert.ok(principal.includes(part), part);
+  assert.ok(!principal.includes('or `plan.md` links to it'), 'the plan stays in the task folder');
+  for (const role of ['engineer', 'qa']) {
+    assert.ok(readPlugin('skills', role, 'SKILL.md').includes('## Change <n>'), role);
+    assert.ok(readPlugin('agents', `${role}.md`).includes('Change <n>'), role);
+  }
+  for (const skill of ['crew', 'resume']) assert.match(readPlugin('skills', skill, 'SKILL.md'), /plan change/i, skill);
+  const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
+  assert.match(readme, /## Asking for more after the start/);
+  assert.match(readme, /not blocked/, 'the README says what is held by text only');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.17.0');
+});
+
+test('the team skill and the restored text tell the principal it plans and does not do the work', () => {
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /even when the user asks you directly/);
+  const restored = JSON.parse(handle({ ...ss('resume', TP), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.match(restored, /You never do the work/);
+  assert.ok(restored.length < 9800, `${restored.length}`);
+  // The longest task name still gets the role text; a note that would pass Claude Code's cap
+  // (a very deep folder here) points at the role text instead of being cut off.
+  const long = `a-very-long-task-name-${'x'.repeat(42)}`; // 64 characters, the longest a task name may be
+  const LP = '66666666-aaaa-4bbb-8ccc-000000000006';
+  tprompt(`/crew ${long}`, LP);
+  const full = JSON.parse(handle({ ...ss('resume', LP), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.ok(full.length < 9800 && full.includes('You never do the work'), `${full.length}`);
+  const DP = '77777777-aaaa-4bbb-8ccc-000000000007';
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: DP, cwd: path.join(trepo, ...Array(9).fill('d'.repeat(100))), prompt: '/crew deep' }, tenv);
+  const big = JSON.parse(handle({ ...ss('resume', DP), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.ok(big.length < 9800, `${big.length}`);
+  assert.ok(big.includes('CREW TEAM MODE') && big.includes(plugin('skills', 'principal-engineer', 'SKILL.md')));
+  assert.match(big, /Read it now, before anything else/);
 });

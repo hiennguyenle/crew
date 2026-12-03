@@ -46,7 +46,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | File | Written by | Holds |
 |---|---|---|
 | `sessions.md` | every role, on joining | which session holds which role |
-| `plan.md` | principal-engineer | the task, its scope and the implementation plan |
+| `plan.md` | principal-engineer | the task, its scope, the implementation plan, and what the user asked for later (see "Plan changes") |
 | `impl-checklist.md` | engineer | the implementation steps; the principal's review verdicts at the bottom |
 | `test-checklist.md` | qa | the test cases; the principal's review verdicts at the bottom |
 | `qa-report.md` | qa | what was run and the result |
@@ -139,6 +139,59 @@ Gates that are never skipped:
   the principal, who takes it to the user.
   A `Verdict: blocked` report is not a failed run.
 
+## Plan changes
+
+The principal plans, reviews and reports. It does none of the work: nothing that
+changes the checkout, a build, a device or a dependency, and no run of the product,
+its tests, a profiler or a measurement. That holds even when the user asks it
+directly, and it is not got round with a shell command, a script or a subagent. The
+principal reads code, history and the task files, and writes only in the task folder;
+the plugin blocks its file edits anywhere else. Whatever the user wants done reaches
+the engineer through `plan.md`.
+
+Before the start is approved, a new wish is part of the plan: the principal works it
+into `plan.md`. After the start it is a plan change:
+
+1. **Clear it.** The principal works out with the user what is wanted, what is in and
+   out of scope and how it will be checked, by reading and asking only. A fact that
+   only a run can give (a build result, a measurement, what a device answers) is not
+   fetched by the principal: getting it is the change, or its first step.
+2. **Record it.** Once the user agrees, the principal appends to `plan.md`:
+
+   ```
+   ## Change <n> (user, <date>)
+   QA: needed | not needed (<why>)
+   <what is wanted, what is in and out of scope, how it is checked>
+   ```
+
+   `QA: not needed` is only for a change that runs things and leaves the diff as it
+   is: a build, a flash, a capture, a measurement. The first three lines of `plan.md`
+   stay. Changes are numbered from 1 and done in that order.
+3. **Hand it over.** The principal sends the engineer, and QA when it is needed, one
+   notice with `file:` `plan.md` and `ask: plan change <n>: read it and do your next step`,
+   and tells the user in one line who has it.
+4. **Steps.** The engineer appends `## Change <n>` with its steps to
+   `impl-checklist.md` and notifies the principal, who reviews them as in step 3 of
+   the flow. The heading of that review ends with `(Change <n>)`.
+5. **Do it.** Only after that review says approved does the engineer do the change,
+   ticking the steps off. When done it appends `## Change <n> done` to
+   `impl-checklist.md`, with what it changed or ran and the results (the numbers, or
+   where a log or capture lies), and notifies the principal, and QA when it is needed.
+6. **Test it.** When QA is needed, QA appends `## Change <n>` with its cases to
+   `test-checklist.md` and notifies the principal, who reviews them the same way. QA
+   writes the tests after that approval, and once `impl-checklist.md` carries
+   `## Change <n> done` it runs them and the existing tests. The first line of
+   `qa-report.md` stays the verdict of the latest run. A run that passes with the
+   change in adds the line `Change <n>: pass` below it, and keeps the lines of earlier
+   changes. Fail and blocked go as in step 6 of the flow.
+7. **Close.** The principal reads the results and the diff and reports to the user.
+
+A change is open until `impl-checklist.md` carries `## Change <n> done` and, when QA
+is needed, `qa-report.md` carries `Change <n>: pass`. An open change is a step of
+yours even when `## Implementation done` and `Verdict: pass` are already in the
+files: on every notice, look for one. A role finishes the step it is in before it
+starts on a change.
+
 ## Notices
 
 A notice is plain text in exactly this form:
@@ -214,7 +267,7 @@ When the engineer or QA is unsure:
 3. **The principal answers.** It reads the question against `plan.md`. If the plan
    decides it, it answers without asking anyone. If the plan does not, it asks the
    user in its own terminal, and puts the decision into `plan.md` when it changes the
-   plan. It appends `Answer <n>: <the decision, and whether it came from the plan or
+   plan (work it adds after the start goes in as a plan change). It appends `Answer <n>: <the decision, and whether it came from the plan or
    from the user>` under the question and sends the asker one notice with `file:` the
    same file and `ask: answer <n>: read it and carry on`.
 4. **The asker reads the answer and carries on.** An `answer` notice is never answered.
@@ -288,6 +341,8 @@ Verdict: approved | rejected
 Reasons: <required when rejected>
 ```
 
+For a plan change the heading ends with the change: `## Review <n> by principal-engineer (Change <n>)`.
+
 A reviewer judges from the files and the diff, never from the author's account of its
 own work or from the wording of a notice.
 
@@ -320,7 +375,8 @@ named in the checklists.
 ## Working in one checkout
 
 - All roles work in the same folder. The engineer owns product code. QA owns the tests
-  in `test-checklist.md`. The principal writes neither.
+  in `test-checklist.md`. The principal writes neither, and nothing outside the task
+  folder (see "Plan changes").
 - No role commits or pushes unless the user asks.
 - The task folder is outside the working directory. If your session asks for permission
   to read or write it, that is expected: tell the user to allow that folder for the
@@ -388,6 +444,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
 - **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission
   prompt may appear in the principal's pane. Nothing else of a teammate's is put to
   the user.
+- **Plan changes.** As in "Plan changes": the notice goes to `engineer`, and to `qa`
+  when it is needed.
 - **Standup.** As in "Standup", by team names. "Not joined" reads "not spawned", and
   no line in `sessions.md` is checked or rewritten.
 - **Commands.** `/crew:standup` and `/crew:cleanup` are typed in the

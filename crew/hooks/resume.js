@@ -40,14 +40,35 @@ function stage(dir) {
   const qa = read(dir, 'qa-report.md');
   const result = qa === null ? null : (/^Verdict: (pass|fail|blocked)$/.exec(first(qa)) || [])[1];
   const approved = plan !== null && first(plan) === 'Start: approved by the user';
+  // Plan changes (## Change <n> in plan.md) keep a task open after the first pass: each needs the
+  // engineer's "## Change <n> done" and, unless the plan says "QA: not needed", QA's "Change <n>: pass".
+  const open = [];
+  for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
+    const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
+    const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
+    const reviews = [...(impl || '').matchAll(new RegExp(`^## Review \\d+ by principal-engineer \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
+    const done = has(impl, `^## Change ${n} done\\b`);
+    if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
+    open.push(
+      `change ${n} open: ` +
+        (done
+          ? 'done, QA not passed'
+          : !has(impl, `^## Change ${n}[ \\t]*$`)
+            ? 'no steps yet'
+            : reviews.length
+              ? `steps ${reviews[reviews.length - 1][1]}`
+              : 'steps not reviewed')
+    );
+  }
   return {
     approved,
-    passed: result === 'pass',
+    passed: result === 'pass' && !open.length,
     text: [
       plan === null ? 'no plan.md' : approved ? 'start approved' : 'start not approved',
       impl === null ? 'no impl-checklist.md' : `impl-checklist ${verdict(impl)}${/^## Implementation done[ \t]*$/m.test(impl) ? ', implementation done' : ''}`,
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
+      ...open,
     ].join('; '),
   };
 }

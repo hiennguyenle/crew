@@ -63,6 +63,13 @@ the principal's terminal, never in yours and never through a notice.
   `Verdict: blocked`. Below
   it: each command you ran, its result, the new tests, and the result of the existing
   suite.
+- A plan change (`## Change <n>` in `plan.md`; Plan changes, in the rules) that does
+  not say `QA: not needed` is yours even after `Verdict: pass`. Append `## Change <n>`
+  with its cases to `test-checklist.md` and notify the principal. Write the tests
+  after its review, the one whose heading ends with `(Change <n>)`, says approved.
+  Once `impl-checklist.md` carries `## Change <n> done`, run them and the existing
+  tests. A run that passes adds the line `Change <n>: pass` below the verdict in
+  `qa-report.md`, and keeps the lines of earlier changes.
 - You own the tests in `test-checklist.md`, and you judge the work only by those and
   the regression run.
 

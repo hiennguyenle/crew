@@ -43,6 +43,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
