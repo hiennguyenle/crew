@@ -385,6 +385,96 @@ test('the rules and role texts record the Claude session id in sessions.md', () 
   }
 });
 
+// --- /workflow:ping: ask the other roles on this session's task where they stand ---
+
+const ping = (id, text = '/workflow:ping') =>
+  JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: text }, env)).hookSpecificOutput;
+// The ready-made notice the note gives for one role: its header line and the two lines after it.
+const pingNotice = (note, role) => {
+  const lines = note.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('[workflow]') && l.endsWith(`to=${role}`));
+  assert.ok(at >= 0, `no ready-made notice for ${role} in:\n${note}`);
+  return lines.slice(at, at + 3).join('\n');
+};
+
+test('ping is not a role: it stores nothing, renames nothing and creates no folder', () => {
+  assert.equal(parseRoleCommand('/workflow:ping'), null);
+  const homeBefore = fs.readdirSync(env.WORKFLOW_HOME).length;
+  const out = ping('pinger-without-role');
+  assert.equal(out.sessionTitle, undefined);
+  assert.equal(fs.existsSync(statePath('pinger-without-role', env)), false);
+  assert.equal(fs.readdirSync(env.WORKFLOW_HOME).length, homeBefore);
+  assert.match(out.additionalContext, /^WORKFLOW PING: this session holds no workflow role/);
+  assert.match(out.additionalContext, /Send nothing/);
+  assert.ok(!out.additionalContext.includes('[workflow] task='), 'no notice to send');
+});
+
+test('ping gives each other role\'s address and a ready-made notice that passes the guard', () => {
+  const before = JSON.stringify(stateOf('ea'));
+  const out = ping('ea');
+  const note = out.additionalContext;
+  assert.equal(out.sessionTitle, undefined);
+  assert.equal(JSON.stringify(stateOf('ea')), before);
+  assert.match(note, /^WORKFLOW PING for task alpha\. This session holds the engineer role\./);
+  assert.ok(note.includes(`Task folder: ${dirOf('alpha')}`), note);
+  assert.ok(note.includes('"pe:alpha [aaa111]"') && note.includes('"qa:alpha [ccc333]"'), note);
+  assert.ok(!note.includes('11111111'), 'a session id is not an address');
+  assert.ok(!note.includes('to=engineer'), 'a role does not ping itself');
+  assert.match(pingNotice(note, 'qa'), /\nask: ping: /);
+  assert.equal(send('qa:alpha [ccc333]', pingNotice(note, 'qa')), '');
+  assert.equal(send('pe:alpha [aaa111]', pingNotice(note, 'principal-engineer')), '');
+  // The note also names this session's own line, so a stale one is noticed before replies come back.
+  assert.ok(note.includes('engineer:alpha [bbb222]'), note);
+});
+
+test('a status reply to the pinger passes the guard', () => {
+  const reply = `[workflow] task=alpha from=engineer to=qa\nfile: ${path.join(dirOf('alpha'), 'plan.md')}\nask: status: waiting for the start to be approved`;
+  assert.equal(send('qa:alpha [ccc333]', reply), '');
+});
+
+test('ping says which roles have not joined, and sends them nothing', () => {
+  const note = ping('eg').additionalContext;
+  assert.match(note, /principal-engineer: not joined.*\/workflow:principal-engineer gamma/);
+  assert.match(note, /qa: not joined.*\/workflow:qa gamma/);
+  assert.ok(!note.includes('[workflow] task='), note);
+});
+
+test('ping reaches only the session\'s own task', () => {
+  assert.match(ping('ea', '/workflow:ping alpha').additionalContext, /^WORKFLOW PING for task alpha/);
+  const other = ping('ea', '/workflow:ping beta').additionalContext;
+  assert.match(other, /pings only that task/);
+  assert.match(other, /Send nothing/);
+  assert.ok(!other.includes('[workflow] task=') && !other.includes('ddd444'), other);
+});
+
+test('the ping skill, the rules and the role texts agree on ping and status', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'ping', 'SKILL.md'), 'utf8');
+  assert.match(text, /disable-model-invocation: true/);
+  assert.match(text, /WORKFLOW PING/);
+  assert.match(text, /session-listing tool/);
+  assert.match(text, /Never pick a session with a similar name/);
+  assert.match(text, /never answered/);
+  const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8');
+  assert.match(rules, /ask: ping: /);
+  assert.match(rules, /ask: status: /);
+  assert.match(rules, /`status` notice asks for no work and is never answered/);
+  for (const role of ROLES) {
+    const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
+    assert.match(skill, /`ping` notice/, role);
+    assert.match(skill, /one `status` notice/, role);
+  }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8'), /\/workflow:ping/);
+});
+
+test('every restore note still fits under the 10,000 character cap', () => {
+  for (const [i, role] of ROLES.entries()) {
+    const id = `e953e472-22e8-428b-838a-dfec1f19${i}e98`;
+    join(id, role, 'a-long-task-name-for-the-size-check-0123456789');
+    const text = JSON.parse(handle(ss('resume', id), env)).hookSpecificOutput.additionalContext;
+    assert.ok(text.length < 9000, `${role}: ${text.length}`);
+  }
+});
+
 test('hooks.json runs the hook before SendMessage', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
   assert.equal(hooks.PreToolUse[0].matcher, 'SendMessage');

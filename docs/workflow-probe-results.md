@@ -298,6 +298,25 @@ The plugin makes up no session id. Two ids appear, and both come from Claude Cod
 | A notice is still addressed by name and short id only | pass | `joined` notice reached `idcheck-principal-engineer`, with the Session ID in its `ask:` line |
 | After `claude --resume <session id>` the Session ID is the same and the short id is new | pass | line became `engineer: idcheck-engineer [11518f] session e953e472-22e8-428b-838a-dfec1f196e98` |
 
+## `/workflow:ping` (0.9.0)
+
+Checked by Claude on 2026-12-03 on plugin 0.9.0 (installed), with a principal and an
+engineer session (Sonnet 5.5) on a throwaway task `pingcheck`. QA never joined.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Ping tells the user at once where each other role stands | pass | "principal-engineer: pinged at pingcheck-principal-engineer [424d5b] ... qa: not joined ... Open it with /workflow:qa pingcheck" |
+| A pinged role sitting in a dialog sends no reply, and the pinger said what that means | pass | the principal was in a question dialog; nothing came back; the pinger had said "If none comes, the principal is probably waiting in a dialog, a permission prompt or plan mode" |
+| Once the dialog is answered the queued ping is answered with one status notice | pass | `ask: status: plan.md drafted with Start: not approved; waiting on the user to approve the start in the principal terminal (QA has not joined yet)` |
+| The pinger relays the status and does not answer it | pass | "A status notice is never answered and gives me no work" |
+| A role whose terminal is closed is named, and nothing is sent to it | pass | "I sent no ping, because the session list doesn't show pingcheck-engineer [c28fbc] ... Reopen it with claude --resume pingcheck-engineer" |
+| A reopened role answers a ping (the role text comes back with the ping rule) | pass | after `claude --resume pingcheck-engineer`, line rewritten to `[cc835a]`; reply `ask: status: waiting for plan.md to read "Start: approved by the user" ...` |
+| A ping starts nothing before the start is approved | pass | `plan.md` still `Start: not approved`; the task folder holds only `plan.md` and `sessions.md` |
+
+Not run live: a ping to a busy role in the middle of a step, a ping that wakes a role
+whose step is due, QA as pinger or receiver, and a role opened with 0.8.0 (expected not
+to answer until reopened).
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

@@ -129,6 +129,9 @@ function onPrompt(input, env) {
     const cwd = safeCwd(input.cwd) || process.cwd();
     return output('UserPromptSubmit', require('./cleanup.js').note(cwd, clean[1], input.session_id, env));
   }
+  // /workflow:ping is not a role either: it only gets a note saying whom to ping and with what.
+  const pinged = /^\/workflow:ping(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (pinged) return output('UserPromptSubmit', pingNote(input.session_id, pinged[1], env));
   const cmd = parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', NO_TASK);
@@ -250,6 +253,48 @@ function foreignOwner(to, own, ownDir, env) {
     }
   }
   return null;
+}
+
+// The text the hook puts in front of the ping skill: the other roles of this session's task,
+// each with its address and the notice to send, ready-made so nothing is built by hand.
+function pingNote(sessionId, argText, env) {
+  const state = readState(sessionId, env);
+  if (!state) {
+    return (
+      'WORKFLOW PING: this session holds no workflow role, so it has no task to ping. Send nothing. ' +
+      'Tell the user to run /workflow:ping in a terminal that holds a role on the task.'
+    );
+  }
+  const arg = String(argText || '').trim();
+  if (arg && arg !== state.task) {
+    return (
+      `WORKFLOW PING: this session holds the ${state.role} role on task ${state.task} and pings only that task. ` +
+      `Send nothing. Tell the user to run /workflow:ping in a terminal that holds a role on the task they mean.`
+    );
+  }
+  const roster = rosterIn(state.dir);
+  const own = roster && roster.entries[state.role];
+  const lines = [
+    `WORKFLOW PING for task ${state.task}. This session holds the ${state.role} role.`,
+    `Task folder: ${state.dir}`,
+    own
+      ? `Your own line in sessions.md gives your address as "${address(own)}". Replies come back to that address.`
+      : `You have no line in sessions.md, so replies cannot reach you: do the Joining steps first.`,
+  ];
+  for (const role of ROLES.filter((r) => r !== state.role)) {
+    const entry = roster && roster.entries[role];
+    if (!entry) {
+      lines.push(`${role}: not joined (no line in sessions.md). Send it nothing. The user opens it with /workflow:${role} ${state.task}`);
+      continue;
+    }
+    lines.push(
+      `${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`,
+      `[workflow] task=${state.task} from=${state.role} to=${role}`,
+      `file: ${path.join(state.dir, 'sessions.md')}`,
+      'ask: ping: reply with one status notice'
+    );
+  }
+  return lines.join('\n');
 }
 
 // The task name is the key. A session that holds a role may not message a session of

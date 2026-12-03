@@ -153,6 +153,23 @@ A `joined` notice asks for no work. The principal checks that the sender's line 
 and session id. Before the start is approved that is all. Once the task is under way, the receiver
 also re-reads the task folder as for any notice.
 
+A `ping` notice asks where you stand. A role sends it when the user types
+`/workflow:ping`, with `ask: ping: reply with one status notice`. Reply to its sender
+with exactly one notice:
+
+```
+[workflow] task=<task> from=<your role> to=<the sender's role>
+file: <the task file your status rests on; sessions.md if there is none yet>
+ask: status: <one line: what you are doing or waiting for, and on whom>
+```
+
+Take the status from the task files, not from memory. Then, as with any notice, re-read
+the task folder and do the step that is yours, if one is.
+
+A `status` notice asks for no work and is never answered. The receiver tells the user
+in one line which role said what. It never stands in for a file: a step is done when
+its file says so.
+
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
 short id, because session names are not unique. The `session <session id>` part of the

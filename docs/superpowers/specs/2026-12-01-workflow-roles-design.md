@@ -276,3 +276,7 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   `<role>: <session name> [<short id>] session <session id>`. The session id is Claude
   Code's own (the `Session ID` on the Status tab of `/usage`), handed to the session by
   the hook on a `Session id:` line. The name and short id stay the message address.
+- **0.9.0 (2026-12-03): `/workflow:ping`.** Typed in a role's terminal, it sends each
+  other joined role of that task a `ping` notice; each answers with one `status` notice
+  saying what it is doing or waiting for. The pinger also reports roles that have not
+  joined or whose terminal is closed. A status notice is never answered.
