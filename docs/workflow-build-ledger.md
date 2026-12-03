@@ -192,4 +192,6 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: the doctor never overwrites a `teammateMode` that is set; in cmux with `"auto"` it tells the user to change it to `"tmux"`.
 - Seen live, local cmux: `/crew:resume` in a background workspace started with `--teammate-mode tmux`; after the spawn the workspace had a second pane running `exec tmux -L claude-swarm-<pid> attach`, showing `crew:engineer` and `crew:qa`, one client on the server, the focus still on the lead, and the lead told the user in one line.
 - Seen live, `cmux ssh` host: panes.js run inside a private cmux-tui session with a stand-in teammate server opened the split, attached one client, and the split closed when the server ended; the terminal id of the user's own running lead resolves to its pane with the same calls (read only).
-- Not seen live: a real team started over `cmux ssh` with this version (the host still has 0.15.0), and whether the focus returns to the lead's pane there.
+- Seen live, a real `cmux ssh` workspace opened for the check: the same stand-in run there made a second pane appear in the local cmux window, showing the tmux view; `[focused]` stayed on the first pane; the pane closed by itself when the server ended.
+- Ruling: in cmux with tmux installed the doctor's fix sets `teammateMode` `"tmux"` instead of `"auto"` — with `"auto"` outside tmux there is no server to show.
+- Not seen live: a real team started over `cmux ssh` with this version (the host still has 0.15.0); the pieces were seen separately.
