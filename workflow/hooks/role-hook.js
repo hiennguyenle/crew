@@ -4,8 +4,13 @@
 //                     names the session <task>-<role>, and creates the task folder
 //                     outside the repo: ~/.workflow/<repo>/<task>/
 //   SessionStart      puts the role text back after resume and compaction
-//   PreToolUse        blocks a workflow notice addressed outside the sender's own task
+//   PreToolUse        blocks a workflow notice addressed outside the sender's own task,
+//                     the question dialog outside the principal, and (team mode) a spawn
+//                     of the engineer or QA before the user approved the start
 // It also answers /workflow:cleanup with a note built by cleanup.js.
+// Team mode: /workflow <task> makes the session the principal and the lead of an agent
+// team. Its record carries mode: 'team'; the engineer and QA are teammates, known to the
+// hook by the agent type of the call, not by a role record.
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
 
 const fs = require('node:fs');
@@ -19,9 +24,14 @@ const TASK_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SESSION_RE = /^[A-Za-z0-9_-]{1,128}$/;
 // /clear is absent on purpose: it starts a new session id, so the stored role cannot be matched.
 const RESTORE_SOURCES = ['resume', 'compact'];
-const NO_TASK =
-  'No valid task name was given. Do not take the role. Ask the user to rerun the command as ' +
-  '/workflow:<role> <task>, where the task name uses only letters, digits, dot, dash and underscore.';
+const noTask = (form) =>
+  `No valid task name was given. Do not take the role. Ask the user to rerun the command as ` +
+  `${form}, where the task name uses only letters, digits, dot, dash and underscore.`;
+const NO_TASK = noTask('/workflow:<role> <task>');
+// Team mode: the two roles the principal spawns, and the name each role is addressed by.
+const TEAMMATES = ['engineer', 'qa'];
+const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
+const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
 
 function parseRoleCommand(prompt) {
   const m = /^\/workflow:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -29,6 +39,36 @@ function parseRoleCommand(prompt) {
   // The whole remainder must be one task name: the skill receives all of it as its argument.
   const rest = m[2].trim();
   return { role: m[1], task: TASK_RE.test(rest) ? rest : null };
+}
+
+// /workflow <task>, or its namespaced form. The role commands (/workflow:<role>) are not this.
+function parseTeamCommand(prompt) {
+  const m = /^\/workflow(?::workflow)?(?=\s|$)([\s\S]*)$/.exec(String(prompt));
+  if (!m) return null;
+  const rest = m[1].trim();
+  return { task: TASK_RE.test(rest) ? rest : null };
+}
+
+// Which teammate a hook call belongs to, if any. In its own pane a teammate has its own
+// session id and the agent type of its definition. In-process it carries the principal's
+// session id, an agent id and its name as the type: it must never pass as the principal.
+function teamRole(input, state) {
+  const type = input.agent_type;
+  if (type === 'workflow:engineer' || type === 'workflow:qa') return type.slice('workflow:'.length);
+  if (input.agent_id && TEAMMATES.includes(type) && state && state.mode === 'team') return type;
+  return null;
+}
+
+// The names on the lead's team, from Claude Code's own team file. No file: no team yet.
+// A teammate that died without shutting down stays listed until the lead stops it.
+function teamMembers(sessionId, env) {
+  try {
+    const dir = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const file = path.join(dir, 'teams', `session-${sessionId.slice(0, 8)}`, 'config.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8')).members.map((m) => m && m.name);
+  } catch {
+    return [];
+  }
 }
 
 // A cwd is echoed into the restored text, so it must be one bounded line.
@@ -105,24 +145,71 @@ function readState(sessionId, env) {
     stored.startsWith(workflowHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
       ? stored
       : taskDir(cwd || process.cwd(), task, env);
-  return { role, task, cwd, dir };
+  // Only a principal can be the lead of a team.
+  return state.mode === 'team' && role === 'principal-engineer' ? { role, task, cwd, dir, mode: 'team' } : { role, task, cwd, dir };
 }
 
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
-function folderNote(dir, sessionId) {
+// A team has no sessions.md, so its note leaves that file out.
+function folderNote(dir, sessionId, team) {
   return (
     `Task folder: ${dir}\n` +
-    `This folder is outside the repo and already exists. It holds sessions.md, plan.md, both ` +
+    `This folder is outside the repo and already exists. It holds ${team ? '' : 'sessions.md, '}plan.md, both ` +
     `checklists and qa-report.md for this task. Use this exact path wherever the role text and ` +
     `the rules say "the task folder".\n` +
     `Session id: ${sessionId}\n` +
     `This is Claude Code's own id for this session, the one /usage shows on its Status tab. It ` +
-    `stays the same after resume and compaction. End your line in sessions.md with exactly: ` +
-    `session ${sessionId}`
+    `stays the same after resume and compaction.` +
+    (team ? '' : ` End your line in sessions.md with exactly: session ${sessionId}`)
   );
 }
 
+// What a team principal needs beyond the folder: where the texts are, and both spawn
+// requests ready-made, so no name, type or path is built by hand.
+function teamBlock({ task, dir }) {
+  const request = (role) =>
+    `${role}: name "${role}", subagent_type "workflow:${role}", prompt:\n` +
+    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on workflow task ${task}, a teammate on the principal's team.\n` +
+    `  Task folder: ${dir}\n` +
+    `  Rules: ${pluginFile('RULES.md')} (its "Team mode" section wins where another text differs)\n` +
+    `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
+    `  Read the rules and the role text, then the task folder, and do your next step in the flow.`;
+  return (
+    `WORKFLOW TEAM MODE. This session is the principal engineer of task ${task} and the lead of its ` +
+    `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
+    `addressed as "engineer" and "qa". There is no sessions.md and no Joining.\n` +
+    `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
+    `Your role text: ${pluginFile('skills', 'principal-engineer', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
+    `Spawn nobody until ${path.join(dir, 'plan.md')} carries the line "Start: approved by the user" and this ` +
+    `session is out of plan mode. The plugin refuses a spawn before that, and a second teammate under a ` +
+    `name that is already on the team. Then spawn each role once with the Agent tool, with exactly this ` +
+    `name, subagent_type and prompt:\n` +
+    TEAMMATES.map(request).join('\n')
+  );
+}
+
+const teamsOff = (task) =>
+  `WORKFLOW TEAM MODE is not available: agent teams are switched off in this session ` +
+  `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
+  `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the two ` +
+  `ways on: for /workflow ${task}, add "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } to ` +
+  `~/.claude/settings.json and start Claude Code again, inside tmux to get a pane per role. Or, with no ` +
+  `agent teams, open three terminals and run /workflow:principal-engineer ${task}, /workflow:engineer ${task} ` +
+  `and /workflow:qa ${task}.`;
+
 function onPrompt(input, env) {
+  const held = readState(input.session_id, env);
+  // A teammate's pane takes no workflow command: its role came with the spawn.
+  const mate = teamRole(input, held);
+  if (mate) {
+    if (!/^\/workflow(?=[:\s]|$)/.test(String(input.prompt))) return '';
+    return output(
+      'UserPromptSubmit',
+      `This pane is the ${mate} teammate of a workflow team. Workflow commands are typed in the ` +
+        `principal's pane, the team lead. Do nothing: take no role, send nothing, write nothing and remove ` +
+        `nothing. Tell the user in one line to type the command in the principal's pane.`
+    );
+  }
   // /workflow:cleanup is not a role: it only gets a note saying what exists and how to delete it.
   const clean = /^\/workflow:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (clean) {
@@ -132,20 +219,25 @@ function onPrompt(input, env) {
   // /workflow:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/workflow:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  const cmd = parseRoleCommand(input.prompt);
+  const team = parseTeamCommand(input.prompt);
+  const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
   if (!cmd) return '';
-  if (!cmd.task) return output('UserPromptSubmit', NO_TASK);
+  if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/workflow <task>') : NO_TASK);
+  // Before anything is stored or created: without agent teams there is no team mode.
+  if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task));
   const file = statePath(input.session_id, env);
   if (!file) return '';
-  const held = readState(input.session_id, env);
-  if (held && (held.role !== cmd.role || held.task !== cmd.task)) {
-    // One session, one role, one task: a second role text in the same context would mix tasks.
+  if (held && (held.role !== cmd.role || held.task !== cmd.task || held.mode !== cmd.mode)) {
+    // One session, one role, one task, one way of working: a second role text in the same
+    // context would mix tasks, and a role command in a team lead's session would drop the team.
     return output(
       'UserPromptSubmit',
-      `This session already holds the ${held.role} role on task ${held.task}. One session holds ` +
-        `one role on one task, so that tasks cannot mix. Do not take the new role and do not act ` +
+      `This session already holds the ${held.role} role on task ${held.task}` +
+        `${held.mode === 'team' ? `, as the lead of a team (started with /workflow ${held.task})` : ''}. One session holds ` +
+        `one role on one task, so that tasks cannot mix, and keeps the way it started: three terminals or a team. ` +
+        `Do not take the new role and do not act ` +
         `on the role text that was just loaded. Tell the user to open a new terminal for ` +
-        `/workflow:${cmd.role} ${cmd.task}, or to run /clear here first and then that command. ` +
+        `${team ? `/workflow ${cmd.task}` : `/workflow:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
         `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
@@ -156,13 +248,15 @@ function onPrompt(input, env) {
   // For the human: which repo this folder of tasks belongs to.
   fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${repo}\n`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir }));
+  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}) }));
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
       sessionTitle: `${cmd.task}-${cmd.role}`,
-      additionalContext: folderNote(dir, input.session_id),
+      additionalContext: team
+        ? `${folderNote(dir, input.session_id, true)}\n${teamBlock({ task: cmd.task, dir })}`
+        : folderNote(dir, input.session_id),
     },
   });
 }
@@ -171,21 +265,30 @@ function onSessionStart(input, env) {
   if (!RESTORE_SOURCES.includes(input.source)) return '';
   const state = readState(input.session_id, env);
   if (!state) return '';
+  // Nothing is restored into a teammate. In-process it shares the principal's session id,
+  // and must not be handed the principal's text.
+  if (teamRole(input, state) || (state.mode === 'team' && input.agent_id)) return '';
   const { role, task, cwd, dir } = state;
   const skill = readText('skills', role, 'SKILL.md')
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replaceAll('$ARGUMENTS', task);
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
+  const start = `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
   const header =
-    `WORKFLOW ROLE ACTIVE. This session holds the ${role} role on task ${task}` +
-    `${cwd ? ` (started in ${cwd})` : ''}.\n${folderNote(dir, input.session_id)}\n` +
-    `The role text follows. Before acting, read the workflow rules at ` +
-    `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
-    `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
+    state.mode === 'team'
+      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}\n` +
+        `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
+        `on the team and spawn only a role that is missing. The role text follows. Before acting, read the ` +
+        `rules and re-read the task folder: the files say where the flow stands.`
+      : `${start}.\n${folderNote(dir, input.session_id)}\n` +
+        `The role text follows. Before acting, read the workflow rules at ` +
+        `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
+        `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
   return output('SessionStart', [header, skill.trim()].filter(Boolean).join('\n\n'));
 }
 
 const NOTICE_FORM = '[workflow] task=<task> from=<role> to=<role>';
+const NOTICE_HEAD = /^\[workflow\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/;
 
 function deny(reason) {
   return JSON.stringify({
@@ -281,6 +384,27 @@ function standupNote(sessionId, argText, env) {
     );
   }
   const file = (name) => path.join(state.dir, name);
+  const ask = (role) => [
+    `[workflow] task=${state.task} from=${state.role} to=${role}`,
+    `file: ${file(`standup-${role}.md`)}`,
+    'ask: standup: write this file, then reply with one standup report notice',
+  ];
+  if (state.mode === 'team') {
+    // A team goes by names, and "on the team" comes from Claude Code's team file.
+    const members = teamMembers(sessionId, env);
+    return [
+      `WORKFLOW STANDUP for task ${state.task}. This session holds the ${state.role} role, as the lead of a team.`,
+      `Task folder: ${state.dir}`,
+      `Your own report: ${file(`standup-${state.role}.md`)}`,
+      `Summary: ${file('standup.md')}`,
+      `Your address on the team is "team-lead". Reports come back to that address.`,
+      ...TEAMMATES.flatMap((role) =>
+        members.includes(role)
+          ? [`${role}: address "${role}". Send it this notice, unchanged:`, ...ask(role)]
+          : [`${role}: not spawned (not on the team). Send it nothing.`]
+      ),
+    ].join('\n');
+  }
   const roster = rosterIn(state.dir);
   const own = roster && roster.entries[state.role];
   const lines = [
@@ -298,12 +422,7 @@ function standupNote(sessionId, argText, env) {
       lines.push(`${role}: not joined (no line in sessions.md). Send it nothing. The user opens it with /workflow:${role} ${state.task}`);
       continue;
     }
-    lines.push(
-      `${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`,
-      `[workflow] task=${state.task} from=${state.role} to=${role}`,
-      `file: ${file(`standup-${role}.md`)}`,
-      'ask: standup: write this file, then reply with one standup report notice'
-    );
+    lines.push(`${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...ask(role));
   }
   return lines.join('\n');
 }
@@ -318,26 +437,33 @@ function onSendMessage(input, env) {
   if (typeof message !== 'string') return '';
   const isNotice = message.trimStart().startsWith('[workflow]');
 
-  const state = readState(input.session_id, env);
+  let state = readState(input.session_id, env);
+  const mate = teamRole(input, state);
+  // In-process the teammate's task is the principal's; in its own pane the hook cannot know it.
+  if (mate) return isNotice ? mateNotice(mate, to, message, input.agent_id ? state : null) : '';
+  // Any other call with an agent id inside a team lead's session is a subagent, not the principal.
+  if (state && state.mode === 'team' && input.agent_id) state = null;
   if (!state) {
     return isNotice
       ? deny('This session holds no workflow role, so it cannot send a workflow notice. A role is taken with /workflow:<role> <task>.')
       : '';
   }
   const mine = `This session holds the ${state.role} role on task ${state.task}`;
-  const roster = rosterIn(state.dir);
+  const team = state.mode === 'team';
+  const roster = team ? null : rosterIn(state.dir);
   if (!isNotice) {
     // A plain message: anywhere except a session that belongs to another task.
+    if (team && typeof to === 'string' && TEAMMATES.includes(to.trim())) return '';
     const foreign = typeof to === 'string' ? foreignOwner(to, roster, state.dir, env) : null;
     return foreign
       ? deny(
           `${mine}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
-            `each other. Send only to the sessions in ${path.join(state.dir, 'sessions.md')}, or tell the user.`
+            `each other. Send only to ${team ? 'your teammates engineer and qa' : `the sessions in ${path.join(state.dir, 'sessions.md')}`}, or tell the user.`
         )
       : '';
   }
-  // A notice: the checks below pin it to this task's own roster.
-  const head = /^\[workflow\][ \t]+task=(\S+)[ \t]+from=(\S+)[ \t]+to=(\S+)[ \t]*(?:\n|$)/.exec(message.trimStart());
+  // A notice: the checks below pin it to this task's own roster, or to its own team.
+  const head = NOTICE_HEAD.exec(message.trimStart());
   if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
   const [, task, from, target] = head;
   if (task !== state.task) {
@@ -346,6 +472,13 @@ function onSendMessage(input, env) {
   if (from !== state.role) return deny(`${mine}. Its notices carry from=${state.role}, not from=${from}.`);
   if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
 
+  if (team) {
+    if (!TEAMMATES.includes(target)) return deny(`${mine}, as the lead of a team. Its notices go to engineer or qa, not to=${target}.`);
+    if (typeof to !== 'string' || to.trim() !== target) {
+      return deny(`On a team the ${target} is addressed as "${target}", exactly that. If it does not answer, spawn it again (Team mode, in the workflow rules).`);
+    }
+    return outsideFolder(message, state);
+  }
   if (!roster) {
     return deny(`${path.join(state.dir, 'sessions.md')} does not exist yet. Do the Joining steps first.`);
   }
@@ -365,9 +498,71 @@ function onSendMessage(input, env) {
         `that, name and short id. If it cannot be reached, tell the user to reopen it; never send to a session of another task.`
     );
   }
+  return outsideFolder(message, state);
+}
+
+// A notice points at a file inside its task's folder, or at none.
+function outsideFolder(message, state) {
   const file = /^file:[ \t]*(.+)$/m.exec(message);
   if (file && !path.resolve(file[1].trim()).startsWith(state.dir + path.sep)) {
     return deny(`A notice for task ${state.task} points at a file inside ${state.dir}, not ${file[1].trim()}.`);
+  }
+  return '';
+}
+
+// A teammate's notice: its own role in from=, another role in to=, and that role's team name as
+// the address. `known` is the principal's record when the hook can tell the task (in-process).
+function mateNotice(mate, to, message, known) {
+  const head = NOTICE_HEAD.exec(message.trimStart());
+  if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
+  const [, task, from, target] = head;
+  if (known && task !== known.task) return deny(`You are the ${mate} of task ${known.task}. You cannot send a notice for task ${task}. Notices never cross tasks.`);
+  if (from !== mate) return deny(`You are the ${mate} teammate. Your notices carry from=${mate}, not from=${from}.`);
+  if (!ROLES.includes(target)) return deny(`to=${target} is not a workflow role. Roles: ${ROLES.join(', ')}.`);
+  if (target === mate) return deny(`A notice goes to another role, not to yourself.`);
+  if (typeof to !== 'string' || to.trim() !== TEAM_NAME[target]) {
+    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that. If it does not answer, tell team-lead.`);
+  }
+  return known ? outsideFolder(message, known) : '';
+}
+
+// Team mode: the engineer and QA exist only after the user approved the start, once each,
+// under the names and types the guards know. Every other Agent call is left alone.
+function onAgent(input, env) {
+  if (input.agent_id) return '';
+  const state = readState(input.session_id, env);
+  if (!state || state.mode !== 'team') return '';
+  const call = input.tool_input || {};
+  const byName = TEAMMATES.includes(call.name) ? call.name : null;
+  const typed = /^workflow:(engineer|qa)$/.exec(String(call.subagent_type || ''));
+  const byType = typed ? typed[1] : null;
+  if (!byName && !byType) return '';
+  if (byName !== byType) {
+    return deny(
+      `On this team the engineer and QA are spawned as: name "engineer", subagent_type "workflow:engineer"; and ` +
+        `name "qa", subagent_type "workflow:qa". This call pairs name "${call.name}" with subagent_type ` +
+        `"${call.subagent_type}". Use the spawn request from the team note, unchanged.`
+    );
+  }
+  let plan = '';
+  try {
+    plan = fs.readFileSync(path.join(state.dir, 'plan.md'), 'utf8');
+  } catch {}
+  if (!/^Start: approved by the user[ \t]*$/m.test(plan)) {
+    return deny(
+      `${path.join(state.dir, 'plan.md')} does not carry the line "Start: approved by the user". Nobody is spawned ` +
+        `before the user approves the start. Finish the plan with the user, ask for the approval, write that line ` +
+        `as the first line of plan.md, then spawn.`
+    );
+  }
+  if (input.permission_mode === 'plan') {
+    return deny(`This session is in plan mode, and a teammate spawned now would start in plan mode and could not work. Leave plan mode first, then spawn the ${byName}.`);
+  }
+  if (teamMembers(input.session_id, env).includes(byName)) {
+    return deny(
+      `${byName} is already on the team. Message it by that name instead of spawning a second one. If its pane ` +
+        `is gone or it no longer answers, stop it first (TaskStop with task_id "${byName}"), then spawn it once.`
+    );
   }
   return '';
 }
@@ -376,6 +571,16 @@ function onSendMessage(input, env) {
 // dialog is sent to the principal instead; the principal and sessions without a role are untouched.
 function onAskUser(input, env) {
   const state = readState(input.session_id, env);
+  const mate = teamRole(input, state);
+  if (mate) {
+    const file = input.agent_id && state ? path.join(state.dir, `questions-${mate}.md`) : `questions-${mate}.md in the task folder`;
+    return deny(
+      `You are the ${mate} teammate of a workflow team. Only the principal asks the user. Do not put this ` +
+        `question to the user, not in plain text either. If plan.md or the repo decides it, decide and carry on. ` +
+        `Otherwise write it in ${file} and send team-lead a question notice (Questions, in the workflow rules), ` +
+        `then carry on with whatever does not depend on the answer.`
+    );
+  }
   if (!state || state.role === 'principal-engineer') return '';
   return deny(
     `This session holds the ${state.role} role on task ${state.task}. Only the principal asks the user. ` +
@@ -392,7 +597,8 @@ function handle(input, env) {
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PreToolUse') {
-      return input.tool_name === 'AskUserQuestion' ? onAskUser(input, env) : onSendMessage(input, env);
+      if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
+      return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);
     }
   } catch {
     // fall through: a broken hook must stay silent
@@ -400,7 +606,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { ROLES, TASK_RE, parseRoleCommand, statePath, workflowHome, taskDir, readState, handle };
+module.exports = { ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, workflowHome, taskDir, readState, handle };
 
 if (require.main === module) {
   let raw = '';

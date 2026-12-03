@@ -742,3 +742,275 @@ test('the principal tells the user how to clean the task up at the end', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'principal-engineer', 'SKILL.md'), 'utf8');
   assert.match(text, /\/workflow:cleanup \$ARGUMENTS/);
 });
+
+// --- team mode: /workflow <task> makes one session the principal of an agent team ---
+
+const { parseTeamCommand } = require('./role-hook.js');
+const tenv = { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' };
+const trepo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-team-')));
+git(trepo, 'init', '-q');
+const TP = '11111111-aaaa-4bbb-8ccc-000000000001'; // the team principal of task tango
+const ctx = (out) => JSON.parse(out).hookSpecificOutput;
+const tprompt = (prompt, id = TP, e = tenv, extra = {}) =>
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: trepo, prompt, ...extra }, e);
+const plugin = (...parts) => path.join(__dirname, '..', ...parts);
+// A teammate in its own pane has its own session id; an in-process one shares the principal's.
+const mateSplit = (role) => ({ session_id: `2222222${role === 'qa' ? 2 : 1}-aaaa-4bbb-8ccc-000000000002`, agent_type: `workflow:${role}` });
+const mateIn = (role) => ({ session_id: TP, agent_id: `a${role}-0123456789abcdef`, agent_type: role });
+const lead = { session_id: TP };
+const pre = (tool, who, tool_input, extra = {}) =>
+  handle({ hook_event_name: 'PreToolUse', tool_name: tool, cwd: trepo, tool_input, ...who, ...extra }, tenv);
+const tdir = () => stateOf(TP).dir;
+
+test('parseTeamCommand reads the bare command and the namespaced one, and nothing else', () => {
+  assert.deepEqual(parseTeamCommand('/workflow tango'), { task: 'tango' });
+  assert.deepEqual(parseTeamCommand('/workflow:workflow  tango '), { task: 'tango' });
+  assert.deepEqual(parseTeamCommand('/workflow'), { task: null });
+  assert.deepEqual(parseTeamCommand('/workflow two words'), { task: null });
+  for (const p of ['/workflow:engineer x', '/workflow:standup', '/workflow:cleanup x', '/workflows x', '/workflow:workflow-x y', 'run /workflow x']) {
+    assert.equal(parseTeamCommand(p), null, p);
+  }
+});
+
+test('the team command makes the session the principal of a team and hands over both spawn requests', () => {
+  const out = ctx(tprompt('/workflow tango'));
+  assert.equal(out.sessionTitle, 'tango-principal-engineer');
+  const st = stateOf(TP);
+  assert.deepEqual({ role: st.role, task: st.task, mode: st.mode }, { role: 'principal-engineer', task: 'tango', mode: 'team' });
+  assert.ok(fs.statSync(st.dir).isDirectory());
+  const note = out.additionalContext;
+  for (const part of [
+    `Task folder: ${st.dir}`,
+    `Session id: ${TP}`,
+    plugin('RULES.md'),
+    plugin('skills', 'principal-engineer', 'SKILL.md'),
+    plugin('skills', 'engineer', 'SKILL.md'),
+    plugin('skills', 'qa', 'SKILL.md'),
+    'name "engineer", subagent_type "workflow:engineer"',
+    'name "qa", subagent_type "workflow:qa"',
+    'Start: approved by the user',
+    'team-lead',
+  ]) {
+    assert.ok(note.includes(part), `missing ${part} in:\n${note}`);
+  }
+  // A role text read from its file is raw: the note says what $ARGUMENTS means and which text wins.
+  assert.match(note, /\$ARGUMENTS/);
+  assert.match(note, /Team mode/);
+  assert.doesNotMatch(note, /End your line in sessions\.md/);
+  assert.ok(note.length < 4000, `${note.length}`);
+});
+
+test('with agent teams off the team command stores nothing and says how to switch them on', () => {
+  const id = '33333333-aaaa-4bbb-8ccc-000000000003';
+  for (const e of [env, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' }]) {
+    const out = ctx(tprompt('/workflow offtask', id, e));
+    assert.match(out.additionalContext, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS/);
+    assert.match(out.additionalContext, /\/workflow:principal-engineer offtask/);
+    assert.match(out.additionalContext, /Do not take the role/);
+    assert.equal(out.sessionTitle, undefined);
+    assert.equal(fs.existsSync(statePath(id, env)), false);
+    assert.equal(fs.existsSync(taskDir(trepo, 'offtask', env)), false);
+  }
+});
+
+test('the team command without a valid task name stores nothing', () => {
+  const id = '44444444-aaaa-4bbb-8ccc-000000000004';
+  for (const p of ['/workflow', '/workflow ../x', '/workflow:workflow']) {
+    const out = ctx(tprompt(p, id));
+    assert.match(out.additionalContext, /task name/i);
+    assert.match(out.additionalContext, /\/workflow <task>/);
+    assert.equal(fs.existsSync(statePath(id, env)), false);
+  }
+});
+
+test('a session keeps the way it started: a role command cannot drop team mode, nor the team command add it', () => {
+  for (const p of ['/workflow:principal-engineer tango', '/workflow other', '/workflow:engineer tango']) {
+    const out = ctx(tprompt(p));
+    assert.match(out.additionalContext, /already holds the principal-engineer role on task tango/, p);
+    assert.match(out.additionalContext, /team/, p);
+    assert.equal(out.sessionTitle, undefined, p);
+    assert.equal(stateOf(TP).mode, 'team', p);
+    assert.equal(stateOf(TP).task, 'tango', p);
+  }
+  // 'pa' took the principal role on alpha with the three-terminal command.
+  const out = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: path.join(repo, 'src'), prompt: '/workflow alpha' }, tenv));
+  assert.match(out.additionalContext, /already holds the principal-engineer role on task alpha/);
+  assert.equal(out.sessionTitle, undefined);
+  assert.equal(stateOf('pa').mode, undefined);
+  // The very same command again is accepted and keeps the mode.
+  assert.equal(ctx(tprompt('/workflow tango')).sessionTitle, 'tango-principal-engineer');
+  assert.equal(stateOf(TP).mode, 'team');
+});
+
+test('the question dialog is denied to a teammate, in a pane or in-process, and kept for the team principal', () => {
+  const split = pre('AskUserQuestion', mateSplit('engineer'), {});
+  denied(split, /Only the principal asks the user/);
+  denied(split, /questions-engineer\.md/);
+  denied(split, /team-lead/);
+  const inproc = pre('AskUserQuestion', mateIn('qa'), {});
+  denied(inproc, /Only the principal asks the user/);
+  // In-process the hook knows the task, so the exact file is handed over.
+  assert.ok(JSON.parse(inproc).hookSpecificOutput.permissionDecisionReason.includes(path.join(tdir(), 'questions-qa.md')));
+  assert.equal(pre('AskUserQuestion', lead, {}), '');
+});
+
+test('nothing is restored into a teammate, even one that carries the principal\'s session id', () => {
+  const start = (who, source) => handle({ hook_event_name: 'SessionStart', source, ...who }, tenv);
+  for (const source of ['resume', 'compact']) {
+    assert.equal(start(mateIn('engineer'), source), '');
+    assert.equal(start({ session_id: TP, agent_type: 'workflow:qa' }, source), '');
+    assert.equal(start(mateSplit('engineer'), source), '');
+    assert.notEqual(start(lead, source), '');
+  }
+});
+
+test('a workflow command typed in a teammate\'s pane stores nothing and points at the principal\'s pane', () => {
+  const who = mateSplit('engineer');
+  for (const p of ['/workflow:engineer tango', '/workflow tango', '/workflow:cleanup tango', '/workflow:standup']) {
+    const out = ctx(tprompt(p, who.session_id, tenv, { agent_type: who.agent_type }));
+    assert.match(out.additionalContext, /engineer teammate/, p);
+    assert.match(out.additionalContext, /principal's pane/, p);
+    assert.doesNotMatch(out.additionalContext, /--delete/, p);
+    assert.equal(out.sessionTitle, undefined, p);
+    assert.equal(fs.existsSync(statePath(who.session_id, env)), false, p);
+  }
+  assert.equal(tprompt('hello there', who.session_id, tenv, { agent_type: who.agent_type }), '');
+});
+
+// --- team mode: the spawn gate ---
+
+const spawn = (name, type, extra = {}, who = lead) => pre('Agent', who, { name, subagent_type: type, prompt: 'x' }, extra);
+const teamFile = (names) => {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${TP.slice(0, 8)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ leadSessionId: TP, members: names.map((name) => ({ name })) }));
+};
+
+test('no engineer or QA is spawned before the user approved the start', () => {
+  denied(spawn('engineer', 'workflow:engineer'), /Start: approved by the user/);
+  fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\nThe plan says "Start: approved by the user" comes later.\n');
+  denied(spawn('engineer', 'workflow:engineer'), /Start: approved by the user/);
+  denied(spawn('qa', 'workflow:qa'), /Start: approved by the user/);
+  fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: approved by the user\nBase commit: none\n');
+  assert.equal(spawn('engineer', 'workflow:engineer'), '');
+  assert.equal(spawn('qa', 'workflow:qa'), '');
+});
+
+test('a spawn is refused in plan mode, and when name and agent type do not pair up', () => {
+  denied(spawn('engineer', 'workflow:engineer', { permission_mode: 'plan' }), /plan mode/);
+  for (const [name, type] of [['engineer', 'workflow:qa'], ['engineer', 'general-purpose'], ['helper', 'workflow:engineer'], [undefined, 'workflow:qa'], ['engineer-2', 'workflow:engineer'], ['qa', undefined]]) {
+    denied(spawn(name, type), /name "(engineer|qa)", subagent_type "workflow:\1"/);
+  }
+});
+
+test('a role that is already on the team is not spawned a second time', () => {
+  teamFile(['team-lead', 'engineer']);
+  denied(spawn('engineer', 'workflow:engineer'), /already on the team/);
+  // A dead teammate stays listed: the refusal says how to clear it.
+  denied(spawn('engineer', 'workflow:engineer'), /TaskStop/);
+  assert.equal(spawn('qa', 'workflow:qa'), '');
+  // After a resume the team file lists the lead only: the first respawn is allowed.
+  teamFile(['team-lead']);
+  assert.equal(spawn('engineer', 'workflow:engineer'), '');
+});
+
+test('the spawn gate leaves other agents, teammates\' own calls and other sessions alone', () => {
+  assert.equal(spawn('researcher', 'Explore'), '');
+  assert.equal(spawn(undefined, 'general-purpose'), '');
+  teamFile(['team-lead', 'engineer', 'qa']);
+  assert.equal(spawn('engineer', 'workflow:engineer', {}, mateIn('qa')), '');
+  assert.equal(spawn('engineer', 'workflow:engineer', {}, mateSplit('qa')), '');
+  assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'pa' }), '');
+  assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'nobody' }), '');
+});
+
+test('hooks.json also runs the hook before the Agent tool', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.ok(hooks.PreToolUse.some((h) => h.matcher === 'Agent' && /role-hook\.js/.test(h.hooks[0].command)));
+});
+
+// --- team mode: notices and standup go by team name ---
+
+const tsend = (who, to, message) => pre('SendMessage', who, { to, message });
+const tnotice = (from, to, file = path.join(tdir(), 'plan.md'), task = 'tango') =>
+  `[workflow] task=${task} from=${from} to=${to}\nfile: ${file}\nask: do your next step`;
+
+test('the team principal\'s notices go to engineer and qa by name, with no sessions.md', () => {
+  assert.equal(fs.existsSync(path.join(tdir(), 'sessions.md')), false);
+  assert.equal(tsend(lead, 'engineer', tnotice('principal-engineer', 'engineer')), '');
+  assert.equal(tsend(lead, 'qa', tnotice('principal-engineer', 'qa')), '');
+  denied(tsend(lead, 'qa', tnotice('principal-engineer', 'engineer')), /"engineer"/);
+  denied(tsend(lead, 'engineer [abc123]', tnotice('principal-engineer', 'engineer')), /"engineer"/);
+  denied(tsend(lead, 'engineer', tnotice('principal-engineer', 'engineer', undefined, 'other')), /Notices never cross tasks/);
+  denied(tsend(lead, 'engineer', tnotice('engineer', 'qa')), /from=principal-engineer/);
+  denied(tsend(lead, 'engineer', tnotice('principal-engineer', 'engineer', '/etc/passwd')), /inside/);
+  denied(tsend(lead, 'team-lead', tnotice('principal-engineer', 'principal-engineer')), /engineer or qa/);
+  denied(tsend(lead, 'engineer', '[workflow] hello'), /A workflow notice starts with the line/);
+});
+
+test('a teammate\'s notices carry its own role and go to the target role\'s team name', () => {
+  for (const mate of [mateSplit, mateIn]) {
+    assert.equal(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'principal-engineer')), '');
+    assert.equal(tsend(mate('engineer'), 'qa', tnotice('engineer', 'qa')), '');
+    assert.equal(tsend(mate('qa'), 'engineer', tnotice('qa', 'engineer')), '');
+    denied(tsend(mate('engineer'), 'team-lead', tnotice('qa', 'principal-engineer')), /from=engineer/);
+    denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'principal-engineer')), /"team-lead"/);
+    denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer"/);
+    denied(tsend(mate('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
+    denied(tsend(mate('qa'), 'team-lead', '[workflow] done'), /A workflow notice starts with the line/);
+  }
+  // In-process the hook knows the task, so the task name and the file are checked too.
+  denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'principal-engineer', '/etc/passwd')), /inside/);
+  denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'principal-engineer', undefined, 'other')), /Notices never cross tasks/);
+});
+
+test('plain messages pass inside a team, and the block on other tasks\' sessions still holds', () => {
+  assert.equal(tsend(lead, 'engineer', 'how is it going?'), '');
+  assert.equal(tsend(mateSplit('qa'), 'team-lead', 'hello'), '');
+  assert.equal(tsend(mateIn('engineer'), 'qa', 'hello'), '');
+  denied(tsend(lead, 'qa:beta [ddd444]', 'hello'), /Tasks do not message each other/);
+  // An ordinary subagent of the principal is not the principal: it sends no notices.
+  denied(tsend({ session_id: TP, agent_id: 'a1b2c3', agent_type: 'Explore' }, 'engineer', tnotice('principal-engineer', 'engineer')), /cannot send a workflow notice/);
+});
+
+test('the standup note for a team principal goes by team names and says who is not spawned', () => {
+  teamFile(['team-lead', 'engineer']);
+  const note = ctx(tprompt('/workflow:standup')).additionalContext;
+  assert.match(note, /WORKFLOW STANDUP for task tango/);
+  assert.match(note, /"team-lead"/);
+  assert.match(note, /engineer: address "engineer"/);
+  assert.equal(tsend(lead, 'engineer', standupNotice(note, 'engineer')), '');
+  assert.ok(note.includes(path.join(tdir(), 'standup-engineer.md')));
+  assert.match(note, /qa: not spawned/);
+  assert.doesNotMatch(note, /sessions\.md/);
+  teamFile(['team-lead', 'engineer', 'qa']);
+  const both = ctx(tprompt('/workflow:standup')).additionalContext;
+  assert.equal(tsend(lead, 'qa', standupNotice(both, 'qa')), '');
+  assert.doesNotMatch(both, /not spawned/);
+});
+
+test('a team principal gets its role text and the team block back after resume and compaction', () => {
+  for (const source of ['resume', 'compact']) {
+    const text = ctx(handle({ hook_event_name: 'SessionStart', session_id: TP, source }, tenv)).additionalContext;
+    assert.match(text, /principal-engineer role on task tango/);
+    assert.match(text, /Only you ask the user/);
+    assert.ok(text.includes(`Task folder: ${tdir()}`));
+    assert.ok(text.includes('name "engineer", subagent_type "workflow:engineer"'));
+    assert.ok(text.includes('name "qa", subagent_type "workflow:qa"'));
+    assert.match(text, /only a role that is missing/);
+    assert.doesNotMatch(text, /your line in sessions\.md still names/);
+  }
+});
+
+test('the team principal\'s restore note fits under the 10,000 character cap with room to spare', () => {
+  const id = '55555555-aaaa-4bbb-8ccc-000000000005';
+  tprompt('/workflow a-long-task-name-for-the-size-check-0123456789', id);
+  const text = ctx(handle({ hook_event_name: 'SessionStart', session_id: id, source: 'resume' }, tenv)).additionalContext;
+  assert.ok(text.length < 9000, `${text.length}`);
+});
+
+test('cleanup in the team principal\'s pane offers the delete command', () => {
+  const note = ctx(tprompt('/workflow:cleanup tango')).additionalContext;
+  assert.match(note, /WORKFLOW CLEANUP for task tango/);
+  assert.match(note, /--delete/);
+});
