@@ -852,6 +852,8 @@ test('the question dialog is denied to a teammate, in a pane or in-process, and 
   // In-process the hook knows the task, so the exact file is handed over.
   assert.ok(JSON.parse(inproc).hookSpecificOutput.permissionDecisionReason.includes(path.join(tdir(), 'questions-qa.md')));
   assert.equal(pre('AskUserQuestion', lead, {}), '');
+  // An ordinary subagent of that type in a three-terminal session is no teammate: nothing changes there.
+  assert.equal(pre('AskUserQuestion', { session_id: 'pa', agent_id: 'a1b2c3', agent_type: 'workflow:engineer' }, {}), '');
 });
 
 test('nothing is restored into a teammate, even one that carries the principal\'s session id', () => {
@@ -891,6 +893,11 @@ test('no engineer or QA is spawned before the user approved the start', () => {
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\nThe plan says "Start: approved by the user" comes later.\n');
   denied(spawn('engineer', 'workflow:engineer'), /Start: approved by the user/);
   denied(spawn('qa', 'workflow:qa'), /Start: approved by the user/);
+  // Only the first line counts: the same words alone on a later line (an example, a quote) approve nothing.
+  fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\n```\nStart: approved by the user\n```\n');
+  denied(spawn('engineer', 'workflow:engineer'), /first line/);
+  fs.writeFileSync(path.join(tdir(), 'plan.md'), '# Plan\nStart: approved by the user\n');
+  denied(spawn('engineer', 'workflow:engineer'), /first line/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: approved by the user\nBase commit: none\n');
   assert.equal(spawn('engineer', 'workflow:engineer'), '');
   assert.equal(spawn('qa', 'workflow:qa'), '');
@@ -918,8 +925,13 @@ test('the spawn gate leaves other agents, teammates\' own calls and other sessio
   assert.equal(spawn('researcher', 'Explore'), '');
   assert.equal(spawn(undefined, 'general-purpose'), '');
   teamFile(['team-lead', 'engineer', 'qa']);
-  assert.equal(spawn('engineer', 'workflow:engineer', {}, mateIn('qa')), '');
-  assert.equal(spawn('engineer', 'workflow:engineer', {}, mateSplit('qa')), '');
+  // A teammate's ordinary subagents are its own business; a second engineer or QA is not.
+  assert.equal(spawn('helper', 'Explore', {}, mateIn('qa')), '');
+  assert.equal(spawn(undefined, 'general-purpose', {}, mateSplit('engineer')), '');
+  for (const who of [mateIn('qa'), mateSplit('qa'), mateSplit('engineer')]) {
+    denied(spawn('engineer', 'workflow:engineer', {}, who), /Only the principal spawns/);
+    denied(spawn(undefined, 'workflow:qa', {}, who), /Only the principal spawns/);
+  }
   assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'pa' }), '');
   assert.equal(spawn('engineer', 'workflow:engineer', {}, { session_id: 'nobody' }), '');
 });
@@ -971,6 +983,10 @@ test('plain messages pass inside a team, and the block on other tasks\' sessions
   assert.equal(tsend(mateSplit('qa'), 'team-lead', 'hello'), '');
   assert.equal(tsend(mateIn('engineer'), 'qa', 'hello'), '');
   denied(tsend(lead, 'qa:beta [ddd444]', 'hello'), /Tasks do not message each other/);
+  // The same block holds for a teammate, in its own pane and in-process.
+  denied(tsend(mateSplit('engineer'), 'qa:beta [ddd444]', 'hello'), /Tasks do not message each other/);
+  denied(tsend(mateIn('qa'), 'pe:beta [eee555]', 'hello'), /Tasks do not message each other/);
+  assert.equal(tsend(mateSplit('engineer'), 'some-other-session [zzz999]', 'hello'), '');
   // An ordinary subagent of the principal is not the principal: it sends no notices.
   denied(tsend({ session_id: TP, agent_id: 'a1b2c3', agent_type: 'Explore' }, 'engineer', tnotice('principal-engineer', 'engineer')), /cannot send a workflow notice/);
 });

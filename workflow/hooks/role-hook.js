@@ -54,7 +54,7 @@ function parseTeamCommand(prompt) {
 // session id, an agent id and its name as the type: it must never pass as the principal.
 function teamRole(input, state) {
   const type = input.agent_type;
-  if (type === 'workflow:engineer' || type === 'workflow:qa') return type.slice('workflow:'.length);
+  if (!input.agent_id && (type === 'workflow:engineer' || type === 'workflow:qa')) return type.slice('workflow:'.length);
   if (input.agent_id && TEAMMATES.includes(type) && state && state.mode === 'team') return type;
   return null;
 }
@@ -180,7 +180,7 @@ function teamBlock({ task, dir }) {
     `addressed as "engineer" and "qa". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'principal-engineer', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
-    `Spawn nobody until ${path.join(dir, 'plan.md')} carries the line "Start: approved by the user" and this ` +
+    `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
     `session is out of plan mode. The plugin refuses a spawn before that, and a second teammate under a ` +
     `name that is already on the team. Then spawn each role once with the Agent tool, with exactly this ` +
     `name, subagent_type and prompt:\n` +
@@ -440,7 +440,11 @@ function onSendMessage(input, env) {
   let state = readState(input.session_id, env);
   const mate = teamRole(input, state);
   // In-process the teammate's task is the principal's; in its own pane the hook cannot know it.
-  if (mate) return isNotice ? mateNotice(mate, to, message, input.agent_id ? state : null) : '';
+  if (mate) {
+    const known = input.agent_id ? state : null;
+    if (isNotice) return mateNotice(mate, to, message, known);
+    return crossTask(to, `You are the ${mate} teammate of a workflow team`, null, known ? known.dir : '', env, true);
+  }
   // Any other call with an agent id inside a team lead's session is a subagent, not the principal.
   if (state && state.mode === 'team' && input.agent_id) state = null;
   if (!state) {
@@ -451,17 +455,7 @@ function onSendMessage(input, env) {
   const mine = `This session holds the ${state.role} role on task ${state.task}`;
   const team = state.mode === 'team';
   const roster = team ? null : rosterIn(state.dir);
-  if (!isNotice) {
-    // A plain message: anywhere except a session that belongs to another task.
-    if (team && typeof to === 'string' && TEAMMATES.includes(to.trim())) return '';
-    const foreign = typeof to === 'string' ? foreignOwner(to, roster, state.dir, env) : null;
-    return foreign
-      ? deny(
-          `${mine}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
-            `each other. Send only to ${team ? 'your teammates engineer and qa' : `the sessions in ${path.join(state.dir, 'sessions.md')}`}, or tell the user.`
-        )
-      : '';
-  }
+  if (!isNotice) return crossTask(to, mine, roster, state.dir, env, team);
   // A notice: the checks below pin it to this task's own roster, or to its own team.
   const head = NOTICE_HEAD.exec(message.trimStart());
   if (!head) return deny(`A workflow notice starts with the line: ${NOTICE_FORM}`);
@@ -501,6 +495,19 @@ function onSendMessage(input, env) {
   return outsideFolder(message, state);
 }
 
+// A plain message goes anywhere except to a session that belongs to another task.
+function crossTask(to, who, roster, ownDir, env, team) {
+  if (typeof to !== 'string') return '';
+  // A team's own three names are never another task's sessions.
+  if (team && Object.values(TEAM_NAME).includes(to.trim())) return '';
+  const foreign = foreignOwner(to, roster, ownDir, env);
+  if (!foreign) return '';
+  return deny(
+    `${who}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
+      `each other. Send only to ${team ? 'your team (team-lead, engineer, qa)' : `the sessions in ${path.join(ownDir, 'sessions.md')}`}, or tell the user.`
+  );
+}
+
 // A notice points at a file inside its task's folder, or at none.
 function outsideFolder(message, state) {
   const file = /^file:[ \t]*(.+)$/m.exec(message);
@@ -532,13 +539,16 @@ function mateNotice(mate, to, message, known) {
 // Team mode: the engineer and QA exist only after the user approved the start, once each,
 // under the names and types the guards know. Every other Agent call is left alone.
 function onAgent(input, env) {
-  if (input.agent_id) return '';
   const state = readState(input.session_id, env);
-  if (!state || state.mode !== 'team') return '';
   const call = input.tool_input || {};
-  const byName = TEAMMATES.includes(call.name) ? call.name : null;
   const typed = /^workflow:(engineer|qa)$/.exec(String(call.subagent_type || ''));
   const byType = typed ? typed[1] : null;
+  // A teammate never starts a second engineer or QA: that one would work in the same checkout, outside every gate.
+  if (teamRole(input, state)) {
+    return byType ? deny(`Only the principal spawns the engineer and QA, once each. If the ${byType} does not answer, tell team-lead.`) : '';
+  }
+  if (input.agent_id || !state || state.mode !== 'team') return '';
+  const byName = TEAMMATES.includes(call.name) ? call.name : null;
   if (!byName && !byType) return '';
   if (byName !== byType) {
     return deny(
@@ -551,9 +561,10 @@ function onAgent(input, env) {
   try {
     plan = fs.readFileSync(path.join(state.dir, 'plan.md'), 'utf8');
   } catch {}
-  if (!/^Start: approved by the user[ \t]*$/m.test(plan)) {
+  // The first line only: the same words further down (an example, a quote) approve nothing.
+  if (plan.split('\n')[0].trim() !== 'Start: approved by the user') {
     return deny(
-      `${path.join(state.dir, 'plan.md')} does not carry the line "Start: approved by the user". Nobody is spawned ` +
+      `The first line of ${path.join(state.dir, 'plan.md')} is not "Start: approved by the user". Nobody is spawned ` +
         `before the user approves the start. Finish the plan with the user, ask for the approval, write that line ` +
         `as the first line of plan.md, then spawn.`
     );
