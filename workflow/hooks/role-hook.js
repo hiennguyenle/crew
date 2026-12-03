@@ -129,9 +129,9 @@ function onPrompt(input, env) {
     const cwd = safeCwd(input.cwd) || process.cwd();
     return output('UserPromptSubmit', require('./cleanup.js').note(cwd, clean[1], input.session_id, env));
   }
-  // /workflow:ping is not a role either: it only gets a note saying whom to ping and with what.
-  const pinged = /^\/workflow:ping(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (pinged) return output('UserPromptSubmit', pingNote(input.session_id, pinged[1], env));
+  // /workflow:standup is not a role either: it only gets a note saying whom to ask and with what.
+  const stood = /^\/workflow:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
   const cmd = parseRoleCommand(input.prompt);
   if (!cmd) return '';
   if (!cmd.task) return output('UserPromptSubmit', NO_TASK);
@@ -255,31 +255,42 @@ function foreignOwner(to, own, ownDir, env) {
   return null;
 }
 
-// The text the hook puts in front of the ping skill: the other roles of this session's task,
-// each with its address and the notice to send, ready-made so nothing is built by hand.
-function pingNote(sessionId, argText, env) {
+// The text the hook puts in front of the standup skill: the other roles of the principal's
+// task, each with its address, its standup file and the notice to send, ready-made so
+// nothing is built by hand. It changes nothing.
+function standupNote(sessionId, argText, env) {
   const state = readState(sessionId, env);
   if (!state) {
     return (
-      'WORKFLOW PING: this session holds no workflow role, so it has no task to ping. Send nothing. ' +
-      'Tell the user to run /workflow:ping in a terminal that holds a role on the task.'
+      'WORKFLOW STANDUP: this session holds no workflow role, so it has no task. Send nothing. ' +
+      "Tell the user to type /workflow:standup in the principal's terminal of the task."
+    );
+  }
+  if (state.role !== 'principal-engineer') {
+    return (
+      `WORKFLOW STANDUP: this session holds the ${state.role} role on task ${state.task}. The standup is held by ` +
+      `the principal, who collects every role's report and gives the user the summary. Send nothing and write ` +
+      `nothing. Tell the user to type /workflow:standup in the principal's terminal.`
     );
   }
   const arg = String(argText || '').trim();
   if (arg && arg !== state.task) {
     return (
-      `WORKFLOW PING: this session holds the ${state.role} role on task ${state.task} and pings only that task. ` +
-      `Send nothing. Tell the user to run /workflow:ping in a terminal that holds a role on the task they mean.`
+      `WORKFLOW STANDUP: this session holds the ${state.role} role on task ${state.task} and holds a standup only ` +
+      `for that task. Send nothing. Tell the user to type /workflow:standup in the principal's terminal of the task they mean.`
     );
   }
+  const file = (name) => path.join(state.dir, name);
   const roster = rosterIn(state.dir);
   const own = roster && roster.entries[state.role];
   const lines = [
-    `WORKFLOW PING for task ${state.task}. This session holds the ${state.role} role.`,
+    `WORKFLOW STANDUP for task ${state.task}. This session holds the ${state.role} role.`,
     `Task folder: ${state.dir}`,
+    `Your own report: ${file(`standup-${state.role}.md`)}`,
+    `Summary: ${file('standup.md')}`,
     own
-      ? `Your own line in sessions.md gives your address as "${address(own)}". Replies come back to that address.`
-      : `You have no line in sessions.md, so replies cannot reach you: do the Joining steps first.`,
+      ? `Your own line in sessions.md gives your address as "${address(own)}". Reports come back to that address.`
+      : `You have no line in sessions.md, so reports cannot reach you: do the Joining steps first.`,
   ];
   for (const role of ROLES.filter((r) => r !== state.role)) {
     const entry = roster && roster.entries[role];
@@ -290,8 +301,8 @@ function pingNote(sessionId, argText, env) {
     lines.push(
       `${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`,
       `[workflow] task=${state.task} from=${state.role} to=${role}`,
-      `file: ${path.join(state.dir, 'sessions.md')}`,
-      'ask: ping: reply with one status notice'
+      `file: ${file(`standup-${role}.md`)}`,
+      'ask: standup: write this file, then reply with one standup report notice'
     );
   }
   return lines.join('\n');

@@ -280,3 +280,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   other joined role of that task a `ping` notice; each answers with one `status` notice
   saying what it is doing or waiting for. The pinger also reports roles that have not
   joined or whose terminal is closed. A status notice is never answered.
+- **0.10.0 (2026-12-03): `/workflow:standup` replaces `/workflow:ping`.** Typed in the
+  principal's terminal only. Every role writes `standup-<role>.md` (done, in progress,
+  pending, waiting on); the principal checks the reports against the task files,
+  writes `standup.md`, gives the user the report and sends the summary to the roles.
+  A standup is read-only: it starts no step and approves nothing.

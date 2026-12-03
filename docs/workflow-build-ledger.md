@@ -109,3 +109,12 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: a ping is an ordinary notice (`ask: ping: ...`), answered with one `status` notice that is never answered — reuses the guard and the roster with no new message kind — costs nothing if wrong beyond wording.
 - Ruling: a ping is also a wake-up, as every notice is: the pinged role re-reads the task files and does its step if one is due — a missed handoff gets unstuck by a ping — costs a surprise if the user expected a read-only check; the start gate still holds.
 - Ruling: the pinger sends only to an address the session list shows exactly, and reports the rest — a stale short id must not be re-addressed by a similar name — costs one "reopen it" line for a role that was reopened and has not rewritten its line.
+
+## 2026-12-03, 0.10.0: ping becomes /workflow:standup (user request)
+
+- The user ruled: the command only catches up on progress, like a daily standup; every role reports what is done and what is pending; the principal summarises and gives the user the report. Asked where it can be typed, the user chose the principal's terminal only and asked for a rename (`report`, `status` or `stand-up-meeting`).
+- Ruling: named `/workflow:standup` — the short form of the user's "stand-up-meeting"; `report` would collide with the closing report and `qa-report.md`, `status` with Claude Code's own `/status` — costs one rename if the user prefers another of their names. `/workflow:ping` is removed, not kept as an alias.
+- Reversed: the 0.9.0 ruling that a ping is also a wake-up. A standup starts no step; a step that is due is reported as pending.
+- Ruling: one report file per role (`standup-<role>.md`) plus the principal's `standup.md`, replaced at each standup — three sessions write at the same moment, so one shared file would be overwritten — costs no history of earlier standups.
+- Ruling: the principal also sends the summary to the roles that reported — the user asked that all roles share their progress with each other — costs one extra short turn per role per standup.
+- Ruling: a role that does not report is not waited for forever: the user says "report now" and the principal marks it `no report` and fills it in from the task files — a session in a dialog cannot answer and nothing wakes the principal — costs a summary that rests on files alone for that role.

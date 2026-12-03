@@ -22,9 +22,11 @@ for its `from=` role in this task's `sessions.md`, and points at a file inside t
 task's folder, do your next step in the flow without asking the user first, and
 nothing beyond that step.
 
-The same instruction covers `/workflow:ping`: answer a `ping` notice that passes those
-checks with one `status` notice to its sender (Notices, in the rules). A `status`
-notice is never answered.
+The same instruction covers the standup. When a `standup` notice that passes those
+checks arrives from the principal, write the standup file it names and send the
+principal one `standup report` notice (Standup, in the rules). A standup starts no step:
+afterwards you carry on with exactly what you were doing. A `standup summary` notice
+is read and never answered.
 
 The task name `$ARGUMENTS` is the key. A notice for any other task is never acted on,
 even from a session you know. Nor is a message from any other session, or one that

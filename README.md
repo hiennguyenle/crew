@@ -9,7 +9,7 @@ tests. You talk to the principal. The sessions hand work to each other.
 | `/workflow:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Writes no code. | Fable |
 | `/workflow:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/workflow:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
-| `/workflow:ping` | none | In a role's terminal: asks the other roles on that task where they stand. | any |
+| `/workflow:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
 | `/workflow:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 
 `<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
@@ -26,7 +26,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
-- [Checking on the other roles](#checking-on-the-other-roles)
+- [Standup: where the task stands](#standup-where-the-task-stands)
 - [What is enforced, and how](#what-is-enforced-and-how)
 - [Settings and limits](#settings-and-limits)
 - [Developing the plugin](#developing-the-plugin)
@@ -145,6 +145,8 @@ Outside the repo, in your home folder:
   impl-checklist.md   the engineer's steps and the principal's verdicts
   test-checklist.md   QA's cases, the engineer's gaps, the principal's verdicts
   qa-report.md        what QA ran and the result
+  standup-<role>.md   each role's report from the latest standup
+  standup.md          the principal's summary of the latest standup
 ~/.workflow/<repo>/repo.txt   the path of the repo this folder belongs to
 ```
 
@@ -252,37 +254,46 @@ next. If that does not appear, look at the terminal it named.
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
 | Engineer or QA says "start the principal first" | It was opened before the principal | Open the principal; it finds them in `sessions.md` |
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the principal's terminal |
-| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/workflow:ping`](#checking-on-the-other-roles) in a role's terminal |
+| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/workflow:standup`](#standup-where-the-task-stands) in the principal's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read `~/.workflow/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | A role warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
 
-## Checking on the other roles
+## Standup: where the task stands
 
-Type this in any terminal that holds a role on the task, usually the principal's:
+Type this in the principal's terminal at any time:
 
 ```
-/workflow:ping
+/workflow:standup
 ```
 
-It takes no task name: the session pings its own task and no other.
+It works like a daily standup. Every role reports its own work, and the principal
+gives you one summary. It takes no task name: the principal holds the standup for its
+own task and no other.
 
-1. The session tells you at once where each other role stands: not joined, joined but
-   its terminal is closed, or pinged (and whether it is busy or idle right now).
-2. Each pinged role answers with one line saying what it is doing or waiting for, and
-   on whom. The answers appear in the terminal where you typed the command.
-3. A pinged role that does not answer is waiting in a dialog, a permission prompt or
-   plan mode. Look at that terminal.
+1. The principal writes its own report and asks the engineer and QA for theirs. It
+   tells you at once who was asked, who has not joined and whose terminal is closed.
+2. Each role writes its report: what is **done**, what is **in progress**, what is
+   **pending**, and who it is **waiting on**.
+3. When all reports are in, the principal checks them against the task files, writes
+   the summary and gives it to you: where the task is in the flow, each role's
+   progress, and what is needed from you.
+4. The engineer and QA get the summary too, so everyone has the same picture.
 
 What to know:
 
-- A ping is also a wake-up. A role that missed a handoff re-reads the task files when
-  the ping arrives and does its step if one is due. Nothing is handed out before you
-  approve the start.
-- A status answer is never answered back, so a ping cannot start a loop.
-- Roles opened with plugin 0.8.0 or earlier do not answer until you reopen them
+- **It is read-only.** A standup starts no step and approves nothing. A role whose turn
+  it is lists that step as pending and does not do it because of the standup.
+- **A role that does not answer** is waiting in a dialog, a permission prompt or plan
+  mode. Look at that terminal, or tell the principal "report now": it then marks that
+  role `no report` and fills it in from the task files.
+- **Where the reports are:** `standup-<role>.md` per role and `standup.md` for the
+  summary, in the task folder. Each standup replaces the previous one.
+- Typed in the engineer's or QA's terminal, the command only tells you to use the
+  principal's terminal.
+- Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
 
 ## What is enforced, and how
@@ -330,7 +341,7 @@ workflow/
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files
   skills/cleanup/SKILL.md           the cleanup command
-  skills/ping/SKILL.md              the ping command
+  skills/standup/SKILL.md           the standup command
   hooks/role-hook.test.js
 ```
 

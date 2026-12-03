@@ -385,85 +385,116 @@ test('the rules and role texts record the Claude session id in sessions.md', () 
   }
 });
 
-// --- /workflow:ping: ask the other roles on this session's task where they stand ---
+// --- /workflow:standup: the principal collects where every role stands; read-only ---
 
-const ping = (id, text = '/workflow:ping') =>
+const standup = (id, text = '/workflow:standup') =>
   JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: text }, env)).hookSpecificOutput;
 // The ready-made notice the note gives for one role: its header line and the two lines after it.
-const pingNotice = (note, role) => {
+const standupNotice = (note, role) => {
   const lines = note.split('\n');
   const at = lines.findIndex((l) => l.startsWith('[workflow]') && l.endsWith(`to=${role}`));
   assert.ok(at >= 0, `no ready-made notice for ${role} in:\n${note}`);
   return lines.slice(at, at + 3).join('\n');
 };
+join('pa', 'principal-engineer', 'alpha');
+join('pg', 'principal-engineer', 'gamma');
 
-test('ping is not a role: it stores nothing, renames nothing and creates no folder', () => {
-  assert.equal(parseRoleCommand('/workflow:ping'), null);
+test('standup is not a role: it stores nothing, renames nothing and creates no folder', () => {
+  assert.equal(parseRoleCommand('/workflow:standup'), null);
   const homeBefore = fs.readdirSync(env.WORKFLOW_HOME).length;
-  const out = ping('pinger-without-role');
+  const out = standup('standup-without-role');
   assert.equal(out.sessionTitle, undefined);
-  assert.equal(fs.existsSync(statePath('pinger-without-role', env)), false);
+  assert.equal(fs.existsSync(statePath('standup-without-role', env)), false);
   assert.equal(fs.readdirSync(env.WORKFLOW_HOME).length, homeBefore);
-  assert.match(out.additionalContext, /^WORKFLOW PING: this session holds no workflow role/);
+  assert.match(out.additionalContext, /^WORKFLOW STANDUP: this session holds no workflow role/);
   assert.match(out.additionalContext, /Send nothing/);
   assert.ok(!out.additionalContext.includes('[workflow] task='), 'no notice to send');
 });
 
-test('ping gives each other role\'s address and a ready-made notice that passes the guard', () => {
-  const before = JSON.stringify(stateOf('ea'));
-  const out = ping('ea');
+test('standup gives the principal each role\'s address, file and a ready-made notice that passes the guard', () => {
+  const before = JSON.stringify(stateOf('pa'));
+  const out = standup('pa');
   const note = out.additionalContext;
+  const dir = dirOf('alpha');
   assert.equal(out.sessionTitle, undefined);
-  assert.equal(JSON.stringify(stateOf('ea')), before);
-  assert.match(note, /^WORKFLOW PING for task alpha\. This session holds the engineer role\./);
-  assert.ok(note.includes(`Task folder: ${dirOf('alpha')}`), note);
-  assert.ok(note.includes('"pe:alpha [aaa111]"') && note.includes('"qa:alpha [ccc333]"'), note);
-  assert.ok(!note.includes('11111111'), 'a session id is not an address');
-  assert.ok(!note.includes('to=engineer'), 'a role does not ping itself');
-  assert.match(pingNotice(note, 'qa'), /\nask: ping: /);
-  assert.equal(send('qa:alpha [ccc333]', pingNotice(note, 'qa')), '');
-  assert.equal(send('pe:alpha [aaa111]', pingNotice(note, 'principal-engineer')), '');
-  // The note also names this session's own line, so a stale one is noticed before replies come back.
-  assert.ok(note.includes('engineer:alpha [bbb222]'), note);
+  assert.equal(JSON.stringify(stateOf('pa')), before);
+  assert.match(note, /^WORKFLOW STANDUP for task alpha\. This session holds the principal-engineer role\./);
+  assert.ok(note.includes(`Task folder: ${dir}`), note);
+  assert.ok(note.includes(`Your own report: ${path.join(dir, 'standup-principal-engineer.md')}`), note);
+  assert.ok(note.includes(`Summary: ${path.join(dir, 'standup.md')}`), note);
+  assert.ok(note.includes('"engineer:alpha [bbb222]"') && note.includes('"qa:alpha [ccc333]"'), note);
+  assert.ok(!note.includes('22222222'), 'a session id is not an address');
+  assert.ok(!note.includes('to=principal-engineer'), 'the principal does not ask itself');
+  // Each role is handed the exact file to write, so no path is built by hand.
+  assert.ok(standupNotice(note, 'qa').includes(`\nfile: ${path.join(dir, 'standup-qa.md')}\nask: standup: `), note);
+  assert.equal(send('qa:alpha [ccc333]', standupNotice(note, 'qa'), 'pa'), '');
+  assert.equal(send('engineer:alpha [bbb222]', standupNotice(note, 'engineer'), 'pa'), '');
+  // The note also names the principal's own line: reports come back to that address.
+  assert.ok(note.includes('"pe:alpha [aaa111]"'), note);
 });
 
-test('a status reply to the pinger passes the guard', () => {
-  const reply = `[workflow] task=alpha from=engineer to=qa\nfile: ${path.join(dirOf('alpha'), 'plan.md')}\nask: status: waiting for the start to be approved`;
-  assert.equal(send('qa:alpha [ccc333]', reply), '');
+test('a standup report to the principal and the principal\'s summary pointer pass the guard', () => {
+  const dir = dirOf('alpha');
+  const report = `[workflow] task=alpha from=engineer to=principal-engineer\nfile: ${path.join(dir, 'standup-engineer.md')}\nask: standup report: checklist approved, 2 of 5 steps done`;
+  assert.equal(send('pe:alpha [aaa111]', report), '');
+  const summary = `[workflow] task=alpha from=principal-engineer to=qa\nfile: ${path.join(dir, 'standup.md')}\nask: standup summary: read it, no reply`;
+  assert.equal(send('qa:alpha [ccc333]', summary, 'pa'), '');
 });
 
-test('ping says which roles have not joined, and sends them nothing', () => {
-  const note = ping('eg').additionalContext;
-  assert.match(note, /principal-engineer: not joined.*\/workflow:principal-engineer gamma/);
+test('standup says which roles have not joined, and that the principal has no line yet', () => {
+  const note = standup('pg').additionalContext;
   assert.match(note, /qa: not joined.*\/workflow:qa gamma/);
-  assert.ok(!note.includes('[workflow] task='), note);
+  assert.match(note, /You have no line in sessions\.md/);
+  assert.ok(note.includes('"engineer:gamma [fff666]"'), note);
+  assert.ok(!note.includes('to=qa'), note);
 });
 
-test('ping reaches only the session\'s own task', () => {
-  assert.match(ping('ea', '/workflow:ping alpha').additionalContext, /^WORKFLOW PING for task alpha/);
-  const other = ping('ea', '/workflow:ping beta').additionalContext;
-  assert.match(other, /pings only that task/);
-  assert.match(other, /Send nothing/);
+test('standup is held in the principal\'s terminal only, and for the session\'s own task only', () => {
+  const eng = standup('ea').additionalContext;
+  assert.match(eng, /^WORKFLOW STANDUP: this session holds the engineer role on task alpha\. The standup is held by the principal/);
+  assert.match(eng, /Send nothing/);
+  assert.ok(!eng.includes('[workflow] task='), eng);
+  assert.match(standup('pa', '/workflow:standup alpha').additionalContext, /^WORKFLOW STANDUP for task alpha/);
+  const other = standup('pa', '/workflow:standup beta').additionalContext;
+  assert.match(other, /holds a standup only for that task/);
   assert.ok(!other.includes('[workflow] task=') && !other.includes('ddd444'), other);
 });
 
-test('the ping skill, the rules and the role texts agree on ping and status', () => {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'ping', 'SKILL.md'), 'utf8');
+test('the old ping command is gone', () => {
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'pa', cwd: repo, prompt: '/workflow:ping' }, env), '');
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'skills', 'ping')), false);
+  for (const f of ['RULES.md', 'skills/standup/SKILL.md', '../README.md', ...ROLES.map((r) => `skills/${r}/SKILL.md`)]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /\bping\b/i, f);
+  }
+});
+
+test('the standup skill, the rules and the role texts agree, and a standup starts no step', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'standup', 'SKILL.md'), 'utf8');
+  assert.match(text, /^name: standup$/m);
   assert.match(text, /disable-model-invocation: true/);
-  assert.match(text, /WORKFLOW PING/);
+  assert.match(text, /WORKFLOW STANDUP/);
   assert.match(text, /session-listing tool/);
   assert.match(text, /Never pick a session with a similar name/);
-  assert.match(text, /never answered/);
+  assert.match(text, /open no dialog/);
   const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8');
-  assert.match(rules, /ask: ping: /);
-  assert.match(rules, /ask: status: /);
-  assert.match(rules, /`status` notice asks for no work and is never answered/);
+  assert.match(rules, /^## Standup$/m);
+  assert.match(rules, /`standup-<role>\.md`/);
+  assert.match(rules, /`standup\.md`/);
+  for (const h of ['## Done', '## In progress', '## Pending', '## Waiting on']) assert.ok(rules.includes(h), h);
+  assert.match(rules, /ask: standup: /);
+  assert.match(rules, /ask: standup report: /);
+  assert.match(rules, /ask: standup summary: /);
+  assert.match(rules, /starts no step/);
+  assert.match(rules, /never answered/);
+  // 0.9.0 let a ping wake a role into its next step. The user ruled that out.
+  assert.doesNotMatch(rules, /do the step that is yours, if one is/);
   for (const role of ROLES) {
     const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
-    assert.match(skill, /`ping` notice/, role);
-    assert.match(skill, /one `status` notice/, role);
+    assert.match(skill, /`standup report`/, role);
+    assert.match(skill, /starts no step/, role);
   }
-  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8'), /\/workflow:ping/);
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  assert.match(readme, /\/workflow:standup/);
 });
 
 test('every restore note still fits under the 10,000 character cap', () => {

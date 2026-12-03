@@ -298,7 +298,7 @@ The plugin makes up no session id. Two ids appear, and both come from Claude Cod
 | A notice is still addressed by name and short id only | pass | `joined` notice reached `idcheck-principal-engineer`, with the Session ID in its `ask:` line |
 | After `claude --resume <session id>` the Session ID is the same and the short id is new | pass | line became `engineer: idcheck-engineer [11518f] session e953e472-22e8-428b-838a-dfec1f196e98` |
 
-## `/workflow:ping` (0.9.0)
+## `/workflow:ping` (0.9.0, replaced by `/workflow:standup` in 0.10.0)
 
 Checked by Claude on 2026-12-03 on plugin 0.9.0 (installed), with a principal and an
 engineer session (Sonnet 5.5) on a throwaway task `pingcheck`. QA never joined.
@@ -316,6 +316,29 @@ engineer session (Sonnet 5.5) on a throwaway task `pingcheck`. QA never joined.
 Not run live: a ping to a busy role in the middle of a step, a ping that wakes a role
 whose step is due, QA as pinger or receiver, and a role opened with 0.8.0 (expected not
 to answer until reopened).
+
+## `/workflow:standup` (0.10.0)
+
+Checked by Claude on 2026-12-03 on plugin 0.10.0 (installed), with principal, engineer
+and QA sessions (Sonnet 5.5) on a throwaway task `stand` that ran through the whole
+flow. Three standups were held.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Mid-flow, every role writes its own report with done, in progress, pending and waiting on | pass | `standup-engineer.md`: "Done: ... impl-checklist.md; principal approved it ... Pending: Implement steps 1-5 ... Waiting on: QA to fold gaps in and principal to review test-checklist.md" |
+| The principal tells the user at once who was asked and who still owes a report | pass | "engineer ... asked, busy. qa ... asked, busy. Both reports are still owed." |
+| The principal writes `standup.md` and gives the user the report | pass | summary with "Where the task is: Flow step 4 (test checklist)", a section per role, "Needed from the user: Nothing now" |
+| A report that disagrees with a task file is listed, and the file wins | pass | "QA's report says it waits on the engineer's gaps, but `test-checklist.md` already has "None" ... The file wins" |
+| Engineer and QA get the summary and do not answer it | pass | both: "I read the standup summary ... No reply is needed"; no message sent back |
+| Busy roles report and carry on with the flow | pass | both reported within 10 s while working; the task then ran to `Verdict: pass` and the closing report |
+| A standup changes no task file and no repo file | pass | with all roles idle, one hash over `plan.md`, both checklists, `qa-report.md`, `sessions.md`, `add.js`, `add.test.js`: `f862df9165b5` before and after |
+| A role in a dialog sends no report; the principal says who is owed | pass | "The engineer has reported ... Still owed: QA, which the session list showed as waiting" |
+| "report now" closes the standup without that role | pass | `## qa`: "no report ... Its standup file is the older one from 09:32, so it is stale. Filled in from the task files" |
+| Typed in the engineer's terminal, the command sends and writes nothing | pass | "the principal runs the standup. I've sent nothing and written nothing. Please type /workflow:standup in the principal's terminal" |
+
+Not run live: a standup with a role that has not joined or whose terminal is closed
+(covered for ping in 0.9.0, same code path and automated tests), a role opened with
+0.9.0 or earlier, and a standup held while the principal itself is mid-review.
 
 ### Not covered
 
