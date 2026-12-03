@@ -290,3 +290,8 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   decides; otherwise they write the question in `questions-<role>.md` and notify the
   principal, who answers from the plan or asks the user in its own terminal. QA's
   `Verdict: blocked` and two failed runs also go to the principal.
+- **0.12.0 (2026-12-03): team mode.** `/workflow <task>` makes one session the
+  principal and the lead of an agent team; it spawns the engineer and QA as teammates
+  once the user approved the start. Same files, flow and gates; addresses are team
+  names instead of `sessions.md`. The three role commands are unchanged. Design:
+  `2026-12-03-workflow-team-mode-design.md`.

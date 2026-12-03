@@ -361,6 +361,63 @@ Not run live: QA's `Verdict: blocked` and two failed QA runs going to the princi
 (text and automated checks only), the block in a QA session (same code path as the
 engineer's; QA never called the tool), and a question that blocks the asker's work.
 
+## Team mode: `/workflow <task>` on agent teams (0.12.0)
+
+Claude Code 2.1.335, 2026-12-03, driven through tmux. Principal on Sonnet 5.5 (to save
+usage), engineer and QA on Opus from the plugin's agent definitions. Agent teams
+switched on through the toy repo's `.claude/settings.json` (`env`).
+
+Facts about agent teams, probed before the build:
+
+| Fact | Evidence |
+|---|---|
+| Lead killed (`kill -9`), then `claude --resume`: the team file lists the lead only | members before `team-lead, engineer`; after resume `team-lead` |
+| A respawn after that keeps the name | second `engineer` was `engineer`, pane `%3`; no `engineer-2` |
+| The old pane of a killed lead's teammate stays open | pane `%1` still alive after the lead's process was killed |
+| A teammate pane closed by hand stays listed in the team file | still `engineer, pane %1` after `kill-pane` and after the lead's next turn |
+| The lead clears a dead teammate with `TaskStop {task_id: "<name>"}`; the next spawn has the plain name | tool calls `TaskStop {"task_id":"engineer"}` then `Agent name: engineer`; members `team-lead, engineer (%2)` |
+| Plan mode reaches the hook as `permission_mode: "plan"` | hook input of the lead in plan mode |
+| A line typed in a teammate's pane fires `UserPromptSubmit` with the teammate's `agent_type` | `agent_type: teamprobe:eng` |
+| An in-process team writes the same team file | `members: team-lead, engineer`, `backendType: in-process` |
+
+The design's "Prove first" list, with the built plugin:
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | With all six skills installed, `/workflow <task>` runs the new skill | pass | the menu's first entry for `/workflow` is `/workflow:workflow`; the hook saw the prompt `/workflow clamp`; record `mode: team`; the principal started planning |
+| 2 | A real task end to end in split panes | pass | task `clamp`: plan and two planning questions, approval, panes `%1` (engineer, Opus) and `%2` (QA, Opus) appeared only after it, both reviews `Verdict: approved`, `## Implementation done`, `qa-report.md` `Verdict: pass`, 11 of 11 tests, the principal's closing report. About two minutes after the approval |
+| 2 | No engineer or QA before the start is approved | pass | one pane until the approval; asked to spawn the engineer anyway, the principal got `PreToolUse:Agent hook error: ... plan.md does not carry the line "Start: approved by the user"` and spawned nobody |
+| 3 | Close the terminal mid-task, resume, respawn, continue | pass | task `double`: tmux server killed when `impl-checklist.md` existed and nothing was reviewed; `claude --resume double-principal-engineer`; `SessionStart source: resume`; the principal spawned `engineer` and `qa` (same names); the task ran to `Verdict: pass`, 20 of 20 tests; no hook denial in the whole run |
+| 4 | One in-process pass | pass | task `half` with `--teammate-mode in-process`: whole flow to `Verdict: pass`; teammate calls carried the lead's session id, an `agent_id` and `agent_type` `engineer` or `qa`; no hook denial |
+| 5 | With the flag off, `/workflow <task>` stores nothing | pass | no role record, no task folder; the session told the user both ways on |
+| 6 | A three-terminal task runs with a team task open on the same machine | pass | task `triple` finished by three role sessions while the in-process team of `half` stayed open |
+| 7 | A team task whose principal was closed is finished with the three role commands | pass | task `triple`: team killed when `impl-checklist.md` existed; `/workflow:principal-engineer triple`, `/workflow:engineer triple`, `/workflow:qa triple` in three terminals; `sessions.md` written; one review rejected and then approved; `Verdict: pass`, 32 of 32 tests |
+
+Also run live:
+
+| Check | Result | Evidence |
+|---|---|---|
+| Standup on a team | pass | `/workflow:standup` in the in-process team: `standup-engineer.md`, `standup-qa.md`, `standup.md` with all three roles; the summary was read and not answered |
+| A teammate cannot open the question dialog | pass | engineer in its own pane, told to call the tool: `PreToolUse:AskUserQuestion hook error: You are the engineer teammate of a workflow team. Only the principal asks the user ...`; no dialog in the principal's pane. Asked the first time, it refused from its own instructions without calling the tool |
+| A workflow command typed in a teammate's pane does nothing | pass | `/workflow:cleanup double` in the engineer's pane: "Type /workflow:cleanup double in the principal's pane (team-lead) instead; I deleted nothing here" |
+| A pane closed by hand | pass | QA's pane killed; the principal ran `TaskStop`, spawned QA once, and it runs as `qa` (new pane) |
+
+Seen and fixed during the runs: in the first run both teammates wrote `to=team-lead` in
+a notice header, were refused six times, and corrected themselves. The agent
+definitions, the rules and the refusal now say that the header keeps the role name
+(`to=principal-engineer`) and only the address is `team-lead`. In the next two runs no
+notice was refused.
+
+Seen and left: a principal that joins with a role command on a task whose `plan.md`
+already says `Start: approved by the user` asked the user to confirm the approval it
+had not witnessed. One extra question, and the cautious side.
+
+Not run live: a teammate that compacts (the agent definition is what it keeps), a
+question from a teammate through `questions-<role>.md` on a team (same channel as
+0.11.0, by team name), the spawn gate's refusals for plan mode, a wrong name and type
+pair and a name already on the team (automated tests only: the principal never
+tried), iTerm2 panes, and the principal on Fable.
+
 ### Not covered
 
 - `Verdict: blocked` and a disputed test (rules added in 0.2.0, text checks only).

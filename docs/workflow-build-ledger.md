@@ -128,3 +128,17 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: `/workflow:cleanup` offers no delete command in an engineer or QA terminal — it needs the user's confirmation, which those sessions can no longer ask for — costs running it from the principal's terminal or a terminal without a role.
 - Ruling: permission prompts are left alone — they are Claude Code's own and no session can approve one for another — the README recommends auto mode for the engineer and QA.
 - Ruling: the size margin in two restore-note tests went from 5,000 to 7,000 characters — the role texts grew to about 5,900 with the new sections and the proven cap is 10,000 — costs less headroom before the cap.
+
+## 2026-12-03, 0.12.0: team mode, /workflow <task> (user request)
+
+- The user ruled: one command in one terminal; the session is the principal, plans with the user, and creates the engineer and QA itself once the task is agreed, on Claude Code's agent teams. Asked whether to replace the three terminals, the user chose to add team mode and keep them.
+- Ruling: agent teams with the plugin's own agent definitions, not tmux scripted by the plugin and not ordinary subagents — panes, names and messaging come from Claude Code, and the user asked for agent teams — costs an experimental feature the user must switch on.
+- Ruling: with agent teams off the command stores nothing and says how to switch them on — a quiet fall back to subagents would look like team mode and not be it — costs a dead end until the flag is set.
+- Ruling: the mode belongs to the session and is fixed with its role; nothing is written to the task folder — a role command in a team lead's session would drop the team, and a marker in the folder would block the way back to three terminals — costs no check that a task is worked one way at a time across sessions.
+- Ruling: the hook refuses a spawn of the engineer or QA before `Start: approved by the user`, in plan mode, with a name and type that do not pair up, and under a name already on the team — the approval gate would otherwise rest on the role text alone, and a second spawn is renamed `engineer-2`, a second engineer in the same checkout that no guard knows — costs one more matcher (`Agent`) and a refusal when a dead teammate is still listed, which the refusal says how to clear (`TaskStop`).
+- Ruling: a teammate is known by the agent type of the hook call, not by a role record — in its own pane it has its own session id and no command to record, in-process it carries the principal's session id — costs that for a teammate in a pane the hook checks a notice's form and address but not its task folder.
+- Ruling: notice headers keep the role names (`to=principal-engineer`) and only the address is the team name — one notice form in both modes — costs a refusal when a teammate writes `to=team-lead`, seen live and answered with the right line.
+- Ruling: the spawn is each role's first wake-up, so no plan notice follows it — the spawn message names the folder, the rules and the role text — costs nothing.
+- Ruling: the role texts stay single-sourced in `skills/<role>/SKILL.md`; the agent definitions hold only what must survive a compaction, and the rules' "Team mode" section says what differs and wins — two copies of a role would drift — costs the teammates reading text about `sessions.md` that does not apply to them.
+- Ruling: the live runs used Sonnet for the principal — usage — costs that the principal on Fable in team mode was not run.
+

@@ -251,3 +251,21 @@ only and the README says so.
 ## Left to the builder
 
 Wording of the skill, agent and rule texts; test names; the exact text of the notes.
+
+## Built: 0.12.0 (2026-12-03)
+
+Built as designed. All seven "Prove first" items passed; the evidence is in
+`docs/workflow-probe-results.md`. Changes against this design, from probes run before
+the build:
+
+- A teammate whose pane was closed by hand stays listed in the team file, so "listed"
+  does not mean "alive". The spawn gate still refuses a listed name, and its refusal
+  names the way out: the principal stops the dead teammate (`TaskStop`, the name as
+  task id) and spawns once. After a resume the team file lists the lead only, so a
+  respawn is allowed and keeps the plain name.
+- A workflow command typed in a teammate's pane gets one note for every command: do
+  nothing, type it in the principal's pane.
+- In a team lead's session a call that carries an agent id and is not a teammate (an
+  ordinary subagent) is not the principal: it sends no notice.
+- Notice headers keep the role names; the refusal for `to=team-lead` says so.
+
