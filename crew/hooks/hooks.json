@@ -44,6 +44,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }

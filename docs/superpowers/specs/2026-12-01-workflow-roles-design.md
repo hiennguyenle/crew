@@ -309,3 +309,7 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   passed and where each stands, makes the session the principal of one as a team
   lead, and spawns the roles that are not on the team. It works from the task files,
   creates no folder, and asks the user first when another session holds the task.
+- **0.16.0 (2026-12-03): panes in cmux.** A team lead that is not inside tmux has its
+  teammates in a hidden tmux server. After a spawn the plugin opens a cmux split
+  attached to it (local tab or `cmux ssh` terminal), or hands the lead the attach
+  command; the team note says beforehand what to expect.

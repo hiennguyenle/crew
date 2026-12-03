@@ -140,9 +140,24 @@ First time on a machine, type `/crew:doctor` in any Claude Code session. It chec
 what team mode needs and sets up the settings after you confirm. Then:
 
 ```bash
-tmux                                  # a pane per role needs tmux (or iTerm2)
+tmux new -As crew                     # a pane per role needs tmux (or iTerm2, or cmux: see below)
 claude                                # then type: /crew battery-fix
 ```
+
+**Seeing the engineer and QA.** Where they appear depends on how the principal's
+session was started:
+
+- **Inside tmux** (or in iTerm2 with the `it2` CLI): each opens as a pane of the same
+  window.
+- **In cmux, not inside tmux, with `teammateMode` `"tmux"`** (in the settings, or
+  `claude --teammate-mode tmux`): Claude Code puts them in a tmux session of their
+  own, `claude-swarm-<pid>`, which no terminal shows. The plugin opens a split to the
+  right of the principal's pane that shows them, right after the spawn. This works in
+  a local cmux tab and in a `cmux ssh` terminal. Closing the split does not stop them.
+- **Anywhere else with `teammateMode` `"tmux"`:** same hidden tmux session; the
+  principal gives you the command that opens it in another terminal
+  (`tmux -L claude-swarm-<pid> attach`).
+- **Otherwise:** they run inside the principal's terminal, and Shift+Down shows them.
 
 1. The session becomes the principal. Say what you want built and work out the plan
    with it. Nobody else exists yet.

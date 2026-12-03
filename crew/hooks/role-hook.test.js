@@ -1285,7 +1285,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.15.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1495,5 +1495,134 @@ test('the resume skill works from the note, keeps the plan and asks before a sec
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:resume \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:resume/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.15.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
+});
+
+// --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
+
+test('outside tmux the team note says how the engineer and QA are shown; inside tmux or iTerm2 it says nothing', () => {
+  const P = '44444441-aaaa-4bbb-8ccc-000000000004';
+  const lineOf = (note) => note.split('\n').find((l) => l.startsWith('PANES: '));
+  const note = ctx(tprompt('/crew panes', P)).additionalContext;
+  const line = lineOf(note);
+  assert.ok(line, note.slice(-600));
+  for (const part of ['tmux new -As crew', 'claude --resume panes-principal-engineer', 'Shift+Down']) assert.ok(line.includes(part), part);
+  assert.ok(note.length < 5000, `${note.length}`);
+  for (const extra of [{ TMUX: '/tmp/tmux-1/default,1,0' }, { TERM_PROGRAM: 'iTerm.app' }]) {
+    assert.ok(!ctx(tprompt('/crew panes', P, { ...tenv, ...extra })).additionalContext.includes('PANES:'), JSON.stringify(extra));
+  }
+  // In cmux the plugin opens the split itself, so nobody is sent to tmux.
+  for (const cmux of [{ CMUX_SURFACE_ID: 's', CMUX_WORKSPACE_ID: 'w' }, { CMUX_TUI_TERMINAL_ID: 't', CMUX_TUI_SOCKET: '/x.sock' }]) {
+    const inCmux = lineOf(ctx(tprompt('/crew panes', P, { ...tenv, ...cmux })).additionalContext);
+    assert.match(inCmux, /opens a split/);
+    assert.match(inCmux, /teammateMode "tmux"/);
+    assert.ok(!inCmux.includes('tmux new -As crew'), inCmux);
+  }
+  // It comes again when the session is resumed (a new process, maybe a new terminal), not after a compaction.
+  const restored = (source) => JSON.parse(handle({ ...ss(source, P), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.match(restored('resume'), /^PANES: /m);
+  assert.ok(!restored('compact').includes('PANES:'));
+  assert.ok(restored('resume').length < 9500);
+  // A session that is not a team lead never gets it.
+  assert.ok(!ctx(tprompt('/crew:engineer panes', 'p-eng')).additionalContext.includes('PANES:'));
+});
+
+test('resume carries the panes line too, and the skills and README say what to do with it', () => {
+  task('zeta', { 'plan.md': APPROVED });
+  const note = rnote('/crew:resume zeta', '44444442-aaaa-4bbb-8ccc-000000000004');
+  assert.match(note, /^PANES: /m);
+  assert.match(note, /claude --resume zeta-principal-engineer/);
+  for (const skill of ['crew', 'resume']) assert.ok(readPlugin('skills', skill, 'SKILL.md').includes('PANES:'), skill);
+  const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
+  assert.match(readme, /tmux new -As crew/);
+  assert.match(readme, /claude-swarm/);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.16.0');
+});
+
+// After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
+const panes = require('./panes.js');
+// A fake machine: the hook (pid 300) runs under a shell (200) under the lead (100), whose swarm server is up.
+const machine = ({ clients = '', swarm = true, fail = null } = {}) => {
+  const calls = [];
+  const exec = (cmd, args) => {
+    calls.push([cmd, ...args].join(' '));
+    if (fail && cmd === fail) throw new Error('refused');
+    if (cmd === 'ps') return { 300: '200', 200: '100', 100: '1' }[args[args.length - 1]] || '1';
+    if (cmd === 'tmux') {
+      if (swarm && args[1] === 'claude-swarm-100') return clients;
+      throw new Error('no server');
+    }
+    if (args.includes('show') && args.includes('terminal')) return JSON.stringify({ tab_id: 'tab_1' });
+    if (args.includes('show') && args.includes('tab')) return JSON.stringify({ pane_id: 'pane_1' });
+    if (args.includes('split')) return JSON.stringify({ value: { pane_id: 'pane_2', terminal_id: 'term_2' } });
+    return '{}';
+  };
+  return { calls, deps: { exec, pid: 300, wait: () => {}, tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-panes-')) } };
+};
+const LOCAL = { CMUX_SURFACE_ID: 'surface:7', CMUX_WORKSPACE_ID: 'workspace:3', CMUX_BUNDLED_CLI_PATH: '/app/cmux' };
+const REMOTE = { CMUX_TUI_TERMINAL_ID: 'term_1', CMUX_TUI_SOCKET: '/run/cmux.sock' };
+
+test('in local cmux a spawn opens one split attached to the teammates\' tmux server, without taking the focus', () => {
+  const m = machine();
+  const text = panes.show({ ...tenv, ...LOCAL }, m.deps);
+  assert.match(text, /^PANES: a split/);
+  assert.ok(text.includes('tmux -L claude-swarm-100 attach'), 'the command to open it again');
+  const split = m.calls.filter((c) => c.startsWith('/app/cmux'));
+  assert.deepEqual(split, ['/app/cmux new-split right --workspace workspace:3 --surface surface:7 --command exec tmux -L claude-swarm-100 attach --focus false']);
+  // The second spawn comes seconds later, before the view shows as a client: no second split.
+  assert.equal(panes.show({ ...tenv, ...LOCAL }, m.deps), '');
+  assert.equal(m.calls.filter((c) => c.startsWith('/app/cmux')).length, 1);
+});
+
+test('over cmux ssh the split is made next to the lead\'s own pane, and the focus goes back to it', () => {
+  const m = machine();
+  assert.match(panes.show({ ...tenv, ...REMOTE }, m.deps), /^PANES: a split/);
+  const cmux = m.calls.filter((c) => c.startsWith('cmux-tui')).map((c) => c.replace('cmux-tui --socket /run/cmux.sock ', ''));
+  assert.deepEqual(cmux, [
+    'terminal term_1 show --json',
+    'tab tab_1 show --json',
+    'pane pane_1 split --right --json',
+    'terminal term_2 write --text exec tmux -L claude-swarm-100 attach\n --json',
+    'pane pane_1 focus --json',
+  ]);
+});
+
+test('nothing is opened inside tmux, when the teammates are already on show, or when they have no tmux server', () => {
+  for (const [env2, m] of [
+    [{ ...LOCAL, TMUX: '/tmp/tmux-1/default,1,0' }, machine()],
+    [LOCAL, machine({ clients: '/dev/ttys001: claude-swarm [200x50]\n' })],
+    [LOCAL, machine({ swarm: false })],
+  ]) {
+    assert.equal(panes.show({ ...tenv, ...env2 }, m.deps), '');
+    assert.ok(!m.calls.some((c) => c.includes('new-split')), m.calls.join(' | '));
+  }
+});
+
+test('outside cmux, or when cmux refuses, the lead gets the command for the user instead', () => {
+  for (const [env2, m] of [[{}, machine()], [LOCAL, machine({ fail: '/app/cmux' })]]) {
+    const text = panes.show({ ...tenv, ...env2 }, m.deps);
+    assert.match(text, /^PANES: the engineer and QA run in a tmux session of their own/);
+    assert.ok(text.includes('tmux -L claude-swarm-100 attach'));
+  }
+});
+
+test('the hook shows the panes after the team lead spawned a teammate, and for nobody else', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.ok(hooks.PostToolUse.some((h) => h.matcher === 'Agent' && /role-hook\.js/.test(h.hooks[0].command)));
+  const post = (who, tool_input, tool_name = 'Agent') => handle({ hook_event_name: 'PostToolUse', tool_name, cwd: trepo, tool_input, ...who }, { ...tenv, TMUX: 'x' });
+  // Inside tmux there is nothing to do: every one of these is silent, and none throws.
+  assert.equal(post(lead, { name: 'engineer', subagent_type: 'crew:engineer' }), '');
+  assert.equal(post(lead, { name: 'helper', subagent_type: 'general-purpose' }), '');
+  assert.equal(post(mateIn('qa'), { name: 'engineer', subagent_type: 'crew:engineer' }), '');
+  assert.equal(post({ session_id: 'nobody' }, { name: 'engineer', subagent_type: 'crew:engineer' }), '');
+});
+
+test('in cmux the doctor says how the split comes: by itself with teammateMode "tmux", and what to change with "auto"', () => {
+  const cmux = { CMUX_SURFACE_ID: 's', CMUX_WORKSPACE_ID: 'w' };
+  const on = { env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' } };
+  const tmuxMode = dnote(denv({ ...on, teammateMode: 'tmux' }, cmux, ['tmux'])).additionalContext;
+  assert.match(tmuxMode, /Terminal: ok\. This is cmux.*opens a split/);
+  const auto = dnote(denv({ ...on, teammateMode: 'auto' }, cmux, ['tmux'])).additionalContext;
+  assert.match(auto, /Terminal: FOR THE USER: this is cmux.*change the key to "tmux"/);
+  assert.match(auto, /Nothing to set up in the settings file/, 'a mode the user has is never overwritten');
 });

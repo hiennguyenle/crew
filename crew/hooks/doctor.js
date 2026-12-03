@@ -77,6 +77,7 @@ function inspect(env) {
     mode: json && typeof json.teammateMode === 'string' ? json.teammateMode : null,
     inTmux: Boolean(env.TMUX),
     iterm: env.TERM_PROGRAM === 'iTerm.app',
+    cmux: Boolean(require('./panes.js').cmuxKind(env)),
     tmux: onPath('tmux', env),
     it2: onPath('it2', env),
     git: onPath('git', env),
@@ -104,12 +105,14 @@ function terminalLine(info) {
   }
   if (mode === 'tmux') {
     if (!info.tmux) return 'Terminal: FOR THE USER: teammateMode is "tmux", and tmux is not installed. Install tmux with the system\'s package manager (macOS: brew install tmux), or change the key to "auto".';
+    if (!info.inTmux && info.cmux) return 'Terminal: ok. This is cmux: with teammateMode "tmux" the plugin opens a split next to the principal that shows the engineer and QA once they are spawned.';
     return info.inTmux
       ? 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.'
       : 'Terminal: this session is not inside tmux. With teammateMode "tmux" the panes open in a separate tmux session, and Claude Code shows the command to view them. For panes in this window: run tmux first, then claude inside it.';
   }
   if (mode !== 'auto') return null;
   if (info.inTmux) return 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.';
+  if (info.cmux && info.tmux) return 'Terminal: FOR THE USER: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the principal\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
   if (info.iterm) {
     return info.it2
       ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`

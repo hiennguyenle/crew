@@ -7,6 +7,7 @@
 //   PreToolUse        blocks a crew notice addressed outside the sender's own task,
 //                     the question dialog outside the principal, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
+// After a team lead's spawn it shows the teammates when no terminal does (panes.js).
 // It also answers /crew:cleanup with a note built by cleanup.js, /crew:resume with
 // resume.js (which task comes back as a team), and /crew:doctor
 // with one built by doctor.js.
@@ -191,6 +192,28 @@ function teamBlock({ task, dir }) {
   );
 }
 
+// How the engineer and QA will be seen, for a lead that did not start inside tmux (inside
+// tmux, and in iTerm2, Claude Code opens the panes itself). In cmux the plugin opens the
+// split after the spawn (panes.js); elsewhere the user is told how to get panes.
+function panesLine(task, env) {
+  if (env.TMUX || env.TERM_PROGRAM === 'iTerm.app') return '';
+  if (require('./panes.js').cmuxKind(env)) {
+    return (
+      `\nPANES: this terminal is cmux and the session is not inside tmux. With teammateMode "tmux" (in the ` +
+      `settings, or claude --teammate-mode tmux) the plugin opens a split next to this pane that shows the ` +
+      `engineer and QA as soon as they are spawned. With another mode they run inside this terminal, and ` +
+      `Shift+Down shows them. Tell the user this once, in one line.`
+    );
+  }
+  return (
+    `\nPANES: this session is not inside tmux, so the engineer and QA will not appear as panes of this ` +
+    `window. Tell the user this once, now, in two lines. For panes side by side: quit Claude Code, run ` +
+    `tmux new -As crew, and inside it claude --resume ${task}-principal-engineer. Or carry on here: they ` +
+    `run inside this terminal (Shift+Down shows them), or with teammateMode "tmux" in a tmux session of ` +
+    `their own, and the plugin gives you the command that opens it once they are spawned.`
+  );
+}
+
 const teamsOff = (task) =>
   `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
   `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
@@ -280,7 +303,8 @@ function onPrompt(input, env) {
       sessionTitle: `${cmd.task}-${cmd.role}`,
       additionalContext: team
         ? `${folderNote(dir, input.session_id, true)}\n${teamBlock({ task: cmd.task, dir })}` +
-          (resumed ? `\n${require('./resume.js').block(cmd.task, dir, input.session_id, env)}` : '')
+          (resumed ? `\n${require('./resume.js').block(cmd.task, dir, input.session_id, env)}` : '') +
+          panesLine(cmd.task, env)
         : folderNote(dir, input.session_id),
     },
   });
@@ -301,7 +325,9 @@ function onSessionStart(input, env) {
   const start = `CREW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
   const header =
     state.mode === 'team'
-      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}\n` +
+      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}` +
+        // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
+        `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
         `on the team and spawn only a role that is missing. The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
@@ -631,10 +657,21 @@ function onAskUser(input, env) {
   );
 }
 
+// After the team lead spawned the engineer or QA: show them, if no terminal does (panes.js).
+function onSpawned(input, env) {
+  if (input.tool_name !== 'Agent' || input.agent_id) return '';
+  const state = readState(input.session_id, env);
+  if (!state || state.mode !== 'team') return '';
+  if (!TEAMMATES.includes((input.tool_input || {}).name)) return '';
+  const text = require('./panes.js').show(env);
+  return text ? output('PostToolUse', text) : '';
+}
+
 function handle(input, env) {
   try {
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
+    if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
       return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);

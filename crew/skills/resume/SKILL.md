@@ -44,6 +44,10 @@ agent team. The task is not new: its files say where it stands.
 6. Then do the step that is yours, if the files show one: a review that is waiting, a
    question in `questions-<role>.md`, the closing report.
 
+If the note, or a note after a spawn, has a line starting `PANES:`, tell the user what
+it says, once: it is how they get to watch the engineer and QA at work. Do not run the
+commands in it yourself.
+
 A spawn must give a teammate. If it comes back as an ordinary subagent instead (it ran
 and returned a result, or the Agent tool took no name), this session cannot make a
 team: stop, and tell the user to close this session, start Claude Code again and type

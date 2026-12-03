@@ -38,6 +38,9 @@ that means for you:
   it was already running when agent teams were switched on. Stop, and tell the user to
   close this session, start Claude Code again and run
   `claude --resume $ARGUMENTS-principal-engineer`.
+- **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
+  the user what it says, once, in the one or two lines it asks for. It is how they get
+  to watch the engineer and QA at work. Do not run the commands in it yourself.
 - **Addresses.** You are `team-lead`. The others are `engineer` and `qa`. Notices go
   to exactly those names and keep the form the rules give.
 - **Wake-ups.** Claude Code wakes you each time a teammate ends a turn. That is not a
