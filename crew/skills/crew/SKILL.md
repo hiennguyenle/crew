@@ -26,11 +26,20 @@ that means for you:
   `sessions.md` and no `joined` notice. Brainstorm with the user, collect the
   requirements, and write `plan.md` in the task folder, beginning with
   `Start: not approved` and the two base lines.
+- **You size the team.** While planning, work out
+  how many engineers can work at the same time: parts with no shared file, no need for each other's result, and nothing
+  shared that only one can use. One engineer and one QA is the default; at most 5
+  engineers and 2 QA. With more than one engineer, write a `## Part <n>` section per
+  part into `plan.md`, each with its `Engineer:`, `QA:` and `Files:` lines, and tell
+  the user the split when you ask for the start ("More than one engineer or QA", in
+  the rules).
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from
-  the note: name, `subagent_type` and prompt, unchanged. The plugin refuses a spawn
-  before the approval is in `plan.md`. The spawn is each role's first wake-up, so you
+  the note: name, `subagent_type` and prompt, unchanged. A numbered teammate the
+  parts name (`engineer-2`, `qa-2`) is spawned the way the note's last line says. The
+  plugin refuses a spawn before the approval is in `plan.md`, and a numbered
+  teammate the plan does not name. The spawn is each role's first wake-up, so you
   send no plan notice after it.
 - **A spawn must give a teammate.** A teammate stays on the team under its name and
   answers messages. If a spawn comes back as an ordinary subagent instead (it ran and
@@ -41,8 +50,9 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
-- **Addresses.** You are `team-lead`. The others are `engineer` and `qa`. Notices go
-  to exactly those names and keep the form the rules give.
+- **Addresses.** You are `team-lead`. The others are `engineer` and `qa`, and the
+  numbered names the plan gives. Notices go to exactly those names and keep the form
+  the rules give.
 - **Wake-ups.** Claude Code wakes you each time a teammate ends a turn. That is not a
   notice and approves nothing. Re-read the task folder; if no step is yours, say so in
   one line and end your turn.
@@ -53,7 +63,9 @@ that means for you:
   run or flash anything,
   even when the user asks you directly. What the user wants done after the start is a
   plan change: you write it into `plan.md` and send it to the engineer (Plan changes,
-  in the rules).
+  in the rules). With a busy engineer you decide whether the change waits for it or
+  goes to another or a new engineer, and tell the user why ("Wait, or a new
+  engineer", in the rules).
 
 Then tell the user in one line that the task is open and that you will spawn the
 engineer and QA after they approve the start, and begin with the task.

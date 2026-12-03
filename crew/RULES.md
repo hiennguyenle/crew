@@ -171,7 +171,9 @@ its result as a plan change. After the start, every new wish is a plan change:
 
    `QA: not needed` is only for a change that runs things and leaves the diff as it
    is: a build, a flash, a capture, a measurement. The first three lines of `plan.md`
-   stay. Changes are numbered from 1 and done in that order.
+   stay. Changes are numbered from 1.
+   Each engineer does its own changes in number order; with one engineer that is all
+   of them.
 3. **Hand it over.** The principal sends the engineer, and QA when it is needed, one
    notice with `file:` `plan.md` and `ask: plan change <n>: read it and do your next step`,
    and tells the user in one line who has it.
@@ -414,7 +416,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   and no `joined` notice. The principal's note and each teammate's spawn message name
   the task folder, these rules and the role text.
 - **Three addresses, and no others.** `team-lead` is the principal, `engineer` the
-  engineer, `qa` QA. A notice goes to exactly that name. Never pick another target
+  engineer, `qa` QA. A notice goes to exactly that name. (A plan with parts adds
+  numbered names: see "More than one engineer or QA".) Never pick another target
   from the session list. The plugin blocks a notice with another address. The header
   of a notice keeps the role names: a notice for the principal has
   `to=principal-engineer` in its header and is addressed to `team-lead`.
@@ -457,3 +460,133 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   principal's pane only. A teammate's pane takes no crew command.
 - **"Tell the user"** in another section reads, for the engineer and QA, "tell
   `team-lead`": the user talks to the principal.
+
+## More than one engineer or QA
+
+Team mode only. A team has `engineer` and `qa`, and up to four more engineers,
+`engineer-2` to `engineer-5`, and a second QA, `qa-2`: at most 5 engineers and 2 QA.
+A numbered teammate exists only when `plan.md` names it. Everything above holds for
+it; for a task whose plan names one, this section wins where another differs. A plan
+that names none is worked exactly as the sections above say.
+
+**Your name and your files.** A numbered teammate's spawn message has the line
+`Name on the team: <name>`. Its files carry that name; `engineer` and `qa` keep the
+plain ones. Wherever these rules or a role text name a file of your role, read your
+own:
+
+| Teammate | Files |
+|---|---|
+| `engineer` | `impl-checklist.md`, `questions-engineer.md`, `standup-engineer.md` |
+| `engineer-<k>` | `impl-checklist-engineer-<k>.md`, `questions-engineer-<k>.md`, `standup-engineer-<k>.md` |
+| `qa` | `test-checklist.md`, `qa-report.md`, `questions-qa.md`, `standup-qa.md` |
+| `qa-2` | `test-checklist-qa-2.md`, `questions-qa-2.md`, `standup-qa-2.md` |
+
+**Parts.** When the principal plans more than one engineer, `plan.md` has one section
+per part, below its first three lines:
+
+```
+## Part <n>: <title>
+Engineer: <name>
+QA: <name>
+Files: <the files and folders this part may change>
+<what is built and how it is checked>
+```
+
+One engineer per part. An engineer may own several parts and does them in order.
+Parts of different engineers never share a file and never need each other's result:
+a part that needs another part's result has the same engineer. So no engineer waits
+for another, and `## Implementation done` in a checklist covers all parts of its
+engineer. The `Engineer:` and `QA:` lines are the team: the plugin refuses to spawn a
+numbered teammate that no such line names.
+
+**Sizing the team** is the principal's, while it plans:
+
+1. Split the work along file boundaries into parts.
+2. Count the parts that can go at the same time: no shared file, neither needs the
+   other's result, and nothing shared that only one can use (a device, a port, a
+   build folder). Parts that fail this go to one engineer, one after the other.
+3. Engineers: that count, at most 5. A part too small to be worth a session that must
+   first read everything is merged into a neighbour. In doubt, fewer.
+4. QA: one. A second only with three or more engineers and test work that splits by
+   part.
+5. When it asks for the start, the principal tells the user the split: who builds
+   what, who tests what, and why this many. Approving the start approves the team.
+
+**Spawning.** After the start the principal spawns every name the parts carry. A
+numbered teammate gets the request of its role from the team note, with its own name
+and one more prompt line: `Name on the team: <name>`.
+
+**What differs in the flow.**
+
+- Each engineer runs the flow on its own checklist: steps, review, `Verdict: approved`,
+  build, `## Implementation done`.
+- An engineer changes only the files of its parts. An edit it needs elsewhere is a
+  question to the principal, who gives it to the owner or moves the file.
+- The other engineers' unfinished edits are in the tree. A build or run that fails in
+  a file that is not yours is not yours to fix: tell `team-lead`.
+- A QA writes cases for the parts that name it, finishes its checklist once the
+  checklists of those parts' engineers are approved, and asks each of them for gaps.
+- Only `qa` runs, and only when the tree is at rest: the checklist of every engineer
+  that owns a part carries `## Implementation done`, and every plan change whose
+  steps are approved carries its done marker. An engineer that finishes notifies
+  `qa`, the QA of its part and `team-lead`; `qa` re-reads the files and waits while
+  another engineer is still open.
+- `qa-2` writes its cases and, after its checklist is approved, its test code. When
+  the tests are in the repo it appends `## Tests written` to its checklist and
+  notifies `qa`. It builds and runs nothing and writes no report. `qa` waits for that
+  line too, then runs its own tests, `qa-2`'s and the repo's existing tests, and
+  writes the one `qa-report.md`.
+- A failed run goes from `qa` to the engineer whose part failed; when `qa` cannot
+  tell, to `team-lead`. A test the engineer disputes goes to the QA that wrote it,
+  under `## Disputed tests` in that QA's checklist.
+- The task has passed as always: `qa-report.md` says `Verdict: pass` and no plan
+  change is open.
+
+**Plan changes** name who does them:
+
+```
+## Change <n> (user, <date>)
+Engineer: <name>
+QA: <name> | not needed (<why>)
+<what is wanted, what is in and out of scope, how it is checked>
+```
+
+Without an `Engineer:` line the change is `engineer`'s, and `QA: needed` means `qa`.
+The engineer writes its steps and `## Change <n> done` in its own checklist; the named
+QA writes its cases in its own checklist; `qa` runs and writes `Change <n>: pass`. The
+notice goes to the named engineer and QA, and to `qa` when the change's QA is `qa-2`.
+
+**Wait, or a new engineer.** For each plan change the principal decides who takes it,
+in the "Clear it" step, from the task files and never from a teammate's idle wake-up.
+An engineer is busy while it owns a part and its checklist lacks
+`## Implementation done`, or a change it owns lacks its done marker.
+
+1. The change touches files of work an engineer still has open, or needs that work's
+   result: it goes to that engineer and waits its turn.
+2. Otherwise an engineer that is not busy takes it, by preference the one whose files
+   are nearest.
+3. Otherwise every engineer is busy and the change is independent: a new engineer, if
+   there are fewer than five and the change is worth a session that must first read
+   everything. A small change waits for the engineer that will be free first.
+4. With five engineers it waits.
+
+The principal tells the user the decision and its reason in one line, with what it
+writes down ("goes to a new engineer-2: engineer is in part 1, no shared files"). It
+does not ask first; the user can overrule it. Then it records the change, spawns the
+new engineer if there is one, and sends the notice. An engineer that owns only changes
+has a checklist that holds only those, and never writes `## Implementation done`.
+
+**Addresses.** `team-lead`, and the names on the team. The header of a notice keeps
+the roles (`from=engineer to=qa`); the address is the name (`qa-2`). Engineers send
+no notice to each other: what crosses two engineers goes to `team-lead`. The two QA
+may notify each other. The standup asks every teammate on the team, each with its own
+standup file.
+
+**Coming back.** `/crew:continue` reads the team from `plan.md`. Of the numbered
+engineers it brings back only those with open work. To finish such a task in three
+terminals, the principal first gives every part and open change to `engineer` and
+`qa` in `plan.md`.
+
+**What the plugin cannot hold.** In its own pane a teammate looks the same to the
+plugin as every other teammate of its role. That an engineer stays inside its parts'
+files, and that `qa` waits for the tree to be at rest, is held by this text alone.

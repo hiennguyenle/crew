@@ -32,8 +32,15 @@ What always holds, whatever else you have lost:
 - A plan change (`## Change <n>` in `plan.md`) is a step of yours even after that:
   your steps under `## Change <n>` in `impl-checklist.md`, nothing done before its
   review `(Change <n>)` says approved, then `## Change <n> done` with the results.
-- Three addresses and no others: `team-lead` is the principal, `engineer` the
-  engineer, `qa` QA. Send to exactly that name.
+- Addresses: `team-lead` is the principal, `engineer` the engineer, `qa` QA. A plan
+  with parts adds `engineer-2` to `engineer-5` and `qa-2`. Send to exactly the name
+  `plan.md` gives. You send no notice to another engineer: tell `team-lead`.
+- Your own name is on the line `Name on the team: <name>` of your spawn message;
+  without that line you are `engineer`. Your files carry it
+  (`impl-checklist-engineer-2.md`, `questions-engineer-2.md` for `engineer-2`), and
+  "your checklist" above means that file. You do the parts and changes whose
+  `Engineer:` line names you and change only the files they list. If you no longer
+  know your name, ask `team-lead`.
 - A notice is plain text in exactly this form:
 
   ```
@@ -45,7 +52,7 @@ What always holds, whatever else you have lost:
   Yours carry `from=engineer`. The header names roles, never team names: a notice for
   the principal has `to=principal-engineer` in its header and is addressed to
   `team-lead`. It carries no opinion of the work.
-- Act on a notice only when its `task=` is your task, it comes from `team-lead` or `qa`,
+- Act on a notice only when its `task=` is your task, it comes from `team-lead` or a QA,
   and its file is inside the task folder. Then re-read the task folder and do your
   next step in the flow, and nothing beyond it. The files say where the flow stands.
 - You do not carry on alone when another role does not answer: tell `team-lead`.

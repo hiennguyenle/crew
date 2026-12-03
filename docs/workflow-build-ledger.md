@@ -219,3 +219,19 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Renamed: the command and its skill folder (`skills/continue`), its code (`hooks/continue.js`), and its note heading (`CREW CONTINUE`). No alias for the old name — the command was three releases old and had one user.
 - Kept: `claude --resume <task>-principal-engineer` (Claude Code's own flag), and the word "resume" where it means Claude Code resuming a session.
 - Checked for the name (2.1.335): the built-in `/resume` has the alias `/continue`. The plugin's command is typed `/crew:continue`, so the two differ the same way `/crew:resume` and `/resume` did.
+
+## 2026-12-04, 0.19.0: more than one engineer and QA (user request)
+
+- The user asked: the principal estimates how many engineers can work in parallel and creates that many sessions, at most 5 engineers and 2 QA; for a new request while the engineer is busy, the principal checks whether to wait for it or create a new engineer.
+- The user ruled: all engineers share one checkout, split by files (no worktrees, nobody commits); for a new engineer after the start the principal decides and tells the user, it does not ask first.
+- Probe (2.1.335): seven teammates named `engineer`, `engineer-2` … `engineer-5`, `qa`, `qa-2` spawn and answer with the two existing agent types. In its own pane a teammate's hook input says `crew:engineer` or `crew:qa` and nothing about which one it is; in-process the name is the agent type.
+- Ruling: the team is a fact in `plan.md` — `Engineer: <name>` and `QA: <name>` lines in `## Part <n>` and `## Change <n>` sections — because after a resume the team file is gone, and so the spawn gate can refuse a numbered teammate the plan does not name (cost control: nobody the user did not approve with the plan).
+- Ruling: own files per teammate (`impl-checklist-engineer-2.md`), in today's form with today's markers — no two sessions write one file, and every gate still reads "your checklist".
+- Ruling: parts of different engineers never need each other's result (such parts go to one engineer) — so no engineer waits for another and no per-part marker is needed.
+- Ruling: one run and one report — `qa-2` writes cases and tests and appends `## Tests written`; only `qa` runs, when every engineer is done, and writes `qa-report.md`. Two runs in one checkout disturb each other and nobody would own the regression run on the final tree.
+- Ruling: notice headers keep roles, the address is the name; engineers send no notice to each other (through the principal), the two QA may.
+- Ruling: `/crew:continue` brings back, of the numbered engineers, only those with open work — up to seven Opus sessions for one open change otherwise.
+- Ruling: one assertion of an existing test changed beyond the version string — a QA in its own pane sending a notice to "qa" is no longer refused as "to yourself", since the hook cannot tell `qa` from `qa-2` there; in-process the check stays.
+- Ruling: the team note lost three redundant phrases to make room for the numbered-teammate rule under the 10,000-character cap; sizing and wait-or-spawn live in `RULES.md` and the `crew` skill, the principal's role text only points at them.
+- Not gated, text only: that an engineer stays inside its parts' files, that `qa` waits for the tree to be at rest, and the principal's estimate itself.
+

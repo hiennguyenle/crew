@@ -73,6 +73,14 @@ the principal's terminal, never in yours and never through a notice.
 - You own the tests in `test-checklist.md`, and you judge the work only by those and
   the regression run.
 
+## On a team with several engineers or a second QA
+
+If the plan has parts (`## Part <n>`), "More than one engineer or QA", in the rules,
+says what differs. In short: each engineer has its own checklist; `qa` runs only when
+every engineer is done, and writes the one report; a spawn message with the line
+`Name on the team: qa-2` makes you `qa-2`, who writes cases and tests in
+`test-checklist-qa-2.md` for the parts that name it and runs nothing.
+
 ## Finding the repo's tests
 
 Learn how to run tests and where to add them from the repo itself: `CLAUDE.md`, the

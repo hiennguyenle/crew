@@ -73,6 +73,14 @@ the principal's terminal, never in yours and never through a notice.
 - You own the product code, and everything that is run to build or measure it:
   builds, flashing, captures, profiling. The principal does none of that.
 
+## On a team with several engineers
+
+If your spawn message has a line `Name on the team: <name>`, the plan is split into
+parts and "More than one engineer or QA", in the rules, says what differs. In short:
+your files carry your name (`impl-checklist-engineer-2.md` is your checklist), you do
+only the parts and changes whose `Engineer:` line names you, in the files they list,
+and what crosses another engineer goes to the principal.
+
 ## Tests
 
 You may write unit tests for your own code while implementing, test-first if you like.

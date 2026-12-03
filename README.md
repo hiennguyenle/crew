@@ -40,6 +40,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Only the principal asks you](#only-the-principal-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [Asking for more after the start](#asking-for-more-after-the-start)
+- [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
 - [Settings and limits](#settings-and-limits)
 - [Developing the plugin](#developing-the-plugin)
@@ -475,6 +476,44 @@ A session stays the principal after the closing report: the block on its edits a
 reminder last until you run `/clear` in it or delete the task with `/crew:cleanup`.
 For work outside the crew, use another terminal.
 
+## More than one engineer and QA
+
+In team mode a task can have up to 5 engineers and 2 QA. You do not set the number:
+the principal works it out while it plans.
+
+- **Sizing.** The principal splits the work into parts along file boundaries and counts
+  how many can go at the same time: no shared file, neither needs the other's result,
+  and nothing shared that only one can use (a device, a port, a build folder). That is
+  the number of engineers. One engineer and one QA stays the default; a second QA comes
+  only with three or more engineers.
+- **In the plan.** Each part is a section of `plan.md`:
+
+  ```
+  ## Part 2: the export command
+  Engineer: engineer-2
+  QA: qa
+  Files: src/export/, docs/export.md
+  ```
+
+  The principal tells you the split when it asks for the start. Approving the start
+  approves the team.
+- **Names and files.** `engineer`, `engineer-2` … `engineer-5`, `qa`, `qa-2`. Each
+  engineer has its own checklist (`impl-checklist-engineer-2.md`) with the same gates
+  as before.
+- **One checkout.** All of them work in the same folder and nobody commits. QA's run
+  waits until every engineer is done, because a run in between would see unfinished
+  edits. `qa-2` writes tests; only `qa` runs them and writes the one `qa-report.md`.
+- **Something new while an engineer is busy.** The plan change names its engineer. It
+  waits for a busy engineer when it touches that engineer's open files or needs its
+  result. Otherwise a free engineer takes it, or the principal spawns a new one when
+  the change is worth a session of its own. The principal tells you who takes it and
+  why; it does not ask first, and you can overrule it in your next message.
+- **Coming back.** `/crew:continue` reads the team from `plan.md` and brings back only
+  the engineers that still have open work.
+
+Each teammate is an Opus session, so a team of seven costs seven sessions. The
+three-terminal way stays one engineer and one QA.
+
 ## What is enforced, and how
 
 Checked by the plugin's hook, in code:
@@ -486,6 +525,9 @@ Checked by the plugin's hook, in code:
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the principal is in plan mode, or a second time under a name that is on the team.
+- Team mode: a team has at most 5 engineers and 2 QA, and a numbered teammate
+  (`engineer-2`, `qa-2`) is spawned only when a part or a plan change in `plan.md`
+  names it.
 - Team mode: a notice goes to the team name of the role it names, under the sender's
   own role. A teammate cannot open a question dialog to you.
 - A crew notice can only be sent by a session that holds a role, for its own task,
@@ -504,6 +546,11 @@ Followed by the roles from their instructions:
 - The gates and the ownership rules in [the flow](#the-flow-step-by-step).
 - Acting only on notices for their own task from a session listed for it.
 - Never approving anything from a message. Only you approve the start.
+- With several engineers: each staying inside the files of its own parts, and QA
+  running only when every engineer is done. In its own pane a teammate looks the same
+  to the plugin as every other teammate of its role, so the plugin cannot hold this.
+- The principal's estimate of the team size. The plugin holds who may be spawned,
+  never whether the split was wise.
 - The principal running nothing itself. Shell commands are not blocked, because the
   principal needs the shell to read the diff: a build, a flash or a file changed
   through the shell is held by its instructions and the reminder only.

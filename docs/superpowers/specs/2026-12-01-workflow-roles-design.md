@@ -318,3 +318,4 @@ Evidence for the probes and the three-session walk-through: `docs/workflow-probe
   reminds it at every user message. A request after the start is a plan change
   (`## Change <n>` in `plan.md`) that the engineer does and QA tests.
 - **0.18.0 (2026-12-03):** `/crew:resume` is renamed `/crew:continue`. Nothing else changes.
+- **0.19.0 (2026-12-04):** a team can have up to 5 engineers and 2 QA. The principal sizes it while planning and writes it into `plan.md` as parts (`## Part <n>` with `Engineer:`, `QA:`, `Files:`); a plan change names its engineer, and the principal decides between waiting for a busy engineer and a new one. Each engineer has its own checklist; only `qa` runs and reports. Design: `2026-12-03-crew-parallel-team-design.md`.

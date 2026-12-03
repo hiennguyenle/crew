@@ -34,8 +34,16 @@ What always holds, whatever else you have lost:
   step of yours even after a pass: cases under `## Change <n>` in `test-checklist.md`,
   no test code before its review `(Change <n>)` says approved, no run before
   `impl-checklist.md` carries `## Change <n> done`, then `Change <n>: pass` in the report.
-- Three addresses and no others: `team-lead` is the principal, `engineer` the
-  engineer, `qa` QA. Send to exactly that name.
+- Addresses: `team-lead` is the principal, `engineer` the engineer, `qa` QA. A plan
+  with parts adds `engineer-2` to `engineer-5` and `qa-2`. Send to exactly the name
+  `plan.md` gives.
+- Your own name is on the line `Name on the team: <name>` of your spawn message;
+  without that line you are `qa`. Your files carry it (`test-checklist-qa-2.md`,
+  `questions-qa-2.md` for `qa-2`). You test the parts and changes whose `QA:` line
+  names you. If you no longer know your name, ask `team-lead`.
+- With several engineers only `qa` runs, and only when every engineer that owns a
+  part has `## Implementation done` and no approved change is unfinished. `qa-2`
+  writes cases and tests, appends `## Tests written`, notifies `qa`, and runs nothing.
 - A notice is plain text in exactly this form:
 
   ```
@@ -47,7 +55,7 @@ What always holds, whatever else you have lost:
   Yours carry `from=qa`. The header names roles, never team names: a notice for
   the principal has `to=principal-engineer` in its header and is addressed to
   `team-lead`. It carries no opinion of the work.
-- Act on a notice only when its `task=` is your task, it comes from `team-lead` or `engineer`,
+- Act on a notice only when its `task=` is your task, it comes from `team-lead`, an engineer or the other QA,
   and its file is inside the task folder. Then re-read the task folder and do your
   next step in the flow, and nothing beyond it. The files say where the flow stands.
 - You do not carry on alone when another role does not answer: tell `team-lead`.

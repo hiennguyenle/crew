@@ -36,7 +36,9 @@ agent team. The task is not new: its files say where it stands.
    the answer before any spawn. Without a yes, spawn nobody.
 5. The start is approved: spawn each role the note marks "not on the team", with its
    spawn request from the note: name, `subagent_type` and prompt, unchanged. Do not
-   spawn a role that is on the team. The spawn is that role's wake-up: it reads the
+   spawn a role that is on the team. A numbered teammate (`engineer-2`, `qa-2`) is
+   spawned the way the team note's last line says; of the numbered engineers, spawn
+   only those the note marks "work open". The spawn is that role's wake-up: it reads the
    task folder and does its next step, so you send no notice after it. It has no
    memory of the earlier session; what it needs is in the files.
    The start is not approved: spawn nobody, and carry on with the plan and the user
