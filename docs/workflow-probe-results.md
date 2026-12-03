@@ -408,6 +408,15 @@ definitions, the rules and the refusal now say that the header keeps the role na
 (`to=principal-engineer`) and only the address is `team-lead`. In the next two runs no
 notice was refused.
 
+After an independent review, four guards were tightened test-first: the start gate
+reads only the first line of `plan.md`; a teammate's plain message to a session of
+another task is blocked like the principal's; a teammate cannot start a second
+engineer or QA; and a subagent of type `workflow:engineer` in a three-terminal session
+is not taken for a teammate. A split-pane smoke run with that hook passed: the spawn
+before approval was refused ("The first line of ... plan.md is not ..."), one pane
+until the approval, then task `smoke` to `Verdict: pass` (37 of 37 tests) with no
+other refusal.
+
 Seen and left: a principal that joins with a role command on a task whose `plan.md`
 already says `Start: approved by the user` asked the user to confirm the approval it
 had not witnessed. One extra question, and the cautious side.
@@ -415,8 +424,9 @@ had not witnessed. One extra question, and the cautious side.
 Not run live: a teammate that compacts (the agent definition is what it keeps), a
 question from a teammate through `questions-<role>.md` on a team (same channel as
 0.11.0, by team name), the spawn gate's refusals for plan mode, a wrong name and type
-pair and a name already on the team (automated tests only: the principal never
-tried), iTerm2 panes, and the principal on Fable.
+pair, a name already on the team and a teammate's own spawn (automated tests only:
+no role ever tried), two spawns of one name in the same turn (both would pass the
+gate, because the team file is written after it), iTerm2 panes, and the principal on Fable.
 
 ### Not covered
 
