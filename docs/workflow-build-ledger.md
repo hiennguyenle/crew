@@ -178,4 +178,5 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: a task run in three terminals is resumed as a team too — same files and gates; `sessions.md` is left and no longer used.
 - Ruling: refused in an engineer's or QA's session and in a teammate's pane; with agent teams off it stores nothing and names the doctor and the three `claude --resume` commands.
 - Seen live (2.1.335, real tmux): typing `/resume` lists the built-in first and `/crew:resume` second, `/crew:res` lists only the plugin's; bare `/crew:resume` in a fresh session, with one hand-written task whose plan was approved, named the session `smoke-principal-engineer`, kept the plan's first three lines, and spawned `crew:engineer` and `crew:qa` in their own panes; the engineer wrote its checklist and the principal reviewed it.
-- Not seen live: resume in a session that already leads the team, the `ASK FIRST` question, and the list of several tasks. Unit tests hold them.
+- Seen live: with another session's principal record on the task, the principal put the `ASK FIRST` question to the user and no pane was opened before the answer.
+- Not seen live: resume in a session that already leads the team, and the list of several tasks. Unit tests hold them.
