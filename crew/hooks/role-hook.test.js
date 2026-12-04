@@ -2029,3 +2029,9 @@ test('several requests in one message are assigned in order, and an engineer jus
   const rules = readPlugin('RULES.md');
   assert.match(rules.slice(rules.indexOf('**Wait, or a new engineer.**')), /decided one after the other[\s\S]{0,200}is busy for the next/);
 });
+
+test('the principal decides the team size itself and does not ask the user how many', () => {
+  const rules = readPlugin('RULES.md');
+  assert.match(rules.slice(rules.indexOf('**Sizing the team**')), /does not ask the user how many/);
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /Decide the number yourself/);
+});

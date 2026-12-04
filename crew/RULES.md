@@ -509,8 +509,10 @@ numbered teammate that no such line names.
    first read everything is merged into a neighbour. In doubt, fewer.
 4. QA: one. A second only with three or more engineers and test work that splits by
    part.
-5. When it asks for the start, the principal tells the user the split: who builds
-   what, who tests what, and why this many. Approving the start approves the team.
+5. The principal decides the number: it does not ask the user how many engineers to
+   use. When it asks for the start, it tells the user the split: who builds what, who
+   tests what, and why this many. Approving the start approves the team, and the
+   user can ask for more or fewer.
 
 **Spawning.** After the start the principal spawns every name the parts carry. A
 numbered teammate gets the request of its role from the team note, with its own name

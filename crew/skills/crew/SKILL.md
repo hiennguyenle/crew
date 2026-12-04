@@ -30,7 +30,8 @@ that means for you:
   how many engineers can work at the same time: parts with no shared file, no need for each other's result, and nothing
   shared that only one can use. One engineer and one QA is the default; at most 5
   engineers and 2 QA. With more than one engineer, write a `## Part <n>` section per
-  part into `plan.md`, each with its `Engineer:`, `QA:` and `Files:` lines, and tell
+  part into `plan.md`, each with its `Engineer:`, `QA:` and `Files:` lines.
+  Decide the number yourself, and tell
   the user the split when you ask for the start ("More than one engineer or QA", in
   the rules).
 - **The start.** When the plan is ready, ask the user once to approve the start. On
