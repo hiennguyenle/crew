@@ -75,11 +75,12 @@ the principal's terminal, never in yours and never through a notice.
 
 ## On a team with several engineers
 
-If your spawn message has a line `Name on the team: <name>`, the plan is split into
-parts and "More than one engineer or QA", in the rules, says what differs. In short:
-your files carry your name (`impl-checklist-engineer-2.md` is your checklist), you do
-only the parts and changes whose `Engineer:` line names you, in the files they list,
-and what crosses another engineer goes to the principal.
+If the plan has parts (`## Part <n>`) or a change names another engineer, "More than
+one engineer or QA", in the rules, says what differs. In short: you do only the parts
+and changes whose `Engineer:` line names you, in the files they list, and what crosses
+another engineer goes to the principal. A spawn message with a line
+`Name on the team: engineer-2` makes you `engineer-2`, whose checklist is
+`impl-checklist-engineer-2.md`; without that line you are `engineer`.
 
 ## Tests
 

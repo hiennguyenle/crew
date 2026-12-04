@@ -1990,3 +1990,37 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
 });
+
+test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
+  task('par5', { 'plan.md': APPROVED + PARTS, 'impl-checklist.md': DONE, 'impl-checklist-engineer-2.md': DONE, 'qa-report.md': 'Verdict: fail\n' });
+  assert.deepEqual(stage(rdir('par5')).busy, ['engineer', 'engineer-2']);
+  assert.match(rnote('/crew:continue par5', '99999997-aaaa-4bbb-8ccc-000000000009'), /engineer-2: not on the team, work open\. Spawn it/);
+  fs.writeFileSync(path.join(rdir('par5'), 'qa-report.md'), 'Verdict: pass\n');
+  assert.deepEqual(stage(rdir('par5')).busy, []);
+  // a change that is done but not passed by QA can still come back to its engineer
+  fs.appendFileSync(path.join(rdir('par5'), 'plan.md'), '## Change 1 (user, 2026-12-04)\nEngineer: engineer-2\nQA: qa\nwhat\n');
+  fs.appendFileSync(path.join(rdir('par5'), 'impl-checklist-engineer-2.md'), '## Change 1\n## Change 1 done\n');
+  const s = stage(rdir('par5'));
+  assert.match(s.text, /change 1 open: done, QA not passed/);
+  assert.deepEqual(s.busy, ['engineer-2']);
+});
+
+test('before the start is approved the continue note tells nobody to be spawned', () => {
+  task('par6', { 'plan.md': APPROVED.replace('approved by the user', 'not approved') + PARTS });
+  const note = rnote('/crew:continue par6', '99999998-aaaa-4bbb-8ccc-000000000009');
+  assert.match(note, /engineer-2: not on the team\./);
+  assert.doesNotMatch(note, /Spawn it/);
+  assert.match(note, /The start is not approved: spawn nobody/);
+});
+
+test('the texts give a change its files, key the engineer text on parts, and mark tests per change', () => {
+  const rules = readPlugin('RULES.md');
+  const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
+  assert.match(section, /## Change <n> \(user, <date>\)\nEngineer: <name>\nQA: <name> \| not needed \(<why>\)\nFiles: /);
+  assert.ok(section.includes('## Change <n> tests written'));
+  assert.ok(!rules.includes('it comes from one of\n  those three'));
+  assert.match(readPlugin('skills', 'engineer', 'SKILL.md'), /If the plan has parts \(`## Part <n>`\)/);
+  assert.match(readPlugin('agents', 'engineer.md'), /ask `team-lead` for the three paths and your name/);
+  assert.match(readPlugin('agents', 'qa.md'), /ask `team-lead` for the three paths and your name/);
+  assert.match(readPlugin('agents', 'engineer.md'), /When `plan\.md` has parts/);
+});

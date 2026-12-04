@@ -64,7 +64,8 @@ function stage(dir) {
     const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by principal-engineer \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
     const done = has(impl, `^## Change ${n} done\\b`);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
-    if (!done) busy.add(engineerOf(section));
+    // Done but not passed by QA can still come back to its engineer as a failed run.
+    busy.add(engineerOf(section));
     open.push(
       `change ${n} open: ` +
         (done
@@ -76,6 +77,8 @@ function stage(dir) {
               : 'steps not reviewed')
     );
   }
+  // A failed run goes back to an engineer, and the report does not say which: every part's engineer may have to fix.
+  if (result === 'fail') for (const name of owners) busy.add(name);
   return {
     approved,
     passed: result === 'pass' && !open.length,
@@ -158,7 +161,7 @@ function block(task, dir, sessionId, env) {
     ...names.map((name) => {
       if (members.includes(name)) return `${name}: on the team. Do not spawn it again.`;
       // A numbered engineer whose parts and changes are done is not brought back for nothing: it is an Opus session.
-      if (nameRole(name) !== 'engineer' || name === 'engineer') return `${name}: not on the team.`;
+      if (nameRole(name) !== 'engineer' || name === 'engineer' || !approved) return `${name}: not on the team.`;
       return busy.includes(name)
         ? `${name}: not on the team, work open. Spawn it.`
         : `${name}: not on the team, all its work done. Do not spawn it until something comes back to it.`;

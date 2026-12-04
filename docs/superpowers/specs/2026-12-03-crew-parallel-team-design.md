@@ -198,8 +198,8 @@ approved`, build, `## Implementation done`. What differs:
   notifies `qa`, the QA of its part and `team-lead`; `qa` checks the files and waits
   if another engineer is still open.
 - `qa-2` writes its cases and, after its checklist is approved, its test code. When
-  the tests are in the repo it appends `## Tests written` to its checklist (the fact
-  `qa` waits for) and notifies `qa`. It builds and runs nothing. `qa` runs
+  the tests are in the repo it appends `## Tests written` to its checklist (for a plan
+  change `## Change <n> tests written`; the fact `qa` waits for) and notifies `qa`. It builds and runs nothing. `qa` runs
   its own tests, `qa-2`'s and the repo's existing tests, and writes `qa-report.md`.
 - A failed run goes from `qa` to the engineer whose part failed; when `qa` cannot
   tell, to `team-lead`. A test the engineer disputes goes to the QA that wrote it.
@@ -214,8 +214,12 @@ The change section names who does it and who tests it:
 ## Change <n> (user, <date>)
 Engineer: <name>
 QA: <name> | not needed (<why>)
+Files: <the files and folders this change may touch>
 <what is wanted, what is in and out of scope, how it is checked>
 ```
+
+With more than one engineer a change always has its `Files:` line: it is the boundary
+of an engineer that owns no part (added after the final review).
 
 - Without an `Engineer:` line the change is `engineer`'s, and `QA: needed` means `qa`
   (today's form keeps working).

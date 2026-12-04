@@ -421,8 +421,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   from the session list. The plugin blocks a notice with another address. The header
   of a notice keeps the role names: a notice for the principal has
   `to=principal-engineer` in its header and is addressed to `team-lead`.
-- **A notice you receive counts** when its `task=` is your task, it comes from one of
-  those three, and its file is inside the task folder.
+- **A notice you receive counts** when its `task=` is your task, it comes from a name
+  on the team, and its file is inside the task folder.
 - **The start.** Until `plan.md` carries `Start: approved by the user` the principal
   works alone with the user, and nobody else exists. The plugin refuses to spawn the
   engineer or QA before that line is there, while the principal is in plan mode, and
@@ -520,8 +520,9 @@ and one more prompt line: `Name on the team: <name>`.
 
 - Each engineer runs the flow on its own checklist: steps, review, `Verdict: approved`,
   build, `## Implementation done`.
-- An engineer changes only the files of its parts. An edit it needs elsewhere is a
-  question to the principal, who gives it to the owner or moves the file.
+- An engineer changes only the files its parts and changes list, `engineer` included.
+  An edit it needs elsewhere is a question to the principal, who gives it to the
+  owner or moves the file.
 - The other engineers' unfinished edits are in the tree. A build or run that fails in
   a file that is not yours is not yours to fix: tell `team-lead`.
 - A QA writes cases for the parts that name it, finishes its checklist once the
@@ -532,10 +533,10 @@ and one more prompt line: `Name on the team: <name>`.
   `qa`, the QA of its part and `team-lead`; `qa` re-reads the files and waits while
   another engineer is still open.
 - `qa-2` writes its cases and, after its checklist is approved, its test code. When
-  the tests are in the repo it appends `## Tests written` to its checklist and
-  notifies `qa`. It builds and runs nothing and writes no report. `qa` waits for that
-  line too, then runs its own tests, `qa-2`'s and the repo's existing tests, and
-  writes the one `qa-report.md`.
+  the tests are in the repo it appends `## Tests written` to its checklist (for a plan
+  change: `## Change <n> tests written`) and notifies `qa`. It builds and runs nothing
+  and writes no report. `qa` waits for that line too, then runs its own tests,
+  `qa-2`'s and the repo's existing tests, and writes the one `qa-report.md`.
 - A failed run goes from `qa` to the engineer whose part failed; when `qa` cannot
   tell, to `team-lead`. A test the engineer disputes goes to the QA that wrote it,
   under `## Disputed tests` in that QA's checklist.
@@ -548,10 +549,14 @@ and one more prompt line: `Name on the team: <name>`.
 ## Change <n> (user, <date>)
 Engineer: <name>
 QA: <name> | not needed (<why>)
+Files: <the files and folders this change may touch>
 <what is wanted, what is in and out of scope, how it is checked>
 ```
 
-Without an `Engineer:` line the change is `engineer`'s, and `QA: needed` means `qa`.
+The `Files:` line is the change's boundary, as a part's is: with more than one
+engineer on the team a change always has one, and it shares no file with work another
+engineer still has open. Without an `Engineer:` line the change is `engineer`'s, and
+`QA: needed` means `qa`.
 The engineer writes its steps and `## Change <n> done` in its own checklist; the named
 QA writes its cases in its own checklist; `qa` runs and writes `Change <n>: pass`. The
 notice goes to the named engineer and QA, and to `qa` when the change's QA is `qa-2`.

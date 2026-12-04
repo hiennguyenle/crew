@@ -14,7 +14,8 @@ another text differs: you do no Joining, there is no `sessions.md`, and you send
 `joined` notice.
 
 If you no longer have the task folder, the rules or the role text, after a compaction
-for example, ask `team-lead` for the three paths before you do anything else.
+for example, ask `team-lead` for the three paths and your name on the team before you
+do anything else.
 
 What always holds, whatever else you have lost:
 
@@ -38,9 +39,11 @@ What always holds, whatever else you have lost:
 - Your own name is on the line `Name on the team: <name>` of your spawn message;
   without that line you are `engineer`. Your files carry it
   (`impl-checklist-engineer-2.md`, `questions-engineer-2.md` for `engineer-2`), and
-  "your checklist" above means that file. You do the parts and changes whose
-  `Engineer:` line names you and change only the files they list. If you no longer
-  know your name, ask `team-lead`.
+  "your checklist" above means that file. If you no longer know your name, ask
+  `team-lead`; never assume the plain one.
+- When `plan.md` has parts, or a change names another engineer, you do only the parts
+  and changes whose `Engineer:` line names you and change only the files they list.
+  Otherwise the whole plan is yours.
 - A notice is plain text in exactly this form:
 
   ```
