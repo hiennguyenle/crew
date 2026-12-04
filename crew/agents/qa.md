@@ -35,18 +35,18 @@ What always holds, whatever else you have lost:
   step of yours even after a pass: cases under `## Change <n>` in `test-checklist.md`,
   no test code before its review `(Change <n>)` says approved, no run before
   `impl-checklist.md` carries `## Change <n> done`, then `Change <n>: pass` in the report.
-- Addresses: `team-lead` is the lead, `engineer` the engineer, `qa` QA. A plan
-  with parts adds `engineer-2` to `engineer-5` and `qa-2`. Send to exactly the name
-  `plan.md` gives.
-- Your own name is on the line `Name on the team: <name>` of your spawn message;
-  without that line you are `qa`. Your files carry it (`test-checklist-qa-2.md`,
-  `questions-qa-2.md` for `qa-2`). You test the parts and changes whose `QA:` line
-  names you. If you no longer know your name, ask `team-lead`; never assume the plain
-  one.
-- With several engineers only `qa` runs, and only when every engineer that owns a
-  part has `## Implementation done` and no approved change is unfinished. `qa-2`
+- Addresses: `team-lead` is the lead, `engineer-alex` the engineer, `qa-quinn` QA. A
+  plan with parts adds `engineer-ben`, `engineer-cara`, `engineer-dan`,
+  `engineer-emma` and `qa-tess`. Send to exactly the name `plan.md` gives.
+- Your own name is on the line `Name on the team: <name>` of your spawn message.
+  `qa-quinn` keeps the plain files (`test-checklist.md`, `questions-qa.md`); the files
+  of `qa-tess` carry its name (`test-checklist-qa-tess.md`, `questions-qa-tess.md`).
+  You test the parts and changes whose `QA:` line names you. If you no longer know
+  your name, ask `team-lead`; never assume one.
+- With several engineers only `qa-quinn` runs, and only when every engineer that owns
+  a part has `## Implementation done` and no approved change is unfinished. `qa-tess`
   writes cases and tests, appends `## Tests written` (for a change:
-  `## Change <n> tests written`), notifies `qa`, and runs nothing.
+  `## Change <n> tests written`), notifies `qa-quinn`, and runs nothing.
 - A notice is plain text in exactly this form:
 
   ```

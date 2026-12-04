@@ -191,7 +191,7 @@ stay with you; the doctor tells you when they are missing.
 **What differs from three terminals**
 
 - No `sessions.md` and no joining. The roles address each other by team name:
-  `team-lead` (the lead), `engineer`, `qa`.
+  `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
 - `/crew:standup` and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
@@ -490,19 +490,23 @@ the lead works it out while it plans.
 
   ```
   ## Part 2: the export command
-  Engineer: engineer-2
-  QA: qa
+  Engineer: engineer-ben
+  QA: qa-quinn
   Files: src/export/, docs/export.md
   ```
 
   The lead tells you the split when it asks for the start. Approving the start
   approves the team.
-- **Names and files.** `engineer`, `engineer-2` … `engineer-5`, `qa`, `qa-2`. Each
-  engineer has its own checklist (`impl-checklist-engineer-2.md`) with the same gates
-  as before.
+- **Names and files.** Every teammate has a fixed name. Engineers: `engineer-alex`,
+  `engineer-ben`, `engineer-cara`, `engineer-dan`, `engineer-emma`. QA: `qa-quinn`,
+  `qa-tess`. The first of each is on every team. Each engineer has its own checklist
+  with the same gates as before: `impl-checklist.md` for `engineer-alex`,
+  `impl-checklist-engineer-ben.md` for `engineer-ben`, and so on. (A colon, as in
+  `engineer:alex`, is not possible: Claude Code allows only letters, digits, `_` and
+  `-` in a teammate's name.)
 - **One checkout.** All of them work in the same folder and nobody commits. QA's run
   waits until every engineer is done, because a run in between would see unfinished
-  edits. `qa-2` writes tests; only `qa` runs them and writes the one `qa-report.md`.
+  edits. `qa-tess` writes tests; only `qa-quinn` runs them and writes the one `qa-report.md`.
 - **Something new while an engineer is busy.** The plan change names its engineer. It
   waits for a busy engineer when it touches that engineer's open files or needs its
   result. Otherwise a free engineer takes it, or the lead spawns a new one when
@@ -525,9 +529,9 @@ Checked by the plugin's hook, in code:
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the lead is in plan mode, or a second time under a name that is on the team.
-- Team mode: a team has at most 5 engineers and 2 QA, and a numbered teammate
-  (`engineer-2`, `qa-2`) is spawned only when a part or a plan change in `plan.md`
-  names it.
+- Team mode: a team has at most 5 engineers and 2 QA, under fixed names, and a
+  teammate beyond the first pair (`engineer-ben`, `qa-tess`) is spawned only when a
+  part or a plan change in `plan.md` names it.
 - Team mode: a notice goes to the team name of the role it names, under the sender's
   own role. A teammate cannot open a question dialog to you.
 - A crew notice can only be sent by a session that holds a role, for its own task,

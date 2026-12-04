@@ -78,9 +78,9 @@ the lead's terminal, never in yours and never through a notice.
 If the plan has parts (`## Part <n>`) or a change names another engineer, "More than
 one engineer or QA", in the rules, says what differs. In short: you do only the parts
 and changes whose `Engineer:` line names you, in the files they list, and what crosses
-another engineer goes to the lead. A spawn message with a line
-`Name on the team: engineer-2` makes you `engineer-2`, whose checklist is
-`impl-checklist-engineer-2.md`; without that line you are `engineer`.
+another engineer goes to the lead. The line `Name on the team: <name>` of your spawn
+message is your name: `engineer-alex` keeps `impl-checklist.md`, and `engineer-ben`,
+for one, has `impl-checklist-engineer-ben.md`.
 
 ## Tests
 

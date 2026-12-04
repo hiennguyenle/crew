@@ -37,10 +37,10 @@ that means for you:
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from
-  the note: name, `subagent_type` and prompt, unchanged. A numbered teammate the
-  parts name (`engineer-2`, `qa-2`) is spawned the way the note's last line says. The
-  plugin refuses a spawn before the approval is in `plan.md`, and a numbered
-  teammate the plan does not name. The spawn is each role's first wake-up, so you
+  the note: name, `subagent_type` and prompt, unchanged. Another teammate the
+  parts name (`engineer-ben`, `qa-tess`) is spawned the way the note's last line says.
+  The plugin refuses a spawn before the approval is in `plan.md`, and a teammate
+  beyond the first pair that the plan does not name. The spawn is each role's first wake-up, so you
   send no plan notice after it.
 - **A spawn must give a teammate.** A teammate stays on the team under its name and
   answers messages. If a spawn comes back as an ordinary subagent instead (it ran and
@@ -51,8 +51,8 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
-- **Addresses.** You are `team-lead`. The others are `engineer` and `qa`, and the
-  numbered names the plan gives. Notices go to exactly those names and keep the form
+- **Addresses.** You are `team-lead`. The others are `engineer-alex` and `qa-quinn`,
+  and the names the plan gives. Notices go to exactly those names and keep the form
   the rules give.
 - **Wake-ups.** Claude Code wakes you each time a teammate ends a turn. That is not a
   notice and approves nothing. Re-read the task folder; if no step is yours, say so in

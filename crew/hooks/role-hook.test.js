@@ -1068,7 +1068,7 @@ test('both agent definitions carry what must survive a compaction', () => {
     const text = readPlugin('agents', `${role}.md`);
     assert.match(text, new RegExp(`^name: ${role}$`, 'm'), role);
     assert.match(text, /^model: opus$/m, role);
-    for (const name of ['team-lead', 'engineer', 'qa']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
+    for (const name of ['team-lead', 'engineer-alex', 'qa-quinn']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
     assert.ok(text.includes('[crew] task=<task> from=<role> to=<role>'), role);
     assert.ok(text.includes(`from=${role}`), role);
     assert.ok(text.includes('to=lead'), role);
@@ -1096,8 +1096,8 @@ test('the rules have one Team mode section that says only what differs', () => {
     /no `joined` notice/,
     /`team-lead`/,
     /to=lead/,
-    /`engineer`/,
-    /`qa`/,
+    /`engineer-alex`/,
+    /`qa-quinn`/,
     /Start: approved by the user/,
     /plan mode/,
     /not a notice/,
@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1499,7 +1499,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1540,7 +1540,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1770,7 +1770,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1974,8 +1974,8 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   const rules = readPlugin('RULES.md');
   assert.ok(rules.includes('\n## More than one engineer or QA\n'));
   const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
-  for (const phrase of ['`engineer-ben`', '`qa-tess`', '## Part <n>: <title>', 'Engineer: <name>', 'Files:', 'impl-checklist-engineer-<k>.md',
-    'test-checklist-qa-tess.md', 'Name on the team: <name>', 'at most 5', 'at rest', 'Only `qa` runs', 'Wait, or a new engineer', 'tells the user'])
+  for (const phrase of ['`engineer-ben`', '`qa-tess`', '## Part <n>: <title>', 'Engineer: <name>', 'Files:', 'impl-checklist-engineer-ben.md',
+    'test-checklist-qa-tess.md', 'Name on the team: <name>', 'at most 5', 'at rest', 'Only `qa-quinn` runs', 'Wait, or a new engineer', 'tells the user'])
     assert.ok(section.includes(phrase), phrase);
   assert.ok(!rules.includes('Changes are numbered from 1 and done in that order.'));
   assert.match(rules, /each engineer does its own changes in number order/i);
@@ -1989,7 +1989,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2198,4 +2198,16 @@ test('continue: each engineer has its checklist, the first one the plain file', 
   task('duo19', { 'plan.md': `${APPROVED}## Part 1: a\nEngineer: engineer\n## Part 2: b\nEngineer: engineer-2\n`, 'impl-checklist.md': DONE, 'impl-checklist-engineer-2.md': 'x\n' });
   assert.deepEqual(stage(rdir('duo19')).busy, ['engineer-2']);
   assert.match(stage(rdir('duo19')).text, /impl-checklist-engineer-2 not reviewed/);
+});
+
+test('the rules and every text use the human names, and no name from before 0.20.0', () => {
+  const rules = readPlugin('RULES.md');
+  for (const part of ['engineer-alex', 'qa-quinn', 'engineer-emma', 'qa-tess', 'impl-checklist-engineer-ben.md']) assert.ok(rules.includes(part), part);
+  assert.match(rules, /`engineer-alex` and `qa-quinn` keep the plain files/);
+  const skills = fs.readdirSync(plugin('skills')).map((name) => ['skills', name, 'SKILL.md']);
+  for (const file of [['RULES.md'], ['agents', 'engineer.md'], ['agents', 'qa.md'], ['..', 'README.md'], ...skills]) {
+    assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
+  }
+  for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });

@@ -45,6 +45,6 @@ the user and stop.
    If you asked no role, close it right after step 5.
 
 On a team (the note says "as the lead of a team"): skip step 2, there is no
-`sessions.md`. In step 4 send each notice to the name the note gives, `engineer` or
-`qa`, unchanged. A role the note calls not spawned gets nothing: in step 5 say it is
+`sessions.md`. In step 4 send each notice to the name the note gives, such as
+`engineer-alex` or `qa-quinn`, unchanged. A role the note calls not spawned gets nothing: in step 5 say it is
 not spawned, and that you spawn it once the start is approved.

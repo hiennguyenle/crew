@@ -36,9 +36,9 @@ agent team. The task is not new: its files say where it stands.
    the answer before any spawn. Without a yes, spawn nobody.
 5. The start is approved: spawn each role the note marks "not on the team", with its
    spawn request from the note: name, `subagent_type` and prompt, unchanged. Do not
-   spawn a role that is on the team. A numbered teammate (`engineer-2`, `qa-2`) is
-   spawned the way the team note's last line says; of the numbered engineers, spawn
-   only those the note marks "work open". The spawn is that role's wake-up: it reads the
+   spawn a role that is on the team. Another teammate the plan names (`engineer-ben`,
+   `qa-tess`) is spawned the way the team note's last line says; of those engineers,
+   spawn only the ones the note marks "work open". The spawn is that role's wake-up: it reads the
    task folder and does its next step, so you send no notice after it. It has no
    memory of the earlier session; what it needs is in the files.
    The start is not approved: spawn nobody, and carry on with the plan and the user
@@ -56,7 +56,8 @@ and returned a result, or the Agent tool took no name), this session cannot make
 team: stop, and tell the user to close this session, start Claude Code again and type
 `/crew:continue` once more.
 
-You are `team-lead`; the others are `engineer` and `qa`. You never do their work: if a
+You are `team-lead`; the others are `engineer-alex` and `qa-quinn`, and the names the
+plan gives. You never do their work: if a
 role is missing or does not answer, bring it back as "Team mode" says. What the user
 asks for from here on is a plan change, written into `plan.md` and sent to the
 engineer, never work for you.

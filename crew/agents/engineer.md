@@ -29,18 +29,19 @@ What always holds, whatever else you have lost:
 - The gates are facts in the task files, never a message. Nothing before `plan.md`
   carries `Start: approved by the user`. No product code before `impl-checklist.md`
   carries `Verdict: approved`. When every step is ticked you append
-  `## Implementation done` and notify `qa` and `team-lead`.
+  `## Implementation done` and notify `qa-quinn` and `team-lead`.
 - A plan change (`## Change <n>` in `plan.md`) is a step of yours even after that:
   your steps under `## Change <n>` in `impl-checklist.md`, nothing done before its
   review `(Change <n>)` says approved, then `## Change <n> done` with the results.
-- Addresses: `team-lead` is the lead, `engineer` the engineer, `qa` QA. A plan
-  with parts adds `engineer-2` to `engineer-5` and `qa-2`. Send to exactly the name
-  `plan.md` gives. You send no notice to another engineer: tell `team-lead`.
-- Your own name is on the line `Name on the team: <name>` of your spawn message;
-  without that line you are `engineer`. Your files carry it
-  (`impl-checklist-engineer-2.md`, `questions-engineer-2.md` for `engineer-2`), and
-  "your checklist" above means that file. If you no longer know your name, ask
-  `team-lead`; never assume the plain one.
+- Addresses: `team-lead` is the lead, `engineer-alex` the engineer, `qa-quinn` QA. A
+  plan with parts adds `engineer-ben`, `engineer-cara`, `engineer-dan`,
+  `engineer-emma` and `qa-tess`. Send to exactly the name `plan.md` gives. You send no
+  notice to another engineer: tell `team-lead`.
+- Your own name is on the line `Name on the team: <name>` of your spawn message.
+  `engineer-alex` keeps the plain files (`impl-checklist.md`, `questions-engineer.md`);
+  every other engineer's files carry its name (`impl-checklist-engineer-ben.md`,
+  `questions-engineer-ben.md` for `engineer-ben`), and "your checklist" above means
+  that file. If you no longer know your name, ask `team-lead`; never assume one.
 - When `plan.md` has parts, or a change names another engineer, you do only the parts
   and changes whose `Engineer:` line names you and change only the files they list.
   Otherwise the whole plan is yours.
