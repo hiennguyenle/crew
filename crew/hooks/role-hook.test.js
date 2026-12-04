@@ -1429,7 +1429,8 @@ test('a task another session holds is resumed only after the user is asked', () 
   assert.equal(stateOf(R2).task, 'alpha');
   assert.match(note, /ASK FIRST/);
   assert.ok(note.includes(R1) && /its team lists engineer-alex/.test(note), 'names the other session and its team');
-  assert.match(note, /claude --resume alpha-lead/);
+  // by its id: a session from before 0.20.0 still carries the old role in its title
+  assert.ok(note.includes(`claude --resume ${R1} `), note.slice(-1200));
   fs.rmSync(dir, { recursive: true });
   fs.rmSync(statePath(R2, env));
   // A task that was run in three terminals has a sessions.md: the same question.

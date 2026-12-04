@@ -120,3 +120,13 @@ Old tasks:
 - One short live team run on cheap models: the panes and the team list show
   `engineer-alex` and `qa-quinn`, a second engineer is spawned as `engineer-ben`, notices
   reach each name, and `/crew:lead` and `/crew:continue` take the role.
+
+## As built (0.20.0), where it differs
+
+- **Where the name shows.** The ship check above says "the panes … show `engineer-alex`". Seen live: the name is in each pane's prompt line (`@engineer-alex`), in the lead's list of teammates and in the team file. The terminal title of a teammate's pane is its agent type (`crew:engineer`, the same for every engineer). Claude Code sets it, and no hook of the plugin runs in a teammate's session where a title could be given.
+- **A team still running from before 0.20.0.** Its first engineer and QA are on the team as `engineer` and `qa`. A spawn of `engineer-alex` or `qa-quinn` is refused until the old one is stopped, so the plain files never have two writers.
+- **The team note is shorter in two places.** The spawn request no longer says "a teammate on the lead's team" (the agent definition does), and a team's folder note no longer says "the one /usage shows on its Status tab". That made room for the longer names under the limits, which did not change.
+- **No "at most 5 engineers and 2 QA" refusal for a name like `engineer-6`.** A wrong name with a crew agent type gets the pairing refusal, which lists the valid names.
+- **The other lead session is named by its id** in the "ask first" note of `/crew:continue` (`claude --resume <session id>`), because a session from before 0.20.0 is still titled `<task>-principal-engineer`.
+- **Reviews written before 0.20.0** (`## Review <n> by principal-engineer (Change <n>)`) are still read by `/crew:continue`.
+- **`marketplace.json`** was outside the plan's replace and is renamed too.

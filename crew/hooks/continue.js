@@ -146,7 +146,7 @@ function block(task, dir, sessionId, env) {
         `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
         `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
         `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${task}-lead and type /crew:continue there.`
+        `one, run claude --resume ${others[0].id} and type /crew:continue there.`
     );
   }
   if (read(dir, 'sessions.md') !== null) {
