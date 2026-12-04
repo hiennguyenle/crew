@@ -8,7 +8,7 @@
     {
       "name": "crew",
       "source": "./crew",
-      "description": "Role commands for coordinating Claude Code sessions: principal engineer, engineer, QA."
+      "description": "Role commands for coordinating Claude Code sessions: lead, engineer, QA."
     }
   ]
 }

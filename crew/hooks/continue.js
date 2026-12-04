@@ -61,7 +61,8 @@ function stage(dir) {
   for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
     const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
     const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
-    const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by lead \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
+    // A review written before 0.20.0 carries the lead's old role name.
+    const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by (?:lead|principal-engineer) \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
     const done = has(impl, `^## Change ${n} done\\b`);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
     // Done but not passed by QA can still come back to its engineer as a failed run.

@@ -2211,3 +2211,29 @@ test('the rules and every text use the human names, and no name from before 0.20
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
 });
+
+// --- found by the final review of 0.20.0 ---
+
+test('continue: a change review written before 0.20.0 still counts', () => {
+  const { stage } = require('./continue.js');
+  task('oldchange', {
+    'plan.md': `${APPROVED}the plan\n## Change 1 (user, 2026-12-01)\nQA: needed\nmore\n`,
+    'impl-checklist.md': `x\n## Review 1 by ${OLD_ROLE}\nVerdict: approved\n## Implementation done\n## Change 1\n- [ ] a\n## Review 2 by ${OLD_ROLE} (Change 1)\nVerdict: approved\n`,
+    'test-checklist.md': 'Verdict: approved\n',
+    'qa-report.md': 'Verdict: pass\n',
+  });
+  assert.match(stage(rdir('oldchange')).text, /change 1 open: steps approved/);
+});
+
+test('a team that still has its engineer under the plain name gets no second one', () => {
+  planWith('## Part 1: a\n');
+  teamFile(['engineer', 'qa']);
+  denied(spawnAs('engineer-alex', 'crew:engineer'), /"engineer" is on the team[\s\S]*TaskStop with task_id "engineer"/);
+  denied(spawnAs('qa-quinn', 'crew:qa'), /"qa" is on the team[\s\S]*TaskStop with task_id "qa"/);
+  teamFile([]);
+  assert.equal(spawnAs('engineer-alex', 'crew:engineer'), '');
+});
+
+test('the marketplace entry names the lead too', () => {
+  assert.doesNotMatch(readPlugin('..', '.claude-plugin', 'marketplace.json'), /principal/i);
+});

@@ -707,7 +707,15 @@ function onAgent(input, env) {
   if (!new RegExp(`^[ \\t]*Name on the team: ${byName}[ \\t]*$`, 'm').test(String(call.prompt))) {
     return deny(`The prompt of ${byName} needs this line, so that it knows its name and its files: Name on the team: ${byName}`);
   }
-  if (teamMembers(input.session_id, env).includes(byName)) {
+  const members = teamMembers(input.session_id, env);
+  // A team spawned before 0.20.0 has its first engineer and QA under the bare role name, on the same files.
+  if (byName === TEAM_NAME[byType] && members.includes(byType)) {
+    return deny(
+      `"${byType}" is on the team: it is this team's ${byName} under its name from before 0.20.0, and works on the same files. ` +
+        `Stop it first (TaskStop with task_id "${byType}"), then spawn ${byName} once.`
+    );
+  }
+  if (members.includes(byName)) {
     return deny(
       `${byName} is already on the team. Message it by that name instead of spawning a second one. If its pane ` +
         `is gone or it no longer answers, stop it first (TaskStop with task_id "${byName}"), then spawn it once.`
