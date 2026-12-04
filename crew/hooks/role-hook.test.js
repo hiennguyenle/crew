@@ -2024,3 +2024,8 @@ test('the texts give a change its files, key the engineer text on parts, and mar
   assert.match(readPlugin('agents', 'qa.md'), /ask `team-lead` for the three paths and your name/);
   assert.match(readPlugin('agents', 'engineer.md'), /When `plan\.md` has parts/);
 });
+
+test('several requests in one message are assigned in order, and an engineer just given a change is busy for the next', () => {
+  const rules = readPlugin('RULES.md');
+  assert.match(rules.slice(rules.indexOf('**Wait, or a new engineer.**')), /decided one after the other[\s\S]{0,200}is busy for the next/);
+});

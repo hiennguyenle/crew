@@ -311,6 +311,19 @@ Tests first, in `crew/hooks/role-hook.test.js`:
 Live, on cheap lead models with a toy repo: a two-part task that yields two engineers
 and one QA through to `Verdict: pass`; then a new request while one engineer is busy.
 
+## As built (0.19.0), where it differs from the text above
+
+- One existing assertion was edited beyond the version string: a QA in its own pane
+  sending a notice to `qa` is no longer refused as "to yourself", because the two QA
+  may notify each other and the plugin cannot tell `qa` from `qa-2` there.
+- The two ready-made spawn requests lost three redundant phrases, to make room for the
+  numbered-teammate rule under the size cap. Name, type and the paths are unchanged.
+- Added after the design was approved: QA-to-QA notices, `qa-2`'s
+  `## Tests written` marker, the `Files:` line of a change, and the rule that several
+  requests in one message are assigned one after the other.
+- `/crew:continue` treats every part's engineer as having open work after
+  `Verdict: fail`, and a change's engineer until QA passes the change.
+
 ## Left to the builder
 
 Exact wording of the texts, the regular expressions, and how `stage` words a task with

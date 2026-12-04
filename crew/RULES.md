@@ -564,7 +564,9 @@ notice goes to the named engineer and QA, and to `qa` when the change's QA is `q
 **Wait, or a new engineer.** For each plan change the principal decides who takes it,
 in the "Clear it" step, from the task files and never from a teammate's idle wake-up.
 An engineer is busy while it owns a part and its checklist lacks
-`## Implementation done`, or a change it owns lacks its done marker.
+`## Implementation done`, or a change it owns lacks its done marker. Several requests
+in one message are decided one after the other: an engineer that was just given a
+change is busy for the next.
 
 1. The change touches files of work an engineer still has open, or needs that work's
    result: it goes to that engineer and waits its turn.
