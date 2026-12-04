@@ -765,7 +765,8 @@ const tprompt = (prompt, id = TP, e = tenv, extra = {}) =>
 const plugin = (...parts) => path.join(__dirname, '..', ...parts);
 // A teammate in its own pane has its own session id; an in-process one shares the lead's.
 const mateSplit = (role) => ({ session_id: `2222222${role === 'qa' ? 2 : 1}-aaaa-4bbb-8ccc-000000000002`, agent_type: `crew:${role}` });
-const mateIn = (role) => ({ session_id: TP, agent_id: `a${role}-0123456789abcdef`, agent_type: role });
+const FIRST = { engineer: 'engineer-alex', qa: 'qa-quinn' };
+const mateIn = (role) => ({ session_id: TP, agent_id: `a${FIRST[role]}-0123456789abcdef`, agent_type: FIRST[role] });
 const lead = { session_id: TP };
 const pre = (tool, who, tool_input, extra = {}) =>
   handle({ hook_event_name: 'PreToolUse', tool_name: tool, cwd: trepo, tool_input, ...who, ...extra }, tenv);
@@ -795,8 +796,8 @@ test('the team command makes the session the lead of a team and hands over both 
     plugin('skills', 'lead', 'SKILL.md'),
     plugin('skills', 'engineer', 'SKILL.md'),
     plugin('skills', 'qa', 'SKILL.md'),
-    'name "engineer", subagent_type "crew:engineer"',
-    'name "qa", subagent_type "crew:qa"',
+    'name "engineer-alex", subagent_type "crew:engineer"',
+    'name "qa-quinn", subagent_type "crew:qa"',
     'Start: approved by the user',
     'team-lead',
   ]) {
@@ -890,7 +891,7 @@ test('a crew command typed in a teammate\'s pane stores nothing and points at th
 
 // --- team mode: the spawn gate ---
 
-const spawn = (name, type, extra = {}, who = lead) => pre('Agent', who, { name, subagent_type: type, prompt: 'x' }, extra);
+const spawn = (name, type, extra = {}, who = lead) => pre('Agent', who, { name, subagent_type: type, prompt: `Name on the team: ${name}` }, extra);
 const teamFile = (names) => {
   const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${TP.slice(0, 8)}`);
   fs.mkdirSync(dir, { recursive: true });
@@ -898,51 +899,51 @@ const teamFile = (names) => {
 };
 
 test('no engineer or QA is spawned before the user approved the start', () => {
-  denied(spawn('engineer', 'crew:engineer'), /Start: approved by the user/);
+  denied(spawn('engineer-alex', 'crew:engineer'), /Start: approved by the user/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\nThe plan says "Start: approved by the user" comes later.\n');
-  denied(spawn('engineer', 'crew:engineer'), /Start: approved by the user/);
-  denied(spawn('qa', 'crew:qa'), /Start: approved by the user/);
+  denied(spawn('engineer-alex', 'crew:engineer'), /Start: approved by the user/);
+  denied(spawn('qa-quinn', 'crew:qa'), /Start: approved by the user/);
   // Only the first line counts: the same words alone on a later line (an example, a quote) approve nothing.
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: not approved\nBase commit: none\n\n```\nStart: approved by the user\n```\n');
-  denied(spawn('engineer', 'crew:engineer'), /first line/);
+  denied(spawn('engineer-alex', 'crew:engineer'), /first line/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), '# Plan\nStart: approved by the user\n');
-  denied(spawn('engineer', 'crew:engineer'), /first line/);
+  denied(spawn('engineer-alex', 'crew:engineer'), /first line/);
   fs.writeFileSync(path.join(tdir(), 'plan.md'), 'Start: approved by the user\nBase commit: none\n');
-  assert.equal(spawn('engineer', 'crew:engineer'), '');
-  assert.equal(spawn('qa', 'crew:qa'), '');
+  assert.equal(spawn('engineer-alex', 'crew:engineer'), '');
+  assert.equal(spawn('qa-quinn', 'crew:qa'), '');
 });
 
 test('a spawn is refused in plan mode, and when name and agent type do not pair up', () => {
-  denied(spawn('engineer', 'crew:engineer', { permission_mode: 'plan' }), /plan mode/);
-  for (const [name, type] of [['engineer', 'crew:qa'], ['engineer', 'general-purpose'], ['helper', 'crew:engineer'], [undefined, 'crew:qa'], ['engineer-2', 'crew:engineer'], ['qa', undefined]]) {
-    denied(spawn(name, type), /name "(engineer|qa)", subagent_type "crew:\1"/);
+  denied(spawn('engineer-alex', 'crew:engineer', { permission_mode: 'plan' }), /plan mode/);
+  for (const [name, type] of [['engineer-alex', 'crew:qa'], ['engineer-alex', 'general-purpose'], ['helper', 'crew:engineer'], [undefined, 'crew:qa'], ['engineer', 'crew:engineer'], ['engineer-ben', 'crew:engineer'], ['qa-quinn', undefined]]) {
+    denied(spawn(name, type), /name "engineer-alex"[\s\S]*subagent_type "crew:engineer"[\s\S]*name "qa-quinn"/);
   }
 });
 
 test('a role that is already on the team is not spawned a second time', () => {
-  teamFile(['team-lead', 'engineer']);
-  denied(spawn('engineer', 'crew:engineer'), /already on the team/);
+  teamFile(['team-lead', 'engineer-alex']);
+  denied(spawn('engineer-alex', 'crew:engineer'), /already on the team/);
   // A dead teammate stays listed: the refusal says how to clear it.
-  denied(spawn('engineer', 'crew:engineer'), /TaskStop/);
-  assert.equal(spawn('qa', 'crew:qa'), '');
+  denied(spawn('engineer-alex', 'crew:engineer'), /TaskStop/);
+  assert.equal(spawn('qa-quinn', 'crew:qa'), '');
   // After a resume the team file lists the lead only: the first respawn is allowed.
   teamFile(['team-lead']);
-  assert.equal(spawn('engineer', 'crew:engineer'), '');
+  assert.equal(spawn('engineer-alex', 'crew:engineer'), '');
 });
 
 test('the spawn gate leaves other agents, teammates\' own calls and other sessions alone', () => {
   assert.equal(spawn('researcher', 'Explore'), '');
   assert.equal(spawn(undefined, 'general-purpose'), '');
-  teamFile(['team-lead', 'engineer', 'qa']);
+  teamFile(['team-lead', 'engineer-alex', 'qa-quinn']);
   // A teammate's ordinary subagents are its own business; a second engineer or QA is not.
   assert.equal(spawn('helper', 'Explore', {}, mateIn('qa')), '');
   assert.equal(spawn(undefined, 'general-purpose', {}, mateSplit('engineer')), '');
   for (const who of [mateIn('qa'), mateSplit('qa'), mateSplit('engineer')]) {
-    denied(spawn('engineer', 'crew:engineer', {}, who), /Only the lead spawns/);
+    denied(spawn('engineer-alex', 'crew:engineer', {}, who), /Only the lead spawns/);
     denied(spawn(undefined, 'crew:qa', {}, who), /Only the lead spawns/);
   }
-  assert.equal(spawn('engineer', 'crew:engineer', {}, { session_id: 'pa' }), '');
-  assert.equal(spawn('engineer', 'crew:engineer', {}, { session_id: 'nobody' }), '');
+  assert.equal(spawn('engineer-alex', 'crew:engineer', {}, { session_id: 'pa' }), '');
+  assert.equal(spawn('engineer-alex', 'crew:engineer', {}, { session_id: 'nobody' }), '');
 });
 
 test('hooks.json also runs the hook before the Agent tool', () => {
@@ -958,41 +959,41 @@ const tnotice = (from, to, file = path.join(tdir(), 'plan.md'), task = 'tango') 
 
 test('the team lead\'s notices go to engineer and qa by name, with no sessions.md', () => {
   assert.equal(fs.existsSync(path.join(tdir(), 'sessions.md')), false);
-  assert.equal(tsend(lead, 'engineer', tnotice('lead', 'engineer')), '');
-  assert.equal(tsend(lead, 'qa', tnotice('lead', 'qa')), '');
-  denied(tsend(lead, 'qa', tnotice('lead', 'engineer')), /"engineer"/);
-  denied(tsend(lead, 'engineer [abc123]', tnotice('lead', 'engineer')), /"engineer"/);
-  denied(tsend(lead, 'engineer', tnotice('lead', 'engineer', undefined, 'other')), /Notices never cross tasks/);
-  denied(tsend(lead, 'engineer', tnotice('engineer', 'qa')), /from=lead/);
-  denied(tsend(lead, 'engineer', tnotice('lead', 'engineer', '/etc/passwd')), /inside/);
+  assert.equal(tsend(lead, 'engineer-alex', tnotice('lead', 'engineer')), '');
+  assert.equal(tsend(lead, 'qa-quinn', tnotice('lead', 'qa')), '');
+  denied(tsend(lead, 'qa-quinn', tnotice('lead', 'engineer')), /"engineer-alex"/);
+  denied(tsend(lead, 'engineer-alex [abc123]', tnotice('lead', 'engineer')), /"engineer-alex"/);
+  denied(tsend(lead, 'engineer-alex', tnotice('lead', 'engineer', undefined, 'other')), /Notices never cross tasks/);
+  denied(tsend(lead, 'engineer-alex', tnotice('engineer', 'qa')), /from=lead/);
+  denied(tsend(lead, 'engineer-alex', tnotice('lead', 'engineer', '/etc/passwd')), /inside/);
   denied(tsend(lead, 'team-lead', tnotice('lead', 'lead')), /engineer or qa/);
-  denied(tsend(lead, 'engineer', '[crew] hello'), /A crew notice starts with the line/);
+  denied(tsend(lead, 'engineer-alex', '[crew] hello'), /A crew notice starts with the line/);
 });
 
 test('a teammate\'s notices carry its own role and go to the target role\'s team name', () => {
   for (const mate of [mateSplit, mateIn]) {
     assert.equal(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'lead')), '');
-    assert.equal(tsend(mate('engineer'), 'qa', tnotice('engineer', 'qa')), '');
-    assert.equal(tsend(mate('qa'), 'engineer', tnotice('qa', 'engineer')), '');
+    assert.equal(tsend(mate('engineer'), 'qa-quinn', tnotice('engineer', 'qa')), '');
+    assert.equal(tsend(mate('qa'), 'engineer-alex', tnotice('qa', 'engineer')), '');
     denied(tsend(mate('engineer'), 'team-lead', tnotice('qa', 'lead')), /from=engineer/);
-    denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'lead')), /"team-lead"/);
-    denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer"/);
-    denied(tsend(mate('engineer'), 'engineer', tnotice('engineer', 'engineer')), /yourself/);
+    denied(tsend(mate('engineer'), 'engineer-alex', tnotice('engineer', 'lead')), /"team-lead"/);
+    denied(tsend(mate('qa'), 'team-lead', tnotice('qa', 'engineer')), /"engineer-alex"/);
+    denied(tsend(mate('engineer'), 'engineer-alex', tnotice('engineer', 'engineer')), /yourself/);
     denied(tsend(mate('qa'), 'team-lead', '[crew] done'), /A crew notice starts with the line/);
     // Seen live: a teammate puts the team name in the header. The refusal gives the right line.
     denied(tsend(mate('engineer'), 'team-lead', tnotice('engineer', 'team-lead')), /to=lead/);
   }
   // In-process the hook knows the task, so the task name and the file are checked too, and a QA's own name
   // (0.19.0: the two QA may notify each other, so in its own pane a QA-to-QA notice can no longer be refused).
-  denied(tsend(mateIn('qa'), 'qa', tnotice('qa', 'qa')), /yourself/);
+  denied(tsend(mateIn('qa'), 'qa-quinn', tnotice('qa', 'qa')), /yourself/);
   denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'lead', '/etc/passwd')), /inside/);
   denied(tsend(mateIn('qa'), 'team-lead', tnotice('qa', 'lead', undefined, 'other')), /Notices never cross tasks/);
 });
 
 test('plain messages pass inside a team, and the block on other tasks\' sessions still holds', () => {
-  assert.equal(tsend(lead, 'engineer', 'how is it going?'), '');
+  assert.equal(tsend(lead, 'engineer-alex', 'how is it going?'), '');
   assert.equal(tsend(mateSplit('qa'), 'team-lead', 'hello'), '');
-  assert.equal(tsend(mateIn('engineer'), 'qa', 'hello'), '');
+  assert.equal(tsend(mateIn('engineer'), 'qa-quinn', 'hello'), '');
   denied(tsend(lead, 'qa:beta [ddd444]', 'hello'), /Tasks do not message each other/);
   // The same block holds for a teammate, in its own pane and in-process.
   denied(tsend(mateSplit('engineer'), 'qa:beta [ddd444]', 'hello'), /Tasks do not message each other/);
@@ -1003,18 +1004,18 @@ test('plain messages pass inside a team, and the block on other tasks\' sessions
 });
 
 test('the standup note for a team lead goes by team names and says who is not spawned', () => {
-  teamFile(['team-lead', 'engineer']);
+  teamFile(['team-lead', 'engineer-alex']);
   const note = ctx(tprompt('/crew:standup')).additionalContext;
   assert.match(note, /CREW STANDUP for task tango/);
   assert.match(note, /"team-lead"/);
-  assert.match(note, /engineer: address "engineer"/);
-  assert.equal(tsend(lead, 'engineer', standupNotice(note, 'engineer')), '');
+  assert.match(note, /engineer-alex: address "engineer-alex"/);
+  assert.equal(tsend(lead, 'engineer-alex', standupNotice(note, 'engineer')), '');
   assert.ok(note.includes(path.join(tdir(), 'standup-engineer.md')));
-  assert.match(note, /qa: not spawned/);
+  assert.match(note, /qa-quinn: not spawned/);
   assert.doesNotMatch(note, /sessions\.md/);
-  teamFile(['team-lead', 'engineer', 'qa']);
+  teamFile(['team-lead', 'engineer-alex', 'qa-quinn']);
   const both = ctx(tprompt('/crew:standup')).additionalContext;
-  assert.equal(tsend(lead, 'qa', standupNotice(both, 'qa')), '');
+  assert.equal(tsend(lead, 'qa-quinn', standupNotice(both, 'qa')), '');
   assert.doesNotMatch(both, /not spawned/);
 });
 
@@ -1024,8 +1025,8 @@ test('a team lead gets its role text and the team block back after resume and co
     assert.match(text, /lead role on task tango/);
     assert.match(text, /Only you ask the user/);
     assert.ok(text.includes(`Task folder: ${tdir()}`));
-    assert.ok(text.includes('name "engineer", subagent_type "crew:engineer"'));
-    assert.ok(text.includes('name "qa", subagent_type "crew:qa"'));
+    assert.ok(text.includes('name "engineer-alex", subagent_type "crew:engineer"'));
+    assert.ok(text.includes('name "qa-quinn", subagent_type "crew:qa"'));
     assert.match(text, /only a role that is missing/);
     assert.doesNotMatch(text, /your line in sessions\.md still names/);
   }
@@ -1387,12 +1388,12 @@ test('continue with one pending task makes the session its lead as a team lead, 
   for (const part of [
     `Task folder: ${rdir('alpha')}`,
     'CREW TEAM MODE',
-    'name "engineer", subagent_type "crew:engineer"',
-    'name "qa", subagent_type "crew:qa"',
+    'name "engineer-alex", subagent_type "crew:engineer"',
+    'name "qa-quinn", subagent_type "crew:qa"',
     'CREW CONTINUE for task alpha',
     'start approved; impl-checklist approved; no test-checklist.md; no qa-report.md',
-    'engineer: not on the team',
-    'qa: not on the team',
+    'engineer-alex: not on the team',
+    'qa-quinn: not on the team',
   ]) assert.ok(note.includes(part), part);
   assert.match(note, /keep its first three lines/i, 'the plan is not restarted');
   assert.ok(!note.includes('ASK FIRST'), 'nobody else holds this task');
@@ -1403,10 +1404,10 @@ test('continue with one pending task makes the session its lead as a team lead, 
 test('continue in the session that already leads the team names who is missing, and refuses another task', () => {
   const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${R1.slice(0, 8)}`);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'qa' }] }));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'qa-quinn' }] }));
   for (const p of ['/crew:continue', '/crew:continue alpha']) {
     const note = rnote(p);
-    assert.ok(note.includes('engineer: not on the team') && note.includes('qa: on the team'), note.slice(-900));
+    assert.ok(note.includes('engineer-alex: not on the team') && note.includes('qa-quinn: on the team'), note.slice(-900));
   }
   // Typed from another folder, it stays on the held task and creates nothing there.
   const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-else-')));
@@ -1423,11 +1424,11 @@ test('a task another session holds is resumed only after the user is asked', () 
   // R1 holds alpha as a team lead; a second fresh session resumes the same task.
   const dir = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${R1.slice(0, 8)}`);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer' }] }));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }] }));
   const note = rnote('/crew:continue alpha', R2);
   assert.equal(stateOf(R2).task, 'alpha');
   assert.match(note, /ASK FIRST/);
-  assert.ok(note.includes(R1) && /its team lists engineer/.test(note), 'names the other session and its team');
+  assert.ok(note.includes(R1) && /its team lists engineer-alex/.test(note), 'names the other session and its team');
   assert.match(note, /claude --resume alpha-lead/);
   fs.rmSync(dir, { recursive: true });
   fs.rmSync(statePath(R2, env));
@@ -1809,23 +1810,23 @@ const { nameRole, staffed } = require('./role-hook.js');
 const mateInAs = (name) => ({ session_id: TP, agent_id: `a${name}-0123456789abcdef`, agent_type: name });
 
 test('nameRole knows the seven names and nothing else', () => {
-  assert.deepEqual(['engineer', 'engineer-2', 'engineer-5', 'qa', 'qa-2'].map(nameRole), ['engineer', 'engineer', 'engineer', 'qa', 'qa']);
+  assert.deepEqual(['engineer-alex', 'engineer-ben', 'engineer-emma', 'qa-quinn', 'qa-tess'].map(nameRole), ['engineer', 'engineer', 'engineer', 'qa', 'qa']);
   for (const n of ['engineer-1', 'engineer-6', 'engineer-22', 'qa-3', 'qa-1', 'team-lead', 'Engineer', '', null, 7]) assert.equal(nameRole(n), null, String(n));
 });
 
-test('an in-process engineer-2 is an engineer, never the lead', () => {
+test('an in-process engineer-ben is an engineer, never the lead', () => {
   // the lead's write gate does not apply to it
-  assert.equal(pre('Edit', mateInAs('engineer-2'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  assert.equal(pre('Edit', mateInAs('engineer-ben'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
   // the question dialog is blocked, and the reason names its own question file
-  denied(pre('AskUserQuestion', mateInAs('engineer-2'), { questions: [] }), /questions-engineer-2\.md/);
-  denied(pre('AskUserQuestion', mateInAs('qa-2'), { questions: [] }), /questions-qa-2\.md/);
+  denied(pre('AskUserQuestion', mateInAs('engineer-ben'), { questions: [] }), /questions-engineer-ben\.md/);
+  denied(pre('AskUserQuestion', mateInAs('qa-tess'), { questions: [] }), /questions-qa-tess\.md/);
   // it cannot spawn
-  denied(pre('Agent', mateInAs('engineer-2'), { name: 'engineer-3', subagent_type: 'crew:engineer', prompt: 'x' }), /Only the lead spawns/);
+  denied(pre('Agent', mateInAs('engineer-ben'), { name: 'engineer-cara', subagent_type: 'crew:engineer', prompt: 'x' }), /Only the lead spawns/);
 });
 
-test('an agent named engineer-2 outside a team is no teammate', () => {
+test('an agent named engineer-ben outside a team is no teammate', () => {
   join('99999991-aaaa-4bbb-8ccc-000000000009', 'lead', 'solo');
-  const who = { session_id: '99999991-aaaa-4bbb-8ccc-000000000009', agent_id: 'aengineer-2-0123456789abcdef', agent_type: 'engineer-2' };
+  const who = { session_id: '99999991-aaaa-4bbb-8ccc-000000000009', agent_id: 'aengineer-ben-0123456789abcdef', agent_type: 'engineer-ben' };
   // three-terminal lead: its subagent is still held by the lead's write gate
   denied(handle({ hook_event_name: 'PreToolUse', tool_name: 'Edit', cwd: repo, tool_input: { file_path: path.join(repo, 'a.js'), old_string: 'a', new_string: 'b' }, ...who }, env), /only in the task folder/);
 });
@@ -1834,111 +1835,111 @@ const planWith = (body) => fs.writeFileSync(path.join(tdir(), 'plan.md'), `${APP
 const spawnAs = (name, type, prompt = `Name on the team: ${name}\nrest`) => pre('Agent', lead, { name, subagent_type: type, prompt });
 
 test('staffed reads the Engineer: and QA: lines of plan.md', () => {
-  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-2 (new, engineer is busy)\r\nQA: qa-2\n## Change 1 (user, 2026-12-04)\nEngineer: engineer-4\nQA: not needed (a run)\n');
-  assert.deepEqual(staffed(tdir()), ['engineer', 'engineer-2', 'engineer-4', 'qa', 'qa-2']);
-  planWith('Engineer: engineer-22\nQA: engineer-3\nEngineer: qa-2\n  Engineer: engineer-5\nengineer-2 does part 2\n');
-  assert.deepEqual(staffed(tdir()), ['engineer', 'qa']);
-  assert.deepEqual(staffed(path.join(tdir(), 'nowhere')), ['engineer', 'qa']);
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-ben (new, engineer is busy)\r\nQA: qa-tess\n## Change 1 (user, 2026-12-04)\nEngineer: engineer-dan\nQA: not needed (a run)\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'engineer-ben', 'engineer-dan', 'qa-quinn', 'qa-tess']);
+  planWith('Engineer: engineer-22\nQA: engineer-cara\nEngineer: qa-tess\n  Engineer: engineer-emma\nengineer-ben does part 2\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'qa-quinn']);
+  assert.deepEqual(staffed(path.join(tdir(), 'nowhere')), ['engineer-alex', 'qa-quinn']);
 });
 
 test('the spawn gate takes a numbered teammate only when the plan names it', () => {
   teamFile([]);
   planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n');
-  denied(spawnAs('engineer-2', 'crew:engineer'), /plan\.md names no engineer-2/);
-  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-2\nQA: qa-2\n');
-  assert.equal(spawnAs('engineer-2', 'crew:engineer'), '');
-  assert.equal(spawnAs('qa-2', 'crew:qa'), '');
-  denied(spawnAs('engineer-2', 'crew:qa'), /pairs name "engineer-2"/);
-  denied(spawnAs('engineer-2', 'crew:engineer', 'no name line'), /Name on the team: engineer-2/);
-  denied(spawnAs('engineer-2', 'crew:engineer', 'Name on the team: engineer-22'), /Name on the team: engineer-2/);
-  denied(spawnAs('engineer-6', 'crew:engineer'), /at most 5 engineers and 2 QA/);
-  denied(spawnAs('qa-3', 'crew:qa'), /at most 5 engineers and 2 QA/);
-  // the plain names still need no name line
-  assert.equal(spawn('engineer', 'crew:engineer'), '');
+  denied(spawnAs('engineer-ben', 'crew:engineer'), /plan\.md names no engineer-ben/);
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-tess\n');
+  assert.equal(spawnAs('engineer-ben', 'crew:engineer'), '');
+  assert.equal(spawnAs('qa-tess', 'crew:qa'), '');
+  denied(spawnAs('engineer-ben', 'crew:qa'), /pairs name "engineer-ben"/);
+  denied(spawnAs('engineer-ben', 'crew:engineer', 'no name line'), /Name on the team: engineer-ben/);
+  denied(spawnAs('engineer-ben', 'crew:engineer', 'Name on the team: engineer-22'), /Name on the team: engineer-ben/);
+  denied(spawnAs('engineer-6', 'crew:engineer'), /pairs name "engineer-6"/);
+  denied(spawnAs('qa-3', 'crew:qa'), /pairs name "qa-3"/);
+  // the first pair needs no line in the plan
+  assert.equal(spawn('engineer-alex', 'crew:engineer'), '');
 });
 
 test('a numbered teammate already on the team is not spawned twice', () => {
-  planWith('## Part 2: b\nEngineer: engineer-2\nQA: qa\n');
-  teamFile(['engineer', 'engineer-2']);
-  denied(spawnAs('engineer-2', 'crew:engineer'), /already on the team[\s\S]*TaskStop with task_id "engineer-2"/);
+  planWith('## Part 2: b\nEngineer: engineer-ben\nQA: qa\n');
+  teamFile(['engineer-alex', 'engineer-ben']);
+  denied(spawnAs('engineer-ben', 'crew:engineer'), /already on the team[\s\S]*TaskStop with task_id "engineer-ben"/);
   teamFile([]);
 });
 
 test('the team note carries the rule for a numbered teammate and stays under the cap', () => {
   const note = ctx(tprompt('/crew tango')).additionalContext;
-  assert.match(note, /engineer-2 to engineer-5, qa-2/);
+  assert.match(note, /engineer-ben, engineer-cara, engineer-dan, engineer-emma, qa-tess/);
   assert.match(note, /Name on the team: <name>/);
   assert.ok(note.length < 9800, `${note.length}`);
 });
 
 test('the lead addresses a numbered teammate by its name, when it is on the team', () => {
-  teamFile(['engineer', 'engineer-2', 'qa']);
-  assert.equal(tsend(lead, 'engineer-2', tnotice('lead', 'engineer')), '');
-  denied(tsend(lead, 'qa-2', tnotice('lead', 'qa')), /qa-2 is not on the team[\s\S]*spawn/);
-  denied(tsend(lead, 'engineer-2', tnotice('lead', 'qa')), /addressed as/);
+  teamFile(['engineer-alex', 'engineer-ben', 'qa-quinn']);
+  assert.equal(tsend(lead, 'engineer-ben', tnotice('lead', 'engineer')), '');
+  denied(tsend(lead, 'qa-tess', tnotice('lead', 'qa')), /qa-tess is not on the team[\s\S]*spawn/);
+  denied(tsend(lead, 'engineer-ben', tnotice('lead', 'qa')), /addressed by its name: "qa-quinn"/);
   // after a resume there is no team file: the plain names pass as before, a numbered one is spawned first
   fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${TP.slice(0, 8)}`), { recursive: true, force: true });
-  denied(tsend(lead, 'engineer-2', tnotice('lead', 'engineer')), /engineer-2 is not on the team[\s\S]*spawn/);
-  assert.equal(tsend(lead, 'engineer', tnotice('lead', 'engineer')), '');
+  denied(tsend(lead, 'engineer-ben', tnotice('lead', 'engineer')), /engineer-ben is not on the team[\s\S]*spawn/);
+  assert.equal(tsend(lead, 'engineer-alex', tnotice('lead', 'engineer')), '');
 });
 
 test('a teammate sends to team-lead or to a name of the other role', () => {
-  for (const who of [mateSplit('engineer'), mateInAs('engineer-2')]) {
-    assert.equal(tsend(who, 'qa-2', tnotice('engineer', 'qa')), '');
+  for (const who of [mateSplit('engineer'), mateInAs('engineer-ben')]) {
+    assert.equal(tsend(who, 'qa-tess', tnotice('engineer', 'qa')), '');
     assert.equal(tsend(who, 'team-lead', tnotice('engineer', 'lead')), '');
-    denied(tsend(who, 'engineer-2', tnotice('engineer', 'engineer')), /not to yourself[\s\S]*team-lead/);
+    denied(tsend(who, 'engineer-ben', tnotice('engineer', 'engineer')), /not to yourself[\s\S]*team-lead/);
     denied(tsend(who, 'qa-3', tnotice('engineer', 'qa')), /addressed as/);
   }
-  assert.equal(tsend(mateInAs('qa-2'), 'engineer-3', tnotice('qa', 'engineer')), '');
-  // the two QA work on one run: qa-2 hands its tests to qa; nobody sends a notice to itself
-  assert.equal(tsend(mateInAs('qa-2'), 'qa', tnotice('qa', 'qa')), '');
-  assert.equal(tsend(mateSplit('qa'), 'qa-2', tnotice('qa', 'qa')), '');
-  denied(tsend(mateInAs('qa-2'), 'qa-2', tnotice('qa', 'qa')), /not to yourself/);
-  denied(tsend(mateInAs('qa'), 'engineer', tnotice('qa', 'qa')), /addressed as/);
+  assert.equal(tsend(mateInAs('qa-tess'), 'engineer-cara', tnotice('qa', 'engineer')), '');
+  // the two QA work on one run: qa-tess hands its tests to qa; nobody sends a notice to itself
+  assert.equal(tsend(mateInAs('qa-tess'), 'qa-quinn', tnotice('qa', 'qa')), '');
+  assert.equal(tsend(mateSplit('qa'), 'qa-tess', tnotice('qa', 'qa')), '');
+  denied(tsend(mateInAs('qa-tess'), 'qa-tess', tnotice('qa', 'qa')), /not to yourself/);
+  denied(tsend(mateInAs('qa-quinn'), 'engineer-alex', tnotice('qa', 'qa')), /addressed as "qa-quinn"/);
   // a plain message between teammates of one team is never another task's
-  assert.equal(tsend(mateInAs('qa-2'), 'engineer-3', 'which file do you mean?'), '');
+  assert.equal(tsend(mateInAs('qa-tess'), 'engineer-cara', 'which file do you mean?'), '');
 });
 
 test('the standup asks every teammate on the team, each with its own file', () => {
-  teamFile(['engineer', 'engineer-3', 'qa-2']);
+  teamFile(['engineer-alex', 'engineer-cara', 'qa-tess']);
   const note = ctx(tprompt('/crew:standup')).additionalContext;
-  assert.match(note, /engineer-3: address "engineer-3"[\s\S]*to=engineer\nfile: .*standup-engineer-3\.md/);
-  assert.match(note, /qa-2: address "qa-2"[\s\S]*to=qa\nfile: .*standup-qa-2\.md/);
-  assert.match(note, /qa: not spawned/);
-  assert.doesNotMatch(note, /engineer-2/);
-  // the ready-made notice for engineer-3 passes the lead's own notice check
+  assert.match(note, /engineer-cara: address "engineer-cara"[\s\S]*to=engineer\nfile: .*standup-engineer-cara\.md/);
+  assert.match(note, /qa-tess: address "qa-tess"[\s\S]*to=qa\nfile: .*standup-qa-tess\.md/);
+  assert.match(note, /qa-quinn: not spawned/);
+  assert.doesNotMatch(note, /engineer-ben/);
+  // the ready-made notice for engineer-cara passes the lead's own notice check
   const lines = note.split('\n');
-  const at = lines.findIndex((l) => l.endsWith('standup-engineer-3.md') && l.startsWith('file: '));
-  assert.equal(tsend(lead, 'engineer-3', lines.slice(at - 1, at + 2).join('\n')), '');
+  const at = lines.findIndex((l) => l.endsWith('standup-engineer-cara.md') && l.startsWith('file: '));
+  assert.equal(tsend(lead, 'engineer-cara', lines.slice(at - 1, at + 2).join('\n')), '');
   teamFile([]);
 });
 
 const { stage } = require('./continue.js');
-const PARTS = '## Part 1: a\nEngineer: engineer\nQA: qa\nFiles: a.js\n## Part 2: b\nEngineer: engineer-2\nQA: qa-2\nFiles: b.js\n';
+const PARTS = '## Part 1: a\nEngineer: engineer\nQA: qa\nFiles: a.js\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-tess\nFiles: b.js\n';
 const DONE = 'x\n## Review 1 by lead\nVerdict: approved\n## Implementation done\n';
 
 test('stage reads every staffed engineer checklist', () => {
   task('par1', { 'plan.md': APPROVED + PARTS, 'impl-checklist.md': DONE });
   const s = stage(rdir('par1'));
-  assert.match(s.text, /impl-checklist approved, implementation done; no impl-checklist-engineer-2\.md/);
-  assert.deepEqual(s.busy, ['engineer-2']);
+  assert.match(s.text, /impl-checklist approved, implementation done; no impl-checklist-engineer-ben\.md/);
+  assert.deepEqual(s.busy, ['engineer-ben']);
   assert.equal(s.passed, false);
-  fs.writeFileSync(path.join(rdir('par1'), 'impl-checklist-engineer-2.md'), 'steps\n');
-  assert.match(stage(rdir('par1')).text, /implementation done; impl-checklist-engineer-2 not reviewed; no test-checklist/);
+  fs.writeFileSync(path.join(rdir('par1'), 'impl-checklist-engineer-ben.md'), 'steps\n');
+  assert.match(stage(rdir('par1')).text, /implementation done; impl-checklist-engineer-ben not reviewed; no test-checklist/);
 });
 
 test('a change is looked up in its own engineer checklist, and a change-only engineer is never waited on for "Implementation done"', () => {
   task('par2', {
-    'plan.md': `${APPROVED}## Change 1 (user, 2026-12-04)\nEngineer: engineer-3\nQA: qa\nwhat\n`,
+    'plan.md': `${APPROVED}## Change 1 (user, 2026-12-04)\nEngineer: engineer-cara\nQA: qa\nwhat\n`,
     'impl-checklist.md': DONE,
-    'impl-checklist-engineer-3.md': '## Change 1\n- [x] step\n## Review 1 by lead (Change 1)\nVerdict: approved\n',
+    'impl-checklist-engineer-cara.md': '## Change 1\n- [x] step\n## Review 1 by lead (Change 1)\nVerdict: approved\n',
     'qa-report.md': 'Verdict: pass\n',
   });
   let s = stage(rdir('par2'));
   assert.match(s.text, /change 1 open: steps approved/);
-  assert.doesNotMatch(s.text, /impl-checklist-engineer-3/);
-  assert.deepEqual(s.busy, ['engineer-3']);
-  fs.appendFileSync(path.join(rdir('par2'), 'impl-checklist-engineer-3.md'), '## Change 1 done\nran\n');
+  assert.doesNotMatch(s.text, /impl-checklist-engineer-cara/);
+  assert.deepEqual(s.busy, ['engineer-cara']);
+  fs.appendFileSync(path.join(rdir('par2'), 'impl-checklist-engineer-cara.md'), '## Change 1 done\nran\n');
   fs.appendFileSync(path.join(rdir('par2'), 'qa-report.md'), 'Change 1: pass\n');
   s = stage(rdir('par2'));
   assert.deepEqual(s.busy, []);
@@ -1949,32 +1950,32 @@ test('a plan with no parts reads exactly as before', () => {
   task('par3', { 'plan.md': APPROVED, 'impl-checklist.md': 'x\n' });
   const s = stage(rdir('par3'));
   assert.equal(s.text, 'start approved; impl-checklist not reviewed; no test-checklist.md; no qa-report.md');
-  assert.deepEqual(s.busy, ['engineer']);
+  assert.deepEqual(s.busy, ['engineer-alex']);
 });
 
 test('continue names every staffed teammate, and brings back only engineers with open work', () => {
   task('par4', {
-    'plan.md': APPROVED + PARTS + '## Part 3: c\nEngineer: engineer-3\nQA: qa\nFiles: c.js\n',
-    'impl-checklist-engineer-3.md': DONE,
+    'plan.md': APPROVED + PARTS + '## Part 3: c\nEngineer: engineer-cara\nQA: qa\nFiles: c.js\n',
+    'impl-checklist-engineer-cara.md': DONE,
   });
   const note = rnote('/crew:continue par4', '99999994-aaaa-4bbb-8ccc-000000000009');
-  assert.match(note, /engineer: not on the team\./);
-  assert.match(note, /engineer-2: not on the team, work open\. Spawn it/);
-  assert.match(note, /engineer-3: not on the team, all its work done\. Do not spawn it until something comes back to it/);
-  assert.match(note, /qa-2: not on the team\./);
+  assert.match(note, /engineer-alex: not on the team\./);
+  assert.match(note, /engineer-ben: not on the team, work open\. Spawn it/);
+  assert.match(note, /engineer-cara: not on the team, all its work done\. Do not spawn it until something comes back to it/);
+  assert.match(note, /qa-tess: not on the team\./);
   assert.match(note, /Name on the team: <name>/);
   assert.ok(note.length < 10000, `${note.length}`);
   // a task with one engineer and one QA is told nothing about numbered teammates
   const plain = rnote('/crew:continue par3', '99999995-aaaa-4bbb-8ccc-000000000009');
-  assert.doesNotMatch(plain.slice(plain.indexOf('CREW CONTINUE')), /engineer-2|work open|numbered/);
+  assert.doesNotMatch(plain.slice(plain.indexOf('CREW CONTINUE')), /engineer-ben|work open|numbered/);
 });
 
 test('the rules, the role texts and the agent definitions carry the parallel team', () => {
   const rules = readPlugin('RULES.md');
   assert.ok(rules.includes('\n## More than one engineer or QA\n'));
   const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
-  for (const phrase of ['`engineer-2`', '`qa-2`', '## Part <n>: <title>', 'Engineer: <name>', 'Files:', 'impl-checklist-engineer-<k>.md',
-    'test-checklist-qa-2.md', 'Name on the team: <name>', 'at most 5', 'at rest', 'Only `qa` runs', 'Wait, or a new engineer', 'tells the user'])
+  for (const phrase of ['`engineer-ben`', '`qa-tess`', '## Part <n>: <title>', 'Engineer: <name>', 'Files:', 'impl-checklist-engineer-<k>.md',
+    'test-checklist-qa-tess.md', 'Name on the team: <name>', 'at most 5', 'at rest', 'Only `qa` runs', 'Wait, or a new engineer', 'tells the user'])
     assert.ok(section.includes(phrase), phrase);
   assert.ok(!rules.includes('Changes are numbered from 1 and done in that order.'));
   assert.match(rules, /each engineer does its own changes in number order/i);
@@ -1985,30 +1986,30 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
     assert.match(readPlugin('agents', `${role}.md`), /Name on the team/);
     assert.doesNotMatch(readPlugin('agents', `${role}.md`), /Three addresses and no others/);
   }
-  assert.match(readPlugin('agents', 'qa.md'), /qa-2[\s\S]*runs nothing/);
+  assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.19.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
-  task('par5', { 'plan.md': APPROVED + PARTS, 'impl-checklist.md': DONE, 'impl-checklist-engineer-2.md': DONE, 'qa-report.md': 'Verdict: fail\n' });
-  assert.deepEqual(stage(rdir('par5')).busy, ['engineer', 'engineer-2']);
-  assert.match(rnote('/crew:continue par5', '99999997-aaaa-4bbb-8ccc-000000000009'), /engineer-2: not on the team, work open\. Spawn it/);
+  task('par5', { 'plan.md': APPROVED + PARTS, 'impl-checklist.md': DONE, 'impl-checklist-engineer-ben.md': DONE, 'qa-report.md': 'Verdict: fail\n' });
+  assert.deepEqual(stage(rdir('par5')).busy, ['engineer-alex', 'engineer-ben']);
+  assert.match(rnote('/crew:continue par5', '99999997-aaaa-4bbb-8ccc-000000000009'), /engineer-ben: not on the team, work open\. Spawn it/);
   fs.writeFileSync(path.join(rdir('par5'), 'qa-report.md'), 'Verdict: pass\n');
   assert.deepEqual(stage(rdir('par5')).busy, []);
   // a change that is done but not passed by QA can still come back to its engineer
-  fs.appendFileSync(path.join(rdir('par5'), 'plan.md'), '## Change 1 (user, 2026-12-04)\nEngineer: engineer-2\nQA: qa\nwhat\n');
-  fs.appendFileSync(path.join(rdir('par5'), 'impl-checklist-engineer-2.md'), '## Change 1\n## Change 1 done\n');
+  fs.appendFileSync(path.join(rdir('par5'), 'plan.md'), '## Change 1 (user, 2026-12-04)\nEngineer: engineer-ben\nQA: qa\nwhat\n');
+  fs.appendFileSync(path.join(rdir('par5'), 'impl-checklist-engineer-ben.md'), '## Change 1\n## Change 1 done\n');
   const s = stage(rdir('par5'));
   assert.match(s.text, /change 1 open: done, QA not passed/);
-  assert.deepEqual(s.busy, ['engineer-2']);
+  assert.deepEqual(s.busy, ['engineer-ben']);
 });
 
 test('before the start is approved the continue note tells nobody to be spawned', () => {
   task('par6', { 'plan.md': APPROVED.replace('approved by the user', 'not approved') + PARTS });
   const note = rnote('/crew:continue par6', '99999998-aaaa-4bbb-8ccc-000000000009');
-  assert.match(note, /engineer-2: not on the team\./);
+  assert.match(note, /engineer-ben: not on the team\./);
   assert.doesNotMatch(note, /Spawn it/);
   assert.match(note, /The start is not approved: spawn nobody/);
 });
@@ -2073,4 +2074,128 @@ test('an old sessions.md line still gives the lead its address', () => {
 
 test('a new notice names the lead, not the old role', () => {
   denied(send('pe:alpha [aaa111]', notice('alpha', 'engineer', OLD_ROLE)), /Roles: lead, engineer, qa/);
+});
+
+// --- human names: engineer-alex … engineer-emma, qa-quinn, qa-tess ---
+
+const { fileKey } = require('./role-hook.js');
+const teamNote = () => JSON.parse(handle(ss('compact', TP), tenv)).hookSpecificOutput.additionalContext;
+
+test('nameRole knows the seat names and the old numbered ones, and no near miss', () => {
+  assert.equal(nameRole('engineer-alex'), 'engineer');
+  assert.equal(nameRole('engineer-emma'), 'engineer');
+  assert.equal(nameRole('qa-tess'), 'qa');
+  assert.equal(nameRole('engineer-2'), 'engineer');
+  assert.equal(nameRole('qa-2'), 'qa');
+  for (const no of ['engineer', 'qa', 'engineer-al', 'engineer-alexa', 'qa-alex', 'engineer-quinn', 'engineer-6', 'team-lead']) assert.equal(nameRole(no), null, no);
+});
+
+test('the first engineer and QA keep the plain files; every other name has its own', () => {
+  assert.equal(fileKey('engineer-alex'), 'engineer');
+  assert.equal(fileKey('qa-quinn'), 'qa');
+  assert.equal(fileKey('engineer-ben'), 'engineer-ben');
+  assert.equal(fileKey('qa-tess'), 'qa-tess');
+  assert.equal(fileKey('engineer-2'), 'engineer-2');
+});
+
+test('staffed: the first pair always, another name only from a line of plan.md', () => {
+  assert.deepEqual(staffed(path.join(tdir(), 'nowhere')), ['engineer-alex', 'qa-quinn']);
+  planWith('## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\n## Part 2: b\nEngineer: engineer-ben (free)\nQA: qa-tess\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'engineer-ben', 'qa-quinn', 'qa-tess']);
+  // an old plan: the plain names mean the first pair, a numbered name stays itself
+  planWith('## Part 1: a\nEngineer: engineer\nQA: qa\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'qa-quinn']);
+  planWith('## Part 1: a\nEngineer: engineer\n## Part 2: b\nEngineer: engineer-2\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'engineer-2', 'qa-quinn']);
+  planWith('QA: engineer-ben\nEngineer: qa-tess\nEngineer: engineer-alexa\n  Engineer: engineer-cara\n');
+  assert.deepEqual(staffed(tdir()), ['engineer-alex', 'qa-quinn']);
+});
+
+test('the team note spawns the first pair under their names, each with its name line', () => {
+  const note = teamNote();
+  assert.ok(note.includes('name "engineer-alex", subagent_type "crew:engineer"'), note);
+  assert.ok(note.includes('name "qa-quinn", subagent_type "crew:qa"'), note);
+  assert.ok(note.includes('Name on the team: engineer-alex\n') && note.includes('Name on the team: qa-quinn\n'), note);
+  for (const name of ['engineer-ben', 'engineer-cara', 'engineer-dan', 'engineer-emma', 'qa-tess']) assert.ok(note.includes(name), name);
+  assert.ok(!/engineer-[2-5]|qa-2/.test(note), 'no old numbered name');
+});
+
+test('the spawn gate knows the names', () => {
+  teamFile([]);
+  planWith('## Part 1: a\n');
+  assert.equal(spawnAs('engineer-alex', 'crew:engineer'), '');
+  assert.equal(spawnAs('qa-quinn', 'crew:qa'), '');
+  denied(spawnAs('engineer-alex', 'crew:engineer', 'no name line'), /Name on the team: engineer-alex/);
+  // the plain names are no teammate names any more
+  denied(spawnAs('engineer', 'crew:engineer'), /engineer-alex/);
+  denied(spawnAs('qa', 'crew:qa'), /qa-quinn/);
+  denied(spawnAs('qa-quinn', 'crew:engineer'), /pairs name "qa-quinn"/);
+  denied(spawnAs('engineer-ben', 'crew:engineer'), /plan\.md names no engineer-ben/);
+  planWith('## Part 1: a\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-tess\n');
+  assert.equal(spawnAs('engineer-ben', 'crew:engineer'), '');
+  assert.equal(spawnAs('qa-tess', 'crew:qa'), '');
+  denied(spawnAs('engineer-ben', 'crew:engineer', 'Name on the team: engineer-alex'), /Name on the team: engineer-ben/);
+  // an ordinary subagent with a similar name is left alone
+  assert.equal(pre('Agent', lead, { name: 'engineer-helper', subagent_type: 'general-purpose', prompt: 'x' }), '');
+});
+
+test('the lead addresses a teammate by its name', () => {
+  teamFile(['engineer-alex', 'qa-quinn']);
+  assert.equal(tsend(lead, 'engineer-alex', tnotice('lead', 'engineer')), '');
+  assert.equal(tsend(lead, 'qa-quinn', tnotice('lead', 'qa')), '');
+  denied(tsend(lead, 'engineer', tnotice('lead', 'engineer')), /engineer-alex/);
+  denied(tsend(lead, 'qa-quinn', tnotice('lead', 'engineer')), /engineer-alex/);
+  denied(tsend(lead, 'engineer-ben', tnotice('lead', 'engineer')), /engineer-ben is not on the team/);
+});
+
+test('a teammate addresses the others by name', () => {
+  assert.equal(tsend(mateInAs('engineer-ben'), 'qa-quinn', tnotice('engineer', 'qa')), '');
+  assert.equal(tsend(mateInAs('qa-tess'), 'qa-quinn', tnotice('qa', 'qa')), '');
+  assert.equal(tsend(mateSplit('engineer'), 'team-lead', tnotice('engineer', 'lead')), '');
+  denied(tsend(mateSplit('engineer'), 'qa', tnotice('engineer', 'qa')), /qa-quinn/);
+  denied(tsend(mateInAs('engineer-alex'), 'engineer-ben', tnotice('engineer', 'engineer')), /team-lead/);
+});
+
+test('the question file follows the name: plain for the first pair', () => {
+  denied(pre('AskUserQuestion', mateInAs('engineer-alex'), { questions: [] }), /questions-engineer\.md/);
+  denied(pre('AskUserQuestion', mateInAs('qa-quinn'), { questions: [] }), /questions-qa\.md/);
+  denied(pre('AskUserQuestion', mateInAs('engineer-ben'), { questions: [] }), /questions-engineer-ben\.md/);
+  // in its own pane the hook cannot know the name: the text gives both cases
+  denied(pre('AskUserQuestion', mateSplit('engineer'), { questions: [] }), /questions-engineer\.md .*unless you are engineer-alex/);
+  denied(pre('AskUserQuestion', mateSplit('qa'), { questions: [] }), /questions-qa\.md .*unless you are qa-quinn/);
+});
+
+test('the standup asks each name, with the plain file for the first pair', () => {
+  teamFile(['engineer-alex', 'engineer-ben']);
+  const note = ctx(tprompt('/crew:standup')).additionalContext;
+  assert.ok(note.includes(`engineer-alex: address "engineer-alex".`), note);
+  assert.ok(note.includes(`file: ${path.join(tdir(), 'standup-engineer.md')}`), note);
+  assert.ok(note.includes(`file: ${path.join(tdir(), 'standup-engineer-ben.md')}`), note);
+  assert.ok(note.includes('qa-quinn: not spawned'), note);
+  assert.ok(!note.includes('qa-tess') && !note.includes('engineer-cara'), 'a name that is not on the team is left out');
+});
+
+test('continue: an old one-engineer task comes back under the new names, on its plain files', () => {
+  const { stage, block } = require('./continue.js');
+  task('oldsolo', { 'plan.md': `${APPROVED}the plan\n`, 'impl-checklist.md': '- [ ] one\n## Review 1 by lead\nVerdict: approved\n' });
+  const s = stage(rdir('oldsolo'));
+  assert.deepEqual(s.busy, ['engineer-alex']);
+  assert.match(s.text, /impl-checklist approved/);
+  assert.ok(!s.text.includes('engineer-alex'), s.text);
+  const note = block('oldsolo', rdir('oldsolo'), R2, tenv);
+  assert.ok(note.includes('engineer-alex: not on the team.') && note.includes('qa-quinn: not on the team.'), note);
+});
+
+test('continue: each engineer has its checklist, the first one the plain file', () => {
+  const { stage, block } = require('./continue.js');
+  const parts = '## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\nFiles: a.js\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-quinn\nFiles: b.js\n';
+  task('duo20', { 'plan.md': `${APPROVED}${parts}`, 'impl-checklist.md': DONE, 'impl-checklist-engineer-ben.md': 'x\n## Review 1 by lead\nVerdict: approved\n' });
+  assert.deepEqual(stage(rdir('duo20')).busy, ['engineer-ben']);
+  const note = block('duo20', rdir('duo20'), R2, tenv);
+  assert.ok(note.includes('engineer-ben: not on the team, work open. Spawn it.'), note);
+  assert.ok(note.includes('Name on the team: <name>'), note);
+  // an old plan keeps its numbered engineer and that engineer's file
+  task('duo19', { 'plan.md': `${APPROVED}## Part 1: a\nEngineer: engineer\n## Part 2: b\nEngineer: engineer-2\n`, 'impl-checklist.md': DONE, 'impl-checklist-engineer-2.md': 'x\n' });
+  assert.deepEqual(stage(rdir('duo19')).busy, ['engineer-2']);
+  assert.match(stage(rdir('duo19')).text, /impl-checklist-engineer-2 not reviewed/);
 });

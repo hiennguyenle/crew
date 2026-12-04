@@ -5,14 +5,14 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskDir, statePath, readState, teamMembers, nameRole, staffed } = require('./role-hook.js');
+const { TASK_RE, taskDir, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
-const checklist = (name) => (name === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
-const ENGINEER_LINE = /^Engineer:[ \t]*([a-z]+(?:-\d+)?)(?![\w-])/m;
+const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
+const ENGINEER_LINE = /^Engineer:[ \t]*([a-z]+(?:-[a-z0-9]+)?)(?![\w-])/m;
 const engineerOf = (section) => {
   const m = ENGINEER_LINE.exec(section);
-  return m && nameRole(m[1]) === 'engineer' ? m[1] : 'engineer';
+  return m && nameRole(m[1]) === 'engineer' ? m[1] : TEAM_NAME.engineer;
 };
 const LIST_MAX = 20;
 
@@ -48,7 +48,7 @@ function stage(dir) {
   const impl = engineers.map((name) => lists[name]).filter((text) => text !== null).join('\n');
   // Who owns a part. A plan with no parts is one engineer's.
   const parts = [...(plan || '').matchAll(/^## Part \d+\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map(([, body]) => engineerOf(body));
-  const owners = engineers.filter((name) => (parts.length ? parts.includes(name) : name === 'engineer'));
+  const owners = engineers.filter((name) => (parts.length ? parts.includes(name) : name === TEAM_NAME.engineer));
   const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(text);
   const busy = new Set(owners.filter((name) => !built(lists[name])));
   const tests = read(dir, 'test-checklist.md');
@@ -160,8 +160,8 @@ function block(task, dir, sessionId, env) {
     `Where the files stand: ${text}.`,
     ...names.map((name) => {
       if (members.includes(name)) return `${name}: on the team. Do not spawn it again.`;
-      // A numbered engineer whose parts and changes are done is not brought back for nothing: it is an Opus session.
-      if (nameRole(name) !== 'engineer' || name === 'engineer' || !approved) return `${name}: not on the team.`;
+      // An engineer beyond the first whose parts and changes are done is not brought back for nothing: it is an Opus session.
+      if (nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || !approved) return `${name}: not on the team.`;
       return busy.includes(name)
         ? `${name}: not on the team, work open. Spawn it.`
         : `${name}: not on the team, all its work done. Do not spawn it until something comes back to it.`;
@@ -174,8 +174,8 @@ function block(task, dir, sessionId, env) {
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
         (numbered
-          ? ` A numbered teammate is spawned as the team note says (its name, and the prompt line "Name on the team: <name>"); ` +
-            `of the numbered engineers, only those marked "work open".`
+          ? ` Another teammate is spawned as the team note says (its name, also in the prompt line "Name on the team: <name>"); ` +
+            `of the other engineers, only those marked "work open".`
           : '')
       : `The start is not approved: spawn nobody, and carry on with the plan and the user as your role text says.`,
   ].join('\n');

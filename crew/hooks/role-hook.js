@@ -35,13 +35,24 @@ const noTask = (form) =>
   `No valid task name was given. Do not take the role. Ask the user to rerun the command as ` +
   `${form}, where the task name uses only letters, digits, dot, dash and underscore.`;
 const NO_TASK = noTask('/crew:<role> <task>');
-// Team mode: the two roles the lead spawns, and the name each role is addressed by.
+// Team mode: the two roles the lead spawns.
 const TEAMMATES = ['engineer', 'qa'];
-const TEAM_NAME = { lead: 'team-lead', engineer: 'engineer', qa: 'qa' };
-// A team has up to five engineers and two QA: engineer, engineer-2 … engineer-5, qa, qa-2.
-// The role of such a name, or null for any other.
-const nameRole = (name) => (/^(?:(engineer)(?:-[2-5])?|(qa)(?:-2)?)$/.exec(typeof name === 'string' ? name : '') || []).slice(1).find(Boolean) || null;
-const TEAM_ORDER = ['engineer', 'engineer-2', 'engineer-3', 'engineer-4', 'engineer-5', 'qa', 'qa-2'];
+// A team has up to five engineers and two QA, each under a fixed name. The first of each role is on every team.
+const SEATS = {
+  engineer: ['engineer-alex', 'engineer-ben', 'engineer-cara', 'engineer-dan', 'engineer-emma'],
+  qa: ['qa-quinn', 'qa-tess'],
+};
+// The names of 0.19.0, still valid where a plan of that time gives them.
+const NUMBERED = { engineer: ['engineer-2', 'engineer-3', 'engineer-4', 'engineer-5'], qa: ['qa-2'] };
+const TEAM_ORDER = TEAMMATES.flatMap((role) => [...SEATS[role], ...NUMBERED[role]]);
+// The name each role is addressed by: Claude Code's own for the lead, the first seat for the others.
+const TEAM_NAME = { lead: 'team-lead', engineer: SEATS.engineer[0], qa: SEATS.qa[0] };
+// The role of a teammate's name, or null for any other name (the bare "engineer" and "qa" included).
+const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) || NUMBERED[role].includes(name)) || null;
+// What a teammate's files are named after: the first engineer and QA keep the plain files
+// (impl-checklist.md, questions-engineer.md), so a task from before the names carries on unchanged.
+const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
+const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue'];
 
@@ -86,16 +97,16 @@ function teamMembers(sessionId, env) {
   }
 }
 
-// The teammates a task's plan staffs. engineer and qa are on every team; a numbered one only
-// when a line of plan.md names it: "Engineer: engineer-2" in a part or a plan change, "QA: qa-2".
+// The teammates a task's plan staffs. The first engineer and QA are on every team; another one only
+// when a line of plan.md names it: "Engineer: engineer-ben" in a part or a plan change, "QA: qa-tess".
 // The team file is gone after a resume, so the plan is the only record of the team.
 function staffed(dir) {
   let plan = '';
   try {
     plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
   } catch {}
-  const named = new Set(['engineer', 'qa']);
-  for (const [, label, name] of plan.matchAll(/^(Engineer|QA):[ \t]*([a-z]+(?:-\d+)?)(?![\w-])/gm)) {
+  const named = new Set([TEAM_NAME.engineer, TEAM_NAME.qa]);
+  for (const [, label, name] of plan.matchAll(/^(Engineer|QA):[ \t]*([a-z]+(?:-[a-z0-9]+)?)(?![\w-])/gm)) {
     if (nameRole(name) === (label === 'QA' ? 'qa' : 'engineer')) named.add(name);
   }
   return TEAM_ORDER.filter((name) => named.has(name));
@@ -190,7 +201,7 @@ function folderNote(dir, sessionId, team) {
     `checklists and qa-report.md for this task. Use this exact path wherever the role text and ` +
     `the rules say "the task folder".\n` +
     `Session id: ${sessionId}\n` +
-    `This is Claude Code's own id for this session, the one /usage shows on its Status tab. It ` +
+    `This is Claude Code's own id for this session${team ? '' : ', the one /usage shows on its Status tab'}. It ` +
     `stays the same after resume and compaction.` +
     (team ? '' : ` End your line in sessions.md with exactly: session ${sessionId}`)
   );
@@ -200,8 +211,9 @@ function folderNote(dir, sessionId, team) {
 // requests ready-made, so no name, type or path is built by hand.
 function teamBlock({ task, dir }) {
   const request = (role) =>
-    `${role}: name "${role}", subagent_type "crew:${role}", prompt:\n` +
-    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}, a teammate on the lead's team.\n` +
+    `${role}: name "${TEAM_NAME[role]}", subagent_type "crew:${role}", prompt:\n` +
+    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
+    `  Name on the team: ${TEAM_NAME[role]}\n` +
     `  Task folder: ${dir}\n` +
     `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
@@ -209,15 +221,15 @@ function teamBlock({ task, dir }) {
   return (
     `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
-    `addressed as "engineer" and "qa". There is no sessions.md and no Joining.\n` +
+    `addressed as "${TEAM_NAME.engineer}" and "${TEAM_NAME.qa}". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
     `session is out of plan mode. Then spawn each role once with the Agent tool, with exactly this ` +
     `name, subagent_type and prompt:\n` +
     TEAMMATES.map(request).join('\n') +
-    `\nA numbered teammate (engineer-2 to engineer-5, qa-2), only when plan.md names it: the same request ` +
-    `under that name, plus the prompt line: Name on the team: <name>`
+    `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
+    `under its name, with that name in the line: Name on the team: <name>`
   );
 }
 
@@ -486,7 +498,7 @@ function standupNote(sessionId, argText, env) {
   const file = (name) => path.join(state.dir, name);
   const ask = (role, name = role) => [
     `[crew] task=${state.task} from=${state.role} to=${role}`,
-    `file: ${file(`standup-${name}.md`)}`,
+    `file: ${file(`standup-${fileKey(name)}.md`)}`,
     'ask: standup: write this file, then reply with one standup report notice',
   ];
   if (state.mode === 'team') {
@@ -498,11 +510,11 @@ function standupNote(sessionId, argText, env) {
       `Your own report: ${file(`standup-${state.role}.md`)}`,
       `Summary: ${file('standup.md')}`,
       `Your address on the team is "team-lead". Reports come back to that address.`,
-      // engineer and qa are on every team; a numbered teammate is asked only when it is on this one.
+      // The first engineer and QA are on every team; another teammate is asked only when it is on this one.
       ...TEAM_ORDER.flatMap((name) =>
         members.includes(name)
           ? [`${name}: address "${name}". Send it this notice, unchanged:`, ...ask(nameRole(name), name)]
-          : TEAMMATES.includes(name)
+          : name === TEAM_NAME[nameRole(name)]
             ? [`${name}: not spawned (not on the team). Send it nothing.`]
             : []
       ),
@@ -573,9 +585,9 @@ function onSendMessage(input, env) {
     if (!TEAMMATES.includes(target)) return deny(`${mine}, as the lead of a team. Its notices go to engineer or qa, not to=${target}.`);
     const name = typeof to === 'string' ? to.trim() : '';
     if (nameRole(name) !== target) {
-      return deny(`On a team the ${target} is addressed as "${target}", exactly that${target === 'qa' ? ' (a second QA as "qa-2")' : ' (a numbered engineer by its name, "engineer-2" to "engineer-5")'}. If it does not answer, spawn it again (Team mode, in the crew rules).`);
+      return deny(`On a team the ${target} is addressed by its name: "${TEAM_NAME[target]}", or the name plan.md gives another ${target === 'qa' ? 'QA' : 'engineer'}. If it does not answer, spawn it again (Team mode, in the crew rules).`);
     }
-    if (name !== target && !teamMembers(input.session_id, env).includes(name)) {
+    if (name !== TEAM_NAME[target] && !teamMembers(input.session_id, env).includes(name)) {
       return deny(`${name} is not on the team. If plan.md names it, spawn it first, with the request from the team note; otherwise address the ${target} the plan names.`);
     }
     return outsideFolder(message, state);
@@ -611,7 +623,7 @@ function crossTask(to, who, roster, ownDir, env, team) {
   if (!foreign) return '';
   return deny(
     `${who}. ${foreign.entry} is the ${foreign.role} of task ${foreign.task}. Tasks do not message ` +
-      `each other. Send only to ${team ? 'your team (team-lead, engineer, qa)' : `the sessions in ${path.join(ownDir, 'sessions.md')}`}, or tell the user.`
+      `each other. Send only to ${team ? `your team (team-lead, ${TEAM_NAME.engineer}, ${TEAM_NAME.qa})` : `the sessions in ${path.join(ownDir, 'sessions.md')}`}, or tell the user.`
   );
 }
 
@@ -637,12 +649,12 @@ function mateNotice(mate, to, message, known, own) {
   }
   if (!ROLES.includes(target)) return deny(`to=${target} is not a crew role. Roles: ${ROLES.join(', ')}.`);
   const name = typeof to === 'string' ? to.trim() : '';
-  // The two QA work on one run: qa-2 hands its tests to qa, and qa sends a wrong test back. Engineers never share a file.
+  // The two QA work on one run: the second hands its tests to the first, who sends a wrong test back. Engineers never share a file.
   if (target === mate && (mate !== 'qa' || name === own)) {
     return deny(`A notice goes to another role, not to yourself.${mate === 'qa' ? '' : ' What crosses two engineers goes to team-lead.'}`);
   }
   if (target === 'lead' ? name !== 'team-lead' : nameRole(name) !== target) {
-    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that${target === 'lead' ? '' : ', or by the numbered name plan.md gives it'}. If it does not answer, tell team-lead.`);
+    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that${target === 'lead' ? '' : ', or by the name plan.md gives it'}. If it does not answer, tell team-lead.`);
   }
   return known ? outsideFolder(message, known) : '';
 }
@@ -659,16 +671,13 @@ function onAgent(input, env) {
     return byType ? deny(`Only the lead spawns the engineer and QA, once each. If the ${byType} does not answer, tell team-lead.`) : '';
   }
   if (input.agent_id || !state || state.mode !== 'team') return '';
-  if (/^(engineer|qa)-\d+$/.test(String(call.name)) && !nameRole(call.name)) {
-    return deny(`A team has at most 5 engineers and 2 QA: engineer, engineer-2 to engineer-5, qa and qa-2. "${call.name}" is none of them.`);
-  }
   const byName = nameRole(call.name) ? call.name : null;
   if (!byName && !byType) return '';
   if (nameRole(byName) !== byType) {
     return deny(
-      `On this team the engineer and QA are spawned as: name "engineer", subagent_type "crew:engineer"; and ` +
-        `name "qa", subagent_type "crew:qa". This call pairs name "${call.name}" with subagent_type ` +
-        `"${call.subagent_type}". Use the spawn request from the team note, unchanged.`
+      `On this team an engineer is spawned as name "${TEAM_NAME.engineer}" (or ${SEATS.engineer.slice(1).join(', ')} when plan.md names it) ` +
+        `with subagent_type "crew:engineer", and a QA as name "${TEAM_NAME.qa}" (or ${SEATS.qa.slice(1).join(', ')}) with subagent_type "crew:qa". ` +
+        `This call pairs name "${call.name}" with subagent_type "${call.subagent_type}". Use the spawn request from the team note, unchanged.`
     );
   }
   let plan = '';
@@ -686,18 +695,17 @@ function onAgent(input, env) {
   if (input.permission_mode === 'plan') {
     return deny(`This session is in plan mode, and a teammate spawned now would start in plan mode and could not work. Leave plan mode first, then spawn the ${byName}.`);
   }
-  // A numbered teammate is one the plan names: nobody the user did not approve with the plan, and it must know its name.
-  if (!TEAMMATES.includes(byName)) {
-    if (!staffed(state.dir).includes(byName)) {
-      return deny(
-        `plan.md names no ${byName}. A numbered teammate is spawned only when a part or a plan change in ` +
-          `${path.join(state.dir, 'plan.md')} carries the line "${byType === 'qa' ? 'QA' : 'Engineer'}: ${byName}" ("More than one engineer or QA", in the crew rules). ` +
-          `Without such a line the team is name "engineer", subagent_type "crew:engineer" and name "qa", subagent_type "crew:qa".`
-      );
-    }
-    if (!new RegExp(`^[ \\t]*Name on the team: ${byName}[ \\t]*$`, 'm').test(String(call.prompt))) {
-      return deny(`The prompt of ${byName} needs this line, so that it knows its name and its files: Name on the team: ${byName}`);
-    }
+  // Beyond the first pair a teammate is one the plan names: nobody the user did not approve with the plan.
+  if (!staffed(state.dir).includes(byName)) {
+    return deny(
+      `plan.md names no ${byName}. Beyond the first engineer and QA a teammate is spawned only when a part or a plan change in ` +
+        `${path.join(state.dir, 'plan.md')} carries the line "${byType === 'qa' ? 'QA' : 'Engineer'}: ${byName}" ("More than one engineer or QA", in the crew rules). ` +
+        `Without such a line the team is name "${TEAM_NAME.engineer}", subagent_type "crew:engineer" and name "${TEAM_NAME.qa}", subagent_type "crew:qa".`
+    );
+  }
+  // In its own pane nothing else tells a teammate which one it is.
+  if (!new RegExp(`^[ \\t]*Name on the team: ${byName}[ \\t]*$`, 'm').test(String(call.prompt))) {
+    return deny(`The prompt of ${byName} needs this line, so that it knows its name and its files: Name on the team: ${byName}`);
   }
   if (teamMembers(input.session_id, env).includes(byName)) {
     return deny(
@@ -715,7 +723,7 @@ function onAskUser(input, env) {
   const mate = teamRole(input, state);
   if (mate) {
     const name = mateName(input, state);
-    const file = name ? path.join(state.dir, `questions-${name}.md`) : `questions-${mate}.md in the task folder (questions-<your name>.md when your name carries a number)`;
+    const file = name ? path.join(state.dir, `questions-${fileKey(name)}.md`) : `questions-${mate}.md in the task folder (questions-<your name>.md unless you are ${TEAM_NAME[mate]})`;
     return deny(
       `You are the ${mate} teammate of a crew. Only the lead asks the user. Do not put this ` +
         `question to the user, not in plain text either. If plan.md or the repo decides it, decide and carry on. ` +
@@ -766,7 +774,7 @@ function onWrite(input, env) {
       `is not the lead's to change, even when the user asks directly. Do not make the change another ` +
       `way (a shell command, a script, a subagent). Write what is wanted into plan.md (after the start: as a ` +
       `plan change, "Plan changes" in the rules) and notify the engineer` +
-      `${state.mode === 'team' ? ' ("engineer")' : ''}, who makes it.`
+      `${state.mode === 'team' ? ' (by the name plan.md gives it)' : ''}, who makes it.`
   );
 }
 
@@ -796,7 +804,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';
