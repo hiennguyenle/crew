@@ -1,24 +1,24 @@
 # crew: role commands for Claude Code sessions
 
-A Claude Code plugin that runs one task as a small team: a principal engineer who plans
-and reviews, an engineer who builds, and a QA who tests. You talk to the principal. The
+A Claude Code plugin that runs one task as a small team: a lead who plans
+and reviews, an engineer who builds, and a QA who tests. You talk to the lead. The
 roles hand work to each other.
 
 Two ways to start a task:
 
-- **One terminal:** `/crew <task>`. The session becomes the principal. Once you
+- **One terminal:** `/crew <task>`. The session becomes the lead. Once you
   approve the start, it opens the engineer and QA itself, each in its own pane. Needs
   Claude Code's agent teams, which are experimental: see [Team mode](#team-mode-one-terminal).
 - **Three terminals:** one role command in each. Needs nothing extra.
 
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
-| `/crew <task>` | Main session and team lead | The principal below, in team mode: it spawns the engineer and QA after you approve the start. | any |
-| `/crew:principal-engineer <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
+| `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. | any |
+| `/crew:lead <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
-| `/crew:standup` | none | In the principal's terminal: every role reports what is done and what is pending, and the principal gives you the summary. | any |
-| `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the principal's role on one, and spawns the engineer and QA again. | any |
+| `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
+| `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
@@ -37,7 +37,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
-- [Only the principal asks you](#only-the-principal-asks-you)
+- [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
@@ -115,22 +115,22 @@ Open three terminals in your repo, in this order, all in the same permission mod
 
 ```bash
 # 1. the main session
-claude                              # then type: /crew:principal-engineer battery-fix
+claude                              # then type: /crew:lead battery-fix
 # 2. the engineer
 claude --model claude-opus-5-5      # then type: /crew:engineer battery-fix
 # 3. QA
 claude --model claude-opus-5-5      # then type: /crew:qa battery-fix
 ```
 
-1. In the principal's terminal, say what you want built and work out the plan with it.
-2. The engineer and QA tell the principal they are here, then wait. The principal
+1. In the lead's terminal, say what you want built and work out the plan with it.
+2. The engineer and QA tell the lead they are here, then wait. The lead
    tells you who joined.
-3. When the plan is ready, the principal asks you to approve the start.
-   **Nothing starts until you approve, in the principal's terminal.**
-4. After that the sessions notify each other. You watch. Only the principal asks you
+3. When the plan is ready, the lead asks you to approve the start.
+   **Nothing starts until you approve, in the lead's terminal.**
+4. After that the sessions notify each other. You watch. Only the lead asks you
    anything: the engineer and QA follow the plan and take their questions to the
-   principal.
-5. At the end the principal reports what was built, what was tested and what is open.
+   lead.
+5. At the end the lead reports what was built, what was tested and what is open.
    Nothing is committed unless you ask.
 
 Each role command names its session `<task>-<role>` (for example
@@ -146,7 +146,7 @@ tmux new -As crew                     # a pane per role needs tmux (or iTerm2, o
 claude                                # then type: /crew battery-fix
 ```
 
-**Seeing the engineer and QA.** Where they appear depends on how the principal's
+**Seeing the engineer and QA.** Where they appear depends on how the lead's
 session was started:
 
 - **Inside tmux** (or in iTerm2 with the `it2` CLI): each opens as a pane of the same
@@ -154,26 +154,26 @@ session was started:
 - **In cmux, not inside tmux, with `teammateMode` `"tmux"`** (in the settings, or
   `claude --teammate-mode tmux`): Claude Code puts them in a tmux session of their
   own, `claude-swarm-<pid>`, which no terminal shows. The plugin opens a split to the
-  right of the principal's pane that shows them, right after the spawn. This works in
+  right of the lead's pane that shows them, right after the spawn. This works in
   a local cmux tab and in a `cmux ssh` terminal. Closing the split does not stop them.
 - **Anywhere else with `teammateMode` `"tmux"`:** same hidden tmux session; the
-  principal gives you the command that opens it in another terminal
+  lead gives you the command that opens it in another terminal
   (`tmux -L claude-swarm-<pid> attach`).
-- **Otherwise:** they run inside the principal's terminal, and Shift+Down shows them.
+- **Otherwise:** they run inside the lead's terminal, and Shift+Down shows them.
 
-1. The session becomes the principal. Say what you want built and work out the plan
+1. The session becomes the lead. Say what you want built and work out the plan
    with it. Nobody else exists yet.
-2. When the plan is ready, the principal asks you to approve the start.
-3. After you approve, the principal spawns the engineer and QA. Each opens in its own
+2. When the plan is ready, the lead asks you to approve the start.
+3. After you approve, the lead spawns the engineer and QA. Each opens in its own
    pane of the same tmux window, and the flow runs as in the three-terminal way: same
-   files, same gates, same reviews. Only the principal asks you anything.
+   files, same gates, same reviews. Only the lead asks you anything.
 
 **What it needs** (`/crew:doctor` checks all of this)
 
 - Agent teams switched on. They are experimental and off by default. With them off,
   `/crew <task>` stores nothing and points you at the doctor.
 - `teammateMode` set for panes. Without it the engineer and QA run inside the
-  principal's own terminal (in-process), which works but shows no panes.
+  lead's own terminal (in-process), which works but shows no panes.
 - tmux, or iTerm2 with the `it2` CLI, and `claude` started inside it.
 
 The doctor adds the first two to `~/.claude/settings.json` after you confirm, keeps a
@@ -191,32 +191,32 @@ stay with you; the doctor tells you when they are missing.
 **What differs from three terminals**
 
 - No `sessions.md` and no joining. The roles address each other by team name:
-  `team-lead` (the principal), `engineer`, `qa`.
-- `/crew:standup` and `/crew:cleanup` are typed in the principal's pane.
-- `/crew:continue` is typed in a session that holds no role, or in the team principal's own.
-- A session keeps the way it started. A role command in a team principal's session is
+  `team-lead` (the lead), `engineer`, `qa`.
+- `/crew:standup` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
+- A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
-- The principal is woken each time a teammate ends a turn, so it takes more turns.
+- The lead is woken each time a teammate ends a turn, so it takes more turns.
 
 **Coming back**
 
 - **After `/compact`:** the role and the team come back by themselves.
-- **After the principal's terminal was closed:** open a terminal in the repo, start
+- **After the lead's terminal was closed:** open a terminal in the repo, start
   `claude` and type `/crew:continue`. It lists the repo's tasks that QA has not passed
   and where each stands (start, checklists, implementation, QA verdict). With one
   such task, or with a name (`/crew:continue battery-fix`), the session becomes the
-  principal, reads the task files, and spawns the engineer and QA again. With several
+  lead, reads the task files, and spawns the engineer and QA again. With several
   it shows the list and you choose; each further task needs its own terminal.
   - Nobody's conversation comes back this way: all three carry on from the task
     files, and a role has lost what it had in mind in the middle of a step. To keep
-    the principal's conversation, run `claude --resume battery-fix-principal-engineer`
+    the lead's conversation, run `claude --resume battery-fix-lead`
     instead and type `/crew:continue` there: it then only brings back the engineer and
     QA.
-  - Before it spawns, the principal asks you once if another session still holds the
+  - Before it spawns, the lead asks you once if another session still holds the
     task or the task was run in three terminals. Close those first: two crews on one
     task write over each other.
   - If an old engineer or QA pane is still open, close it first.
-- **A pane was closed by hand, or a role is stuck:** tell the principal. It stops that
+- **A pane was closed by hand, or a role is stuck:** tell the lead. It stops that
   teammate and spawns it once more.
 - **The team cannot be brought back** (agent teams changed, or are off): the task is
   not lost. Open three terminals and type the three role commands for the same task.
@@ -226,16 +226,16 @@ stay with you; the doctor tells you when they are missing.
 
 | # | Step | Who | File | Your part |
 |---|---|---|---|---|
-| 1 | Plan | principal, with you | `plan.md`, first line `Start: not approved` | Describe the task, shape the plan |
+| 1 | Plan | lead, with you | `plan.md`, first line `Start: not approved` | Describe the task, shape the plan |
 | 2 | Start | you | first line becomes `Start: approved by the user` | **Approve the start** |
 | 3 | Implementation checklist | engineer | `impl-checklist.md` | — |
-| 4 | Review | principal | verdict appended to `impl-checklist.md` | Asked only after two rejections |
+| 4 | Review | lead | verdict appended to `impl-checklist.md` | Asked only after two rejections |
 | 5 | Test checklist | QA, with gaps from the engineer | `test-checklist.md` | — |
-| 6 | Review | principal | verdict appended to `test-checklist.md` | Asked only after two rejections |
+| 6 | Review | lead | verdict appended to `test-checklist.md` | Asked only after two rejections |
 | 7 | Build | engineer | product code; `## Implementation done` in `impl-checklist.md` | — |
 | 8 | Tests | QA | test code, in the repo's own test framework | — |
-| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | The principal asks you on `blocked`, or after two failed runs |
-| 10 | Close | principal | reads the report and the diff | Read the final report |
+| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | The lead asks you on `blocked`, or after two failed runs |
+| 10 | Close | lead | reads the report and the diff | Read the final report |
 
 The gates that are never skipped:
 
@@ -246,7 +246,7 @@ The gates that are never skipped:
 
 Who may touch what:
 
-- The principal writes neither product code nor tests, and does not fix what it rejects.
+- The lead writes neither product code nor tests, and does not fix what it rejects.
 - The engineer owns the product code. It may write unit tests for its own code, but
   not the tests in QA's checklist, and it never edits a QA test to make it pass.
 - QA owns the tests in its checklist and never changes product code.
@@ -255,12 +255,12 @@ Who may touch what:
 Special cases:
 
 - **QA cannot run the tests at all** (no documented command, or it is broken): QA
-  writes `Verdict: blocked`, says what it tried and tells the principal, who asks you.
+  writes `Verdict: blocked`, says what it tried and tells the lead, who asks you.
   It never reports "no
   regressions" for tests it did not run.
 - **The engineer thinks a QA test is wrong:** it writes its reason under
   `## Disputed tests` in `test-checklist.md`. QA decides against the plan. If the
-  engineer still disagrees, the principal rules, and that ruling is final.
+  engineer still disagrees, the lead rules, and that ruling is final.
 
 QA learns how to run and where to add tests from the repo itself: `CLAUDE.md`, the
 README, CI configuration and the existing tests. The better those are, the better QA is.
@@ -273,12 +273,12 @@ Outside the repo, in your home folder:
 ~/.crew/<repo>/<task>/
   sessions.md         which session holds which role, with its Claude session id
   plan.md             the task, its scope and the plan
-  impl-checklist.md   the engineer's steps and the principal's verdicts
-  test-checklist.md   QA's cases, the engineer's gaps, the principal's verdicts
+  impl-checklist.md   the engineer's steps and the lead's verdicts
+  test-checklist.md   QA's cases, the engineer's gaps, the lead's verdicts
   qa-report.md        what QA ran and the result
-  questions-<role>.md the engineer's and QA's questions, with the principal's answers
+  questions-<role>.md the engineer's and QA's questions, with the lead's answers
   standup-<role>.md   each role's report from the latest standup
-  standup.md          the principal's summary of the latest standup
+  standup.md          the lead's summary of the latest standup
 ~/.crew/<repo>/repo.txt   the path of the repo this folder belongs to
 ```
 
@@ -309,7 +309,7 @@ What this gives you:
 What to know:
 
 - The files do not travel with the repo. To keep a plan or report with the code, copy
-  it in yourself or ask the engineer: the principal cannot write into the repo.
+  it in yourself or ask the engineer: the lead cannot write into the repo.
 - **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
   session asks once for access to the folder; allow it for the session, or start the
   session with `claude --add-dir ~/.crew`.
@@ -343,7 +343,7 @@ When a task is finished and you no longer need its plan, checklists and report:
 /crew:cleanup battery-fix
 ```
 
-Type it in the principal's terminal, or in any session in the same repo that holds no
+Type it in the lead's terminal, or in any session in the same repo that holds no
 role. The engineer's and QA's terminals cannot ask you to confirm, so there the command
 deletes nothing.
 
@@ -386,58 +386,58 @@ next. If that does not appear, look at the terminal it named.
 | A role says another role cannot be reached | That terminal is closed | Reopen it (`claude --resume <task>-<role>`) or type its role command in a new terminal |
 | Nothing happens after a notice was sent | The receiving session is waiting in a dialog or a permission prompt | Answer the dialog in that terminal |
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
-| Engineer or QA says "start the principal first" | It was opened before the principal | Open the principal; it finds them in `sessions.md` |
-| Everyone has joined and nobody moves | You have not approved the start | Approve it in the principal's terminal |
-| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the principal's terminal |
+| Engineer or QA says "start the lead first" | It was opened before the lead | Open the lead; it finds them in `sessions.md` |
+| Everyone has joined and nobody moves | You have not approved the start | Approve it in the lead's terminal |
+| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the lead's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read `~/.crew/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
 
-## Only the principal asks you
+## Only the lead asks you
 
-The plan comes from the principal, so the engineer and QA follow it and do not come to
-you with questions. Every question to you appears in the principal's terminal.
+The plan comes from the lead, so the engineer and QA follow it and do not come to
+you with questions. Every question to you appears in the lead's terminal.
 
 - **The plan or the repo decides it:** the engineer or QA decides, carries on and notes
   the choice in its checklist.
 - **It does not:** the role writes the question in `questions-<role>.md` in the task
-  folder, tells the principal, and carries on with everything that does not depend on
+  folder, tells the lead, and carries on with everything that does not depend on
   the answer.
-- **The principal answers** from the plan without asking anyone when the plan decides
-  it. Only when it does not does the principal ask you, in its own terminal, and it
+- **The lead answers** from the plan without asking anyone when the plan decides
+  it. Only when it does not does the lead ask you, in its own terminal, and it
   records your decision in the plan.
 - **QA's dead ends** (tests that cannot be run, two failed runs) also go to the
-  principal, who brings them to you.
+  lead, who brings them to you.
 
 The plugin blocks the question dialog in the engineer's and QA's sessions, so this
 holds even when another skill or your own Claude settings tell every session to ask.
 
 What it does not cover: **permission prompts**. Those belong to Claude Code, each
-session shows its own, and the principal cannot approve one for another session. To
+session shows its own, and the lead cannot approve one for another session. To
 keep the engineer and QA from stopping on them, start those sessions in auto mode.
 
-An answer from the principal approves nothing: the start, the checklist verdicts and
+An answer from the lead approves nothing: the start, the checklist verdicts and
 the QA verdict stay where the flow puts them.
 
 ## Standup: where the task stands
 
-Type this in the principal's terminal at any time:
+Type this in the lead's terminal at any time:
 
 ```
 /crew:standup
 ```
 
-It works like a daily standup. Every role reports its own work, and the principal
-gives you one summary. It takes no task name: the principal holds the standup for its
+It works like a daily standup. Every role reports its own work, and the lead
+gives you one summary. It takes no task name: the lead holds the standup for its
 own task and no other.
 
-1. The principal writes its own report and asks the engineer and QA for theirs. It
+1. The lead writes its own report and asks the engineer and QA for theirs. It
    tells you at once who was asked, who has not joined and whose terminal is closed.
 2. Each role writes its report: what is **done**, what is **in progress**, what is
    **pending**, and who it is **waiting on**.
-3. When all reports are in, the principal checks them against the task files, writes
+3. When all reports are in, the lead checks them against the task files, writes
    the summary and gives it to you: where the task is in the flow, each role's
    progress, and what is needed from you.
 4. The engineer and QA get the summary too, so everyone has the same picture.
@@ -447,41 +447,41 @@ What to know:
 - **It is read-only.** A standup starts no step and approves nothing. A role whose turn
   it is lists that step as pending and does not do it because of the standup.
 - **A role that does not answer** is waiting in a dialog, a permission prompt or plan
-  mode. Look at that terminal, or tell the principal "report now": it then marks that
+  mode. Look at that terminal, or tell the lead "report now": it then marks that
   role `no report` and fills it in from the task files.
 - **Where the reports are:** `standup-<role>.md` per role and `standup.md` for the
   summary, in the task folder. Each standup replaces the previous one.
 - Typed in the engineer's or QA's terminal, the command only tells you to use the
-  principal's terminal.
+  lead's terminal.
 - Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
 
 ## Asking for more after the start
 
-The principal plans and never does the work, also when you ask it directly. Whatever
+The lead plans and never does the work, also when you ask it directly. Whatever
 you ask it for after the start ("build the profiler image and flash it", "also handle
 the empty list") becomes a plan change:
 
-1. The principal clears it with you by reading and asking. It does not build, run or
+1. The lead clears it with you by reading and asking. It does not build, run or
    edit anything to find out: if a fact needs a run, that run is the change.
 2. Once you agree it appends `## Change <n>` to `plan.md` and notifies the engineer,
    and QA unless the change only runs things (a build, a flash, a capture).
-3. The engineer writes its steps, the principal reviews them, the engineer does the
+3. The engineer writes its steps, the lead reviews them, the engineer does the
    change and writes the results under `## Change <n> done` in `impl-checklist.md`.
-4. QA tests it when files changed, and the principal reports back to you.
+4. QA tests it when files changed, and the lead reports back to you.
 
 `/crew:continue` lists a task as unfinished while a change is open.
 
-A session stays the principal after the closing report: the block on its edits and the
+A session stays the lead after the closing report: the block on its edits and the
 reminder last until you run `/clear` in it or delete the task with `/crew:cleanup`.
 For work outside the crew, use another terminal.
 
 ## More than one engineer and QA
 
 In team mode a task can have up to 5 engineers and 2 QA. You do not set the number:
-the principal works it out while it plans.
+the lead works it out while it plans.
 
-- **Sizing.** The principal splits the work into parts along file boundaries and counts
+- **Sizing.** The lead splits the work into parts along file boundaries and counts
   how many can go at the same time: no shared file, neither needs the other's result,
   and nothing shared that only one can use (a device, a port, a build folder). That is
   the number of engineers. One engineer and one QA stays the default; a second QA comes
@@ -495,7 +495,7 @@ the principal works it out while it plans.
   Files: src/export/, docs/export.md
   ```
 
-  The principal tells you the split when it asks for the start. Approving the start
+  The lead tells you the split when it asks for the start. Approving the start
   approves the team.
 - **Names and files.** `engineer`, `engineer-2` … `engineer-5`, `qa`, `qa-2`. Each
   engineer has its own checklist (`impl-checklist-engineer-2.md`) with the same gates
@@ -505,8 +505,8 @@ the principal works it out while it plans.
   edits. `qa-2` writes tests; only `qa` runs them and writes the one `qa-report.md`.
 - **Something new while an engineer is busy.** The plan change names its engineer. It
   waits for a busy engineer when it touches that engineer's open files or needs its
-  result. Otherwise a free engineer takes it, or the principal spawns a new one when
-  the change is worth a session of its own. The principal tells you who takes it and
+  result. Otherwise a free engineer takes it, or the lead spawns a new one when
+  the change is worth a session of its own. The lead tells you who takes it and
   why; it does not ask first, and you can overrule it in your next message.
 - **Coming back.** `/crew:continue` reads the team from `plan.md` and brings back only
   the engineers that still have open work.
@@ -524,7 +524,7 @@ Checked by the plugin's hook, in code:
   confirm, and never from an engineer's or QA's session.
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
-  while the principal is in plan mode, or a second time under a name that is on the team.
+  while the lead is in plan mode, or a second time under a name that is on the team.
 - Team mode: a team has at most 5 engineers and 2 QA, and a numbered teammate
   (`engineer-2`, `qa-2`) is spawned only when a part or a plan change in `plan.md`
   names it.
@@ -534,11 +534,11 @@ Checked by the plugin's hook, in code:
   under its own role, to the session its task lists for the target role, pointing at a
   file in its task folder.
 - A role session cannot send any message to a session listed for another task.
-- The principal, and any subagent of its own, cannot edit or create a file outside the
+- The lead, and any subagent of its own, cannot edit or create a file outside the
   task folder (its plan-mode plan and its memory excepted). Every message you type to
-  the principal carries a one-line reminder that it plans and hands the work on.
+  the lead carries a one-line reminder that it plans and hands the work on.
 - The engineer's and QA's sessions cannot open a question dialog to you. Only the
-  principal's can.
+  lead's can.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:
@@ -549,17 +549,17 @@ Followed by the roles from their instructions:
 - With several engineers: each staying inside the files of its own parts, and QA
   running only when every engineer is done. In its own pane a teammate looks the same
   to the plugin as every other teammate of its role, so the plugin cannot hold this.
-- The principal's estimate of the team size. The plugin holds who may be spawned,
+- The lead's estimate of the team size. The plugin holds who may be spawned,
   never whether the split was wise.
-- The principal running nothing itself. Shell commands are not blocked, because the
-  principal needs the shell to read the diff: a build, a flash or a file changed
+- The lead running nothing itself. Shell commands are not blocked, because the
+  lead needs the shell to read the diff: a build, a flash or a file changed
   through the shell is held by its instructions and the reminder only.
 
 The full rules the roles read are in `crew/RULES.md`.
 
 ## Settings and limits
 
-- **Models:** a role does not switch the model. The principal runs on whatever model
+- **Models:** a role does not switch the model. The lead runs on whatever model
   the session has. The engineer and QA warn once when their session runs a different
   model from the one they expect.
 - **Permission mode:** use the same mode for all three sessions, never plan mode.
@@ -573,7 +573,7 @@ The full rules the roles read are in `crew/RULES.md`.
   files, gates and limits win over them.
 - **No commits:** no role commits or pushes unless you ask it to.
 - **Team mode is built on an experimental feature.** Agent teams may change. Teammates
-  are not restored when the principal's session ends. In a pane, the engineer and QA
+  are not restored when the lead's session ends. In a pane, the engineer and QA
   run on the plugin's agent definition instead of Claude Code's default system prompt.
   For a teammate in its own pane the plugin checks a notice's form and address, not
   its task folder.

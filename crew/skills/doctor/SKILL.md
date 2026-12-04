@@ -18,7 +18,7 @@ the note is missing, the plugin's hook did not run: tell the user and stop.
    doctor can set up (the lines marked `TO SET UP`), and what only they can do (the
    lines marked `FOR THE USER`, such as installing tmux or starting `claude` inside
    tmux). Say what each missing thing costs them: without the switch `/crew <task>`
-   refuses; without panes the engineer and QA run inside the principal's terminal.
+   refuses; without panes the engineer and QA run inside the lead's terminal.
 2. If the note gives no command, stop there. Change nothing.
 3. If the note gives a command: tell the user exactly which keys it adds to which
    file, and that a copy of the file as it was is kept next to it. Ask once to confirm.

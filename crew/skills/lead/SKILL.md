@@ -1,11 +1,11 @@
 ---
-name: principal-engineer
-description: Take the principal-engineer role on a named task in this session.
+name: lead
+description: Take the lead role on a named task in this session.
 argument-hint: <task>
 disable-model-invocation: true
 ---
 
-You hold the principal-engineer role on task: $ARGUMENTS
+You hold the lead role on task: $ARGUMENTS
 
 Read the crew rules before anything else: `RULES.md`, two folders above this
 skill's base directory, or at the full path given in a restore note above this text.

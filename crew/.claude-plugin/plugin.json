@@ -1,7 +1,7 @@
 {
   "name": "crew",
   "version": "0.19.0",
-  "description": "Role commands for coordinating Claude Code sessions: principal engineer, engineer, QA.",
+  "description": "Role commands for coordinating Claude Code sessions: lead, engineer, QA.",
   "author": {
     "name": "hiennguyenle",
     "url": "https://github.com/hiennguyenle"

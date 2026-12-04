@@ -5,15 +5,15 @@
 //                     outside the repo: ~/.crew/<repo>/<task>/
 //   SessionStart      puts the role text back after resume and compaction
 //   PreToolUse        blocks a crew notice addressed outside the sender's own task,
-//                     the question dialog outside the principal, and (team mode) a spawn
+//                     the question dialog outside the lead, and (team mode) a spawn
 //                     of the engineer or QA before the user approved the start
-//   PreToolUse        also blocks a principal's file edits outside its task folder: the
-//                     principal plans, the engineer does the work
+//   PreToolUse        also blocks a lead's file edits outside its task folder: the
+//                     lead plans, the engineer does the work
 // After a team lead's spawn it shows the teammates when no terminal does (panes.js).
 // It also answers /crew:cleanup with a note built by cleanup.js, /crew:continue with
 // continue.js (which task comes back as a team), and /crew:doctor
 // with one built by doctor.js.
-// Team mode: /crew <task> makes the session the principal and the lead of an agent
+// Team mode: /crew <task> makes the session the lead of an agent
 // team. Its record carries mode: 'team'; the engineer and QA are teammates, known to the
 // hook by the agent type of the call, not by a role record.
 // Must never get in the way by accident: any unexpected failure prints nothing and exits 0.
@@ -24,7 +24,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const ROLES = ['principal-engineer', 'engineer', 'qa'];
+const ROLES = ['lead', 'engineer', 'qa'];
+// What the lead's role was called before 0.20.0: still read from old records and old sessions.md lines.
+const OLD_LEAD = 'principal-engineer';
 const TASK_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SESSION_RE = /^[A-Za-z0-9_-]{1,128}$/;
 // /clear is absent on purpose: it starts a new session id, so the stored role cannot be matched.
@@ -33,9 +35,9 @@ const noTask = (form) =>
   `No valid task name was given. Do not take the role. Ask the user to rerun the command as ` +
   `${form}, where the task name uses only letters, digits, dot, dash and underscore.`;
 const NO_TASK = noTask('/crew:<role> <task>');
-// Team mode: the two roles the principal spawns, and the name each role is addressed by.
+// Team mode: the two roles the lead spawns, and the name each role is addressed by.
 const TEAMMATES = ['engineer', 'qa'];
-const TEAM_NAME = { 'principal-engineer': 'team-lead', engineer: 'engineer', qa: 'qa' };
+const TEAM_NAME = { lead: 'team-lead', engineer: 'engineer', qa: 'qa' };
 // A team has up to five engineers and two QA: engineer, engineer-2 … engineer-5, qa, qa-2.
 // The role of such a name, or null for any other.
 const nameRole = (name) => (/^(?:(engineer)(?:-[2-5])?|(qa)(?:-2)?)$/.exec(typeof name === 'string' ? name : '') || []).slice(1).find(Boolean) || null;
@@ -60,8 +62,8 @@ function parseTeamCommand(prompt) {
 }
 
 // Which teammate a hook call belongs to, if any. In its own pane a teammate has its own
-// session id and the agent type of its definition. In-process it carries the principal's
-// session id, an agent id and its name as the type: it must never pass as the principal.
+// session id and the agent type of its definition. In-process it carries the lead's
+// session id, an agent id and its name as the type: it must never pass as the lead.
 function teamRole(input, state) {
   const type = input.agent_type;
   if (!input.agent_id && (type === 'crew:engineer' || type === 'crew:qa')) return type.slice('crew:'.length);
@@ -164,7 +166,9 @@ function readState(sessionId, env) {
     return null;
   }
   if (!state || typeof state !== 'object') return null;
-  const { role, task } = state;
+  const { task } = state;
+  // Before 0.20.0 the lead's role was stored under its old name.
+  const role = state.role === OLD_LEAD ? 'lead' : state.role;
   if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return null;
   const cwd = safeCwd(state.cwd);
   // The stored folder is trusted only inside the crew home; otherwise it is worked out again.
@@ -173,8 +177,8 @@ function readState(sessionId, env) {
     stored.startsWith(crewHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
       ? stored
       : taskDir(cwd || process.cwd(), task, env);
-  // Only a principal can be the lead of a team.
-  return state.mode === 'team' && role === 'principal-engineer' ? { role, task, cwd, dir, mode: 'team' } : { role, task, cwd, dir };
+  // Only a lead can be the lead of a team.
+  return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team' } : { role, task, cwd, dir };
 }
 
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
@@ -192,22 +196,22 @@ function folderNote(dir, sessionId, team) {
   );
 }
 
-// What a team principal needs beyond the folder: where the texts are, and both spawn
+// What a team lead needs beyond the folder: where the texts are, and both spawn
 // requests ready-made, so no name, type or path is built by hand.
 function teamBlock({ task, dir }) {
   const request = (role) =>
     `${role}: name "${role}", subagent_type "crew:${role}", prompt:\n` +
-    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}, a teammate on the principal's team.\n` +
+    `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}, a teammate on the lead's team.\n` +
     `  Task folder: ${dir}\n` +
     `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `  Read both, then the task folder, and do your next step in the flow.`;
   return (
-    `CREW TEAM MODE. This session is the principal engineer of task ${task} and the lead of its ` +
+    `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
     `addressed as "engineer" and "qa". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
-    `Your role text: ${pluginFile('skills', 'principal-engineer', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
+    `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
     `session is out of plan mode. Then spawn each role once with the Agent tool, with exactly this ` +
     `name, subagent_type and prompt:\n` +
@@ -233,15 +237,15 @@ function panesLine(task, env) {
   return (
     `\nPANES: this session is not inside tmux, so the engineer and QA get no panes in this window. Tell ` +
     `the user once, in two lines. For panes: quit, run tmux new -As crew, then inside it ` +
-    `claude --resume ${task}-principal-engineer. Otherwise they run inside this terminal (Shift+Down), or ` +
+    `claude --resume ${task}-lead. Otherwise they run inside this terminal (Shift+Down), or ` +
     `with teammateMode "tmux" in a tmux session whose attach command follows the spawn.`
   );
 }
 
-// What the principal is told with every message the user types: the drift into doing the
+// What the lead is told with every message the user types: the drift into doing the
 // work starts at a direct request ("build it", "fix this line"), long after the role text.
 const plannerNote = (task) =>
-  `CREW: you are the principal engineer of task ${task}. You plan, review and report; you do none of the ` +
+  `CREW: you are the lead of task ${task}. You plan, review and report; you do none of the ` +
   `work, even when the user asks you directly. If this message asks for anything that changes the ` +
   `checkout, a build, a device or a dependency, or that runs the product, its tests, a profiler or a ` +
   `measurement, "just to check" included: do not do it, and do not hand it to a subagent. Clear it with ` +
@@ -256,7 +260,7 @@ const teamsOff = (task) =>
   `ways on. For /crew ${task}: type /crew:doctor, which checks this machine and adds the settings ` +
   `after the user confirms (by hand: "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } and ` +
   `"teammateMode": "auto" in ~/.claude/settings.json), then start Claude Code again, inside tmux for a pane ` +
-  `per role. Or, with no agent teams, open three terminals and run /crew:principal-engineer ${task}, ` +
+  `per role. Or, with no agent teams, open three terminals and run /crew:lead ${task}, ` +
   `/crew:engineer ${task} and /crew:qa ${task}.`;
 
 function onPrompt(input, env) {
@@ -268,8 +272,8 @@ function onPrompt(input, env) {
     return output(
       'UserPromptSubmit',
       `This pane is the ${mate} teammate of a crew. Crew commands are typed in the ` +
-        `principal's pane, the team lead. Do nothing: take no role, send nothing, write nothing and remove ` +
-        `nothing. Tell the user in one line to type the command in the principal's pane.`
+        `lead's pane. Do nothing: take no role, send nothing, write nothing and remove ` +
+        `nothing. Tell the user in one line to type the command in the lead's pane.`
     );
   }
   // /crew:cleanup is not a role: it only gets a note saying what exists and how to delete it.
@@ -285,17 +289,17 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  // /crew:continue takes the principal's role as a team lead, on a task that is already stored.
+  // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
   const team = resumed ? { task: resumed.task } : parseTeamCommand(input.prompt);
-  const cmd = team ? { role: 'principal-engineer', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
+  const cmd = team ? { role: 'lead', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
   if (!cmd) {
-    // Not a crew command. What the user types to a principal carries the planner reminder;
+    // Not a crew command. What the user types to a lead carries the planner reminder;
     // a slash command, a teammate's message or a background task's result is no request from the user.
     const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
-    return held && held.role === 'principal-engineer' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
+    return held && held.role === 'lead' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
   }
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
@@ -354,8 +358,8 @@ function onSessionStart(input, env) {
   if (!RESTORE_SOURCES.includes(input.source)) return '';
   const state = readState(input.session_id, env);
   if (!state) return '';
-  // Nothing is restored into a teammate. In-process it shares the principal's session id,
-  // and must not be handed the principal's text.
+  // Nothing is restored into a teammate. In-process it shares the lead's session id,
+  // and must not be handed the lead's text.
   if (teamRole(input, state) || (state.mode === 'team' && input.agent_id)) return '';
   const { role, task, cwd, dir } = state;
   const skill = readText('skills', role, 'SKILL.md')
@@ -409,8 +413,8 @@ function rosterIn(taskDir) {
   if (!fs.existsSync(file)) return null;
   const entries = {};
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-    const m = /^(principal-engineer|engineer|qa):\s*(\S.*?)\s*$/.exec(line);
-    if (m) entries[m[1]] = m[2];
+    const m = /^(lead|principal-engineer|engineer|qa):\s*(\S.*?)\s*$/.exec(line);
+    if (m) entries[m[1] === OLD_LEAD ? 'lead' : m[1]] = m[2];
   }
   return { file, task: path.basename(taskDir), entries };
 }
@@ -454,7 +458,7 @@ function foreignOwner(to, own, ownDir, env) {
   return null;
 }
 
-// The text the hook puts in front of the standup skill: the other roles of the principal's
+// The text the hook puts in front of the standup skill: the other roles of the lead's
 // task, each with its address, its standup file and the notice to send, ready-made so
 // nothing is built by hand. It changes nothing.
 function standupNote(sessionId, argText, env) {
@@ -462,21 +466,21 @@ function standupNote(sessionId, argText, env) {
   if (!state) {
     return (
       'CREW STANDUP: this session holds no crew role, so it has no task. Send nothing. ' +
-      "Tell the user to type /crew:standup in the principal's terminal of the task."
+      "Tell the user to type /crew:standup in the lead's terminal of the task."
     );
   }
-  if (state.role !== 'principal-engineer') {
+  if (state.role !== 'lead') {
     return (
       `CREW STANDUP: this session holds the ${state.role} role on task ${state.task}. The standup is held by ` +
-      `the principal, who collects every role's report and gives the user the summary. Send nothing and write ` +
-      `nothing. Tell the user to type /crew:standup in the principal's terminal.`
+      `the lead, who collects every role's report and gives the user the summary. Send nothing and write ` +
+      `nothing. Tell the user to type /crew:standup in the lead's terminal.`
     );
   }
   const arg = String(argText || '').trim();
   if (arg && arg !== state.task) {
     return (
       `CREW STANDUP: this session holds the ${state.role} role on task ${state.task} and holds a standup only ` +
-      `for that task. Send nothing. Tell the user to type /crew:standup in the principal's terminal of the task they mean.`
+      `for that task. Send nothing. Tell the user to type /crew:standup in the lead's terminal of the task they mean.`
     );
   }
   const file = (name) => path.join(state.dir, name);
@@ -538,13 +542,13 @@ function onSendMessage(input, env) {
 
   let state = readState(input.session_id, env);
   const mate = teamRole(input, state);
-  // In-process the teammate's task is the principal's; in its own pane the hook cannot know it.
+  // In-process the teammate's task is the lead's; in its own pane the hook cannot know it.
   if (mate) {
     const known = input.agent_id ? state : null;
     if (isNotice) return mateNotice(mate, to, message, known, mateName(input, state));
     return crossTask(to, `You are the ${mate} teammate of a crew`, null, known ? known.dir : '', env, true);
   }
-  // Any other call with an agent id inside a team lead's session is a subagent, not the principal.
+  // Any other call with an agent id inside a team lead's session is a subagent, not the lead.
   if (state && state.mode === 'team' && input.agent_id) state = null;
   if (!state) {
     return isNotice
@@ -621,7 +625,7 @@ function outsideFolder(message, state) {
 }
 
 // A teammate's notice: its own role in from=, another role in to=, and that role's team name as
-// the address. `known` is the principal's record when the hook can tell the task (in-process).
+// the address. `known` is the lead's record when the hook can tell the task (in-process).
 function mateNotice(mate, to, message, known, own) {
   const head = NOTICE_HEAD.exec(message.trimStart());
   if (!head) return deny(`A crew notice starts with the line: ${NOTICE_FORM}`);
@@ -629,7 +633,7 @@ function mateNotice(mate, to, message, known, own) {
   if (known && task !== known.task) return deny(`You are the ${mate} of task ${known.task}. You cannot send a notice for task ${task}. Notices never cross tasks.`);
   if (from !== mate) return deny(`You are the ${mate} teammate. Your notices carry from=${mate}, not from=${from}.`);
   if (target === 'team-lead') {
-    return deny(`The header names roles, not team names: write to=principal-engineer in the header, and address the message to "team-lead".`);
+    return deny(`The header names roles, not team names: write to=lead in the header, and address the message to "team-lead".`);
   }
   if (!ROLES.includes(target)) return deny(`to=${target} is not a crew role. Roles: ${ROLES.join(', ')}.`);
   const name = typeof to === 'string' ? to.trim() : '';
@@ -637,8 +641,8 @@ function mateNotice(mate, to, message, known, own) {
   if (target === mate && (mate !== 'qa' || name === own)) {
     return deny(`A notice goes to another role, not to yourself.${mate === 'qa' ? '' : ' What crosses two engineers goes to team-lead.'}`);
   }
-  if (target === 'principal-engineer' ? name !== 'team-lead' : nameRole(name) !== target) {
-    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that${target === 'principal-engineer' ? '' : ', or by the numbered name plan.md gives it'}. If it does not answer, tell team-lead.`);
+  if (target === 'lead' ? name !== 'team-lead' : nameRole(name) !== target) {
+    return deny(`On a team the ${target} is addressed as "${TEAM_NAME[target]}", exactly that${target === 'lead' ? '' : ', or by the numbered name plan.md gives it'}. If it does not answer, tell team-lead.`);
   }
   return known ? outsideFolder(message, known) : '';
 }
@@ -652,7 +656,7 @@ function onAgent(input, env) {
   const byType = typed ? typed[1] : null;
   // A teammate never starts a second engineer or QA: that one would work in the same checkout, outside every gate.
   if (teamRole(input, state)) {
-    return byType ? deny(`Only the principal spawns the engineer and QA, once each. If the ${byType} does not answer, tell team-lead.`) : '';
+    return byType ? deny(`Only the lead spawns the engineer and QA, once each. If the ${byType} does not answer, tell team-lead.`) : '';
   }
   if (input.agent_id || !state || state.mode !== 'team') return '';
   if (/^(engineer|qa)-\d+$/.test(String(call.name)) && !nameRole(call.name)) {
@@ -704,8 +708,8 @@ function onAgent(input, env) {
   return '';
 }
 
-// Only the principal asks the user. An engineer or QA session that reaches for the question
-// dialog is sent to the principal instead; the principal and sessions without a role are untouched.
+// Only the lead asks the user. An engineer or QA session that reaches for the question
+// dialog is sent to the lead instead; the lead and sessions without a role are untouched.
 function onAskUser(input, env) {
   const state = readState(input.session_id, env);
   const mate = teamRole(input, state);
@@ -713,19 +717,19 @@ function onAskUser(input, env) {
     const name = mateName(input, state);
     const file = name ? path.join(state.dir, `questions-${name}.md`) : `questions-${mate}.md in the task folder (questions-<your name>.md when your name carries a number)`;
     return deny(
-      `You are the ${mate} teammate of a crew. Only the principal asks the user. Do not put this ` +
+      `You are the ${mate} teammate of a crew. Only the lead asks the user. Do not put this ` +
         `question to the user, not in plain text either. If plan.md or the repo decides it, decide and carry on. ` +
         `Otherwise write it in ${file} and send team-lead a question notice (Questions, in the crew rules), ` +
         `then carry on with whatever does not depend on the answer.`
     );
   }
-  if (!state || state.role === 'principal-engineer') return '';
+  if (!state || state.role === 'lead') return '';
   return deny(
-    `This session holds the ${state.role} role on task ${state.task}. Only the principal asks the user. ` +
+    `This session holds the ${state.role} role on task ${state.task}. Only the lead asks the user. ` +
       `Do not put this question to the user, not in plain text either. If plan.md or the repo decides it, ` +
       `decide and carry on. Otherwise write it in ${path.join(state.dir, `questions-${state.role}.md`)} and ` +
-      `send the principal a question notice (Questions, in the crew rules), then carry on with whatever ` +
-      `does not depend on the answer. If the principal cannot be reached, tell the user in one line which ` +
+      `send the lead a question notice (Questions, in the crew rules), then carry on with whatever ` +
+      `does not depend on the answer. If the lead cannot be reached, tell the user in one line which ` +
       `terminal to open.`
   );
 }
@@ -742,13 +746,13 @@ function real(p) {
   }
 }
 
-// The principal plans and never does the work: it, and any subagent of its own, writes
+// The lead plans and never does the work: it, and any subagent of its own, writes
 // only the task files, its plan-mode plan and its memory. A shell command cannot be held
-// this way (the principal needs the shell to read the diff); the role text holds that.
+// this way (the lead needs the shell to read the diff); the role text holds that.
 const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 function onWrite(input, env) {
   const state = readState(input.session_id, env);
-  if (!state || state.role !== 'principal-engineer' || teamRole(input, state)) return '';
+  if (!state || state.role !== 'lead' || teamRole(input, state)) return '';
   const call = input.tool_input || {};
   const raw = call.file_path || call.notebook_path;
   if (typeof raw !== 'string' || !raw) return '';
@@ -757,9 +761,9 @@ function onWrite(input, env) {
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
   if (own.some((dir) => file === dir || file.startsWith(dir + path.sep))) return '';
   return deny(
-    `This session is the principal engineer of task ${state.task}. The principal plans, reviews and reports, ` +
+    `This session is the lead of task ${state.task}. The lead plans, reviews and reports, ` +
       `and writes only in the task folder (${state.dir}); so does any subagent of its own. ${raw.slice(0, 300)} ` +
-      `is not the principal's to change, even when the user asks directly. Do not make the change another ` +
+      `is not the lead's to change, even when the user asks directly. Do not make the change another ` +
       `way (a shell command, a script, a subagent). Write what is wanted into plan.md (after the start: as a ` +
       `plan change, "Plan changes" in the rules) and notify the engineer` +
       `${state.mode === 'team' ? ' ("engineer")' : ''}, who makes it.`

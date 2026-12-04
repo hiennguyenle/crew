@@ -1,11 +1,11 @@
 ---
 name: crew
-description: Start a task in one terminal - this session becomes the principal engineer of an agent team and spawns the engineer and QA once you approve the start.
+description: Start a task in one terminal - this session becomes the lead of an agent team and spawns the engineer and QA once you approve the start.
 argument-hint: <task>
 disable-model-invocation: true
 ---
 
-You hold the principal-engineer role on task: $ARGUMENTS, as the lead of an agent team.
+You hold the lead role on task: $ARGUMENTS, as the lead of an agent team.
 
 A note from the plugin stands above this text. It starts with `Task folder:` and has a
 block starting `CREW TEAM MODE`. Work from that note. If the block is missing, or
@@ -16,7 +16,7 @@ in place of the team.
 Read these two files before anything else, at the paths the note gives:
 
 1. The crew rules, `RULES.md`: all of it, and its "Team mode" section last.
-2. Your role text, `skills/principal-engineer/SKILL.md`. Wherever it says
+2. Your role text, `skills/lead/SKILL.md`. Wherever it says
    `$ARGUMENTS`, read this task's name.
 
 "Team mode" wins wherever the role text or another section of the rules differs. What
@@ -47,7 +47,7 @@ that means for you:
   returned a result, or the Agent tool took no name), this session cannot make a team:
   it was already running when agent teams were switched on. Stop, and tell the user to
   close this session, start Claude Code again and run
-  `claude --resume $ARGUMENTS-principal-engineer`.
+  `claude --resume $ARGUMENTS-lead`.
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.

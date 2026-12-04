@@ -61,7 +61,7 @@ function stage(dir) {
   for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
     const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
     const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
-    const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by principal-engineer \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
+    const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by lead \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
     const done = has(impl, `^## Change ${n} done\\b`);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
     // Done but not passed by QA can still come back to its engineer as a failed run.
@@ -113,19 +113,19 @@ function listing(tasks) {
     if (items.length > LIST_MAX) lines.push(`  and ${items.length - LIST_MAX} more`);
   };
   group('Not finished:', tasks.filter((t) => !t.passed));
-  group('Passed by QA (only the principal\'s closing report can be open):', tasks.filter((t) => t.passed));
+  group('Passed by QA (only the lead\'s closing report can be open):', tasks.filter((t) => t.passed));
   return lines.join('\n');
 }
 
-// Other sessions that hold the principal role on this task folder, with the teammates their team file lists.
-function otherPrincipals(dir, sessionId, env) {
+// Other sessions that hold the lead role on this task folder, with the teammates their team file lists.
+function otherLeads(dir, sessionId, env) {
   const stateDir = path.dirname(statePath('x', env));
   return names(stateDir)
     .map((e) => e.name.replace(/\.json$/, ''))
     .filter((id) => id !== sessionId)
     .filter((id) => {
       const state = readState(id, env);
-      return state && state.dir === dir && state.role === 'principal-engineer';
+      return state && state.dir === dir && state.role === 'lead';
     })
     .map((id) => ({ id, team: teamMembers(id, env).filter((name) => nameRole(name)) }));
 }
@@ -136,16 +136,16 @@ function block(task, dir, sessionId, env) {
   const names = staffed(dir);
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
-  const others = otherPrincipals(dir, sessionId, env);
+  const others = otherLeads(dir, sessionId, env);
   const ask = [];
   if (others.length) {
     const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
     ask.push(
-      `ASK FIRST: another session holds the principal role on this task: ${shown.join(', ')}` +
+      `ASK FIRST: another session holds the lead role on this task: ${shown.join(', ')}` +
         `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
         `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
         `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${task}-principal-engineer and type /crew:continue there.`
+        `one, run claude --resume ${task}-lead and type /crew:continue there.`
     );
   }
   if (read(dir, 'sessions.md') !== null) {
@@ -193,15 +193,15 @@ function resolve(cwd, argText, sessionId, held, env) {
         `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1), and this command brings a task back as a team. Nothing was ` +
         `stored. Take no role and do not use ordinary subagents instead. Tell the user the two ways on: type ` +
         `/crew:doctor, which sets up what a team needs after they confirm, start Claude Code again and type the ` +
-        `command again; or reopen each role in its own terminal with claude --resume ${named}-principal-engineer, ` +
+        `command again; or reopen each role in its own terminal with claude --resume ${named}-lead, ` +
         `claude --resume ${named}-engineer and claude --resume ${named}-qa.\n${listing(tasksOf(cwd, env))}`,
     };
   }
-  if (held && held.role === 'principal-engineer' && held.mode === 'team') {
+  if (held && held.role === 'lead' && held.mode === 'team') {
     if (arg && arg !== held.task) {
       return {
         note:
-          `CREW CONTINUE: this session already holds the principal-engineer role on task ${held.task}, as the lead of ` +
+          `CREW CONTINUE: this session already holds the lead role on task ${held.task}, as the lead of ` +
           `a team. One session holds one task. Do nothing here for "${arg.slice(0, 80)}". Tell the user to open a ` +
           `new terminal in the repo and type /crew:continue there.`,
       };
@@ -215,7 +215,7 @@ function resolve(cwd, argText, sessionId, held, env) {
     return {
       note:
         `CREW CONTINUE: this session holds the ${held.role} role on task ${held.task}, in the three-terminal way. ` +
-        `This command makes a session that holds no role the principal of a team. Take no new role, spawn nobody and ` +
+        `This command makes a session that holds no role the lead of a team. Take no new role, spawn nobody and ` +
         `change nothing. Tell the user to open a new terminal in the repo and type /crew:continue ${held.task} ` +
         `there, after closing the task's other terminals; or to carry on in three terminals as before.`,
     };

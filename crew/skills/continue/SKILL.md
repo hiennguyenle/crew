@@ -1,6 +1,6 @@
 ---
 name: continue
-description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the principal of one, and spawns the engineer and QA again, who carry on from the task files.
+description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the lead of one, and spawns the engineer and QA again, who carry on from the task files.
 argument-hint: [task]
 disable-model-invocation: true
 ---
@@ -21,11 +21,11 @@ ordinary subagent in place of a role.
 
 ## The note has the `CREW TEAM MODE` block
 
-You hold the principal-engineer role on the task the note names, as the lead of an
+You hold the lead role on the task the note names, as the lead of an
 agent team. The task is not new: its files say where it stands.
 
 1. Read the crew rules, `RULES.md`, all of it and its "Team mode" section last, and
-   your role text, `skills/principal-engineer/SKILL.md`, at the paths the note gives.
+   your role text, `skills/lead/SKILL.md`, at the paths the note gives.
    Wherever the role text says `$ARGUMENTS`, read the task the note names. "Team
    mode" wins wherever another text differs.
 2. Read every file in the task folder. Change nothing yet. `plan.md` is kept: keep its

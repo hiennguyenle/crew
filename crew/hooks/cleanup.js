@@ -125,12 +125,12 @@ function note(cwd, argText, sessionId, env) {
   if (!info.exists) return `CREW CLEANUP for task ${arg}\n${describe(info)}\n${describeTasks(cwd, env)}\nDelete nothing.`;
   const lines = [`CREW CLEANUP for task ${arg}`, describe(info)];
   const mine = readState(sessionId, env);
-  // Deleting needs the user's confirmation, and only the principal may ask the user.
-  if (mine && mine.role !== 'principal-engineer') {
+  // Deleting needs the user's confirmation, and only the lead may ask the user.
+  if (mine && mine.role !== 'lead') {
     lines.push(
-      `This session holds the ${mine.role} role, and only the principal asks the user, so it cannot get the ` +
+      `This session holds the ${mine.role} role, and only the lead asks the user, so it cannot get the ` +
         `confirmation a delete needs. Delete nothing. Tell the user to run /crew:cleanup ${arg} in the ` +
-        `principal's terminal, or in a terminal that holds no role.`
+        `lead's terminal, or in a terminal that holds no role.`
     );
     return lines.join('\n');
   }

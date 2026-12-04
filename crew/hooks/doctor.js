@@ -108,22 +108,22 @@ function terminalLine(info) {
   }
   if (mode === 'tmux') {
     if (!info.tmux) return 'Terminal: FOR THE USER: teammateMode is "tmux", and tmux is not installed. Install tmux with the system\'s package manager (macOS: brew install tmux), or change the key to "auto".';
-    if (!info.inTmux && info.cmux) return 'Terminal: ok. This is cmux: with teammateMode "tmux" the plugin opens a split next to the principal that shows the engineer and QA once they are spawned.';
+    if (!info.inTmux && info.cmux) return 'Terminal: ok. This is cmux: with teammateMode "tmux" the plugin opens a split next to the lead that shows the engineer and QA once they are spawned.';
     return info.inTmux
       ? 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.'
       : 'Terminal: this session is not inside tmux. With teammateMode "tmux" the panes open in a separate tmux session, and Claude Code shows the command to view them. For panes in this window: run tmux first, then claude inside it.';
   }
   if (mode !== 'auto') return null;
   if (info.inTmux) return 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.';
-  if (info.cmux && info.tmux) return 'Terminal: FOR THE USER: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the principal\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
+  if (info.cmux && info.tmux) return 'Terminal: FOR THE USER: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the lead\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
   if (info.iterm) {
     return info.it2
       ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`
-      : 'Terminal: FOR THE USER: iTerm2 without the it2 CLI, so teammates run inside the principal\'s terminal. For panes: install the it2 CLI and enable the Python API (iTerm2 > Settings > General > Magic), or run tmux first and claude inside it.';
+      : 'Terminal: FOR THE USER: iTerm2 without the it2 CLI, so teammates run inside the lead\'s terminal. For panes: install the it2 CLI and enable the Python API (iTerm2 > Settings > General > Magic), or run tmux first and claude inside it.';
   }
   return info.tmux
-    ? 'Terminal: FOR THE USER: this session is not inside tmux, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.'
-    : 'Terminal: FOR THE USER: tmux is not installed, and this is not iTerm2, so teammates run inside the principal\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
+    ? 'Terminal: FOR THE USER: this session is not inside tmux, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.'
+    : 'Terminal: FOR THE USER: tmux is not installed, and this is not iTerm2, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
 }
 
 function older(version, min) {
@@ -166,13 +166,13 @@ function note(sessionId, env) {
   if (info.mode === null && !info.bad) {
     lines.push(
       wanted(info) === 'tmux'
-        ? 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "tmux": a pane per role inside tmux, and in cmux a split that the plugin opens after the spawn.'
-        : 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the principal\'s own terminal. The fix sets "teammateMode": "auto": a pane per role inside tmux or iTerm2, in-process elsewhere.'
+        ? 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the lead\'s own terminal. The fix sets "teammateMode": "tmux": a pane per role inside tmux, and in cmux a split that the plugin opens after the spawn.'
+        : 'Panes: TO SET UP: teammateMode is not set, so teammates run inside the lead\'s own terminal. The fix sets "teammateMode": "auto": a pane per role inside tmux or iTerm2, in-process elsewhere.'
     );
   } else if (info.mode !== null && ['auto', 'tmux', 'iterm2'].includes(info.mode)) {
     lines.push(`Panes: teammateMode is "${info.mode}".`);
   } else if (info.mode !== null) {
-    lines.push(`Panes: teammateMode is "${info.mode}", chosen in the settings file: teammates run inside the principal's terminal. It is left as it is. For a pane per role the user changes it to "auto".`);
+    lines.push(`Panes: teammateMode is "${info.mode}", chosen in the settings file: teammates run inside the lead's terminal. It is left as it is. For a pane per role the user changes it to "auto".`);
   }
   const terminal = info.bad ? null : terminalLine(info);
   if (terminal) lines.push(terminal);
@@ -194,14 +194,14 @@ function note(sessionId, env) {
     lines.push('Nothing to set up in the settings file. Change nothing.');
     return lines.join('\n');
   }
-  // Changing settings needs the user's confirmation, and only the principal may ask the user.
+  // Changing settings needs the user's confirmation, and only the lead may ask the user.
   const { readState } = require('./role-hook.js');
   const mine = readState(sessionId, env);
-  if (mine && mine.role !== 'principal-engineer') {
+  if (mine && mine.role !== 'lead') {
     lines.push(
-      `This session holds the ${mine.role} role, and only the principal asks the user, so it cannot get the ` +
+      `This session holds the ${mine.role} role, and only the lead asks the user, so it cannot get the ` +
         `confirmation a settings change needs. Change nothing. Tell the user to run /crew:doctor in the ` +
-        `principal's terminal, or in a terminal that holds no role.`
+        `lead's terminal, or in a terminal that holds no role.`
     );
     return lines.join('\n');
   }

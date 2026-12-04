@@ -7,8 +7,8 @@ disable-model-invocation: true
 Hold a standup for this session's crew task. $ARGUMENTS
 
 Like a daily standup: every role says what it has done, what it is doing and what is
-still pending, and the principal gives the user one summary. It is held in the
-principal's terminal. It is read-only: it starts no step, approves nothing and changes
+still pending, and the lead gives the user one summary. It is held in the
+lead's terminal. It is read-only: it starts no step, approves nothing and changes
 no task file except the standup files. The rules ("Standup") say what each role does.
 
 A note above this text, starting `CREW STANDUP`, names this session's task and
@@ -16,7 +16,7 @@ role, the standup files, each other role's address and the exact notice to send 
 Work only from that note. If the note is missing, the plugin's hook did not run: tell
 the user and stop.
 
-1. If the note says to send nothing at all (this session is not the principal, holds
+1. If the note says to send nothing at all (this session is not the lead, holds
    no role, or another task was named): tell the user what it says and stop.
 2. Call the session-listing tool (load it through tool search if it is not loaded).
    Its first line names this session. If the note says you have no line in
