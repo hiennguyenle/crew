@@ -339,7 +339,7 @@ What to know:
   tells you: the ignore file does not keep tracked files out of commits, and switching
   to a branch that tracks them lets git overwrite your task files of the same name.
 - **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
-  role first wants to read the plugin's rules file, which is not in your repo: allow the
+  role may first ask to read the plugin's rules file, which is not in your repo: allow the
   plugin's folder for the session. A session started in the repo's top folder has the
   task folder under its own: accept-edits mode writes the task files without a question,
   manual mode asks for each file, as for any edit. One started in a subfolder or a linked
