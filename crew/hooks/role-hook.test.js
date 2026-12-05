@@ -2474,3 +2474,54 @@ test('on a terminal the board marks the rows where the lead or the user holds th
   assert.match(lines.find((l) => l.includes('engineer-alex')), /^\x1b\[33m.*the lead's review\x1b\[0m$/);
   assert.doesNotMatch(lines.find((l) => l.includes('qa-quinn')), /\x1b/);
 });
+
+// --- progress: the time a teammate went idle ---
+
+const idleEvent = (teammate_name, team_name = `session-${TP.slice(0, 8)}`, e = tenv) =>
+  handle({ hook_event_name: 'TeammateIdle', session_id: 'mate-own-session', cwd: trepo, teammate_name, ...(team_name ? { team_name } : {}) }, e);
+const idleFiles = (dir = tdir()) => (fs.existsSync(path.join(dir, 'idle')) ? fs.readdirSync(path.join(dir, 'idle')).sort() : []);
+
+test('when a teammate goes idle the time is written into its own file in the task folder', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.ok(hooks.TeammateIdle.some((h) => !h.matcher && /role-hook\.js/.test(h.hooks[0].command)));
+  assert.deepEqual(idleFiles(), []);
+  assert.equal(idleEvent('engineer-ben'), '');
+  assert.deepEqual(idleFiles(), ['engineer-ben']);
+  const file = path.join(tdir(), 'idle', 'engineer-ben');
+  const old = new Date(Date.now() - 600_000);
+  fs.utimesSync(file, old, old);
+  assert.equal(idleEvent('engineer-ben'), '');
+  assert.ok(Date.now() - fs.statSync(file).mtimeMs < 60_000, 'a later stop moves the time');
+  assert.equal(idleEvent('qa-quinn'), '');
+  assert.deepEqual(idleFiles(), ['engineer-ben', 'qa-quinn']);
+  // The cleanup lists it with the task's other files.
+  assert.ok(cleanup.inspect(trepo, 'tango', env).files.some((f) => f.name === 'idle/engineer-ben'));
+});
+
+test('an idle event that is not a crew teammate of a crew team writes nothing, and never refuses', () => {
+  const before = idleFiles();
+  for (const [name, team] of [
+    ['helper', undefined],
+    ['../x', undefined],
+    ['engineer-ben/../../x', undefined],
+    ['team-lead', undefined],
+    [7, undefined],
+    ['engineer-ben', 'session-00000000'],
+    ['engineer-ben', 'my-team'],
+    ['engineer-ben', `session-${TP.slice(0, 8)}/..`],
+    ['engineer-ben', null],
+  ]) {
+    assert.equal(idleEvent(name, team === undefined ? `session-${TP.slice(0, 8)}` : team), '', `${name} ${team}`);
+  }
+  assert.deepEqual(idleFiles(), before);
+  assert.ok(!fs.existsSync(path.join(tdir(), '..', 'x')) && !fs.existsSync(path.join(tdir(), 'x')));
+  // A lead of three terminals has no team: its id as a team name writes nothing either.
+  assert.equal(idleEvent('engineer-alex', 'session-c1'), '');
+  // A task folder that is gone is not made again.
+  const gone = '77777777-aaaa-4bbb-8ccc-000000000007';
+  ctx(tprompt('/crew idlegone', gone));
+  const dir = stateOf(gone).dir;
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(idleEvent('engineer-alex', 'session-77777777'), '');
+  assert.ok(!fs.existsSync(dir));
+});

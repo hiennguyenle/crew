@@ -796,8 +796,25 @@ function onSpawned(input, env) {
   return text ? output('PostToolUse', text) : '';
 }
 
+// A teammate's turn ended: the event runs in the teammate's own session and names its team, which
+// carries the start of the lead's session id. The time goes into the task folder, one file per
+// teammate, for the progress board (status.js). Never a refusal: that would keep the teammate working.
+function onIdle(input, env) {
+  const short = (/^session-([0-9a-f]{8})$/.exec(input.team_name) || [])[1];
+  if (!short || !nameRole(input.teammate_name)) return '';
+  for (const file of fs.readdirSync(path.dirname(statePath('x', env)))) {
+    const state = file.startsWith(short) ? readState(file.replace(/\.json$/, ''), env) : null;
+    if (!state || state.mode !== 'team' || !fs.existsSync(state.dir)) continue;
+    fs.mkdirSync(path.join(state.dir, 'idle'), { recursive: true });
+    fs.writeFileSync(path.join(state.dir, 'idle', input.teammate_name), '');
+    break;
+  }
+  return '';
+}
+
 function handle(input, env) {
   try {
+    if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
