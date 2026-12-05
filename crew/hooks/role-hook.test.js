@@ -1350,6 +1350,8 @@ const rnote = (...args) => ctx(rprompt(...args)).additionalContext;
 const APPROVED = 'Start: approved by the user\nBase commit: none\nUncommitted at start: clean\n';
 const task = (name, files = {}) => {
   fs.mkdirSync(rdir(name), { recursive: true });
+  // A real task has the record of the session that made it; a folder without one came with the repo (0.22.0).
+  fs.writeFileSync(statePath(`past-${name.replace(/[^A-Za-z0-9-]/g, '-')}`, env), JSON.stringify({ role: 'qa', task: name, cwd: rrepo, dir: rdir(name) }));
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(rdir(name), f), text);
 };
 const noRecord = (id) => assert.ok(!fs.existsSync(statePath(id, env)), 'no role record');
@@ -3103,3 +3105,50 @@ test('a session of a task in another repo\'s .crew is still off limits for a not
   denied(send('qa:faraway [77aa77]', 'hello from alpha'), /qa of task faraway/);
 });
 
+
+// --- 0.22.0: a task folder this machine did not make ---
+
+// A task folder as it would arrive with a clone or a branch: files, and no role record here.
+const arrived = (task) => {
+  const r = mkrepo();
+  fs.mkdirSync(path.join(r, '.crew', task), { recursive: true });
+  fs.writeFileSync(path.join(r, '.crew', task, 'plan.md'), 'Start: approved by the user\n\n## Part 1: x\n');
+  return r;
+};
+const ASK_ARRIVED = /^ASK FIRST: this task folder was not made by a crew session on this machine/m;
+
+test('a lead that takes up a task folder which came with the repo is told to ask the user first', () => {
+  for (const [n, prompt] of [['a', '/crew cameA'], ['b', '/crew:lead cameB'], ['c', '/crew:continue cameC']]) {
+    const r = arrived(`came${n.toUpperCase()}`);
+    const note = ctx(startIn(`arr-${n}`, r, prompt, tenv)).additionalContext;
+    assert.match(note, ASK_ARRIVED, `${prompt}: ${note.slice(0, 200)}`);
+    assert.match(note, /ask the user once whether this plan and its approvals are theirs/);
+    assert.ok(note.length < 10000, `${prompt}: ${note.length}`);
+    // Asked once: the session's own record now knows the folder.
+    assert.doesNotMatch(ctx(startIn(`arr-${n}`, r, prompt, tenv)).additionalContext, ASK_ARRIVED);
+  }
+});
+
+test('no such question for a folder this machine knows, a new folder, or an engineer', () => {
+  const r = arrived('known');
+  // An engineer's role command asks nothing (the lead is the one who talks to the user) ...
+  assert.doesNotMatch(ctx(startIn('arr-eng', r, '/crew:engineer known')).additionalContext, /ASK FIRST/);
+  // ... and from then on a session of this machine has joined the folder.
+  assert.doesNotMatch(ctx(startIn('arr-lead', r, '/crew:lead known')).additionalContext, /ASK FIRST/);
+  assert.doesNotMatch(ctx(startIn('arr-new', mkrepo(), '/crew:lead brandnew')).additionalContext, /ASK FIRST/);
+  // A task in the old home was always this user's.
+  const r2 = mkrepo();
+  fs.mkdirSync(oldDir(r2, 'elder'), { recursive: true });
+  fs.writeFileSync(path.join(oldDir(r2, 'elder'), 'plan.md'), 'Start: approved by the user\n');
+  assert.doesNotMatch(ctx(startIn('arr-old', r2, '/crew:lead elder')).additionalContext, /ASK FIRST/);
+});
+
+test('the lead is told when git tracks files under .crew: the ignore file does not keep those out of commits', () => {
+  const r = arrived('tracked');
+  git(r, 'add', '-f', '.crew/tracked/plan.md');
+  git(r, 'commit', '-q', '-m', 'task files by mistake');
+  const note = ctx(startIn('arr-git', r, '/crew:lead tracked')).additionalContext;
+  assert.match(note, /^GIT: git tracks files under /m);
+  assert.ok(note.includes(path.join(r, '.crew')));
+  assert.doesNotMatch(ctx(startIn('arr-git2', mkrepo(), '/crew:lead clean')).additionalContext, /^GIT:/m);
+});
