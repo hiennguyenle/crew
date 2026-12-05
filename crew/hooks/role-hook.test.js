@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2653,7 +2653,7 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   assert.equal(m.calls.length, 2);
   const call = m.calls[1];
   assert.deepEqual(call.slice(0, 10), ['tmux', '-S', '/tmp/tmux-501/default', 'split-window', '-d', '-f', '-l', '9', '-t', '%0']);
-  const command = `"${process.execPath}" "${STATUS_JS}" --watch "${dir}"`;
+  const command = `env CLAUDE_CONFIG_DIR='${tenv.CLAUDE_CONFIG_DIR}' CREW_HOME='${tenv.CREW_HOME}' '${process.execPath}' '${STATUS_JS}' --watch '${dir}'`;
   assert.equal(call[10], command);
   assert.match(text, /^BOARD: a pane/);
   assert.ok(text.includes(command), text);
@@ -2676,7 +2676,7 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   // Another task's board in the same window is not this task's.
   m.open.length = 0;
   m.deps.now += 120_000;
-  m.open.push(`"node" "status.js" --watch "${dir}-other"`);
+  m.open.push(`'node' 'status.js' --watch '${dir}-other'`);
   assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
   // The command it runs is one the board really accepts.
   assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew board1 · steps/);
@@ -2704,7 +2704,7 @@ test('with no tmux server to put it in, the lead is given the command for the us
   const text = panes.showBoard(tenv, dir, 'lead-b3', none.deps);
   assert.match(text, /^BOARD: /);
   assert.doesNotMatch(text, /^BOARD: a pane/);
-  assert.ok(text.includes(`--watch "${dir}"`));
+  assert.ok(text.includes(`--watch '${dir}'`));
   assert.deepEqual(none.splits(), []);
   assert.equal(whereOf(dir, 'lead-b3'), '[]');
   assert.equal(panes.showBoard(tenv, dir, 'lead-b3', none.deps), '');
@@ -2732,7 +2732,7 @@ test('the hook hands the lead the board line after it spawned a teammate', () =>
     handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: trepo, session_id: TP, tool_input: { name, subagent_type: `crew:${nameRole(name)}` } }, { ...tenv, TMUX: 'x' });
   const note = ctx(spawned('engineer-alex')).additionalContext;
   assert.match(note, /^BOARD: /);
-  assert.ok(note.includes(`--watch "${tdir()}"`), note);
+  assert.ok(note.includes(`--watch '${tdir()}'`), note);
   assert.equal(spawned('qa-quinn'), '');
   assert.equal(whereOf(tdir(), TP), '[]');
 });
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3192,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.1');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -3269,3 +3269,127 @@ test('cleanup leaves an ignore file in .crew that is not the plugin\'s own', () 
   assert.deepEqual(fs.readdirSync(path.join(r, '.crew')), ['.gitignore']);
 });
 
+
+// --- 0.22.1: what 0.21.0 and 0.22.0 left open ---
+
+test('a task name with a folder in both places: the session is told which one it uses, and so is cleanup', () => {
+  const { r, old } = twoPlaces();
+  const twin = path.join(r, '.crew', 'elder');
+  fs.mkdirSync(twin);
+  fs.writeFileSync(path.join(twin, 'plan.md'), 'Start: not approved\n');
+  for (const [id, prompt, e] of [['m1-eng', '/crew:engineer elder', env], ['m1-con', '/crew:continue elder', tenv]]) {
+    const note = ctx(startIn(id, r, prompt, e)).additionalContext;
+    assert.match(note, /^TWO FOLDERS: /m, prompt);
+    assert.ok(note.includes(old) && note.includes(twin), note);
+    assert.ok(note.length < 10000, `${prompt}: ${note.length}`);
+  }
+  assert.equal(stateOf('m1-eng').dir, old);
+  const shown = ctx(startIn('m1-clean', r, '/crew:cleanup elder')).additionalContext;
+  assert.ok(shown.includes(`Folder: ${old}`) && shown.includes(`Also: ${twin}`), shown);
+  // A name in one place only: nothing is said.
+  assert.doesNotMatch(ctx(startIn('m1-young', r, '/crew:engineer younger')).additionalContext, /TWO FOLDERS/);
+  assert.doesNotMatch(ctx(startIn('m1-clean2', r, '/crew:cleanup younger')).additionalContext, /^Also: /m);
+});
+
+test('the board command survives a $, a backtick, quotes and a space in the path, and carries the lead\'s environment', () => {
+  const odd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew $HOME `id` it\'s "q"-')));
+  const dir = path.join(odd, '.crew', 'oddtask');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan.md'), APPROVED);
+  const m = boardMachine(100);
+  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
+  const text = panes.showBoard(e, dir, 'lead-odd', m.deps);
+  const command = m.splits()[0].at(-1);
+  assert.ok(text.includes(command), text);
+  // The shell hands status.js exactly this folder.
+  assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew oddtask · steps/);
+  // A board that is open is found again, however tmux quotes its command.
+  m.deps.now += 120_000;
+  assert.equal(panes.showBoard(e, dir, 'lead-odd', m.deps), '');
+  assert.equal(m.splits().length, 1);
+  // The pane gets the tmux server's environment, not the lead's: what the board reads by travels in the command.
+  assert.ok(command.startsWith(`env CLAUDE_CONFIG_DIR='${tenv.CLAUDE_CONFIG_DIR}' CREW_HOME='${tenv.CREW_HOME}' '${process.execPath}' `), command);
+  const plain = boardMachine(100);
+  const bare = { TMUX: e.TMUX, TMUX_PANE: '%0' };
+  panes.showBoard(bare, boardTask('board-plain'), 'lead-plain', plain.deps);
+  assert.ok(plain.splits()[0].at(-1).startsWith(`'${process.execPath}' `), plain.splits()[0].at(-1));
+});
+
+test('a folder that came with the repo is asked about also when it has task files but no plan.md', () => {
+  const r = mkrepo();
+  const dir = path.join(r, '.crew', 'verdicts');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'qa-report.md'), 'Verdict: pass\n');
+  assert.match(ctx(startIn('m3-lead', r, '/crew:lead verdicts')).additionalContext, ASK_ARRIVED);
+  // A folder with nothing a role would read holds nothing to trust.
+  const r2 = mkrepo();
+  fs.mkdirSync(path.join(r2, '.crew', 'bare', 'idle'), { recursive: true });
+  assert.doesNotMatch(ctx(startIn('m3-bare', r2, '/crew:lead bare')).additionalContext, /ASK FIRST/);
+});
+
+test('the board follows the lead whose team moved last: an older lead that was resumed after /crew:continue elsewhere', () => {
+  const dir = boardTask('twoleads');
+  const OLD = 'ldold001-aaaa-4bbb-8ccc-000000000001', NEW = 'ldnew001-aaaa-4bbb-8ccc-000000000001';
+  const ago = (file, minutes) => fs.utimesSync(file, new Date(Date.now() - minutes * 60_000), new Date(Date.now() - minutes * 60_000));
+  const record = (id, minutes) => {
+    fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'twoleads', cwd: rrepo, dir, mode: 'team' }));
+    ago(statePath(id, env), minutes);
+  };
+  const teamOf = (id, minutes) => {
+    const file = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${id.slice(0, 8)}`, 'config.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ members: [{ name: 'engineer-alex', isActive: true }] }));
+    ago(file, minutes);
+  };
+  record(OLD, 600);
+  record(NEW, 60);
+  teamOf(NEW, 50);
+  assert.equal(prog.leadOf(dir, env), NEW);
+  // The older lead was resumed and spawned its teammates again: its team file is the one that changes now.
+  teamOf(OLD, 1);
+  assert.equal(prog.leadOf(dir, env), OLD);
+  teamOf(NEW, 0);
+  assert.equal(prog.leadOf(dir, env), NEW);
+});
+
+test('a board that cannot be opened does not take the PANES line with it', () => {
+  const real = { show: panes.show, showBoard: panes.showBoard };
+  panes.show = () => 'PANES: the engineer and QA run in a tmux session of their own';
+  panes.showBoard = () => {
+    throw new Error('the idle folder cannot be written');
+  };
+  try {
+    const out = handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: trepo, session_id: TP, tool_input: { name: 'engineer-alex', subagent_type: 'crew:engineer' } }, tenv);
+    assert.match(ctx(out).additionalContext, /^PANES: /);
+  } finally {
+    Object.assign(panes, real);
+  }
+});
+
+test('after a compaction or a resume the lead is reminded of the question about a folder that came with the repo', () => {
+  const r = arrived('camer');
+  assert.match(ctx(startIn('m7-lead', r, '/crew camer', tenv)).additionalContext, ASK_ARRIVED);
+  assert.equal(stateOf('m7-lead').ask, true);
+  for (const source of ['compact', 'resume']) {
+    const note = ctx(handle(ss(source, 'm7-lead'), tenv)).additionalContext;
+    assert.match(note, /^ASK FIRST, unless the user already answered in this session: /m, source);
+    assert.ok(note.length < 10000, `${source}: ${note.length}`);
+  }
+  // The command typed again in that session does not ask again, and does not drop the reminder.
+  assert.doesNotMatch(ctx(startIn('m7-lead', r, '/crew camer', tenv)).additionalContext, ASK_ARRIVED);
+  assert.equal(stateOf('m7-lead').ask, true);
+  // A lead of three terminals is reminded too; a lead on a folder this machine made is not.
+  const r3 = arrived('camer3');
+  startIn('m7-three', r3, '/crew:lead camer3');
+  assert.match(ctx(handle(ss('compact', 'm7-three'), env)).additionalContext, /^ASK FIRST, unless/m);
+  startIn('m7-own', mkrepo(), '/crew:lead mine');
+  assert.equal(stateOf('m7-own').ask, undefined);
+  assert.doesNotMatch(ctx(handle(ss('compact', 'm7-own'), env)).additionalContext, /ASK FIRST/);
+});
+
+test('0.22.1: the README says what was seen live in manual and accept-edits mode, and how a search sees the task files', () => {
+  const readme = readPlugin('..', 'README.md');
+  assert.match(readme, /plugin's\s+rules\s+file[^]*?allow\s+the\s+plugin's\s+folder/);
+  assert.match(readme, /`grep -r`/);
+  assert.match(readme, /same\s+task\s+name\s+in\s+both\s+places/);
+});

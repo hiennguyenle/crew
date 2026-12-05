@@ -180,6 +180,21 @@ function taskDir(cwd, task, env, repo = repoRoot(cwd)) {
 
 // Creates a task's folder. In the repo, .crew ignores itself, so git never sees the task files.
 // Returns the folder, `fresh` when this call made it, and `moved` when a new task could not be put in the repo.
+// The other folder of the same task name, when both places have one: taskDir picked `dir`, this one is unused.
+function twinOf(dir, cwd, env, repo = repoRoot(cwd)) {
+  return (
+    taskHomes(cwd, env, repo)
+      .map((home) => path.join(home, path.basename(dir)))
+      .find((other) => {
+        try {
+          return other !== dir && fs.lstatSync(other).isDirectory();
+        } catch {
+          return false;
+        }
+      }) || null
+  );
+}
+
 function makeTaskDir(repo, task, env) {
   const old = oldTaskDir(repo, task, env);
   const dir = taskDir(repo, task, env, repo);
@@ -259,7 +274,8 @@ function readState(sessionId, env) {
       : taskDir(cwd || process.cwd(), task, env);
   // Only a lead can be the lead of a team.
   // `made`: this session's role command created the task folder, so the folder did not come with a repo.
-  const made = state.made === true ? { made: true } : {};
+  // `ask`: its role command carried the question about a folder that came with the repo (repeated after a compaction).
+  const made = { ...(state.made === true ? { made: true } : {}), ...(state.ask === true ? { ask: true } : {}) };
   return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...made } : { role, task, cwd, dir, ...made };
 }
 
@@ -418,7 +434,16 @@ function onPrompt(input, env) {
   const made = resumed ? { dir: resumed.dir } : makeTaskDir(repo, cmd.task, env);
   const { dir } = made;
   const crew = path.join(repo, '.crew');
+  let asked = Boolean(held && held.dir === dir && held.ask);
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
+  // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
+  const twin = twinOf(dir, cwd || process.cwd(), env, repo);
+  if (twin) {
+    extra +=
+      `\nTWO FOLDERS: this task name has a folder in two places. This session uses ${dir}, the older place; ` +
+      `the other is ${twin}. Tell the user once: every session of a task must use one folder, and ` +
+      `/crew:cleanup ${cmd.task} removes the one this session uses first.`;
+  }
   // In the repo a task folder can arrive with a clone or a branch; in the old home only this user's sessions wrote.
   if (cmd.role === 'lead' && path.dirname(dir) === crew) {
     // Only a record of the session that made the folder vouches for it. One written when a session merely
@@ -429,9 +454,11 @@ function onPrompt(input, env) {
         const state = readState(name.replace(/\.json$/, ''), env);
         return state && state.dir === dir && state.made;
       });
-    if (fs.existsSync(path.join(dir, 'plan.md')) && !vouched) {
+    // Any file a role would read: verdicts and reviews without a plan.md are approvals too.
+    if (list(dir).some((name) => name.endsWith('.md')) && !vouched) {
+      asked = true;
       extra +=
-        `\nASK FIRST: this task folder was not made by a crew session on this machine, and it already has a plan.md. ` +
+        `\nASK FIRST: this task folder was not made by a crew session on this machine, and it already holds task files. ` +
         `It may have come with the repo (a clone, a branch, a copy), so its approvals and verdicts are not known to be ` +
         `the user's. Before anything else, also where this note says not to ask again for an approval, ask the user ` +
         `once whether this plan and its approvals are theirs. On a no, change nothing and spawn nobody: the user ` +
@@ -449,7 +476,7 @@ function onPrompt(input, env) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const vouches = made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
-  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...vouches }));
+  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...vouches, ...(asked ? { ask: true } : {}) }));
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
   return JSON.stringify({
     hookSpecificOutput: {
@@ -477,9 +504,14 @@ function onSessionStart(input, env) {
     .replaceAll('$ARGUMENTS', task);
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const start = `CREW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
+  // No hook knows the user's answer, and a compaction can take the question with it.
+  const ask = state.ask
+    ? `\nASK FIRST, unless the user already answered in this session: this task folder was not made on this machine. ` +
+      `Are its plan and approvals theirs? On a no, change nothing and spawn nobody.`
+    : '';
   const header =
     state.mode === 'team'
-      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}` +
+      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}\n${teamBlock(state)}` +
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         (require('./continue.js').stage(dir).passed
@@ -488,7 +520,7 @@ function onSessionStart(input, env) {
             `on the team and spawn only a role that is missing.`) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
-      : `${start}.\n${folderNote(dir, input.session_id)}\n` +
+      : `${start}.\n${folderNote(dir, input.session_id)}${ask}\n` +
         `The role text follows. Before acting, read the crew rules at ` +
         `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
         `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
@@ -897,7 +929,15 @@ function onSpawned(input, env) {
   if (!state || state.mode !== 'team') return '';
   if (!nameRole((input.tool_input || {}).name)) return '';
   const panes = require('./panes.js');
-  const text = [panes.show(env), panes.showBoard(env, state.dir, input.session_id)].filter(Boolean).join('\n');
+  // Each on its own: a board that cannot be opened must not take the PANES line with it.
+  const quiet = (fn) => {
+    try {
+      return fn();
+    } catch {
+      return '';
+    }
+  };
+  const text = [quiet(() => panes.show(env)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
 }
 
@@ -933,7 +973,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, taskHomes, idleFile, readState, teamMembers, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';

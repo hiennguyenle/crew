@@ -307,3 +307,24 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Final review (fresh reviewer, whole branch), fixed, each with a test that failed first: the "is this plan yours?" question was silenced by any role record for the folder, also one written before the user answered (now only the record of the session that made the folder vouches for it, so a folder that came with the repo is asked about in every new lead session); the ignore file and the idle files could be written through a link that came with the repo (the ignore file is written with `wx` and a linked one sends the task to the old home; a link at `idle` or at an idle file is removed, never followed); a working folder that was gone was made again (now the old home, with the note); a teammate's pane looked for `sessions.md` files under the hook's working folder; cleanup removed an ignore file in `.crew` that was not the plugin's own. Texts: the rules' permission line, the README on subfolders and on branches that track `.crew`.
 - Final review, left as they are: an in-repo task is hidden once a folder of the same name exists in the old home (a session not restarted after the update could make one); the board command still breaks on `$`, a backtick or a quote, now in the repo's path; the restore note after a compaction does not repeat the question; a folder that came with verdict files but no `plan.md` is not asked about.
 
+## 2026-12-05, 0.22.1: what 0.21.0 and 0.22.0 left open (user request)
+
+- The user picked all three: run the live checks that were not run, fix the deferred minors, remove the scratch leftovers.
+- Seen live (2.1.337, the installed 0.22.0, four short leads on Sonnet):
+  - Manual mode, repo's top folder: the first read of the plugin's `RULES.md` asks (it is outside the repo; "allow reading from the plugin folder for this session"); each task file asks as any edit does; no question about the folder.
+  - Accept-edits mode, repo's top folder: the same question for `RULES.md`, then `plan.md` was written without one.
+  - Accept-edits mode, a linked worktree: the task folder is the main checkout's `.crew/<task>/`; the first write asks, with "always allow access to <task folder> for this session"; after that nothing.
+  - A `.crew` that is a link: the task went to the old home, the lead told the user the `TASK FILES:` line, and the first write asked once for that folder.
+  - The `GIT:` line: with a file under `.crew` staged, three leads told the user (one as a question with "leave it" first).
+  - Searching: this Claude Code has no Grep or Glob tool. Its shell `grep -r` from the repo's top, and on `.crew`, skips the task files (the ignore file); `grep -r` on the task folder itself and a named file find them; `find` sees them; the `@` list offers only files git tracks.
+- Fixed, each with a test that failed first:
+  - A task name with a folder in both places: the role command and `/crew:continue` carry a `TWO FOLDERS:` line naming both, and `/crew:cleanup <task>` shows the other as `Also:`. The older place still wins.
+  - The board command is single-quoted (a `$`, a backtick, a quote in a path), checked against tmux 3.6b with such a path, and carries the lead's `CLAUDE_CONFIG_DIR` and `CREW_HOME` when they are set, since the pane has the tmux server's environment.
+  - A folder that came with the repo is asked about when it holds any `.md` file, not only a `plan.md`.
+  - The board follows the lead whose team file changed last, not the newest record: an older lead resumed after a `/crew:continue` elsewhere gets its states.
+  - An error while opening the board no longer drops the `PANES:` text.
+  - The lead's record remembers that the question was put (`ask`), and the note after a compaction or a resume repeats it "unless the user already answered in this session".
+- My calls: the older place keeps winning for a name in both places (a folder that came with a clone must not take over a task of the user's); the reminder after a compaction is a line, not a gate, since no hook knows the user's answer; the README now says what the modes really ask.
+- Cost if wrong: a lead that ignores the reminder can still spawn on a plan the user said no to; a stale team file that is touched by something else than Claude Code would draw the board from the wrong lead.
+- Seen while testing: with the longest task name the restored note is within a few characters of the 9,800 limit, and the plugin's own path is in it several times. From a longer install path the note falls back to pointing at the role text, as built.
+

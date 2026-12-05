@@ -108,8 +108,12 @@ function showBoard(env, dir, sessionId, deps = {}) {
   if (before !== JSON.stringify(where)) {
     fs.writeFileSync(file, JSON.stringify(where));
   }
-  const watch = `--watch "${dir}"`;
-  const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" ${watch}`;
+  // Single quotes: a $, a backtick or a quote in a path reaches status.js as it is, in tmux's shell and in the user's.
+  const sh = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
+  const watch = `--watch ${sh(dir)}`;
+  // The pane gets the tmux server's environment, not the lead's: what the board finds its files by travels along.
+  const vars = ['CLAUDE_CONFIG_DIR', 'CREW_HOME'].filter((key) => env[key]).map((key) => `${key}=${sh(env[key])}`);
+  const command = [...(vars.length ? ['env', ...vars] : []), sh(process.execPath), sh(path.join(__dirname, 'status.js')), watch].join(' ');
   if (where.length) {
     // The engineer and QA are spawned at the same moment, and neither hook sees the other's pane yet:
     // only the one that takes the mark of these ten seconds opens the board.
@@ -126,7 +130,7 @@ function showBoard(env, dir, sessionId, deps = {}) {
     try {
       // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
       // tmux prints a pane's command quoted and escaped, or as it was given, depending on its version.
-      const bare = (text) => text.replace(/[\\"]/g, '');
+      const bare = (text) => text.replace(/[\\"']/g, '');
       if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => bare(line).endsWith(bare(watch)))) return '';
       // Tall enough for the header, a row per teammate and a few plan changes.
       const tall = String(Math.max(9, require('./role-hook.js').staffed(dir).length + 6));

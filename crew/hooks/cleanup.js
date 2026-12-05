@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskDir, taskHomes, statePath, readState } = require('./role-hook.js');
+const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState } = require('./role-hook.js');
 
 function list(dir) {
   try {
@@ -66,6 +66,8 @@ function inspect(cwd, task, env) {
     task,
     dir,
     exists,
+    // The same task name in the other place: it is unused while this folder exists, and listed once this one is gone.
+    twin: exists ? twinOf(dir, cwd, env) : null,
     files,
     bytes: files.reduce((n, f) => n + f.bytes, 0),
     records: recordsFor(dir, env),
@@ -89,6 +91,7 @@ function describe(info) {
   return [
     `Folder: ${info.dir}`,
     ...info.files.map((f) => `  ${f.name}  ${human(f.bytes)}`),
+    ...(info.twin ? [`Also: ${info.twin} (the same task name in the other place; it is left alone, and listed once the folder above is removed)`] : []),
     `Total: ${human(info.bytes)} in ${info.files.length} file${info.files.length === 1 ? '' : 's'}, plus ${n} role record${n === 1 ? '' : 's'}.`,
     `Status: ${statusOf(info)}.`,
   ].join('\n');

@@ -333,13 +333,26 @@ What to know:
 - **A task folder that came with the repo** (a copy or a clone that carries
   `.crew/<task>/`): the lead asks you first whether the plan and its approvals are
   yours. The question comes back each time a new session takes such a task up: nothing
-  on this machine records your answer. If git tracks files under `.crew`, the lead
+  on this machine records your answer; after a compaction or a resume the lead is
+  reminded of it. A folder with task files but no `plan.md` is asked about too. If git
+  tracks files under `.crew`, the lead
   tells you: the ignore file does not keep tracked files out of commits, and switching
   to a branch that tracks them lets git overwrite your task files of the same name.
-- **Permission modes:** in auto mode nothing is asked. A session started in the repo's
-  top folder has the task folder under its own. One started in a subfolder or a linked
+- **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
+  role first wants to read the plugin's rules file, which is not in your repo: allow the
+  plugin's folder for the session. A session started in the repo's top folder has the
+  task folder under its own: accept-edits mode writes the task files without a question,
+  manual mode asks for each file, as for any edit. One started in a subfolder or a linked
   worktree, or on an older task in `~/.crew`, asks once for the folder in manual or
   accept-edits mode; allow it for the session.
+- **Searching:** Claude Code's `grep -r` from the repo's top folder skips `.crew`,
+  because git ignores it, and the `@` file list does not offer its files. The roles read
+  their task files by path. To search them yourself, name the task folder:
+  `grep -r <word> .crew/<task>`.
+- **The same task name in both places** (a session that was not restarted after the
+  update can make `~/.crew/<repo>/<task>/` for a task that lives in the repo): the older
+  place wins. The session that takes the task up says so and names both folders, and
+  `/crew:cleanup <task>` shows both and removes the older one first.
 - Tasks started with plugin 0.5.0 or earlier kept their files in `docs/workflow/<task>/`
   inside the repo. They are not moved.
 
@@ -418,6 +431,7 @@ next. If that does not appear, look at the terminal it named.
 | You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the lead's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
+| A role asks for permission to read `RULES.md` | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo | Allow the plugin's folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
