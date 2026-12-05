@@ -2525,3 +2525,83 @@ test('an idle event that is not a crew teammate of a crew team writes nothing, a
   assert.equal(idleEvent('engineer-alex', 'session-77777777'), '');
   assert.ok(!fs.existsSync(dir));
 });
+
+// --- progress: the two commands ---
+
+const STATUS_JS = path.join(__dirname, 'status.js');
+const runStatus = (args, input = '') => spawnSync(process.execPath, [STATUS_JS, ...args], { input, encoding: 'utf8', env: { ...process.env, ...tenv } });
+
+test('--line prints one line for a lead session, from the JSON the status bar hands it', () => {
+  const r = runStatus(['--line'], JSON.stringify({ session_id: TP, cwd: trepo, model: { id: 'x' } }));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^tango \S+.*\n$/);
+  assert.equal(r.stdout.trim().split('\n').length, 1);
+  // A lead of three terminals has no team to read: the task and its stage.
+  rprompt('/crew:lead progterm', 'prog-l1', env);
+  assert.equal(runStatus(['--line'], JSON.stringify({ session_id: 'prog-l1' })).stdout, 'progterm planning\n');
+});
+
+test('--line prints nothing, and fails nowhere, in a session that is no crew lead', () => {
+  rprompt('/crew:engineer progterm', 'prog-e1', env);
+  assert.equal(stateOf('prog-e1').role, 'engineer');
+  for (const input of [JSON.stringify({ session_id: 'prog-nobody' }), JSON.stringify({ session_id: 'prog-e1' }), JSON.stringify({ session_id: '../x' }), JSON.stringify({}), 'null', 'not json', '']) {
+    const r = runStatus(['--line'], input);
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], input);
+  }
+});
+
+test('--watch draws the board of a task folder, and ends when the folder is gone', () => {
+  const r = runStatus(['--watch', duo21(), '--once']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^crew duo21 · building  \d\d:\d\d:\d\d\n\nengineer-alex /);
+  assert.doesNotMatch(r.stdout, /\x1b/);
+  const none = runStatus(['--watch', path.join(rdir('duo21'), 'nowhere'), '--once']);
+  assert.deepEqual([none.status, none.stdout, none.stderr], [0, '', '']);
+  // Without --once it keeps drawing; here its folder goes away under it.
+  task('progwatch', { 'plan.md': APPROVED });
+  const live = spawnSync(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const child = spawn(process.execPath, [${JSON.stringify(STATUS_JS)}, '--watch', ${JSON.stringify(rdir('progwatch'))}], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; fs.rmSync(${JSON.stringify(rdir('progwatch'))}, { recursive: true, force: true }); });
+    child.on('exit', (code) => { process.stdout.write(JSON.stringify({ code, out })); });
+  `], { encoding: 'utf8', timeout: 15000, env: { ...process.env, ...tenv } });
+  const got = JSON.parse(live.stdout);
+  assert.equal(got.code, 0);
+  assert.match(got.out, /crew progwatch · steps/);
+});
+
+test('the live panes are asked from the tmux server the hook wrote down, wherever the command runs', () => {
+  const dir = duo21();
+  const calls = [];
+  const exec = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return '%1\n%3\n';
+  };
+  assert.equal(prog.livePanes(dir, 'prog-new-lead', exec), null);
+  const write = (text) => fs.writeFileSync(path.join(dir, 'idle', '.tmux-prog-new-lead'), text);
+  for (const bad of ['[]', 'not json', '{"a":1}', '["-L"]', '["-f","/etc/x"]', '["-L",7]']) {
+    write(bad);
+    assert.equal(prog.livePanes(dir, 'prog-new-lead', exec), null, bad);
+  }
+  assert.deepEqual(calls, []);
+  write('["-L","claude-swarm-100"]');
+  assert.deepEqual([...prog.livePanes(dir, 'prog-new-lead', exec)], ['%1', '%3']);
+  assert.deepEqual(calls, [['tmux', '-L', 'claude-swarm-100', 'list-panes', '-a', '-F', '#{pane_id}']]);
+  // The server is gone: so is every pane in it.
+  const dead = prog.livePanes(dir, 'prog-new-lead', () => {
+    throw new Error('no server');
+  });
+  assert.deepEqual([dead instanceof Set, dead.size], [true, 0]);
+  // And the board of the task then shows nobody as working (the record of the newest lead is from an earlier test).
+  fs.mkdirSync(path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-prog-new'), { recursive: true });
+  fs.writeFileSync(
+    path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-prog-new', 'config.json'),
+    JSON.stringify({ members: [{ name: 'engineer-alex', isActive: true, tmuxPaneId: '%1' }] })
+  );
+  write('["-L","crew-test-no-such-server"]');
+  const r = runStatus(['--watch', dir, '--once']);
+  assert.match(r.stdout, /^engineer-alex   gone /m);
+  assert.match(r.stdout, /^engineer-ben    not spawned /m);
+});

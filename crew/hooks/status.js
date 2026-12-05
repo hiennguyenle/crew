@@ -10,6 +10,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { statePath, readState, staffed, nameRole, fileKey } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 
@@ -43,6 +44,25 @@ function team(sessionId, env) {
       .map((m) => ({ name: m.name, isActive: m.isActive, pane: m.tmuxPaneId }));
   } catch {
     return null;
+  }
+}
+
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
+
+// The pane ids alive in the tmux server the teammates live in. After a spawn panes.js writes down which
+// server that is, so this works from any terminal. null: not known. An empty set: the server is gone.
+function livePanes(dir, sessionId, exec = run) {
+  let where;
+  try {
+    where = JSON.parse(fs.readFileSync(path.join(dir, 'idle', `.tmux-${sessionId}`), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(where) || where.length !== 2 || !['-L', '-S'].includes(where[0]) || typeof where[1] !== 'string') return null;
+  try {
+    return new Set(exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_id}']).split('\n').filter(Boolean));
+  } catch {
+    return new Set();
   }
 }
 
@@ -164,4 +184,33 @@ function line(st) {
   return [`${st.task} ${st.stage}`, ...cells].join(' · ');
 }
 
-module.exports = { leadOf, team, status, board, line };
+const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
+
+if (require.main === module) {
+  const [mode, dir, once] = process.argv.slice(2);
+  if (mode === '--line') {
+    // Runs in every session of a user who put it in their status bar: silent unless the session is a crew lead.
+    let raw = '';
+    process.stdin.on('data', (d) => (raw += d));
+    process.stdin.on('end', () => {
+      try {
+        const id = JSON.parse(raw).session_id;
+        const state = readState(id, process.env);
+        if (state && state.role === 'lead') process.stdout.write(`${line(current(state.dir, id, process.env))}\n`);
+      } catch {}
+    });
+  } else if (mode === '--watch' && dir) {
+    const draw = () => {
+      if (!fs.existsSync(dir)) process.exit(0);
+      try {
+        const text = board(current(dir, leadOf(dir, process.env), process.env), Date.now(), Boolean(process.stdout.isTTY));
+        // Drawn over the last one, line by line, so the pane does not flicker.
+        process.stdout.write(once ? `${text}\n` : `\x1b[H${text.replace(/\n/g, '\x1b[K\n')}\x1b[K\n\x1b[J`);
+      } catch {}
+    };
+    draw();
+    if (!once) setInterval(draw, 2000);
+  }
+}
+
+module.exports = { leadOf, team, livePanes, status, board, line };
