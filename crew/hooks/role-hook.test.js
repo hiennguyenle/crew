@@ -2808,3 +2808,18 @@ test('the engineer and QA are spawned at the same moment, and still only one boa
   assert.match(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 120_000 }), /^BOARD: a pane/);
   assert.equal(fs.readdirSync(path.join(dir, 'idle')).filter((n) => n.startsWith('.board-')).length, 1);
 });
+
+// --- seen in the live run of 0.21.0 ---
+
+test('while a plan change answers a blocked or failed run, the stage is the change, not the old verdict', () => {
+  const files = { 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': `- [ ] T1\n${OK}` };
+  for (const verdict of ['blocked', 'fail', 'pass']) {
+    task(`chg-${verdict}`, { ...files, 'plan.md': `${APPROVED}## Change 1\nwhat\n`, 'qa-report.md': `Verdict: ${verdict}\n` });
+    assert.equal(prog.status(rdir(`chg-${verdict}`)).stage, 'change open', verdict);
+  }
+});
+
+test('the board has no empty column when the plan has no parts', () => {
+  const lines = prog.board(solo('nocol', { 'impl-checklist.md': STEPS + OK }), NOW).split('\n');
+  assert.deepEqual(lines.slice(2), ['engineer-alex   ● working   building 2/3', 'qa-quinn        ○ idle      no cases yet']);
+});

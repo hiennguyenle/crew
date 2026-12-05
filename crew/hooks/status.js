@@ -75,7 +75,9 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
     : st.passed
       ? 'passed'
       : st.result
-        ? { pass: 'change open', fail: 'failed', blocked: 'blocked' }[st.result]
+        ? st.changes.length
+          ? 'change open' // the change is what happens now, whatever the last run said
+          : { fail: 'failed', blocked: 'blocked' }[st.result]
         : owners.some((e) => !built(e) && (!e.list || e.list.verdict !== 'approved'))
           ? 'steps'
           : owners.some((e) => !built(e))
@@ -156,8 +158,9 @@ const ago = (ms) => {
 function board(st, now = Date.now(), color = false) {
   const stateCell = (r) =>
     r.state === 'working' ? '● working' : r.state === 'idle' ? `○ idle${r.since === null ? '' : ` ${ago(now - r.since)}`}` : r.state;
+  const parts = st.rows.some((r) => r.work);
   const table = [
-    ...st.rows.map((r) => [r.name, ...(r.state === null ? [] : [stateCell(r)]), r.work, [r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')]),
+    ...st.rows.map((r) => [r.name, ...(r.state === null ? [] : [stateCell(r)]), ...(parts ? [r.work] : []), [r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')]),
     ...st.changes.map((c) => [`change ${c.n}`, c.engineer, c.state]),
   ];
   const width = (i) => Math.max(...table.map((cells) => (i < cells.length - 1 ? cells[i].length : 0))) + 3;
