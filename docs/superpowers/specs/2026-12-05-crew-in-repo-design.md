@@ -1,6 +1,6 @@
 # Crew 0.22.0: task files in the repo
 
-Date: 2026-12-05. Status: waiting for approval.
+Date: 2026-12-05. Status: approved by the user on 2026-12-05.
 
 ## Intent
 
