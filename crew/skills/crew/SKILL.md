@@ -51,6 +51,9 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
+- **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
+  says, once. The board shows them who is working or idle and how far the task is,
+  without asking anyone. It is for the user; you still read the task files yourself.
 - **Addresses.** You are `team-lead`. The others are `engineer-alex` and `qa-quinn`,
   and the names the plan gives. Notices go to exactly those names and keep the form
   the rules give.

@@ -91,4 +91,37 @@ function show(env, deps = {}) {
   );
 }
 
-module.exports = { show, cmuxKind };
+// After a spawn: the progress board (status.js) as one more pane where the teammates' panes are. Which
+// tmux server that is gets written into the task folder, where the board and the status-bar line read
+// it; a server that changed (a resumed lead's teammates get a new one) gets a board again.
+function showBoard(env, dir, sessionId, deps = {}) {
+  if (!fs.existsSync(dir)) return '';
+  const { exec = run, pid = process.ppid } = deps;
+  const found = env.TMUX ? null : swarm(exec, pid);
+  const where = env.TMUX && env.TMUX_PANE ? ['-S', env.TMUX.split(',')[0]] : found ? ['-L', found.socket] : [];
+  const file = path.join(dir, 'idle', `.tmux-${sessionId}`);
+  let before = null;
+  try {
+    before = fs.readFileSync(file, 'utf8');
+  } catch {}
+  if (before === JSON.stringify(where)) return '';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(where));
+  const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" --watch "${dir}"`;
+  if (where.length) {
+    try {
+      exec('tmux', [...where, 'split-window', '-d', '-f', '-l', '9', ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
+      return (
+        `BOARD: a pane with the progress board is open next to the engineer and QA: who is working or idle, and ` +
+        `how far the task is. Tell the user in one line. Closing it stops nothing, and this opens it again in ` +
+        `any terminal on this machine: ${command}`
+      );
+    } catch {}
+  }
+  return before === null
+    ? `BOARD: a progress board shows who is working or idle and how far the task is. Tell the user now, in one ` +
+        `line, the command that shows it, typed in another terminal on this machine: ${command}`
+    : '';
+}
+
+module.exports = { show, showBoard, cmuxKind };

@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.20.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2604,4 +2604,111 @@ test('the live panes are asked from the tmux server the hook wrote down, whereve
   const r = runStatus(['--watch', dir, '--once']);
   assert.match(r.stdout, /^engineer-alex   gone /m);
   assert.match(r.stdout, /^engineer-ben    not spawned /m);
+});
+
+// --- progress: the board opens next to the teammates ---
+
+// A lead (its pid given) outside tmux, whose teammates' server is up; the hook is pid 300.
+const boardMachine = (leadPid, { server = true, refuse = false } = {}) => {
+  const calls = [];
+  const exec = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (cmd === 'ps') return args[args.length - 1] === '300' ? String(leadPid) : '1';
+    if (args.includes('split-window')) {
+      if (refuse) throw new Error('no space for new pane');
+      return '';
+    }
+    if (server && args[1] === `claude-swarm-${leadPid}`) return '';
+    throw new Error('no server');
+  };
+  return { calls, splits: () => calls.filter((c) => c.includes('split-window')), deps: { exec, pid: 300 } };
+};
+const boardTask = (name) => {
+  task(name, { 'plan.md': APPROVED });
+  return rdir(name);
+};
+const whereOf = (dir, id) => fs.readFileSync(path.join(dir, 'idle', `.tmux-${id}`), 'utf8');
+
+test('inside tmux the board is opened as a pane in the lead\'s window, once', () => {
+  const dir = boardTask('board1');
+  const m = boardMachine(100);
+  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
+  const text = panes.showBoard(e, dir, 'lead-b1', m.deps);
+  assert.equal(m.calls.length, 1);
+  const call = m.calls[0];
+  assert.deepEqual(call.slice(0, 10), ['tmux', '-S', '/tmp/tmux-501/default', 'split-window', '-d', '-f', '-l', '9', '-t', '%0']);
+  const command = `"${process.execPath}" "${STATUS_JS}" --watch "${dir}"`;
+  assert.equal(call[10], command);
+  assert.match(text, /^BOARD: a pane/);
+  assert.ok(text.includes(command), text);
+  assert.ok(!text.includes('\n'));
+  assert.equal(whereOf(dir, 'lead-b1'), '["-S","/tmp/tmux-501/default"]');
+  // The second teammate's spawn opens nothing more and says nothing more.
+  assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
+  assert.equal(m.calls.length, 1);
+  // The command it runs is one the board really accepts.
+  assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew board1 · steps/);
+});
+
+test('outside tmux the board goes into the teammates\' own tmux server, and again after the lead was resumed', () => {
+  const dir = boardTask('board2');
+  const first = boardMachine(100);
+  assert.match(panes.showBoard(tenv, dir, 'lead-b2', first.deps), /^BOARD: a pane/);
+  assert.deepEqual(first.splits()[0].slice(0, 8), ['tmux', '-L', 'claude-swarm-100', 'split-window', '-d', '-f', '-l', '9']);
+  assert.ok(!first.splits()[0].includes('-t'));
+  assert.equal(panes.showBoard(tenv, dir, 'lead-b2', first.deps), '');
+  assert.equal(first.splits().length, 1);
+  // A resumed lead is another process: its teammates get a new server, which has no board yet.
+  const resumed = boardMachine(555);
+  assert.match(panes.showBoard(tenv, dir, 'lead-b2', resumed.deps), /^BOARD: a pane/);
+  assert.equal(resumed.splits()[0][2], 'claude-swarm-555');
+  assert.equal(whereOf(dir, 'lead-b2'), '["-L","claude-swarm-555"]');
+});
+
+test('with no tmux server to put it in, the lead is given the command for the user, once', () => {
+  const dir = boardTask('board3');
+  const none = boardMachine(100, { server: false });
+  const text = panes.showBoard(tenv, dir, 'lead-b3', none.deps);
+  assert.match(text, /^BOARD: /);
+  assert.doesNotMatch(text, /^BOARD: a pane/);
+  assert.ok(text.includes(`--watch "${dir}"`));
+  assert.deepEqual(none.splits(), []);
+  assert.equal(whereOf(dir, 'lead-b3'), '[]');
+  assert.equal(panes.showBoard(tenv, dir, 'lead-b3', none.deps), '');
+  // The server came up late: the next spawn finds it and opens the board.
+  const late = boardMachine(100);
+  assert.match(panes.showBoard(tenv, dir, 'lead-b3', late.deps), /^BOARD: a pane/);
+  assert.equal(late.splits().length, 1);
+});
+
+test('a board pane that tmux refuses leaves the command for the user, and the server is still written down', () => {
+  const dir = boardTask('board4');
+  const m = boardMachine(100, { refuse: true });
+  const text = panes.showBoard(tenv, dir, 'lead-b4', m.deps);
+  assert.match(text, /^BOARD: /);
+  assert.doesNotMatch(text, /^BOARD: a pane/);
+  assert.equal(whereOf(dir, 'lead-b4'), '["-L","claude-swarm-100"]');
+  // A task folder that is gone gets no board and no folder.
+  const gone = path.join(dir, 'nowhere');
+  assert.equal(panes.showBoard(tenv, gone, 'lead-b4', m.deps), '');
+  assert.ok(!fs.existsSync(gone));
+});
+
+test('the hook hands the lead the board line after it spawned a teammate', () => {
+  const spawned = (name) =>
+    handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: trepo, session_id: TP, tool_input: { name, subagent_type: `crew:${nameRole(name)}` } }, { ...tenv, TMUX: 'x' });
+  const note = ctx(spawned('engineer-alex')).additionalContext;
+  assert.match(note, /^BOARD: /);
+  assert.ok(note.includes(`--watch "${tdir()}"`), note);
+  assert.equal(spawned('qa-quinn'), '');
+  assert.equal(whereOf(tdir(), TP), '[]');
+});
+
+test('the lead is told what to do with the board line, and the README says how to see the progress', () => {
+  for (const skill of ['crew', 'continue']) assert.ok(readPlugin('skills', skill, 'SKILL.md').includes('`BOARD:`'), skill);
+  const readme = readPlugin('..', 'README.md');
+  assert.match(readme, /^## See the progress$/m);
+  assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
+  for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
 });

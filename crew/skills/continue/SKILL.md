@@ -49,7 +49,8 @@ agent team. The task is not new: its files say where it stands.
 
 If the note, or a note after a spawn, has a line starting `PANES:`, tell the user what
 it says, once: it is how they get to watch the engineer and QA at work. Do not run the
-commands in it yourself.
+commands in it yourself. A line starting `BOARD:` is handled the same way: it is how the
+user sees who is working or idle and how far the task is.
 
 A spawn must give a teammate. If it comes back as an ordinary subagent instead (it ran
 and returned a result, or the Agent tool took no name), this session cannot make a

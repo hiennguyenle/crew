@@ -39,6 +39,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [When something stalls](#when-something-stalls)
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
+- [See the progress](#see-the-progress)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -455,6 +456,68 @@ What to know:
   lead's terminal.
 - Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
+
+## See the progress
+
+Two views show where a task stands. Neither asks a teammate anything, and neither costs
+a model turn: both are read from the task files and from Claude Code's own record of the
+team.
+
+**The board.** In team mode, after the first teammate is spawned, the plugin opens one
+more pane next to the engineer and QA. It redraws every 2 seconds:
+
+```
+crew battery-fix · building  14:02:31
+
+engineer-alex   ● working      part 1 slugify   building 3/5
+engineer-ben    ○ idle 4m      part 2 clamp     done
+qa-quinn        ○ idle 1m      parts 1, 2       cases approved · waits for engineer-alex
+```
+
+- The first line is the task and its stage: `planning`, `steps` (the engineers write
+  their steps and the lead reviews them), `building`, `testing`, then `passed`, `failed`
+  or `blocked`, and `change open` while a plan change is not finished.
+- `● working` and `○ idle` come from Claude Code's team record. The idle time is how
+  long ago the teammate stopped. `gone` means its pane no longer exists, `not spawned`
+  that the plan names it and it is not on the team now.
+- `building 3/5` counts the ticked steps in the engineer's checklist.
+- `waits for` says who a teammate is waiting on. A row that waits for the lead's review
+  or for an answer is shown in yellow: there the lead, or you, hold the team up.
+- Open plan changes are listed under the teammates.
+
+Closing the pane stops nothing. The lead tells you the command that opens it again; it
+works in any terminal on the machine:
+
+```bash
+node <plugin folder>/hooks/status.js --watch <task folder>
+```
+
+**The line in the status bar.** The same, in one line, for the lead's own session:
+
+```
+battery-fix building · alex ● 3/5 · ben ○ done 13:58 · quinn ○ waits alex 14:01
+```
+
+The time after an idle teammate is when it stopped. A plugin cannot set your status bar,
+so this takes one entry in your own settings. The command prints nothing in a session
+that is not a crew lead, so it is safe to leave on:
+
+```bash
+node "$(ls -d ~/.claude/plugins/cache/*/crew/*/hooks/status.js | sort -V | tail -1)" --line
+```
+
+- With no status bar of your own, put it in `~/.claude/settings.json`:
+  `"statusLine": { "type": "command", "command": "<the command above>", "refreshInterval": 10 }`
+- With `ccstatusline`, add a widget of type `custom-command` whose `commandPath` is the
+  command above.
+
+Without `refreshInterval` the bar is redrawn when the lead prints something, which is
+also when most things change: the lead is woken each time a teammate stops.
+
+What the views do not show: a teammate that waits for a permission reads as `working`
+(the dialog is in the lead's pane). With three terminals, and with teammates that run
+inside the lead's terminal, there is no working or idle; the stage and the steps are
+still shown.
 
 ## Asking for more after the start
 

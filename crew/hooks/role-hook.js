@@ -786,13 +786,14 @@ function onWrite(input, env) {
   );
 }
 
-// After the team lead spawned the engineer or QA: show them, if no terminal does (panes.js).
+// After the team lead spawned the engineer or QA: show them, if no terminal does, and the progress board (panes.js).
 function onSpawned(input, env) {
   if (input.tool_name !== 'Agent' || input.agent_id) return '';
   const state = readState(input.session_id, env);
   if (!state || state.mode !== 'team') return '';
   if (!nameRole((input.tool_input || {}).name)) return '';
-  const text = require('./panes.js').show(env);
+  const panes = require('./panes.js');
+  const text = [panes.show(env), panes.showBoard(env, state.dir, input.session_id)].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
 }
 
