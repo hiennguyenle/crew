@@ -1,6 +1,6 @@
 # Crew 0.21.0: see the progress
 
-Date: 2026-12-05. Status: waiting for approval.
+Date: 2026-12-05. Status: approved by the user on 2026-12-05.
 
 ## Intent
 
