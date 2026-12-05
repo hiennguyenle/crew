@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // /crew:cleanup <task>: shows, and with --delete removes, what the plugin stored for
-// one task: its folder ~/.crew/<repo>/<task>/ and the role records of its sessions.
+// one task: its folder (<repo>/.crew/<task>/, or ~/.crew/<repo>/<task>/ for an older task) and the
+// role records of its sessions.
 // Session transcripts belong to Claude Code and are never touched.
 //
 // usage: node cleanup.js --cwd <folder in the repo> [<task>] [--delete]
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, crewHome, taskDir, statePath, readState } = require('./role-hook.js');
+const { TASK_RE, taskDir, taskHomes, statePath, readState } = require('./role-hook.js');
 
 function list(dir) {
   try {
@@ -56,9 +57,10 @@ function recordsFor(dir, env) {
 function inspect(cwd, task, env) {
   if (typeof task !== 'string' || !TASK_RE.test(task)) return null;
   const dir = taskDir(cwd, task, env);
-  // Belt and braces: a task folder is always directly inside <home>/<repo>/.
-  if (path.dirname(path.dirname(dir)) !== crewHome(env)) return null;
-  const exists = fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+  // Belt and braces: a task folder is always directly inside the repo's .crew or its folder in the old home.
+  if (!taskHomes(cwd, env).includes(path.dirname(dir))) return null;
+  // lstat: a link is no task folder, and what it points at is not the plugin's to list or delete.
+  const exists = fs.existsSync(dir) && fs.lstatSync(dir).isDirectory();
   const files = exists ? filesIn(dir) : [];
   return {
     task,
@@ -73,11 +75,8 @@ function inspect(cwd, task, env) {
 }
 
 function tasksOf(cwd, env) {
-  const repoDir = path.dirname(taskDir(cwd, 'x', env));
-  return list(repoDir)
-    .filter((e) => e.isDirectory())
-    .map((e) => inspect(cwd, e.name, env))
-    .filter(Boolean);
+  const names = new Set(taskHomes(cwd, env).flatMap((home) => list(home).filter((e) => e.isDirectory()).map((e) => e.name)));
+  return [...names].map((name) => inspect(cwd, name, env)).filter((info) => info && info.exists);
 }
 
 function statusOf(info) {
@@ -106,9 +105,10 @@ function remove(cwd, task, env) {
   if (!info || !info.exists) return info;
   fs.rmSync(info.dir, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
-  // The last task of a repo takes the repo's folder (and its repo.txt) with it.
-  const repoDir = path.dirname(info.dir);
-  if (!list(repoDir).some((e) => e.isDirectory())) fs.rmSync(repoDir, { recursive: true, force: true });
+  // The last task takes the folder that held it along: .crew with its ignore file, or the repo's folder in the
+  // old home with its repo.txt. Anything else in there is not the plugin's, and the folder stays.
+  const home = path.dirname(info.dir);
+  if (list(home).every((e) => ['.gitignore', 'repo.txt'].includes(e.name))) fs.rmSync(home, { recursive: true, force: true });
   return info;
 }
 

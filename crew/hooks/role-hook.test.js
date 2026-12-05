@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync, execFileSync } = require('node:child_process');
-const { ROLES, parseRoleCommand, statePath, taskDir, handle } = require('./role-hook.js');
+const { ROLES, parseRoleCommand, statePath, taskDir, readState, handle } = require('./role-hook.js');
 
 // One shared config dir: later tests read state written by earlier ones, in file order.
 const env = {
@@ -588,7 +588,7 @@ test('every role gets its own session name, and the rules use that form', () => 
   assert.ok(!/\/rename/.test(rules), 'no manual rename step is left in the rules');
 });
 
-// --- task files live outside the repo, in ~/.crew/<repo>/<task>/ ---
+// --- one task folder per repo and task (since 0.22.0 in the repo's own .crew; see the last section) ---
 
 test('one repo gives one task folder, from a subfolder and from a linked worktree alike', () => {
   const wt = path.join(path.dirname(repo), path.basename(repo) + '-wt');
@@ -599,10 +599,8 @@ test('one repo gives one task folder, from a subfolder and from a linked worktre
   const dir = stateOf('t1').dir;
   assert.equal(stateOf('t2').dir, dir);
   assert.equal(stateOf('t3').dir, dir);
-  assert.ok(dir.startsWith(env.CREW_HOME + path.sep));
-  assert.ok(!dir.startsWith(repo + path.sep), 'not inside the repo');
-  assert.ok(path.basename(path.dirname(dir)).startsWith(path.basename(repo) + '-'), 'the repo folder name is readable');
-  assert.equal(fs.readFileSync(path.join(path.dirname(dir), 'repo.txt'), 'utf8').trim(), repo);
+  assert.equal(dir, path.join(repo, '.crew', 'shared'));
+  assert.ok(!fs.existsSync(path.join(repo, '.crew', 'repo.txt')), 'repo.txt is only for folders in the old home');
 });
 
 test('two repos with the same folder name get different task folders', () => {
@@ -629,7 +627,7 @@ test('a stored task folder outside the crew home is not trusted', () => {
 });
 
 test('a role record from before the rename (folder under ~/.workflow) resolves to the same task under the crew home', () => {
-  const old = path.join(os.tmpdir(), '.workflow', path.basename(path.dirname(stateOf('t1').dir)), 'shared');
+  const old = path.join(os.tmpdir(), '.workflow', 'crew-repo-abc123', 'shared');
   fs.writeFileSync(statePath('t8', env), JSON.stringify({ role: 'qa', task: 'shared', cwd: repo, dir: old }));
   const text = JSON.parse(handle(ss('resume', 't8'), env)).hookSpecificOutput.additionalContext;
   assert.ok(text.includes(`Task folder: ${stateOf('t1').dir}`) && !text.includes(old), text.slice(0, 300));
@@ -2056,7 +2054,7 @@ test('the old role command is no command any more', () => {
 
 test('a role record written before 0.20.0 is read as the lead', () => {
   const { readState } = require('./role-hook.js');
-  const dir = taskDir('/repo', 'oldtask', env);
+  const dir = path.join(env.CREW_HOME, 'repo-0ld000', 'oldtask');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(statePath('lead-3', env), JSON.stringify({ role: OLD_ROLE, task: 'oldtask', cwd: '/repo', dir, mode: 'team' }));
   const state = readState('lead-3', env);
@@ -2925,3 +2923,183 @@ test('the team is closed on what qa-report.md says, not on a notice', () => {
   assert.match(rules.slice(rules.indexOf('**Closing the team.**')), /reads `qa-report\.md` itself first[^]*?notice\s+alone closes nothing/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /Read `qa-report\.md` yourself first[^]*?notice\s+alone closes nothing/);
 });
+
+// --- 0.22.0: a task's files live in the repo ---
+
+const mkrepo = (prefix = 'crew-inrepo-') => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  git(dir, 'init', '-q');
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'init');
+  return dir;
+};
+const startIn = (id, cwd, prompt, e = env) => handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt }, e);
+const gitOut = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+const oldDir = (repoDir, task) =>
+  path.join(env.CREW_HOME, `${path.basename(repoDir).replace(/[^A-Za-z0-9._-]/g, '_')}-${require('node:crypto').createHash('sha1').update(repoDir).digest('hex').slice(0, 6)}`, task);
+
+test('a new task gets its folder in the repo root, from a subfolder and from a linked worktree, and the folder ignores itself', () => {
+  const r = mkrepo('crew in repo-'); // a space in the path
+  fs.mkdirSync(path.join(r, 'src', 'deep'), { recursive: true });
+  const dir = path.join(r, '.crew', 'atask');
+  const note = ctx(startIn('inrepo-1', path.join(r, 'src', 'deep'), '/crew:lead atask')).additionalContext;
+  assert.equal(stateOf('inrepo-1').dir, dir);
+  assert.ok(note.includes(`Task folder: ${dir}\n`), note.slice(0, 300));
+  assert.doesNotMatch(note, /^TASK FILES:/m);
+  assert.equal(fs.readFileSync(path.join(r, '.crew', '.gitignore'), 'utf8'), '*\n');
+  assert.deepEqual(fs.readdirSync(path.join(r, '.crew')).sort(), ['.gitignore', 'atask']);
+  assert.equal(taskDir(path.join(r, 'src'), 'atask', env), dir);
+  const wt = `${r}-wt`;
+  git(r, 'worktree', 'add', '-q', wt, '-b', 'wt1');
+  assert.equal(taskDir(wt, 'atask', env), dir);
+  startIn('inrepo-2', wt, '/crew:engineer atask');
+  assert.equal(stateOf('inrepo-2').dir, dir);
+  assert.ok(!fs.existsSync(path.join(wt, '.crew')));
+  assert.ok(!fs.existsSync(path.dirname(oldDir(r, 'atask'))), 'nothing of it in the old home');
+});
+
+test('git leaves the task folder alone: not in status, not staged by add -A, kept by stash -u and clean -fd', () => {
+  const r = mkrepo();
+  startIn('inrepo-3', r, '/crew:lead gtask');
+  const plan = path.join(r, '.crew', 'gtask', 'plan.md');
+  fs.writeFileSync(plan, 'Start: not approved\n');
+  fs.writeFileSync(path.join(r, 'new.txt'), 'x');
+  assert.equal(gitOut(r, 'status', '--porcelain'), '?? new.txt\n');
+  git(r, 'add', '-A');
+  assert.equal(gitOut(r, 'diff', '--cached', '--name-only'), 'new.txt\n');
+  git(r, 'reset', '-q');
+  git(r, 'stash', '-u');
+  assert.ok(fs.existsSync(plan) && !fs.existsSync(path.join(r, 'new.txt')));
+  git(r, 'stash', 'pop');
+  git(r, 'clean', '-fd');
+  assert.ok(fs.existsSync(plan) && !fs.existsSync(path.join(r, 'new.txt')));
+});
+
+test('an ignore file that is already in .crew is left as it is', () => {
+  const r = mkrepo();
+  fs.mkdirSync(path.join(r, '.crew'));
+  fs.writeFileSync(path.join(r, '.crew', '.gitignore'), '*\n!shared/\n');
+  startIn('inrepo-4', r, '/crew:lead keepignore');
+  assert.equal(fs.readFileSync(path.join(r, '.crew', '.gitignore'), 'utf8'), '*\n!shared/\n');
+});
+
+test('a task that already has a folder in the old home keeps it, and gets none in the repo', () => {
+  const r = mkrepo();
+  const old = oldDir(r, 'oldtask');
+  fs.mkdirSync(old, { recursive: true });
+  assert.equal(taskDir(r, 'oldtask', env), old);
+  startIn('inrepo-5', r, '/crew:lead oldtask');
+  assert.equal(stateOf('inrepo-5').dir, old);
+  assert.ok(!fs.existsSync(path.join(r, '.crew')));
+  // Another task of the same repo is new: it goes into the repo.
+  assert.equal(taskDir(r, 'newtask', env), path.join(r, '.crew', 'newtask'));
+});
+
+test('a folder that cannot be written puts the task in the old home, and the note says where the files are', () => {
+  const note = ctx(handle(ups('/crew:lead nowrite', 'inrepo-6'), env)).additionalContext;
+  const dir = stateOf('inrepo-6').dir;
+  assert.ok(dir.startsWith(env.CREW_HOME + path.sep), dir);
+  assert.ok(fs.existsSync(dir));
+  assert.ok(note.includes(`TASK FILES: /repo/.crew could not be used, so this task's files are in ${dir}, not in the repo`), note.slice(0, 400));
+  // From then on every session finds it there.
+  assert.equal(taskDir('/repo', 'nowrite', env), dir);
+});
+
+test('a .crew that is a link is not used: it came with the repo and could point anywhere', () => {
+  const r = mkrepo();
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-linktarget-'));
+  fs.symlinkSync(target, path.join(r, '.crew'));
+  const note = ctx(startIn('inrepo-link', r, '/crew:lead linked')).additionalContext;
+  assert.ok(stateOf('inrepo-link').dir.startsWith(env.CREW_HOME + path.sep));
+  assert.deepEqual(fs.readdirSync(target), []);
+  assert.match(note, /^TASK FILES: /m);
+});
+
+test('a repo whose root is the home folder keeps the old layout: its .crew is the old tasks\' folder', () => {
+  const dir = taskDir(os.homedir(), 'hometask', env, os.homedir());
+  assert.ok(dir.startsWith(env.CREW_HOME + path.sep) && dir.endsWith(`${path.sep}hometask`), dir);
+});
+
+test('a stored task folder in a repo is believed whatever the environment; one of another shape is worked out again', () => {
+  const r = mkrepo();
+  startIn('inrepo-7', r, '/crew:lead believed');
+  const elsewhere = { ...env, CREW_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-otherhome-')) };
+  assert.equal(readState('inrepo-7', elsewhere).dir, path.join(r, '.crew', 'believed'));
+  assert.equal(readState('inrepo-7', { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR }).dir, path.join(r, '.crew', 'believed'));
+  fs.writeFileSync(statePath('inrepo-8', env), JSON.stringify({ role: 'lead', task: 'believed', cwd: r, dir: '/somewhere/else/believed' }));
+  assert.equal(readState('inrepo-8', env).dir, path.join(r, '.crew', 'believed'));
+  fs.writeFileSync(statePath('inrepo-9', env), JSON.stringify({ role: 'lead', task: 'believed', cwd: r, dir: path.join(r, '.crew', 'another') }));
+  assert.equal(readState('inrepo-9', env).dir, path.join(r, '.crew', 'believed'));
+});
+
+// --- 0.22.0: listing and cleanup look in the repo and in the old home ---
+
+const twoPlaces = () => {
+  const r = mkrepo();
+  const old = oldDir(r, 'elder');
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, 'plan.md'), 'Start: approved by the user\n');
+  fs.writeFileSync(path.join(path.dirname(old), 'repo.txt'), `${r}\n`);
+  startIn(`two-${path.basename(r)}`, r, '/crew:lead younger');
+  fs.writeFileSync(path.join(r, '.crew', 'younger', 'plan.md'), 'Start: not approved\n');
+  return { r, old, young: path.join(r, '.crew', 'younger') };
+};
+const cleanupRun = (...args) => require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'cleanup.js'), ...args], { env: { ...process.env, ...env }, encoding: 'utf8' });
+
+test('continue and cleanup list a repo\'s tasks from both places, each once', () => {
+  const { r, old, young } = twoPlaces();
+  // A folder of the same name in both places is the old task: it is listed once.
+  fs.mkdirSync(path.join(r, '.crew', 'elder'));
+  const { tasksOf } = require('./continue.js');
+  assert.deepEqual(tasksOf(r, env).map((t) => [t.task, t.dir]).sort(), [['elder', old], ['younger', young]]);
+  const listed = startIn('two-list', r, '/crew:cleanup');
+  const note = ctx(listed).additionalContext;
+  assert.equal(note.match(/^  elder  /gm).length, 1, note);
+  assert.equal(note.match(/^  younger  /gm).length, 1, note);
+  assert.ok(ctx(startIn('two-show', r, '/crew:cleanup elder')).additionalContext.includes(`Folder: ${old}`));
+  assert.ok(ctx(startIn('two-show', r, '/crew:cleanup younger')).additionalContext.includes(`Folder: ${young}`));
+});
+
+test('deleting the last task in the repo takes .crew and its ignore file along; an old task is deleted where it is', () => {
+  const { r, old, young } = twoPlaces();
+  startIn('two-second', r, '/crew:engineer second');
+  assert.equal(cleanupRun('--cwd', r, 'younger', '--delete').status, 0);
+  assert.ok(!fs.existsSync(young) && fs.existsSync(path.join(r, '.crew', 'second')), 'another task remains: .crew stays');
+  assert.ok(fs.existsSync(path.join(r, '.crew', '.gitignore')));
+  assert.equal(cleanupRun('--cwd', r, 'second', '--delete').status, 0);
+  assert.ok(!fs.existsSync(path.join(r, '.crew')), '.crew goes with its last task');
+  assert.ok(!fs.existsSync(statePath('two-second', env)), 'and the role record');
+  assert.equal(cleanupRun('--cwd', r, 'elder', '--delete').status, 0);
+  assert.ok(!fs.existsSync(path.dirname(old)), 'the old task and its repo folder are gone');
+  assert.ok(fs.existsSync(r) && fs.existsSync(env.CREW_HOME));
+});
+
+test('.crew stays when the user keeps something else in it', () => {
+  const { r } = twoPlaces();
+  fs.writeFileSync(path.join(r, '.crew', 'notes.txt'), 'mine');
+  assert.equal(cleanupRun('--cwd', r, 'younger', '--delete').status, 0);
+  assert.deepEqual(fs.readdirSync(path.join(r, '.crew')).sort(), ['.gitignore', 'notes.txt']);
+});
+
+test('a task folder that is a link is neither listed, nor deleted, nor taken up', () => {
+  const { r } = twoPlaces();
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-linktask-'));
+  fs.writeFileSync(path.join(target, 'precious.txt'), 'x');
+  fs.symlinkSync(target, path.join(r, '.crew', 'linked'));
+  assert.doesNotMatch(ctx(startIn('two-l1', r, '/crew:cleanup')).additionalContext, /^  linked  /m);
+  assert.match(ctx(startIn('two-l1', r, '/crew:cleanup linked')).additionalContext, /Nothing to clean up/);
+  cleanupRun('--cwd', r, 'linked', '--delete');
+  assert.ok(fs.existsSync(path.join(target, 'precious.txt')) && fs.lstatSync(path.join(r, '.crew', 'linked')).isSymbolicLink());
+  // A role command on that name does not write through the link either.
+  startIn('two-l2', r, '/crew:lead linked');
+  assert.ok(stateOf('two-l2').dir.startsWith(env.CREW_HOME + path.sep));
+  assert.deepEqual(fs.readdirSync(target), ['precious.txt']);
+});
+
+test('a session of a task in another repo\'s .crew is still off limits for a notice', () => {
+  const r2 = mkrepo();
+  startIn('two-far', r2, '/crew:qa faraway');
+  assert.equal(stateOf('two-far').dir, path.join(r2, '.crew', 'faraway'));
+  fs.writeFileSync(path.join(r2, '.crew', 'faraway', 'sessions.md'), 'qa: qa:faraway [77aa77]\n');
+  denied(send('qa:faraway [77aa77]', 'hello from alpha'), /qa of task faraway/);
+});
+

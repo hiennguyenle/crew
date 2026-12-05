@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskDir, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed } = require('./role-hook.js');
+const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -116,10 +116,13 @@ function stage(dir) {
 
 // Every task stored for the repo of cwd, pending ones first, each group by name.
 function tasksOf(cwd, env) {
-  const repoDir = path.dirname(taskDir(cwd, 'x', env));
-  return names(repoDir)
-    .filter((e) => e.isDirectory() && TASK_RE.test(e.name))
-    .map((e) => ({ task: e.name, dir: path.join(repoDir, e.name), ...stage(path.join(repoDir, e.name)) }))
+  const seen = new Set();
+  return taskHomes(cwd, env)
+    .flatMap((home) =>
+      names(home)
+        .filter((e) => e.isDirectory() && TASK_RE.test(e.name) && !seen.has(e.name) && seen.add(e.name))
+        .map((e) => ({ task: e.name, dir: path.join(home, e.name), ...stage(path.join(home, e.name)) }))
+    )
     .sort((a, b) => a.passed - b.passed || a.task.localeCompare(b.task));
 }
 

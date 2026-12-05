@@ -123,7 +123,8 @@ function statePath(sessionId, env) {
   return path.join(dir, 'crew-roles', `${sessionId}.json`);
 }
 
-// Where every task's files live. CREW_HOME overrides the default, mainly for tests.
+// The old home: where every task's files lived before 0.22.0, and where a task still goes
+// when the repo's own .crew cannot be used. CREW_HOME overrides the default.
 function crewHome(env) {
   return env.CREW_HOME || path.join(os.homedir(), '.crew');
 }
@@ -148,10 +149,52 @@ function repoRoot(cwd) {
 }
 
 // ~/.crew/<repo folder name>-<6 hex of its path>/<task>
-function taskDir(cwd, task, env, repo = repoRoot(cwd)) {
+function oldTaskDir(repo, task, env) {
   const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, '_') || 'repo';
   const key = `${name}-${crypto.createHash('sha1').update(repo).digest('hex').slice(0, 6)}`;
   return path.join(crewHome(env), key, task);
+}
+
+// A .crew that is a link came with the repo and could point anywhere; the home folder's .crew is the old home.
+function inRepo(repo, env) {
+  const crew = path.join(repo, '.crew');
+  try {
+    if (fs.lstatSync(crew).isSymbolicLink()) return null;
+  } catch {}
+  return crew === crewHome(env) || repo === real(os.homedir()) ? null : crew;
+}
+
+// The folders that can hold a repo's tasks. The old home first: a task found in both is the old one.
+function taskHomes(cwd, env, repo = repoRoot(cwd)) {
+  return [path.dirname(oldTaskDir(repo, 'x', env)), inRepo(repo, env)].filter(Boolean);
+}
+
+// <repo>/.crew/<task>. A task that already has a folder in the old home keeps it, so no task is in two places.
+function taskDir(cwd, task, env, repo = repoRoot(cwd)) {
+  const old = oldTaskDir(repo, task, env);
+  const crew = inRepo(repo, env);
+  return crew && !fs.existsSync(old) ? path.join(crew, task) : old;
+}
+
+// Creates a task's folder. In the repo, .crew ignores itself, so git never sees the task files.
+// Returns the folder, and `moved` when a new task could not be put in the repo.
+function makeTaskDir(repo, task, env) {
+  const old = oldTaskDir(repo, task, env);
+  const dir = taskDir(repo, task, env, repo);
+  if (dir !== old) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('a link is no task folder');
+      const ignore = path.join(path.dirname(dir), '.gitignore');
+      if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+      return { dir };
+    } catch {}
+  }
+  const moved = !fs.existsSync(old);
+  fs.mkdirSync(old, { recursive: true });
+  // For the human: which repo this folder of tasks belongs to.
+  fs.writeFileSync(path.join(path.dirname(old), 'repo.txt'), `${repo}\n`);
+  return { dir: old, moved };
 }
 
 function readText(...parts) {
@@ -182,10 +225,13 @@ function readState(sessionId, env) {
   const role = state.role === OLD_LEAD ? 'lead' : state.role;
   if (!ROLES.includes(role) || typeof task !== 'string' || !TASK_RE.test(task)) return null;
   const cwd = safeCwd(state.cwd);
-  // The stored folder is trusted only inside the crew home; otherwise it is worked out again.
+  // The stored folder is believed only as <a folder>/.crew/<task> or inside the old home; otherwise it is
+  // worked out again. Not by the environment alone: a teammate's hook and the status bar have another one.
   const stored = typeof state.dir === 'string' ? path.resolve(state.dir) : '';
   const dir =
-    stored.startsWith(crewHome(env) + path.sep) && path.basename(stored) === task && safeCwd(stored)
+    path.basename(stored) === task &&
+    safeCwd(stored) &&
+    (path.basename(path.dirname(stored)) === '.crew' || stored.startsWith(crewHome(env) + path.sep))
       ? stored
       : taskDir(cwd || process.cwd(), task, env);
   // Only a lead can be the lead of a team.
@@ -344,12 +390,11 @@ function onPrompt(input, env) {
   const cwd = safeCwd(input.cwd);
   const repo = repoRoot(cwd || process.cwd());
   // A continued task is an existing folder: /crew:continue never creates one.
-  const dir = resumed ? resumed.dir : taskDir(cwd, cmd.task, env, repo);
-  if (!resumed) {
-    fs.mkdirSync(dir, { recursive: true });
-    // For the human: which repo this folder of tasks belongs to.
-    fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${repo}\n`);
-  }
+  const made = resumed ? { dir: resumed.dir } : makeTaskDir(repo, cmd.task, env);
+  const { dir } = made;
+  const elsewhere = made.moved
+    ? `\nTASK FILES: ${path.join(repo, '.crew')} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.`
+    : '';
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}) }));
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
@@ -358,10 +403,10 @@ function onPrompt(input, env) {
       hookEventName: 'UserPromptSubmit',
       sessionTitle: `${cmd.task}-${cmd.role}`,
       additionalContext: team
-        ? `${folderNote(dir, input.session_id, true)}\n${teamBlock({ task: cmd.task, dir })}` +
+        ? `${folderNote(dir, input.session_id, true)}${elsewhere}\n${teamBlock({ task: cmd.task, dir })}` +
           (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env)}` : '') +
           panesLine(cmd.task, env)
-        : folderNote(dir, input.session_id),
+        : folderNote(dir, input.session_id) + elsewhere,
     },
   });
 }
@@ -442,18 +487,21 @@ function list(dir) {
   }
 }
 
-// Every other task's roster on this machine: all of ~/.crew/<repo>/<task>/sessions.md.
+// Every other task's roster on this machine: the tasks of the old home, and the tasks of every
+// folder a role record names (a repo's .crew is found through the sessions that joined a task in it).
 function otherRosters(ownDir, env) {
   const home = crewHome(env);
-  const found = [];
-  for (const repo of list(home)) {
-    for (const task of list(path.join(home, repo))) {
-      const dir = path.join(home, repo, task);
-      const roster = dir === ownDir ? null : rosterIn(dir);
-      if (roster) found.push(roster);
-    }
+  const homes = new Set(list(home).map((repo) => path.join(home, repo)));
+  homes.add(path.dirname(ownDir));
+  for (const file of list(path.dirname(statePath('x', env)))) {
+    const state = readState(file.replace(/\.json$/, ''), env);
+    if (state) homes.add(path.dirname(state.dir));
   }
-  return found;
+  return [...homes]
+    .flatMap((dir) => list(dir).map((task) => path.join(dir, task)))
+    .filter((dir) => dir !== ownDir)
+    .map(rosterIn)
+    .filter(Boolean);
 }
 
 // Whose session is `to`, if it belongs to another task.
@@ -833,7 +881,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, readState, teamMembers, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, taskDir, taskHomes, readState, teamMembers, handle };
 
 if (require.main === module) {
   let raw = '';
