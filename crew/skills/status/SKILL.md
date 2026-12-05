@@ -26,19 +26,22 @@ user and stop.
    items under each part, with its engineer.
 4. Mark each item with one of these words:
    - `done`: a file shows it. Its steps in the checklist are ticked, or the checklist
-     of its engineer carries `## Implementation done`. For an item that is QA's to do,
-     `qa-report.md` carries the verdict.
+     of its engineer carries `## Implementation done`. An item that is QA's to do is
+     `done` only when `qa-report.md` starts with `Verdict: pass`.
    - `in progress`: some of its steps are ticked, or it holds the next unticked step
      of an engineer the note calls working. Add who, and the step count from the note.
+     An item that an open plan change reworks, or that a failed run sent back to its
+     engineer, is `in progress` too, whatever its old ticks say.
    - `pending`: everything else. Add the engineer or `QA` when the plan does not make
-     it obvious.
+     it obvious. With `Verdict: fail` or `Verdict: blocked` in `qa-report.md`, QA's
+     item is `pending`, with `(run failed)` or `(run blocked)`.
    - `unclear`: the files do not let you tell which steps belong to the item. Never
      guess `done`.
 5. Under the items, list the open plan changes in the note's words. Then one closing
    line: `<n> of <m> done`, and where QA stands in the note's words.
-6. If something is needed from the user (a review that waits for you, an unanswered
-   question, a failed run), say so in one last line. Do not do it because of this
-   command.
+6. If the task waits for the user (a question only they can answer, a failed or
+   blocked run to decide on), say so in one last line. A review that is yours to give
+   is listed as yours. Do none of it because of this command.
 
 The report has this form:
 
@@ -52,7 +55,7 @@ crew duo20 · building
  5  Local check         pending
  6  CI green            pending (QA)
 
-change 1  retry flag    steps approved, not done
+change 1  retry flag    steps approved
 
-2 of 6 done · QA: cases approved, not run
+2 of 6 done · QA: cases approved
 ```

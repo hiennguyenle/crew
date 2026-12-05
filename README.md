@@ -523,7 +523,7 @@ crew battery-fix · building
  3  CI uses npm ci      in progress (alex, step 3/8)
  4  Docs                pending
 
-2 of 4 done · QA: cases approved, not run
+2 of 4 done · QA: cases approved
 ```
 
 What to know:
@@ -536,7 +536,8 @@ What to know:
   is working and how far each checklist is. It costs no model turn; these two commands
   cost one turn of the lead each.
 - **An item is `done` only when a file shows it:** its steps are ticked, the engineer's
-  checklist carries `## Implementation done`, or QA's verdict is in `qa-report.md`.
+  checklist carries `## Implementation done`, or `Verdict: pass` is in `qa-report.md`.
+  A failed or blocked run is never `done`.
   Which step belongs to which plan item is the lead's reading of the two files.
 - Both take no task name: the lead reports on its own task. Typed in the engineer's or
   QA's terminal, they only tell you to use the lead's terminal.
@@ -606,8 +607,8 @@ also when most things change: the lead is woken each time a teammate stops.
 
 What the views do not show: a teammate that waits for a permission reads as `working`
 (the dialog is in the lead's pane). With three terminals, and with teammates that run
-inside the lead's terminal, there is no working or idle; the stage and the steps are
-still shown.
+inside the lead's terminal, there is no working or idle. With three terminals the
+status-bar line shows the stage only; `/crew:status` shows the steps.
 
 ## Asking for more after the start
 

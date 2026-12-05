@@ -233,12 +233,20 @@ function note(kind, sessionId, argText, env) {
       `Tell the user to type /crew:${kind} in the lead's terminal of the task they mean.`
     );
   }
+  if (!fs.existsSync(state.dir)) {
+    return `${head}: the folder of task ${state.task} is gone (${state.dir}), so there is nothing to report. Create nothing. Tell the user.`;
+  }
   const teamed = state.mode === 'team';
   const st = own(state, sessionId, env);
-  let names = [];
-  try {
-    names = fs.readdirSync(state.dir).filter((name) => /^(plan|qa-report|(impl|test)-checklist(-[a-z-]+)?)\.md$/.test(name)).sort();
-  } catch {}
+  // The files the stage was read from: the plan's own staff, never a name found in the folder (it may have come with a clone).
+  const names = [
+    'plan.md',
+    ...staffed(state.dir).map((name) => {
+      const kind = nameRole(name) === 'engineer' ? 'impl-checklist' : 'test-checklist';
+      return `${fileKey(name) === nameRole(name) ? kind : `${kind}-${name}`}.md`;
+    }),
+    'qa-report.md',
+  ].filter((name) => read(state.dir, name) !== null);
   return [
     `${head} for task ${state.task}. This session holds the lead role${teamed ? ', as the lead of a team' : ''}.`,
     `Task folder: ${state.dir}`,

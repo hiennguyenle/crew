@@ -181,3 +181,11 @@ runs its cases. Nothing is needed from you.
   and steps do not line up gives `unclear` rows, not exact ones.
 - Each command costs one turn of the lead. While the lead is in a turn, the command
   waits for it, as any prompt does.
+
+## As built (0.23.0), where it differs
+
+- **No parts in a teammate's line of the note.** A part's title is text of `plan.md` that no code checks; the lead reads the parts in `plan.md` itself.
+- **The files to read** are the ones the stage is read from: `plan.md`, the checklist of each role the plan staffs, `qa-report.md`. A file that merely sits in the folder is never listed.
+- **A QA item is `done` only with `Verdict: pass`.** After a failed or blocked run it is `pending`, and an item that a failed run or an open plan change sent back is `in progress`. The first wording ("the verdict is in `qa-report.md`") would have counted a failed run as done.
+- **A task folder that is gone** gets its own note, not "in planning".
+- **A lead in three terminals gets no working or idle state.** Seen live: Claude Code keeps a team file for every session, with the lead alone in it, which read as `not spawned`. The status-bar line of such a lead shows the stage only.

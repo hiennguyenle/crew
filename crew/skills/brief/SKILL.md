@@ -27,7 +27,8 @@ user and stop.
    does not say, say that it does not. Do not invent one.
 5. **Where it stands:** the stage from the note; how many of the plan's work items are
    done, counted as `/crew:status` counts them (an item is done only when a file shows
-   it: ticked steps, `## Implementation done`, QA's verdict); what comes next; and
+   it: ticked steps, `## Implementation done`, `Verdict: pass` in `qa-report.md`; a
+   failed or blocked run is not done); what comes next; and
    what is needed from the user, or that nothing is.
 
 Keep it short: the item-by-item list is `/crew:status`. The brief has this form:
