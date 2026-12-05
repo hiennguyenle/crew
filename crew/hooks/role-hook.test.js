@@ -2238,3 +2238,35 @@ test('a team that still has its engineer under the plain name gets no second one
 test('the marketplace entry names the lead too', () => {
   assert.doesNotMatch(readPlugin('..', '.claude-plugin', 'marketplace.json'), /principal/i);
 });
+
+// --- progress (0.21.0): what stage() read, as data ---
+
+const DUO = '## Part 1: slugify\nEngineer: engineer-alex\nQA: qa-quinn\nFiles: a.js\n## Part 2: clamp\nEngineer: engineer-ben\nQA: qa-tess\nFiles: b.js\n';
+
+test('stage also returns what it read, as data', () => {
+  task('prog1', {
+    'plan.md': `${APPROVED}${DUO}## Change 1 (user, 2026-12-05)\nEngineer: engineer-ben\nwhat\n`,
+    'impl-checklist.md': '- [x] a\n- [ ] b\n- [X] c\n## Review 1 by lead\nVerdict: approved\n## Change 9\n- [ ] not counted\n',
+  });
+  const s = stage(rdir('prog1'));
+  assert.deepEqual(s.parts, [
+    { n: 1, title: 'slugify', engineer: 'engineer-alex', qa: 'qa-quinn' },
+    { n: 2, title: 'clamp', engineer: 'engineer-ben', qa: 'qa-tess' },
+  ]);
+  assert.deepEqual(s.engineers, [
+    { name: 'engineer-alex', owns: true, list: { verdict: 'approved', done: false, ticked: 2, boxes: 3 } },
+    { name: 'engineer-ben', owns: true, list: null },
+  ]);
+  assert.deepEqual(s.changes, [{ n: 1, engineer: 'engineer-ben', state: 'no steps yet' }]);
+  assert.equal(s.result, null);
+  assert.match(s.text, /change 1 open: no steps yet$/);
+});
+
+test('a plan with no parts gives one engineer that owns everything, and no parts', () => {
+  task('prog2', { 'plan.md': APPROVED, 'impl-checklist.md': 'steps\n', 'qa-report.md': 'Verdict: fail\n' });
+  const s = stage(rdir('prog2'));
+  assert.deepEqual(s.parts, []);
+  assert.deepEqual(s.engineers, [{ name: 'engineer-alex', owns: true, list: { verdict: 'not reviewed', done: false, ticked: 0, boxes: 0 } }]);
+  assert.deepEqual(s.changes, []);
+  assert.equal(s.result, 'fail');
+});

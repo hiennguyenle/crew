@@ -47,8 +47,11 @@ function stage(dir) {
   const lists = Object.fromEntries(engineers.map((name) => [name, read(dir, `${checklist(name)}.md`)]));
   const impl = engineers.map((name) => lists[name]).filter((text) => text !== null).join('\n');
   // Who owns a part. A plan with no parts is one engineer's.
-  const parts = [...(plan || '').matchAll(/^## Part \d+\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map(([, body]) => engineerOf(body));
-  const owners = engineers.filter((name) => (parts.length ? parts.includes(name) : name === TEAM_NAME.engineer));
+  const parts = [...(plan || '').matchAll(/^## Part (\d+)\b([^\n]*)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map(([, n, title, body]) => {
+    const qa = (/^QA:[ \t]*([a-z]+(?:-[a-z0-9]+)?)(?![\w-])/m.exec(body) || [])[1];
+    return { n: Number(n), title: title.replace(/^[:\s]+/, '').trim(), engineer: engineerOf(body), qa: nameRole(qa) === 'qa' ? qa : TEAM_NAME.qa };
+  });
+  const owners = engineers.filter((name) => (parts.length ? parts.some((part) => part.engineer === name) : name === TEAM_NAME.engineer));
   const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(text);
   const busy = new Set(owners.filter((name) => !built(lists[name])));
   const tests = read(dir, 'test-checklist.md');
@@ -58,6 +61,7 @@ function stage(dir) {
   // Plan changes (## Change <n> in plan.md) keep a task open after the first pass: each needs the
   // engineer's "## Change <n> done" and, unless the plan says "QA: not needed", QA's "Change <n>: pass".
   const open = [];
+  const changes = [];
   for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
     const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
     const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
@@ -67,23 +71,35 @@ function stage(dir) {
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
     // Done but not passed by QA can still come back to its engineer as a failed run.
     busy.add(engineerOf(section));
-    open.push(
-      `change ${n} open: ` +
-        (done
-          ? 'done, QA not passed'
-          : !has(impl, `^## Change ${n}[ \\t]*$`)
-            ? 'no steps yet'
-            : reviews.length
-              ? `steps ${reviews[reviews.length - 1][1]}`
-              : 'steps not reviewed')
-    );
+    const state = done
+      ? 'done, QA not passed'
+      : !has(impl, `^## Change ${n}[ \\t]*$`)
+        ? 'no steps yet'
+        : reviews.length
+          ? `steps ${reviews[reviews.length - 1][1]}`
+          : 'steps not reviewed';
+    changes.push({ n: Number(n), engineer: engineerOf(section), state });
+    open.push(`change ${n} open: ${state}`);
   }
   // A failed run goes back to an engineer, and the report does not say which: every part's engineer may have to fix.
   if (result === 'fail') for (const name of owners) busy.add(name);
+  // The steps are the boxes before the checklist's first heading; a change's boxes are not counted.
+  const boxes = (text, re) => (text.split(/^## /m)[0].match(re) || []).length;
   return {
     approved,
     passed: result === 'pass' && !open.length,
     busy: engineers.filter((name) => busy.has(name)),
+    result: result || null,
+    parts,
+    engineers: engineers.map((name) => ({
+      name,
+      owns: owners.includes(name),
+      list:
+        lists[name] === null
+          ? null
+          : { verdict: verdict(lists[name]), done: built(lists[name]), ticked: boxes(lists[name], /^- \[[xX]\]/gm), boxes: boxes(lists[name], /^- \[[ xX]\]/gm) },
+    })),
+    changes,
     text: [
       plan === null ? 'no plan.md' : approved ? 'start approved' : 'start not approved',
       ...owners.map((name) =>
@@ -250,4 +266,4 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, tasksOf, resolve, block };
+module.exports = { stage, read, tasksOf, resolve, block };
