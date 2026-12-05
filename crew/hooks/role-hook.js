@@ -54,7 +54,7 @@ const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) |
 const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
 const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -388,6 +388,9 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
+  // /crew:status and /crew:brief are no roles: they get a note with where the task stands. Nothing is written.
+  const where = /^\/crew:(status|brief)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (where) return output('UserPromptSubmit', require('./status.js').note(where[1], input.session_id, where[2], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);

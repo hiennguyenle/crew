@@ -6,6 +6,7 @@
 //
 // usage: node status.js --watch <task folder>   a board, redrawn every 2 seconds
 //        node status.js --line                  one line for the lead's status bar (its JSON on stdin)
+// role-hook.js also takes note() from here, for /crew:status and /crew:brief.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -208,6 +209,49 @@ function frame(text, rows, cols) {
 
 const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
 
+// The text the hook puts in front of /crew:status and /crew:brief: where the task stands, in the board's
+// words, and the files to read. Nothing a task file says goes in unchecked, and nothing is written.
+function note(kind, sessionId, argText, env) {
+  const head = `CREW ${kind.toUpperCase()}`;
+  const state = readState(sessionId, env);
+  if (!state) {
+    return `${head}: this session holds no crew role, so it has no task. Report nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.`;
+  }
+  if (state.role !== 'lead') {
+    return (
+      `${head}: this session holds the ${state.role} role on task ${state.task}. Only the lead reports on the whole task. ` +
+      `Report nothing and write nothing. Tell the user to type /crew:${kind} in the lead's terminal.`
+    );
+  }
+  const arg = String(argText || '').trim();
+  if (arg && arg !== state.task) {
+    return (
+      `${head}: this session holds the lead role on task ${state.task} and reports only on that task. Report nothing. ` +
+      `Tell the user to type /crew:${kind} in the lead's terminal of the task they mean.`
+    );
+  }
+  const teamed = state.mode === 'team';
+  const st = current(state.dir, sessionId, env);
+  let names = [];
+  try {
+    names = fs.readdirSync(state.dir).filter((name) => /^(plan|qa-report|(impl|test)-checklist(-[a-z-]+)?)\.md$/.test(name)).sort();
+  } catch {}
+  return [
+    `${head} for task ${state.task}. This session holds the lead role${teamed ? ', as the lead of a team' : ''}.`,
+    `Task folder: ${state.dir}`,
+    `Stage: ${st.stage}`,
+    ...st.rows.map((r) => {
+      const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
+      return `${teamed ? r.name : r.role}: ${[where, r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
+    }),
+    ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
+    ...(names.includes('plan.md')
+      ? ['Files to read:', ...names.map((name) => path.join(state.dir, name))]
+      : ['No plan.md yet: the task is in planning. Say that in one line and stop.']),
+    'Report from the files as they are now, not from memory. Write no file, send no notice, start no step and approve nothing.',
+  ].join('\n');
+}
+
 if (require.main === module) {
   const [mode, dir, once] = process.argv.slice(2);
   if (mode === '--line') {
@@ -246,4 +290,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, status, board, line, frame };
+module.exports = { leadOf, team, livePanes, status, board, line, frame, note };
