@@ -240,6 +240,26 @@ git add -A crew README.md docs
 git commit -m "feat: the progress board opens next to the teammates; 0.21.0"
 ```
 
+### Task 7: the lead closes the team when the task has passed
+
+Added after the user's request of 2026-12-05 (the design's last section). Done before Task 6, so one live run covers both.
+
+**Files:**
+- Modify: `crew/hooks/status.js` (state `closed`; `--watch` ends by itself), `crew/hooks/panes.js` (`showBoard` opens a board whenever the server shows none for the task), `crew/hooks/continue.js` (`block` for a passed task), `crew/RULES.md`, `crew/skills/crew/SKILL.md`, `README.md`
+- Test: `crew/hooks/role-hook.test.js`
+
+**Interfaces:**
+- `status()`: a staffed name that is not among the members reads `closed` when `stage().passed`, else `not spawned`. Board cell `closed`; line cell `<short> closed`.
+- `--watch`: once a draw has seen a row in `working`, `idle` or `?`, a draw that sees none prints the board once more, a line saying the board ends, and exits 0.
+- `showBoard`: the file `idle/.tmux-<id>` is still written when the server changed. The board is opened when `tmux <where> list-panes -a -F '#{pane_start_command}'` shows no pane running `--watch "<dir>"`; with such a pane it returns `''`.
+- `block()`: for a passed task every name off the team reads `<name>: not on the team.`, a name on the team is to be stopped, and the last paragraph says to spawn nobody.
+
+- [ ] **Step 1: Write the failing tests**: `closed` on a passed task and `not spawned` on one that has not passed; the watch process that ends after its teammates left the team file; `showBoard` opening again after its pane was closed, and not twice while it is there; `/crew:continue` on a passed task (no "spawn each role"); the rule in `RULES.md` (Team mode) and in the crew skill, both naming `TaskStop`; the README saying `closed`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Implement and write the texts.**
+- [ ] **Step 4: Run the tests.** Expected: all pass.
+- [ ] **Step 5: Commit** `feat: the lead closes the team when the task has passed`
+
 ### Task 6: Seen live
 
 **Files:**
@@ -254,6 +274,7 @@ git commit -m "feat: the progress board opens next to the teammates; 0.21.0"
   - Killing one teammate's pane shows `gone`.
   - `echo '{"session_id":"<the lead's id>"}' | node crew/hooks/status.js --line` prints the line; the same through `ccstatusline` with a scratch home shows it in the bar's output.
   - The lead tells the user the `BOARD:` line once.
+  - Run through to the pass: the lead stops every teammate before its closing report, the board shows `closed` and then ends, and nothing of the team is left running (panes, the teammates' tmux server, node processes). After the lead quits, the same.
   - Quit the lead and resume it: before any respawn the line and the board show no teammate as `working`.
   - The README's status-bar command, typed as written, prints the line on this Mac (where the plugin is read from the checkout) and with a scratch plugin cache folder.
   - The private tmux server gets `CREW_HOME` in its global environment before the launch, so the teammates' hooks see the scratch task folder.

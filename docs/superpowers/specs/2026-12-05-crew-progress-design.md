@@ -216,3 +216,32 @@ entry on this Mac and on builder-105, if the user says so.
 - In-process teammates: `isActive` was not probed there. If it is absent the state shows `?`.
 - `isActive` is not documented. If a later Claude Code drops it, the state column shows
   `?` and everything read from the task files still holds.
+
+## Added on 2026-12-05: the lead closes the team when the task has passed
+
+Asked by the user while this was being built: a teammate whose work is confirmed done
+should be closed, to free memory on the host. Today nobody is ever closed: each engineer
+and QA stays open as a Claude Code process of its own until the user closes its pane.
+
+The user picked **when QA passes** over "each one when its part is done": nobody is
+closed while a failed run could still send work back to it.
+
+- **The rule.** Once the task has passed (`qa-report.md` says `Verdict: pass` and no
+  plan change is open), the lead stops every engineer and QA, then gives the closing
+  report. One `TaskStop` per teammate, with its name as `task_id`.
+  Probed on 2.1.336: the teammate's session ends, its pane closes and it leaves the team
+  file, within about 2 seconds.
+- **Afterwards.** What the user asks for after the pass is a plan change, as today. The
+  lead spawns only who the change names.
+- **Coming back.** `/crew:continue` on a passed task tells the new lead to spawn nobody.
+  Today it says to spawn every role that is not on the team.
+- **The views.** A teammate that is off the team on a passed task reads `closed`, not
+  `not spawned`.
+- **The board ends by itself** once it has seen a teammate open and none is open any
+  more. Otherwise its pane would keep the teammates' tmux server, and a process, alive
+  after the team is closed. A later spawn opens a board again: the plugin opens one
+  whenever the teammates' server shows no board pane for the task.
+- **It is a rule, not a check.** No hook forces the close. A check at the end of the
+  lead's turn could fire while QA is still finishing its own turn, and it would run at
+  the end of every turn of every session on the machine. If a live run shows leads
+  forgetting the rule, that check is the next step.
