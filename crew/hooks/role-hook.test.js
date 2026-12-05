@@ -2620,7 +2620,8 @@ const boardMachine = (leadPid, { server = true, refuse = false } = {}) => {
       open.push(args[args.length - 1]);
       return '';
     }
-    if (args.includes('list-panes')) return ['claude --agent-id engineer-alex', ...open].join('\n');
+    // tmux 3.6 prints a pane's command inside quotes, with the command's own quotes escaped.
+    if (args.includes('list-panes')) return ['"claude --agent-id engineer-alex"', ...open.map((c) => JSON.stringify(c))].join('\n');
     if (server && args[1] === `claude-swarm-${leadPid}`) return '';
     throw new Error('no server');
   };
@@ -2649,6 +2650,12 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   assert.equal(whereOf(dir, 'lead-b1'), '["-S","/tmp/tmux-501/default"]');
   // The second teammate's spawn opens nothing more and says nothing more.
   assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
+  assert.equal(m.splits().length, 1);
+  // Nor does a spawn minutes later, while the board is there (an older tmux prints the command as it was given).
+  m.deps.now += 120_000;
+  assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
+  m.deps.now += 120_000;
+  assert.equal(panes.showBoard(e, dir, 'lead-b1', { ...m.deps, exec: (cmd, args) => (args.includes('list-panes') ? m.open.join('\n') : m.deps.exec(cmd, args)) }), '');
   assert.equal(m.splits().length, 1);
   // The board ended (everyone was closed) or the user closed its pane: the next spawn brings one back.
   m.open.length = 0;

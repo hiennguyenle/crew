@@ -125,7 +125,9 @@ function showBoard(env, dir, sessionId, deps = {}) {
     }
     try {
       // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
-      if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => line.endsWith(watch))) return '';
+      // tmux prints a pane's command quoted and escaped, or as it was given, depending on its version.
+      const bare = (text) => text.replace(/[\\"]/g, '');
+      if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => bare(line).endsWith(bare(watch)))) return '';
       exec('tmux', [...where, 'split-window', '-d', '-f', '-l', '9', ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
       return (
         `BOARD: a pane with the progress board is open next to the engineer and QA: who is working or idle, and ` +
