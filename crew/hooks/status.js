@@ -1,0 +1,167 @@
+// The progress of a crew task, for the user: who is working or idle and how far the task
+// is. Read from the task files (the gates /crew:continue reads), Claude Code's team file
+// (isActive per teammate, which is not documented: without it the state reads "?"), the
+// teammates' tmux panes, and the time role-hook.js writes down when a teammate goes idle.
+// It changes nothing, and costs no model turn.
+//
+// usage: node status.js --watch <task folder>   a board, redrawn every 2 seconds
+//        node status.js --line                  one line for the lead's status bar (its JSON on stdin)
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { statePath, readState, staffed, nameRole, fileKey } = require('./role-hook.js');
+const { stage, read, verdict } = require('./continue.js');
+
+const HOLDS_UP = ["the lead's review", 'an answer'];
+
+// The newest team lead of the task: after /crew:continue an older lead's team file is stale.
+function leadOf(dir, env) {
+  const records = path.dirname(statePath('x', env));
+  let best = null;
+  let names = [];
+  try {
+    names = fs.readdirSync(records);
+  } catch {}
+  for (const name of names) {
+    const id = name.replace(/\.json$/, '');
+    const state = readState(id, env);
+    if (!state || state.mode !== 'team' || state.dir !== path.resolve(dir)) continue;
+    const at = fs.statSync(path.join(records, name)).mtimeMs;
+    if (!best || at > best.at) best = { id, at };
+  }
+  return best && best.id;
+}
+
+// The teammates in the lead's team file, or null when there is no readable one.
+function team(sessionId, env) {
+  try {
+    const home = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const file = path.join(home, 'teams', `session-${sessionId.slice(0, 8)}`, 'config.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+      .members.filter((m) => m && typeof m.name === 'string' && m.name !== 'team-lead')
+      .map((m) => ({ name: m.name, isActive: m.isActive, pane: m.tmuxPaneId }));
+  } catch {
+    return null;
+  }
+}
+
+function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
+  const st = stage(dir);
+  const owners = st.engineers.filter((e) => e.owns);
+  const built = (e) => Boolean(e.list && e.list.done);
+  const word = !st.approved
+    ? 'planning'
+    : st.passed
+      ? 'passed'
+      : st.result
+        ? { pass: 'change open', fail: 'failed', blocked: 'blocked' }[st.result]
+        : owners.some((e) => !built(e) && (!e.list || e.list.verdict !== 'approved'))
+          ? 'steps'
+          : owners.some((e) => !built(e))
+            ? 'building'
+            : 'testing';
+  // Whose work QA still waits for: a part not done, or a change not done.
+  const unfinished = st.engineers
+    .filter((e) => (e.owns && !built(e)) || st.changes.some((c) => c.engineer === e.name && c.state !== 'done, QA not passed'))
+    .map((e) => e.name);
+
+  const rows = staffed(dir).map((name) => {
+    const role = nameRole(name);
+    const member = members && members.find((m) => m.name === name);
+    const state = !members
+      ? null
+      : !member
+        ? 'not spawned'
+        : panes && typeof member.pane === 'string' && member.pane.startsWith('%') && !panes.has(member.pane)
+          ? 'gone'
+          : typeof member.isActive !== 'boolean'
+            ? '?'
+            : member.isActive
+              ? 'working'
+              : 'idle';
+    let since = null;
+    if (state === 'idle') {
+      try {
+        since = fs.statSync(path.join(dir, 'idle', name)).mtimeMs;
+      } catch {}
+    }
+    const mine = st.parts.filter((part) => part[role] === name);
+    const work = !mine.length ? '' : mine.length === 1 ? `part ${mine[0].n} ${mine[0].title}`.trim() : `parts ${mine.map((part) => part.n).join(', ')}`;
+    const questions = read(dir, `questions-${fileKey(name)}.md`) || '';
+    const count = (re) => (questions.match(re) || []).length;
+    const asked = count(/^## Question \d+/gm) > count(/^Answer \d+:/gm);
+    let progress = '';
+    let review = false;
+    let others = '';
+    if (role === 'engineer') {
+      const e = st.engineers.find((x) => x.name === name);
+      const change = st.changes.find((c) => c.engineer === name);
+      if (change) progress = `change ${change.n}: ${change.state}`;
+      else if (!e.owns) progress = '';
+      else if (!e.list) progress = 'no steps yet';
+      else if (e.list.done) progress = 'done';
+      else if (e.list.verdict === 'approved') progress = e.list.boxes ? `building ${e.list.ticked}/${e.list.boxes}` : 'building';
+      else progress = e.list.verdict === 'rejected' ? 'steps rejected' : 'steps written';
+      review = state === 'idle' && (change ? change.state === 'steps not reviewed' : progress === 'steps written');
+    } else {
+      const cases = read(dir, fileKey(name) === 'qa' ? 'test-checklist.md' : `test-checklist-${name}.md`);
+      const first = fileKey(name) === 'qa';
+      const seenBy = cases === null ? null : verdict(cases);
+      if (cases === null) progress = 'no cases yet';
+      else if (first && st.result) progress = `ran: ${st.result}`;
+      else if (!first && /^## Tests written[ \t]*$/m.test(cases)) progress = 'tests written';
+      else progress = { approved: 'cases approved', rejected: 'cases rejected', 'not reviewed': 'cases written' }[seenBy];
+      if (first && seenBy === 'approved') others = unfinished.join(', ');
+    }
+    const waits = state === 'working' ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : others;
+    return { name, role, state, since, work, progress, waits };
+  });
+  return { task: path.basename(dir), stage: word, rows, changes: st.changes };
+}
+
+const two = (n) => String(n).padStart(2, '0');
+const clock = (ms, seconds) => {
+  const d = new Date(ms);
+  return `${two(d.getHours())}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ''}`;
+};
+const ago = (ms) => {
+  const m = Math.floor(ms / 60_000);
+  return m < 1 ? '<1m' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${two(m % 60)}m`;
+};
+
+// The board: one row per teammate, then the open plan changes. color: mark the rows that wait for the lead or the user.
+function board(st, now = Date.now(), color = false) {
+  const stateCell = (r) =>
+    r.state === 'working' ? '● working' : r.state === 'idle' ? `○ idle${r.since === null ? '' : ` ${ago(now - r.since)}`}` : r.state;
+  const table = [
+    ...st.rows.map((r) => [r.name, ...(r.state === null ? [] : [stateCell(r)]), r.work, [r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')]),
+    ...st.changes.map((c) => [`change ${c.n}`, c.engineer, c.state]),
+  ];
+  const width = (i) => Math.max(...table.map((cells) => (i < cells.length - 1 ? cells[i].length : 0))) + 3;
+  const text = table.map((cells) => cells.map((cell, i) => (i < cells.length - 1 ? cell.padEnd(width(i)) : cell)).join('').trimEnd());
+  const rows = text.slice(0, st.rows.length).map((line, i) => (color && HOLDS_UP.includes(st.rows[i].waits) ? `\x1b[33m${line}\x1b[0m` : line));
+  const changes = text.slice(st.rows.length);
+  return [`crew ${st.task} · ${st.stage}  ${clock(now, true)}`, '', ...rows, ...(changes.length ? ['', ...changes] : [])].join('\n');
+}
+
+// The status-bar line: the same, short. An idle teammate shows the clock time it stopped: the bar is not redrawn every second.
+function line(st) {
+  const short = (name) => name.slice(name.indexOf('-') + 1);
+  const cells = st.rows
+    .filter((r) => r.state !== null)
+    .map((r) => {
+      const what = r.waits
+        ? `waits ${r.waits === HOLDS_UP[0] ? 'lead' : r.waits === HOLDS_UP[1] ? 'answer' : r.waits.split(', ').map(short).join(', ')}`
+        : r.progress
+            .replace(/^building (?=\d)/, '')
+            .replace(/^steps written$/, 'steps')
+            .replace(/^cases approved$/, 'cases ok')
+            .replace(/^(change \d+): .*$/, '$1');
+      const mark = { working: '●', idle: '○', gone: '✗ gone', 'not spawned': '–', '?': '?' }[r.state];
+      return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
+    });
+  return [`${st.task} ${st.stage}`, ...cells].join(' · ');
+}
+
+module.exports = { leadOf, team, status, board, line };

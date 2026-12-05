@@ -32,16 +32,18 @@ function names(dir) {
   }
 }
 
+// A checklist's last verdict counts.
+const verdict = (text) => {
+  const all = text.match(/^Verdict: (approved|rejected)[ \t]*$/gm);
+  return all ? all[all.length - 1].trim().slice('Verdict: '.length) : 'not reviewed';
+};
+
 // Where a task stands, read from the gates in its files. A checklist's last verdict counts;
 // the QA verdict is the first line of qa-report.md. With several engineers each one that owns
 // a part of the plan has a checklist of its own, and a change is looked up in all of them.
 // busy: the engineers with open work (a part not done, or an open change).
 function stage(dir) {
   const first = (text) => text.split('\n')[0].trim();
-  const verdict = (text) => {
-    const all = text.match(/^Verdict: (approved|rejected)[ \t]*$/gm);
-    return all ? all[all.length - 1].trim().slice('Verdict: '.length) : 'not reviewed';
-  };
   const plan = read(dir, 'plan.md');
   const engineers = staffed(dir).filter((name) => nameRole(name) === 'engineer');
   const lists = Object.fromEntries(engineers.map((name) => [name, read(dir, `${checklist(name)}.md`)]));
@@ -266,4 +268,4 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, tasksOf, resolve, block };
+module.exports = { stage, read, verdict, tasksOf, resolve, block };

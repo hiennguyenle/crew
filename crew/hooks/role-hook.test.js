@@ -2270,3 +2270,207 @@ test('a plan with no parts gives one engineer that owns everything, and no parts
   assert.deepEqual(s.changes, []);
   assert.equal(s.result, 'fail');
 });
+
+// --- progress: status.js, the one reader behind the board and the status-bar line ---
+
+const prog = require('./status.js');
+const NOW = new Date(2026, 11, 5, 14, 2, 31).getTime();
+const DUO_Q = DUO.replace('qa-tess', 'qa-quinn');
+const STEPS = '- [x] a\n- [ ] b\n- [x] c\n';
+const OK = '## Review 1 by lead\nVerdict: approved\n';
+const idleAt = (name, file, minutes) => {
+  fs.mkdirSync(path.join(rdir(name), 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(rdir(name), 'idle', file), '');
+  const at = new Date(NOW - minutes * 60_000);
+  fs.utimesSync(path.join(rdir(name), 'idle', file), at, at);
+};
+const duo21 = () => {
+  task('duo21', {
+    'plan.md': `${APPROVED}${DUO_Q}## Change 1 (user, 2026-12-05)\nEngineer: engineer-ben\nwhat\n`,
+    'impl-checklist.md': STEPS + OK,
+    'impl-checklist-engineer-ben.md': `- [x] one\n${OK}## Implementation done\nran\n`,
+    'test-checklist.md': `- [ ] T1\n${OK}`,
+  });
+  idleAt('duo21', 'engineer-ben', 4);
+  idleAt('duo21', 'qa-quinn', 1);
+  return rdir('duo21');
+};
+const MEMBERS = [
+  { name: 'engineer-alex', isActive: true, pane: '%1' },
+  { name: 'engineer-ben', isActive: false, pane: '%2' },
+  { name: 'qa-quinn', isActive: false, pane: '%3' },
+];
+const ALIVE = new Set(['%1', '%2', '%3']);
+const seen = (dir, over = {}) => prog.status(dir, { members: MEMBERS, panes: ALIVE, now: NOW, ...over });
+const rowOf = (st, name) => st.rows.find((r) => r.name === name);
+// A one-engineer task in a given state, and that engineer's or QA's row.
+const solo = (name, files, over) => {
+  task(name, { 'plan.md': APPROVED, ...files });
+  return seen(rdir(name), over);
+};
+
+test('the board shows every teammate: working or idle and since when, its part, and how far it is', () => {
+  assert.deepEqual(prog.board(seen(duo21()), NOW).split('\n'), [
+    'crew duo21 · building  14:02:31',
+    '',
+    'engineer-alex   ● working      part 1 slugify   building 2/3',
+    'engineer-ben    ○ idle 4m      part 2 clamp     change 1: no steps yet',
+    'qa-quinn        ○ idle 1m      parts 1, 2       cases approved · waits for engineer-alex, engineer-ben',
+    '',
+    'change 1        engineer-ben   no steps yet',
+  ]);
+});
+
+test('the status-bar line says the same in one line, with the clock time a teammate went idle', () => {
+  assert.equal(prog.line(seen(duo21())), 'duo21 building · alex ● 2/3 · ben ○ change 1 13:58 · quinn ○ waits alex, ben 14:01');
+});
+
+test('the stage is read from the same gates /crew:continue reads', () => {
+  const done = `${STEPS}${OK}## Implementation done\n`;
+  const stageOf = (name, files, plan = APPROVED) => {
+    task(name, { 'plan.md': plan, ...files });
+    return prog.status(rdir(name)).stage;
+  };
+  assert.equal(stageOf('st1', {}, 'Start: not approved\n'), 'planning');
+  assert.equal(stageOf('st2', {}), 'steps');
+  assert.equal(stageOf('st3', { 'impl-checklist.md': STEPS }), 'steps');
+  assert.equal(stageOf('st4', { 'impl-checklist.md': STEPS + OK }), 'building');
+  assert.equal(stageOf('st5', { 'impl-checklist.md': done }), 'testing');
+  assert.equal(stageOf('st6', { 'impl-checklist.md': done, 'qa-report.md': 'Verdict: pass\n' }), 'passed');
+  assert.equal(stageOf('st7', { 'impl-checklist.md': done, 'qa-report.md': 'Verdict: fail\n' }), 'failed');
+  assert.equal(stageOf('st8', { 'impl-checklist.md': done, 'qa-report.md': 'Verdict: blocked\n' }), 'blocked');
+  assert.equal(stageOf('st9', { 'impl-checklist.md': done, 'qa-report.md': 'Verdict: pass\n' }, `${APPROVED}## Change 1\nwhat\n`), 'change open');
+  // A folder that is not there reads as a task that has not started.
+  assert.equal(prog.status(path.join(rdir('st1'), 'nowhere')).stage, 'planning');
+});
+
+test('working or idle comes from the team file, and a teammate whose pane is gone never reads as working', () => {
+  const dir = duo21();
+  const stateOf2 = (over, name = 'engineer-alex') => rowOf(seen(dir, over), name).state;
+  assert.equal(stateOf2({}), 'working');
+  assert.equal(stateOf2({}, 'engineer-ben'), 'idle');
+  assert.equal(stateOf2({ members: MEMBERS.slice(1) }), 'not spawned');
+  // Killed in the middle of a turn: the team file still says active.
+  assert.equal(stateOf2({ panes: new Set(['%2', '%3']) }), 'gone');
+  assert.equal(stateOf2({ panes: new Set() }), 'gone');
+  // The tmux server could not be asked: the flag is shown as it is.
+  assert.equal(stateOf2({ panes: null }), 'working');
+  // A teammate with no pane of its own (in-process) is not looked up among the panes.
+  assert.equal(stateOf2({ members: [{ name: 'engineer-alex', isActive: true, pane: 'in-process' }] }), 'working');
+  assert.equal(stateOf2({ members: [{ name: 'engineer-alex' }] }), '?');
+  assert.equal(stateOf2({ members: [{ name: 'engineer-alex', isActive: 'yes', pane: '%1' }] }), '?');
+  const none = seen(dir, { members: null });
+  assert.ok(none.rows.every((r) => r.state === null));
+  assert.doesNotMatch(prog.board(none, NOW), /[●○?]/);
+  assert.match(prog.board(none, NOW), /^engineer-alex   part 1 slugify   building 2\/3$/m);
+  assert.equal(prog.line(none), 'duo21 building');
+  const odd = seen(dir, { members: [{ name: 'engineer-ben', isActive: true, pane: '%9' }, { name: 'qa-quinn' }] });
+  assert.equal(prog.line(odd), 'duo21 building · alex – 2/3 · ben ✗ gone change 1 · quinn ? waits alex, ben');
+  assert.match(prog.board(odd, NOW), /^engineer-alex   not spawned /m);
+});
+
+test('the idle time shows only for an idle teammate, and reads in hours past the first one', () => {
+  const dir = duo21();
+  idleAt('duo21', 'engineer-alex', 30);
+  assert.equal(rowOf(seen(dir), 'engineer-alex').since, null);
+  idleAt('duo21', 'engineer-ben', 65);
+  fs.rmSync(path.join(dir, 'idle', 'qa-quinn'));
+  const text = prog.board(seen(dir), NOW);
+  assert.match(text, /^engineer-ben    ○ idle 1h 05m  /m);
+  assert.match(text, /^qa-quinn        ○ idle  /m);
+  idleAt('duo21', 'qa-quinn', 0);
+  assert.match(prog.board(seen(dir), NOW), /^qa-quinn        ○ idle <1m  /m);
+});
+
+test('a team file that is half-written, or not a team file, gives no state instead of an error', () => {
+  const teams = path.join(env.CLAUDE_CONFIG_DIR, 'teams');
+  const write = (id, text) => {
+    fs.mkdirSync(path.join(teams, `session-${id.slice(0, 8)}`), { recursive: true });
+    fs.writeFileSync(path.join(teams, `session-${id.slice(0, 8)}`, 'config.json'), text);
+  };
+  write('prog0001-x', '{"members": [{"name": "team-lead"}, {"name": "engineer-alex", "isActive": true, "tmuxPaneId": "%4"}, null, {"name": 7}]');
+  assert.equal(prog.team('prog0001-x', env), null);
+  write('prog0001-x', '{"name": "session-prog0001"}');
+  assert.equal(prog.team('prog0001-x', env), null);
+  write('prog0001-x', '{"members": [{"name": "team-lead"}, {"name": "engineer-alex", "isActive": true, "tmuxPaneId": "%4"}, null, {"name": 7}]}');
+  assert.deepEqual(prog.team('prog0001-x', env), [{ name: 'engineer-alex', isActive: true, pane: '%4' }]);
+  assert.equal(prog.team('prog0002-x', env), null);
+  assert.equal(prog.team(null, env), null);
+});
+
+test('after /crew:continue the newest lead of the task is the one whose team is read', () => {
+  const dir = duo21();
+  assert.equal(prog.leadOf(dir, env), null);
+  const record = (id, minutesAgo, extra = { mode: 'team' }) => {
+    fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'duo21', cwd: rrepo, dir, ...extra }));
+    const at = new Date(Date.now() - minutesAgo * 60_000);
+    fs.utimesSync(statePath(id, env), at, at);
+  };
+  record('prog-old-lead', 60);
+  record('prog-new-lead', 5);
+  record('prog-terminal-lead', 1, {});
+  assert.equal(prog.leadOf(dir, env), 'prog-new-lead');
+  assert.equal(prog.leadOf(rdir('st2'), env), null);
+});
+
+test('an engineer row says how far its steps are, in the words of the checklist', () => {
+  const eng = (name, files, over) => rowOf(solo(name, files, over), 'engineer-alex');
+  assert.equal(eng('pe1', {}).progress, 'no steps yet');
+  assert.equal(eng('pe2', { 'impl-checklist.md': STEPS }).progress, 'steps written');
+  assert.equal(eng('pe3', { 'impl-checklist.md': `${STEPS}## Review 1 by lead\nVerdict: rejected\n` }).progress, 'steps rejected');
+  assert.equal(eng('pe4', { 'impl-checklist.md': `do this, then that\n${OK}` }).progress, 'building');
+  assert.equal(eng('pe5', { 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n` }).progress, 'done');
+  assert.equal(eng('pe5').work, '');
+  // An engineer the plan names for a change only owns no part: its row is its change.
+  task('pe6', { 'plan.md': `${APPROVED}## Change 2\nEngineer: engineer-cara\nwhat\n`, 'impl-checklist-engineer-cara.md': '## Change 2\n- [ ] x\n' });
+  const cara = rowOf(seen(rdir('pe6')), 'engineer-cara');
+  assert.equal(cara.progress, 'change 2: steps not reviewed');
+  assert.equal(cara.work, '');
+});
+
+test('a QA row says how far the cases are, and the verdict once QA ran', () => {
+  const qa = (name, files, who = 'qa-quinn') => rowOf(solo(name, files), who);
+  assert.equal(qa('pq1', {}).progress, 'no cases yet');
+  assert.equal(qa('pq2', { 'test-checklist.md': '- [ ] T1\n' }).progress, 'cases written');
+  assert.equal(qa('pq3', { 'test-checklist.md': '- [ ] T1\n## Review 1 by lead\nVerdict: rejected\n' }).progress, 'cases rejected');
+  assert.equal(qa('pq4', { 'test-checklist.md': `- [ ] T1\n${OK}`, 'qa-report.md': 'Verdict: fail\n' }).progress, 'ran: fail');
+  task('pq5', { 'plan.md': APPROVED + DUO, 'test-checklist-qa-tess.md': `- [ ] T1\n${OK}` });
+  assert.equal(rowOf(seen(rdir('pq5')), 'qa-tess').progress, 'cases approved');
+  assert.equal(rowOf(seen(rdir('pq5')), 'qa-tess').work, 'part 2 clamp');
+  assert.equal(rowOf(seen(rdir('pq5')), 'qa-quinn').work, 'part 1 slugify');
+  fs.appendFileSync(path.join(rdir('pq5'), 'test-checklist-qa-tess.md'), '## Tests written\ntest/b.test.js\n');
+  assert.equal(rowOf(seen(rdir('pq5')), 'qa-tess').progress, 'tests written');
+});
+
+test('a row says who it waits for only when the files and the state say so', () => {
+  const idle = { members: [{ name: 'engineer-alex', isActive: false, pane: '%1' }, { name: 'qa-quinn', isActive: false, pane: '%3' }] };
+  const eng = (st) => rowOf(st, 'engineer-alex');
+  // Steps with no verdict: the lead holds the team up, once the engineer stopped.
+  assert.equal(eng(solo('pw1', { 'impl-checklist.md': STEPS }, idle)).waits, "the lead's review");
+  assert.equal(eng(solo('pw1', {})).waits, '');
+  assert.match(prog.line(solo('pw1', {}, idle)), /alex ○ waits lead/);
+  assert.equal(eng(solo('pw2', { 'impl-checklist.md': STEPS + OK }, idle)).waits, '');
+  // The same for the steps of a plan change.
+  task('pw3', { 'plan.md': `${APPROVED}## Change 1\nwhat\n`, 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n## Change 1\n- [ ] x\n` });
+  assert.equal(eng(seen(rdir('pw3'), idle)).waits, "the lead's review");
+  // A question without its answer.
+  const asked = solo('pw4', { 'impl-checklist.md': STEPS + OK, 'questions-engineer.md': '## Question 1\nwhich?\nAnswer 1: this\n## Question 2\nand?\n' }, idle);
+  assert.equal(eng(asked).waits, 'an answer');
+  assert.match(prog.board(asked, NOW), /building 2\/3 · waits for an answer$/m);
+  assert.match(prog.line(asked), /alex ○ waits answer/);
+  fs.appendFileSync(path.join(rdir('pw4'), 'questions-engineer.md'), 'Answer 2: that\n');
+  assert.equal(eng(seen(rdir('pw4'), idle)).waits, '');
+  // QA waits for the engineers that are not done, and for nobody once they are.
+  const cases = { 'test-checklist.md': `- [ ] T1\n${OK}` };
+  assert.equal(rowOf(solo('pw5', { ...cases, 'impl-checklist.md': STEPS + OK }, idle), 'qa-quinn').waits, 'engineer-alex');
+  assert.equal(rowOf(solo('pw6', { ...cases, 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n` }, idle), 'qa-quinn').waits, '');
+  assert.equal(rowOf(solo('pw7', { 'test-checklist.md': '- [ ] T1\n', 'impl-checklist.md': STEPS + OK }, idle), 'qa-quinn').waits, '');
+});
+
+test('on a terminal the board marks the rows where the lead or the user holds the team up', () => {
+  const st = solo('pw1', { 'impl-checklist.md': STEPS }, { members: [{ name: 'engineer-alex', isActive: false, pane: '%1' }] });
+  assert.doesNotMatch(prog.board(st, NOW), /\x1b/);
+  const lines = prog.board(st, NOW, true).split('\n');
+  assert.match(lines.find((l) => l.includes('engineer-alex')), /^\x1b\[33m.*the lead's review\x1b\[0m$/);
+  assert.doesNotMatch(lines.find((l) => l.includes('qa-quinn')), /\x1b/);
+});
