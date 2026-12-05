@@ -39,8 +39,8 @@ user and stop.
      guess `done`.
 5. Under the items, list the open plan changes in the note's words. Then one closing
    line: `<n> of <m> done`, and where QA stands in the note's words.
-6. If the task waits for the user (a question only they can answer, a failed or
-   blocked run to decide on), say so in one last line. A review that is yours to give
+6. If the task waits for the user (a question only they can answer, a blocked run),
+   say so in one last line. A failed run goes back to its engineer, not to the user. A review that is yours to give
    is listed as yours. Do none of it because of this command.
 
 The report has this form:
