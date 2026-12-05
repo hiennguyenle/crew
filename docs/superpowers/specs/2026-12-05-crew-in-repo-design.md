@@ -81,3 +81,12 @@ the task files. The rules forbid them in a repo with a crew task (`git stash -u`
 - Moving old tasks into the repo.
 - A build or script of the repo's own that deletes ignored files.
 - Tools that scan the repo (linters, watchers, a Docker build context) seeing `.crew`.
+
+## As built (0.22.0), where it differs
+
+- **Who vouches for a folder.** Not "a role record on this machine", but the record of the session whose role command made the folder. A record written when a session only joined is there before the user has answered. So the question comes back in every new lead session on a folder that came with the repo: nothing records the answer.
+- **Links.** A `.crew`, a task folder or a `.crew/.gitignore` that is a link is never used or written through: the task goes to the old home. A link at `idle` is removed, not followed.
+- **A working folder that is gone** counts as "cannot be written".
+- **Cleanup** removes `.crew` with its last task only when nothing is left in it but the ignore file the plugin wrote.
+- **The `TASK FILES:` line** says "could not be used", for every reason a new task lands in the old home.
+

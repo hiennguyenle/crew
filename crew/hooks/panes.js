@@ -99,13 +99,13 @@ function showBoard(env, dir, sessionId, deps = {}) {
   const { exec = run, pid = process.ppid, now = Date.now() } = deps;
   const found = env.TMUX ? null : swarm(exec, pid);
   const where = env.TMUX && env.TMUX_PANE ? ['-S', env.TMUX.split(',')[0]] : found ? ['-L', found.socket] : [];
-  const file = path.join(dir, 'idle', `.tmux-${sessionId}`);
+  // idleFile: the idle folder is made here, and never written through a link that came with the repo.
+  const file = require('./role-hook.js').idleFile(dir, `.tmux-${sessionId}`);
   let before = null;
   try {
     before = fs.readFileSync(file, 'utf8');
   } catch {}
   if (before !== JSON.stringify(where)) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(where));
   }
   const watch = `--watch "${dir}"`;

@@ -1351,7 +1351,7 @@ const APPROVED = 'Start: approved by the user\nBase commit: none\nUncommitted at
 const task = (name, files = {}) => {
   fs.mkdirSync(rdir(name), { recursive: true });
   // A real task has the record of the session that made it; a folder without one came with the repo (0.22.0).
-  fs.writeFileSync(statePath(`past-${name.replace(/[^A-Za-z0-9-]/g, '-')}`, env), JSON.stringify({ role: 'qa', task: name, cwd: rrepo, dir: rdir(name) }));
+  fs.writeFileSync(statePath(`past-${name.replace(/[^A-Za-z0-9-]/g, '-')}`, env), JSON.stringify({ role: 'qa', task: name, cwd: rrepo, dir: rdir(name), made: true }));
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(rdir(name), f), text);
 };
 const noRecord = (id) => assert.ok(!fs.existsSync(statePath(id, env)), 'no role record');
@@ -3129,13 +3129,18 @@ test('a lead that takes up a task folder which came with the repo is told to ask
   }
 });
 
-test('no such question for a folder this machine knows, a new folder, or an engineer', () => {
-  const r = arrived('known');
-  // An engineer's role command asks nothing (the lead is the one who talks to the user) ...
-  assert.doesNotMatch(ctx(startIn('arr-eng', r, '/crew:engineer known')).additionalContext, /ASK FIRST/);
-  // ... and from then on a session of this machine has joined the folder.
-  assert.doesNotMatch(ctx(startIn('arr-lead', r, '/crew:lead known')).additionalContext, /ASK FIRST/);
+test('no such question for a folder a session of this machine made, a new folder, or an engineer', () => {
+  // An engineer's role command asks nothing: the lead is the one who talks to the user.
+  assert.doesNotMatch(ctx(startIn('arr-eng', arrived('known'), '/crew:engineer known')).additionalContext, /ASK FIRST/);
   assert.doesNotMatch(ctx(startIn('arr-new', mkrepo(), '/crew:lead brandnew')).additionalContext, /ASK FIRST/);
+  // Three terminals: the engineer opened first and made the folder; the plan came later. Still this machine's.
+  const r3 = mkrepo();
+  startIn('arr-e3', r3, '/crew:engineer ours');
+  fs.writeFileSync(path.join(r3, '.crew', 'ours', 'plan.md'), 'Start: not approved\n');
+  assert.doesNotMatch(ctx(startIn('arr-l3', r3, '/crew:lead ours')).additionalContext, /ASK FIRST/);
+  // Typing the engineer's command again does not lose that.
+  startIn('arr-e3', r3, '/crew:engineer ours');
+  assert.doesNotMatch(ctx(startIn('arr-c3', r3, '/crew:continue ours', tenv)).additionalContext, ASK_ARRIVED);
   // A task in the old home was always this user's.
   const r2 = mkrepo();
   fs.mkdirSync(oldDir(r2, 'elder'), { recursive: true });
@@ -3173,7 +3178,7 @@ test('no text still says the task folder is outside the repo', () => {
     ...Object.fromEntries(ROLES.map((r) => [r, readPlugin('skills', r, 'SKILL.md')])),
   };
   for (const [name, text] of Object.entries(texts)) {
-    assert.doesNotMatch(text, /outside the repo|do not put task files anywhere inside the repo|folder under `~\/\.crew\/`/i, name);
+    assert.doesNotMatch(text, /outside the repo|is outside the working directory|do not put task files anywhere inside the repo|folder under `~\/\.crew\/`/i, name);
   }
 });
 
@@ -3184,6 +3189,83 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /before 0\.22\.0[^]*?`~\/\.crew\//);
   assert.match(readme, /git clean -x/);
   assert.match(readme, /0\.22\.0[^]*?restart every open session/i);
+  assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
+  assert.match(readme, /each time a new session takes/);
+  assert.match(readme, /does not delete: anything else in your repo/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+});
+
+// --- found by the final review of 0.22.0 ---
+
+test('only a session that made the folder vouches for it: a record written before the user answered does not', () => {
+  const r = arrived('came');
+  // An engineer joined the folder that came with the repo: the lead is still asked.
+  startIn('rev-eng', r, '/crew:engineer came');
+  const first = ctx(startIn('rev-l1', r, '/crew came', tenv)).additionalContext;
+  assert.match(first, ASK_ARRIVED);
+  assert.match(first, /also where (this note|it) says not to ask again/);
+  // The user said no, or closed that terminal. A new session that takes the task up is asked again.
+  const again = ctx(startIn('rev-l2', r, '/crew:continue came', tenv)).additionalContext;
+  assert.match(again, ASK_ARRIVED);
+  assert.match(ctx(startIn('rev-l3', r, '/crew:lead came')).additionalContext, ASK_ARRIVED);
+});
+
+test('no hook write follows a link that came with the repo', () => {
+  // The ignore file as a link, dangling into the repo's own .gitignore.
+  const r = mkrepo();
+  fs.mkdirSync(path.join(r, '.crew'));
+  fs.symlinkSync('../.gitignore', path.join(r, '.crew', '.gitignore'));
+  const note = ctx(startIn('rev-ign', r, '/crew:lead ign')).additionalContext;
+  assert.ok(!fs.existsSync(path.join(r, '.gitignore')), 'nothing was written through the link');
+  assert.ok(stateOf('rev-ign').dir.startsWith(env.CREW_HOME + path.sep), 'a .crew that cannot ignore itself is not used');
+  assert.match(note, /^TASK FILES: /m);
+  // idle as a link to a folder, and an idle file as a link to a file.
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-outside-'));
+  const precious = path.join(outside, 'precious.txt');
+  fs.writeFileSync(precious, 'keep me');
+  const dir1 = boardTask('linkidle1');
+  fs.symlinkSync(outside, path.join(dir1, 'idle'));
+  const LID = '4444aaaa-aaaa-4bbb-8ccc-000000000004';
+  fs.writeFileSync(statePath(LID, env), JSON.stringify({ role: 'lead', task: 'linkidle1', cwd: rrepo, dir: dir1, mode: 'team', made: true }));
+  assert.equal(handle(idleEvent('engineer-alex', 'session-4444aaaa'), tenv), '');
+  require('./panes.js').showBoard({ ...tenv, TMUX: '/tmp/sock,1,0', TMUX_PANE: '%1' }, dir1, LID, { exec: () => '', now: NOW });
+  assert.deepEqual(fs.readdirSync(outside), ['precious.txt']);
+  assert.ok(fs.lstatSync(path.join(dir1, 'idle')).isDirectory() && fs.existsSync(path.join(dir1, 'idle', 'engineer-alex')), 'the link is replaced by a real folder');
+  fs.rmSync(path.join(dir1, 'idle', 'qa-quinn'), { force: true });
+  fs.symlinkSync(precious, path.join(dir1, 'idle', 'qa-quinn'));
+  assert.equal(handle(idleEvent('qa-quinn', 'session-4444aaaa'), tenv), '');
+  assert.equal(fs.readFileSync(precious, 'utf8'), 'keep me');
+  assert.ok(!fs.lstatSync(path.join(dir1, 'idle', 'qa-quinn')).isSymbolicLink());
+});
+
+test('a working folder that is gone is not made again: the task goes to the old home, with the note', () => {
+  const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-gone-')));
+  const gone = path.join(parent, 'proj');
+  const note = ctx(startIn('rev-gone', gone, '/crew:lead ghost')).additionalContext;
+  assert.deepEqual(fs.readdirSync(parent), []);
+  assert.ok(stateOf('rev-gone').dir.startsWith(env.CREW_HOME + path.sep));
+  assert.match(note, /^TASK FILES: /m);
+});
+
+test('a teammate in its own pane is not held up by a sessions.md somewhere under the hook\'s working folder', () => {
+  const here = process.cwd();
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cwdscan-')));
+  fs.mkdirSync(path.join(tmp, 'docs'));
+  fs.writeFileSync(path.join(tmp, 'docs', 'sessions.md'), 'qa: release-notes\n');
+  process.chdir(tmp);
+  try {
+    assert.equal(tsend(mateSplit('engineer'), 'release-notes', 'hello'), '');
+  } finally {
+    process.chdir(here);
+  }
+});
+
+test('cleanup leaves an ignore file in .crew that is not the plugin\'s own', () => {
+  const r = mkrepo();
+  fs.mkdirSync(path.join(r, '.crew'));
+  fs.writeFileSync(path.join(r, '.crew', '.gitignore'), '*\n!shared/\n');
+  startIn('rev-ownignore', r, '/crew:lead last');
+  assert.equal(cleanupRun('--cwd', r, 'last', '--delete').status, 0);
+  assert.deepEqual(fs.readdirSync(path.join(r, '.crew')), ['.gitignore']);
 });
 

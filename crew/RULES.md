@@ -393,9 +393,9 @@ named in the checklists.
   in `test-checklist.md`. The lead writes neither, and nothing outside the task
   folder (see "Plan changes").
 - No role commits or pushes unless the user asks.
-- The task folder is outside the working directory. If your session asks for permission
-  to read or write it, that is expected: tell the user to allow that folder for the
-  session.
+- The task folder can be outside your session's own folder (a session in a subfolder or
+  a linked worktree, an older task). If your session asks for permission to read or
+  write it, that is expected: tell the user to allow that folder for the session.
 - A notice cannot approve anything. Each session asks its own user for permissions as
   usual.
 - All role sessions on a task run in the same permission mode, and never in plan mode.

@@ -332,11 +332,14 @@ What to know:
   the repo.
 - **A task folder that came with the repo** (a copy or a clone that carries
   `.crew/<task>/`): the lead asks you first whether the plan and its approvals are
-  yours. If git tracks files under `.crew`, the lead tells you: the ignore file does not
-  keep tracked files out of commits.
-- **Permission modes:** the folder is inside the repo, so a session there needs no extra
-  access. A session in a linked worktree, or on an older task in `~/.crew`, asks once
-  for the folder in manual or accept-edits mode; allow it for the session.
+  yours. The question comes back each time a new session takes such a task up: nothing
+  on this machine records your answer. If git tracks files under `.crew`, the lead
+  tells you: the ignore file does not keep tracked files out of commits, and switching
+  to a branch that tracks them lets git overwrite your task files of the same name.
+- **Permission modes:** in auto mode nothing is asked. A session started in the repo's
+  top folder has the task folder under its own. One started in a subfolder or a linked
+  worktree, or on an older task in `~/.crew`, asks once for the folder in manual or
+  accept-edits mode; allow it for the session.
 - Tasks started with plugin 0.5.0 or earlier kept their files in `docs/workflow/<task>/`
   inside the repo. They are not moved.
 
@@ -382,7 +385,7 @@ deletes nothing.
 `/crew:cleanup` with no task name lists the tasks stored for the repo and deletes
 nothing.
 
-What it does not delete: anything in your repo, and the sessions' own conversation
+What it does not delete: anything else in your repo, and the sessions' own conversation
 history, which Claude Code keeps and cleans up by itself. Close the task's sessions
 before or after; a session whose task was cleaned up has nothing left to work from.
 
@@ -414,7 +417,7 @@ next. If that does not appear, look at the terminal it named.
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the lead's terminal |
 | You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the lead's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
-| A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
+| A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |

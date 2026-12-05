@@ -105,10 +105,11 @@ function remove(cwd, task, env) {
   if (!info || !info.exists) return info;
   fs.rmSync(info.dir, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
-  // The last task takes the folder that held it along: .crew with its ignore file, or the repo's folder in the
-  // old home with its repo.txt. Anything else in there is not the plugin's, and the folder stays.
+  // The last task takes the folder that held it along: .crew with the ignore file the plugin wrote, or the
+  // repo's folder in the old home with its repo.txt. Anything else in there is not the plugin's, and the folder stays.
   const home = path.dirname(info.dir);
-  if (list(home).every((e) => ['.gitignore', 'repo.txt'].includes(e.name))) fs.rmSync(home, { recursive: true, force: true });
+  const ours = (e) => e.name === 'repo.txt' || (e.name === '.gitignore' && e.isFile() && fs.readFileSync(path.join(home, e.name), 'utf8') === '*\n');
+  if (list(home).every(ours)) fs.rmSync(home, { recursive: true, force: true });
   return info;
 }
 
