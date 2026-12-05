@@ -35,11 +35,19 @@ its own `sessions.md` and its own three sessions, and they never talk to each ot
 
 ## Task folder
 
-`~/.crew/<repo>/<task>/`, outside the repo, so nothing of the task shows up in
-`git status` or gets committed by accident. The role command creates the folder and
-tells you its full path on a line starting `Task folder:`. A restore note after resume
-or compaction repeats it. Use that exact path. Do not work the path out yourself, and
-do not put task files anywhere inside the repo.
+`<repo>/.crew/<task>/`, in the repo's top folder (for a linked worktree: the main
+checkout's). Git does not see it: `.crew/.gitignore` ignores everything in `.crew`, so
+nothing of the task shows up in `git status` or gets committed by accident. The role
+command creates the folder and tells you its full path on a line starting
+`Task folder:`. A restore note after resume or compaction repeats it. Use that exact
+path. Do not work the path out yourself, and do not put task files anywhere else.
+
+Never run a git command that takes ignored files: `git clean -x` (or `-X`) and
+`git stash -a` would remove the task files. `git clean -fd` and `git stash -u` leave
+them. Never add a file under `.crew` to git.
+
+A task started before 0.22.0 stays where it was made, in `~/.crew/<repo>/<task>/`. So
+does a task whose repo cannot hold a `.crew`. The `Task folder:` line says which.
 
 Sessions in different worktrees of the same repo get the same task folder.
 
@@ -373,7 +381,7 @@ git -C <repo> ls-files --others --exclude-standard     # new files
 
 `<repo>` is the output of `git rev-parse --show-toplevel` in your session, so the diff
 is whole even when your session sits in a subfolder. The task files are not in it:
-they live outside the repo.
+git ignores them.
 
 `<base commit>` is recorded at the top of `plan.md`. Changes listed there as
 "Uncommitted at start" were not made by this task. Without a git repo, read the files

@@ -186,7 +186,7 @@ test('RULES.md names every task file and covers other installed skills', () => {
     assert.ok(rules.includes(f), `mentions ${f}`);
   }
   assert.match(rules, /Other installed skills/);
-  assert.match(rules, /~\/\.crew\/<repo>\/<task>\//, 'the task folder is outside the repo');
+  assert.match(rules, /`<repo>\/\.crew\/<task>\/`/, 'the task folder is in the repo (0.22.0)');
   assert.match(rules, /Task folder:/, 'the path comes from the role command, not from the session working it out');
   assert.match(rules, /git -C <repo> diff/, 'the diff is taken from the repo top level, not the cwd');
   assert.match(rules, /git -C <repo> ls-files/);
@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3152,3 +3152,38 @@ test('the lead is told when git tracks files under .crew: the ignore file does n
   assert.ok(note.includes(path.join(r, '.crew')));
   assert.doesNotMatch(ctx(startIn('arr-git2', mkrepo(), '/crew:lead clean')).additionalContext, /^GIT:/m);
 });
+
+// --- 0.22.0: the texts ---
+
+test('the rules say the task folder is in the repo and out of git, and which git commands would take it', () => {
+  const rules = fs.readFileSync(RULES_PATH, 'utf8');
+  assert.match(rules, /`<repo>\/\.crew\/<task>\/`/);
+  assert.match(rules, /`\.crew\/\.gitignore`/);
+  assert.match(rules, /`git clean -x`[^]*?`git stash -a`|`git stash -a`[^]*?`git clean -x`/);
+  assert.match(rules, /before 0\.22\.0[^]*?`~\/\.crew\//, 'an older task stays where it is');
+  assert.match(rules, /Task folder:/);
+});
+
+test('no text still says the task folder is outside the repo', () => {
+  const texts = {
+    rules: fs.readFileSync(RULES_PATH, 'utf8'),
+    hook: fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8'),
+    cleanup: readPlugin('skills', 'cleanup', 'SKILL.md'),
+    readme: fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8'),
+    ...Object.fromEntries(ROLES.map((r) => [r, readPlugin('skills', r, 'SKILL.md')])),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    assert.doesNotMatch(text, /outside the repo|do not put task files anywhere inside the repo|folder under `~\/\.crew\/`/i, name);
+  }
+});
+
+test('the README shows where the files are now, what happens to older tasks, and to restart after the update', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  assert.match(readme, /^<repo>\/\.crew\/<task>\/$/m);
+  assert.match(readme, /\.crew\/\.gitignore/);
+  assert.match(readme, /before 0\.22\.0[^]*?`~\/\.crew\//);
+  assert.match(readme, /git clean -x/);
+  assert.match(readme, /0\.22\.0[^]*?restart every open session/i);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.22.0');
+});
+

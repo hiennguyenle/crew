@@ -270,10 +270,10 @@ README, CI configuration and the existing tests. The better those are, the bette
 
 ## Where the task files are
 
-Outside the repo, in your home folder:
+In the repo's top folder, in a folder git ignores:
 
 ```
-~/.crew/<repo>/<task>/
+<repo>/.crew/<task>/
   sessions.md         which session holds which role, with its Claude session id
   plan.md             the task, its scope and the plan
   impl-checklist.md   the engineer's steps and the lead's verdicts
@@ -284,12 +284,12 @@ Outside the repo, in your home folder:
   standup.md          the lead's summary of the latest standup
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
-~/.crew/<repo>/repo.txt   the path of the repo this folder belongs to
+<repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
 ```
 
-`<repo>` is the repo's folder name plus six characters that keep two repos with the
-same name apart, for example `~/.crew/my-app-3fa9c1/battery-fix/`. Each session is
-told the exact path when it takes its role, so you can also just ask it.
+`<repo>` is the repo's top folder: the main checkout, also for a session in a subfolder
+or in a linked worktree. Outside a git repo it is the folder the session started in.
+Each session is told the exact path when it takes its role, so you can also just ask it.
 
 Each line of `sessions.md` names one session:
 
@@ -306,27 +306,46 @@ engineer: battery-fix-engineer [c7a48d] session abbe8156-65c9-4d92-a0d8-1de38e9e
 
 What this gives you:
 
-- Nothing from a task shows up in `git status` or gets committed by accident.
+- The files are next to the code, and nothing from a task shows up in `git status` or
+  gets committed by accident: `.crew/.gitignore` ignores the whole folder, and no
+  tracked file of your repo is changed for it.
 - Sessions in different git worktrees of one repo share the same task folder.
 - The files stay after the sessions are closed, until you run
   [`/crew:cleanup <task>`](#cleaning-up-a-task).
 
 What to know:
 
-- The files do not travel with the repo. To keep a plan or report with the code, copy
-  it in yourself or ask the engineer: the lead cannot write into the repo.
-- **Permission modes:** in auto mode nothing is asked. In manual or accept-edits mode a
-  session asks once for access to the folder; allow it for the session, or start the
-  session with `claude --add-dir ~/.crew`.
+- The files do not travel with the repo: git ignores them, so a push or a clone carries
+  none. To keep a plan or report with the code, copy it out of `.crew` yourself or ask
+  the engineer: the lead writes only in the task folder.
+- **Git commands that take ignored files** would remove the task files: `git clean -x`
+  (or `-X`) and `git stash -a`. The roles are told never to run them. `git clean -fd`
+  and `git stash -u` leave `.crew` alone.
+- **Older tasks:** a task started before 0.22.0 stays in `~/.crew/<repo>/<task>/`, where
+  `<repo>` is the folder name plus six characters (for example
+  `~/.crew/my-app-3fa9c1/battery-fix/`). It is continued and cleaned up there; nothing
+  is moved. A new task also goes there when the repo cannot hold a `.crew` (a read-only
+  checkout, a `.crew` that is a link, a repo that is your home folder); the session
+  says so.
+- **Updating to 0.22.0:** restart every open session after the update. A session that
+  still runs the older version would put a new task in `~/.crew` while the others use
+  the repo.
+- **A task folder that came with the repo** (a copy or a clone that carries
+  `.crew/<task>/`): the lead asks you first whether the plan and its approvals are
+  yours. If git tracks files under `.crew`, the lead tells you: the ignore file does not
+  keep tracked files out of commits.
+- **Permission modes:** the folder is inside the repo, so a session there needs no extra
+  access. A session in a linked worktree, or on an older task in `~/.crew`, asks once
+  for the folder in manual or accept-edits mode; allow it for the session.
 - Tasks started with plugin 0.5.0 or earlier kept their files in `docs/workflow/<task>/`
   inside the repo. They are not moved.
 
 Useful commands:
 
 ```bash
-ls ~/.crew/*/                      # every task, per repo
-cat ~/.crew/*/repo.txt             # which folder belongs to which repo
-cat ~/.crew/my-app-3fa9c1/battery-fix/qa-report.md
+ls .crew/                          # this repo's tasks
+cat .crew/battery-fix/qa-report.md
+ls ~/.crew/*/                      # tasks from before 0.22.0, per repo
 ```
 
 ## Coming back to a task
@@ -356,9 +375,9 @@ deletes nothing.
    task's status.
 2. It asks you once to confirm. Deletion cannot be undone. It tells you if the task
    does not look finished, or if one of its sessions is still open.
-3. After you confirm it deletes the task's folder under `~/.crew/` and the plugin's
-   role records for that task. When it was the repo's last task, the repo's folder
-   under `~/.crew/` goes too.
+3. After you confirm it deletes the task's folder and the plugin's role records for
+   that task. When it was the last task in `.crew`, `.crew` goes too, unless you keep
+   something else in it.
 
 `/crew:cleanup` with no task name lists the tasks stored for the repo and deletes
 nothing.
@@ -395,7 +414,7 @@ next. If that does not appear, look at the terminal it named.
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the lead's terminal |
 | You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the lead's terminal |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
-| A role asks for permission to read `~/.crew/...` | The session is in manual or accept-edits mode | Allow the folder for the session |
+| A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
@@ -642,8 +661,9 @@ The full rules the roles read are in `crew/RULES.md`.
 - **Permission mode:** use the same mode for all three sessions, never plan mode.
 - **`CREW_DOCTOR_SETTINGS`:** points `/crew:doctor` at another settings file
   than `~/.claude/settings.json`. Meant for testing.
-- **`CREW_HOME`:** set this environment variable to keep task files somewhere
-  other than `~/.crew`. It must be the same for all three sessions.
+- **`CREW_HOME`:** names another folder than `~/.crew` for the tasks from before 0.22.0,
+  and for a task whose repo cannot hold a `.crew`. It no longer moves new tasks out of
+  the repo. It must be the same for every session.
 - **Session names:** the role command replaces any name you gave with `-n` or `/rename`.
 - **One machine:** the roles reach each other only on the same machine.
 - **Other skills:** a role may use other installed skills as its method. The role's

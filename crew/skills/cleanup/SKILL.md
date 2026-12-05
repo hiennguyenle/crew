@@ -8,9 +8,9 @@ disable-model-invocation: true
 Clean up crew task: $ARGUMENTS
 
 This command takes no role. It deletes what the crew plugin stored for one task:
-the task folder under `~/.crew/` (plan, checklists, QA report, session list) and
-the plugin's role records for that task. It does not touch the repo or any session's
-conversation history.
+the task folder (plan, checklists, QA report, session list; in the repo's `.crew`, or
+in `~/.crew` for an older task) and the plugin's role records for that task. It touches
+nothing else in the repo and no session's conversation history.
 
 A note above this text, starting `CREW CLEANUP`, lists what exists for the task and
 gives the exact command that deletes it. Work only from that note.

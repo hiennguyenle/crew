@@ -2,7 +2,7 @@
 // Crew role hook. Three jobs, all keyed on the session id:
 //   UserPromptSubmit  records which role and task a session holds (one role, one task),
 //                     names the session <task>-<role>, and creates the task folder
-//                     outside the repo: ~/.crew/<repo>/<task>/
+//                     in the repo, ignored by git: <repo>/.crew/<task>/
 //   SessionStart      puts the role text back after resume and compaction
 //   PreToolUse        blocks a crew notice addressed outside the sender's own task,
 //                     the question dialog outside the lead, and (team mode) a spawn
@@ -243,7 +243,7 @@ function readState(sessionId, env) {
 function folderNote(dir, sessionId, team) {
   return (
     `Task folder: ${dir}\n` +
-    `This folder is outside the repo and already exists. It holds ${team ? '' : 'sessions.md, '}plan.md, both ` +
+    `This folder already exists; git does not see it. It holds ${team ? '' : 'sessions.md, '}plan.md, both ` +
     `checklists and qa-report.md for this task. Use this exact path wherever the role text and ` +
     `the rules say "the task folder".\n` +
     `Session id: ${sessionId}\n` +
