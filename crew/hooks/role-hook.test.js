@@ -2818,12 +2818,13 @@ test('the engineer and QA are spawned at the same moment, and still only one boa
   const blind = { ...m.deps, exec: (cmd, args) => (args.includes('list-panes') ? '' : m.deps.exec(cmd, args)) };
   assert.match(panes.showBoard(e, dir, 'lead-b5', blind), /^BOARD: a pane/);
   assert.equal(panes.showBoard(e, dir, 'lead-b5', blind), '');
-  // Also when the two fall on either side of a half minute.
-  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 29_000 }), '');
-  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 31_000 }), '');
+  // Also when the two are seconds apart (the first spawn waits for the tmux server), on either side of a mark.
+  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 4_000 }), '');
+  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 9_000 }), '');
   assert.equal(m.splits().length, 1);
-  // Later a board that is gone is opened again, and the old marks are cleared away.
-  assert.match(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 120_000 }), /^BOARD: a pane/);
+  // Seen live: the team was closed and QA respawned within a minute. A board that is gone comes back then,
+  // and the old marks are cleared away.
+  assert.match(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 25_000 }), /^BOARD: a pane/);
   assert.equal(fs.readdirSync(path.join(dir, 'idle')).filter((n) => n.startsWith('.board-')).length, 1);
 });
 
@@ -2908,4 +2909,19 @@ test('no text tells the lead to spawn on a passed task, or forbids the stop that
   assert.match(rules, /Before the pass a teammate is stopped only to be\s+replaced/);
   assert.match(rules, /spawns the roles that are not on the team, or nobody when the task has\s+passed/);
   assert.match(readPlugin('..', 'README.md'), /On a task that has passed it spawns nobody/);
+});
+
+// --- seen in the live run with the lead outside tmux ---
+
+test('a frame never wraps: a line longer than the pane is cut, and a marked line still ends its colour', () => {
+  assert.equal(prog.frame('abcdefgh\nxy', 10, 5), '\x1b[Habcde\x1b[K\nxy\x1b[K\x1b[J');
+  assert.equal(prog.frame('\x1b[33mabcdefgh\x1b[0m\nxy', 10, 5), '\x1b[H\x1b[33mabcde\x1b[0m\x1b[K\nxy\x1b[K\x1b[J');
+  assert.equal(prog.frame('\x1b[33mabc\x1b[0m', 10, 5), '\x1b[H\x1b[33mabc\x1b[0m\x1b[K\x1b[J');
+  assert.equal(prog.frame('abcdefgh', 10, undefined), '\x1b[Habcdefgh\x1b[K\x1b[J');
+});
+
+test('the team is closed on what qa-report.md says, not on a notice', () => {
+  const rules = readPlugin('RULES.md');
+  assert.match(rules.slice(rules.indexOf('**Closing the team.**')), /reads `qa-report\.md` itself first[^]*?notice\s+alone closes nothing/);
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /Read `qa-report\.md` yourself first[^]*?notice\s+alone closes nothing/);
 });

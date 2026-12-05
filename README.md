@@ -282,6 +282,8 @@ Outside the repo, in your home folder:
   questions-<role>.md the engineer's and QA's questions, with the lead's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the lead's summary of the latest standup
+  idle/               written by the plugin for the progress board: when each
+                      teammate last stopped, and which tmux server they run in
 ~/.crew/<repo>/repo.txt   the path of the repo this folder belongs to
 ```
 
@@ -665,6 +667,7 @@ crew/
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files
   hooks/continue.js                 finds the task to continue and says where it stands
+  hooks/status.js                   the progress board and the status-bar line
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command

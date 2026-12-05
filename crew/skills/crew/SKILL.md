@@ -52,7 +52,9 @@ that means for you:
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
 - **Closing the team.** When QA's verdict is pass and no plan change is open, stop
-  every engineer and QA before your closing report: `TaskStop` once per teammate, with
+  every engineer and QA before your closing report. Read `qa-report.md` yourself first:
+  it must say `Verdict: pass`, and `Change <n>: pass` for every change. QA's notice
+  alone closes nothing. Then: `TaskStop` once per teammate, with
   its name as `task_id` (`engineer-alex`, `qa-quinn`, and any other the plan named).
   They are whole Claude Code processes, and a finished task must not hold the user's
   machine. Before the pass, stop a teammate only to replace it (a dead or stuck one, as

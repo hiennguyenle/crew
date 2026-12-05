@@ -452,7 +452,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   way at a time.
 - **Closing the team.** Once the task has passed (`qa-report.md` says `Verdict: pass`
   and no plan change is open), the lead stops every engineer and QA before it gives
-  the closing report: one `TaskStop` per teammate, with the teammate's name as
+  the closing report. It reads `qa-report.md` itself first: the file must say it, and
+  for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
   must not hold the machine's memory. Before the pass a teammate is stopped only to be
   replaced (a dead or stuck one, above): a failed run can still come back to an engineer. What the user asks for after the

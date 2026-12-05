@@ -192,8 +192,17 @@ function line(st) {
 }
 
 // One draw of the board: over the last one, line by line (no flicker), never more lines than the pane
-// has, and no newline after the last one, so the first line is not scrolled away.
-const frame = (text, rows) => `\x1b[H${text.split('\n').slice(0, rows || undefined).join('\x1b[K\n')}\x1b[K\x1b[J`;
+// has, none longer than the pane is wide (a wrapped line is two), and no newline after the last one,
+// so the first line is not scrolled away.
+function frame(text, rows, cols) {
+  const MARK = '\x1b[33m';
+  const fit = (line) => {
+    const marked = line.startsWith(MARK);
+    const plain = marked ? line.slice(MARK.length).replace(/\x1b\[0m$/, '') : line;
+    return !cols || plain.length <= cols ? line : marked ? `${MARK}${plain.slice(0, cols)}\x1b[0m` : plain.slice(0, cols);
+  };
+  return `\x1b[H${text.split('\n').slice(0, rows || undefined).map(fit).join('\x1b[K\n')}\x1b[K\x1b[J`;
+}
 
 const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
 
@@ -218,7 +227,7 @@ if (require.main === module) {
       try {
         const st = current(dir, leadOf(dir, process.env), process.env);
         const text = board(st, Date.now(), Boolean(process.stdout.isTTY));
-        process.stdout.write(once ? `${text}\n` : frame(text, process.stdout.rows));
+        process.stdout.write(once ? `${text}\n` : frame(text, process.stdout.rows, process.stdout.columns));
         // Its pane must not keep the teammates' tmux server alive after the last of them was closed.
         // Three draws in a row with nobody open: one sample can catch the team file half-written.
         const now = st.rows.some((r) => ['working', 'idle', '?'].includes(r.state));

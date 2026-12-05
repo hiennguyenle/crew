@@ -112,14 +112,14 @@ function showBoard(env, dir, sessionId, deps = {}) {
   const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" ${watch}`;
   if (where.length) {
     // The engineer and QA are spawned at the same moment, and neither hook sees the other's pane yet:
-    // only the one that takes this half minute's mark opens the board.
+    // only the one that takes the mark of these ten seconds opens the board.
     const idle = path.dirname(file);
-    const half = Math.floor(now / 30_000);
+    const mark = Math.floor(now / 10_000);
     const marks = fs.readdirSync(idle).filter((name) => name.startsWith('.board-'));
-    for (const name of marks) if (Number(name.slice('.board-'.length)) < half - 1) fs.rmSync(path.join(idle, name), { force: true });
-    if (marks.includes(`.board-${half - 1}`)) return '';
+    for (const name of marks) if (Number(name.slice('.board-'.length)) < mark - 1) fs.rmSync(path.join(idle, name), { force: true });
+    if (marks.includes(`.board-${mark - 1}`)) return '';
     try {
-      fs.writeFileSync(path.join(idle, `.board-${half}`), '', { flag: 'wx' });
+      fs.writeFileSync(path.join(idle, `.board-${mark}`), '', { flag: 'wx' });
     } catch {
       return '';
     }
