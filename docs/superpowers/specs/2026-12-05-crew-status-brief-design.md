@@ -1,6 +1,6 @@
 # Crew 0.23.0: `/crew:status` and `/crew:brief`
 
-Date: 2026-12-05. Status: waiting for the user's approval.
+Date: 2026-12-05. Status: approved by the user on 2026-12-05.
 
 ## Intent
 

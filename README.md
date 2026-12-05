@@ -18,6 +18,8 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
+| `/crew:status` | none | In the lead's terminal: the plan item by item, each done, in progress or pending. Reads the task files only. | any |
+| `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
@@ -39,6 +41,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [When something stalls](#when-something-stalls)
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
+- [Status and brief: ask the lead](#status-and-brief-ask-the-lead)
 - [See the progress](#see-the-progress)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
@@ -193,7 +196,7 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
-- `/crew:standup` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:standup`, `/crew:status`, `/crew:brief` and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
@@ -428,7 +431,7 @@ next. If that does not appear, look at the terminal it named.
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
 | Engineer or QA says "start the lead first" | It was opened before the lead | Open the lead; it finds them in `sessions.md` |
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the lead's terminal |
-| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:standup`](#standup-where-the-task-stands) in the lead's terminal |
+| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:status`](#status-and-brief-ask-the-lead) in the lead's terminal for what the files show, or [`/crew:standup`](#standup-where-the-task-stands) to ask every role |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
 | A role asks for permission to read `RULES.md` | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo | Allow the plugin's folder for the session |
@@ -496,6 +499,47 @@ What to know:
   lead's terminal.
 - Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
+
+## Status and brief: ask the lead
+
+Type either in the lead's terminal at any time:
+
+```
+/crew:status
+/crew:brief
+```
+
+- **`/crew:status`** lists the whole plan, item by item, with the plan's own numbers.
+  Each item reads `done`, `in progress`, `pending`, or `unclear` when the files do not
+  let the lead tell. Open plan changes and where QA stands come below the list.
+- **`/crew:brief`** gives the task's goal, what is expected when it is completed, and in
+  short where it stands and what is needed from you.
+
+```
+crew battery-fix · building
+
+ 1  Lockfile            done
+ 2  Pin root folder     done
+ 3  CI uses npm ci      in progress (alex, step 3/8)
+ 4  Docs                pending
+
+2 of 4 done · QA: cases approved, not run
+```
+
+What to know:
+
+- **Both only read.** The lead reads the task files and answers. It writes no file,
+  starts no step and approves nothing.
+- **Unlike the standup, this interrupts nobody.** No engineer or QA is asked. You get
+  what the files show, not each role's own words; for those, hold a standup.
+- **Unlike the board, it shows the plan's own items and the goal.** The board shows who
+  is working and how far each checklist is. It costs no model turn; these two commands
+  cost one turn of the lead each.
+- **An item is `done` only when a file shows it:** its steps are ticked, the engineer's
+  checklist carries `## Implementation done`, or QA's verdict is in `qa-report.md`.
+  Which step belongs to which plan item is the lead's reading of the two files.
+- Both take no task name: the lead reports on its own task. Typed in the engineer's or
+  QA's terminal, they only tell you to use the lead's terminal.
 
 ## See the progress
 
@@ -704,10 +748,12 @@ crew/
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files
   hooks/continue.js                 finds the task to continue and says where it stands
-  hooks/status.js                   the progress board and the status-bar line
+  hooks/status.js                   the progress board, the status-bar line, and the note for status and brief
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
+  skills/status/SKILL.md            the status command
+  skills/brief/SKILL.md             the brief command
   hooks/role-hook.test.js
 ```
 
