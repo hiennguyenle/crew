@@ -3476,6 +3476,19 @@ test('0.23.0: the note for three terminals names roles, without a state', () => 
   assert.ok(lines.includes('qa: no cases yet'), lines.join('\n'));
 });
 
+test('0.23.0: a lead in three terminals has no team: Claude Code\'s team file of its session gives no state', () => {
+  // Seen live on 2.1.337: every session gets a team file, with the lead alone in it.
+  task('sb-alone', { 'plan.md': APPROVED, 'impl-checklist.md': STEPS + OK });
+  leadOn('sb-alone-lead', 'sb-alone');
+  const teams = path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-sb-alone');
+  fs.mkdirSync(teams, { recursive: true });
+  fs.writeFileSync(path.join(teams, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }] }));
+  const note = asked('status', 'sb-alone-lead');
+  assert.ok(note.split('\n').includes('engineer: building 2/3'), note);
+  assert.doesNotMatch(note, /not spawned/);
+  assert.equal(runStatus(['--line'], JSON.stringify({ session_id: 'sb-alone-lead' })).stdout, 'sb-alone building\n');
+});
+
 test('0.23.0: the note lists the task files to read, and only those', () => {
   task('sb-files', {
     'plan.md': APPROVED,

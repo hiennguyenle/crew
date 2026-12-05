@@ -330,3 +330,14 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Final review, left as they are: two task folders whose paths differ only in quotes or backslashes count as one board, and a path with a control character is never matched (a `shortcut:` comment in `panes.js`); `/crew:cleanup <task>` asks git for the repo twice more.
 - Seen while testing: with the longest task name the restored note is within a few characters of the 9,800 limit, and the plugin's own path is in it several times. From a longer install path the note falls back to pointing at the role text, as built.
 
+
+## 2026-12-05, 0.23.0: `/crew:status` and `/crew:brief` (user request)
+
+- The user asked for two lead-only commands: the plan item by item with what is completed and pending, and the task's goal with what is expected at the end. Their picks: a row is a work item of `plan.md`, mapped by the lead onto the checklists; the goal is the lead's summary of `plan.md` as written; the names `/crew:status` and `/crew:brief` (their working names were `progress` and `goal`).
+- This reverses a non-goal of the 0.21.0 design (a `/crew:status` command). The board stays the view that costs no model turn.
+- Built as `/crew:standup` is: the hook puts a note in front of the skill text (`note()` in `status.js`): stage, each teammate's progress in the board's words, open changes, the task files to read. Both commands only read.
+- My calls: no part title in the note (text of `plan.md` that no code checks; the lead reads it there); only file names of the four known kinds are listed; `RULES.md` is untouched, since no other role does anything for these commands; `status` and `brief` are now command names, so `/crew status` starts no task of that name.
+- Seen live (2.1.337, a Sonnet lead in three terminals, a plan with six numbered items and a checklist with three of eight steps ticked): `/crew:status` listed the six items with the plan's numbers, marked only the two with ticked steps `done`, and said it had not confirmed the files exist; `/crew:brief` gave goal, done-when and "2 of 6 plan items done". After the two commands the lead only read files: no write, no message.
+- Found in that run and fixed with a test that failed first: Claude Code keeps a team file for every session, the lead alone in it, so a three-terminal lead's note read `engineer: not spawned`, and its status-bar line showed `alex – 3/8` (since 0.21.0). A lead without team mode now gets no state: the note names the role and its progress, the line shows the stage only.
+- Not seen live: a team lead with teammates open; a plan with parts; a plan whose items and steps do not line up (the `unclear` rows).
+- Next, asked by the user on 2026-12-05 and designed separately as 0.24.0: `/crew:migrate` (pause the teammates, move an old task into the repo's `.crew`, rewrite the old role name, spawn again).

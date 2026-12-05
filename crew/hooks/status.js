@@ -208,6 +208,9 @@ function frame(text, rows, cols) {
 }
 
 const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
+// For a lead's own session. Only a team lead has teammates: Claude Code keeps a team file for every session,
+// the lead alone in it, and a three-terminal task would read "not spawned" from that.
+const own = (state, sessionId, env) => (state.mode === 'team' ? current(state.dir, sessionId, env) : status(state.dir));
 
 // The text the hook puts in front of /crew:status and /crew:brief: where the task stands, in the board's
 // words, and the files to read. Nothing a task file says goes in unchecked, and nothing is written.
@@ -231,7 +234,7 @@ function note(kind, sessionId, argText, env) {
     );
   }
   const teamed = state.mode === 'team';
-  const st = current(state.dir, sessionId, env);
+  const st = own(state, sessionId, env);
   let names = [];
   try {
     names = fs.readdirSync(state.dir).filter((name) => /^(plan|qa-report|(impl|test)-checklist(-[a-z-]+)?)\.md$/.test(name)).sort();
@@ -262,7 +265,7 @@ if (require.main === module) {
       try {
         const id = JSON.parse(raw).session_id;
         const state = readState(id, process.env);
-        if (state && state.role === 'lead') process.stdout.write(`${line(current(state.dir, id, process.env))}\n`);
+        if (state && state.role === 'lead') process.stdout.write(`${line(own(state, id, process.env))}\n`);
       } catch {}
     });
   } else if (mode === '--watch' && dir) {
