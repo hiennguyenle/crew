@@ -96,7 +96,7 @@ function show(env, deps = {}) {
 // folder, where the board and the status-bar line read it.
 function showBoard(env, dir, sessionId, deps = {}) {
   if (!fs.existsSync(dir)) return '';
-  const { exec = run, pid = process.ppid } = deps;
+  const { exec = run, pid = process.ppid, now = Date.now() } = deps;
   const found = env.TMUX ? null : swarm(exec, pid);
   const where = env.TMUX && env.TMUX_PANE ? ['-S', env.TMUX.split(',')[0]] : found ? ['-L', found.socket] : [];
   const file = path.join(dir, 'idle', `.tmux-${sessionId}`);
@@ -111,6 +111,18 @@ function showBoard(env, dir, sessionId, deps = {}) {
   const watch = `--watch "${dir}"`;
   const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" ${watch}`;
   if (where.length) {
+    // The engineer and QA are spawned at the same moment, and neither hook sees the other's pane yet:
+    // only the one that takes this half minute's mark opens the board.
+    const idle = path.dirname(file);
+    const half = Math.floor(now / 30_000);
+    const marks = fs.readdirSync(idle).filter((name) => name.startsWith('.board-'));
+    for (const name of marks) if (Number(name.slice('.board-'.length)) < half - 1) fs.rmSync(path.join(idle, name), { force: true });
+    if (marks.includes(`.board-${half - 1}`)) return '';
+    try {
+      fs.writeFileSync(path.join(idle, `.board-${half}`), '', { flag: 'wx' });
+    } catch {
+      return '';
+    }
     try {
       // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
       if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => line.endsWith(watch))) return '';

@@ -2624,7 +2624,7 @@ const boardMachine = (leadPid, { server = true, refuse = false } = {}) => {
     if (server && args[1] === `claude-swarm-${leadPid}`) return '';
     throw new Error('no server');
   };
-  return { calls, open, splits: () => calls.filter((c) => c.includes('split-window')), deps: { exec, pid: 300 } };
+  return { calls, open, splits: () => calls.filter((c) => c.includes('split-window')), deps: { exec, pid: 300, now: NOW } };
 };
 const boardTask = (name) => {
   task(name, { 'plan.md': APPROVED });
@@ -2652,10 +2652,12 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   assert.equal(m.splits().length, 1);
   // The board ended (everyone was closed) or the user closed its pane: the next spawn brings one back.
   m.open.length = 0;
+  m.deps.now += 120_000;
   assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
   assert.equal(m.splits().length, 2);
   // Another task's board in the same window is not this task's.
   m.open.length = 0;
+  m.deps.now += 120_000;
   m.open.push(`"node" "status.js" --watch "${dir}-other"`);
   assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
   // The command it runs is one the board really accepts.
@@ -2672,6 +2674,7 @@ test('outside tmux the board goes into the teammates\' own tmux server, and agai
   assert.equal(first.splits().length, 1);
   // A resumed lead is another process: its teammates get a new server, which has no board yet.
   const resumed = boardMachine(555);
+  resumed.deps.now += 3_600_000;
   assert.match(panes.showBoard(tenv, dir, 'lead-b2', resumed.deps), /^BOARD: a pane/);
   assert.equal(resumed.splits()[0][2], 'claude-swarm-555');
   assert.equal(whereOf(dir, 'lead-b2'), '["-L","claude-swarm-555"]');
@@ -2787,4 +2790,21 @@ test('the rules, the lead\'s team text and the README carry the closing rule', (
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /closes every engineer and QA/);
   assert.match(readme, /`closed`/);
+});
+
+test('the engineer and QA are spawned at the same moment, and still only one board opens', () => {
+  const dir = boardTask('board5');
+  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
+  // Neither hook sees the other's pane yet: here the server never shows it.
+  const m = boardMachine(100);
+  const blind = { ...m.deps, exec: (cmd, args) => (args.includes('list-panes') ? '' : m.deps.exec(cmd, args)) };
+  assert.match(panes.showBoard(e, dir, 'lead-b5', blind), /^BOARD: a pane/);
+  assert.equal(panes.showBoard(e, dir, 'lead-b5', blind), '');
+  // Also when the two fall on either side of a half minute.
+  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 29_000 }), '');
+  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 31_000 }), '');
+  assert.equal(m.splits().length, 1);
+  // Later a board that is gone is opened again, and the old marks are cleared away.
+  assert.match(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 120_000 }), /^BOARD: a pane/);
+  assert.equal(fs.readdirSync(path.join(dir, 'idle')).filter((n) => n.startsWith('.board-')).length, 1);
 });
