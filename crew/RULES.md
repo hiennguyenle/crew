@@ -442,7 +442,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
 - **After the lead's terminal was closed.** `/crew:continue`, typed in a new
   session in the repo, makes that session the lead of a stored task: it takes the
   task up from its files, keeps `plan.md` and every approval the files carry, and
-  spawns the roles that are not on the team. `claude --resume <task>-lead`
+  spawns the roles that are not on the team, or nobody when the task has passed. `claude --resume <task>-lead`
   brings the old lead back with its conversation; its teammates are gone, so it
   spawns both again, unless the task has passed (`/crew:continue` there names who is
   missing). If an old engineer
@@ -454,8 +454,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   and no plan change is open), the lead stops every engineer and QA before it gives
   the closing report: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
-  must not hold the machine's memory. Nobody is stopped earlier: until the pass, a
-  failed run can still come back to an engineer. What the user asks for after the
+  must not hold the machine's memory. Before the pass a teammate is stopped only to be
+  replaced (a dead or stuck one, above): a failed run can still come back to an engineer. What the user asks for after the
   pass is a plan change, and the lead then spawns only who the change names: its
   engineer, and `qa-quinn` unless the change says `QA: not needed`.
 - **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission

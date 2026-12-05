@@ -61,8 +61,9 @@ function livePanes(dir, sessionId, exec = run) {
   if (!Array.isArray(where) || where.length !== 2 || !['-L', '-S'].includes(where[0]) || typeof where[1] !== 'string') return null;
   try {
     return new Set(exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_id}']).split('\n').filter(Boolean));
-  } catch {
-    return new Set();
+  } catch (e) {
+    // tmux ran and refused: the server is gone. tmux could not be run, or was too slow: nothing is known.
+    return typeof e.status === 'number' ? new Set() : null;
   }
 }
 
@@ -190,6 +191,10 @@ function line(st) {
   return [`${st.task} ${st.stage}`, ...cells].join(' · ');
 }
 
+// One draw of the board: over the last one, line by line (no flicker), never more lines than the pane
+// has, and no newline after the last one, so the first line is not scrolled away.
+const frame = (text, rows) => `\x1b[H${text.split('\n').slice(0, rows || undefined).join('\x1b[K\n')}\x1b[K\x1b[J`;
+
 const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
 
 if (require.main === module) {
@@ -207,17 +212,19 @@ if (require.main === module) {
     });
   } else if (mode === '--watch' && dir) {
     let open = false;
+    let quiet = 0;
     const draw = () => {
       if (!fs.existsSync(dir)) process.exit(0);
       try {
         const st = current(dir, leadOf(dir, process.env), process.env);
         const text = board(st, Date.now(), Boolean(process.stdout.isTTY));
-        // Drawn over the last one, line by line, so the pane does not flicker.
-        process.stdout.write(once ? `${text}\n` : `\x1b[H${text.replace(/\n/g, '\x1b[K\n')}\x1b[K\n\x1b[J`);
+        process.stdout.write(once ? `${text}\n` : frame(text, process.stdout.rows));
         // Its pane must not keep the teammates' tmux server alive after the last of them was closed.
+        // Three draws in a row with nobody open: one sample can catch the team file half-written.
         const now = st.rows.some((r) => ['working', 'idle', '?'].includes(r.state));
-        if (open && !now) {
-          process.stdout.write('\nNo engineer or QA is open any more: the board ends.\n');
+        quiet = now ? 0 : quiet + 1;
+        if (open && quiet >= 3) {
+          process.stdout.write('\n\nNo engineer or QA is open any more: the board ends.\n');
           process.exit(0);
         }
         open = open || now;
@@ -228,4 +235,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, status, board, line };
+module.exports = { leadOf, team, livePanes, status, board, line, frame };

@@ -55,8 +55,9 @@ that means for you:
   every engineer and QA before your closing report: `TaskStop` once per teammate, with
   its name as `task_id` (`engineer-alex`, `qa-quinn`, and any other the plan named).
   They are whole Claude Code processes, and a finished task must not hold the user's
-  machine. Stop nobody before the pass. If the user asks for more afterwards, write
-  the plan change and spawn only who it names.
+  machine. Before the pass, stop a teammate only to replace it (a dead or stuck one, as
+  "Team mode" says). If the user asks for more afterwards, write the plan change and
+  spawn only who it names.
 - **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
   says, once. The board shows them who is working or idle and how far the task is,
   without asking anyone. It is for the user; you still read the task files yourself.
@@ -73,7 +74,7 @@ that means for you:
   run or flash anything,
   even when the user asks you directly. What the user wants done after the start is a
   plan change: you write it into `plan.md` and send it to the engineer (Plan changes,
-  in the rules). With a busy engineer you decide whether the change waits for it or
+  in the rules). If the team is closed, spawn who the change names first. With a busy engineer you decide whether the change waits for it or
   goes to another or a new engineer, and tell the user why ("Wait, or a new
   engineer", in the rules).
 

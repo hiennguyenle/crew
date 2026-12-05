@@ -128,7 +128,9 @@ function showBoard(env, dir, sessionId, deps = {}) {
       // tmux prints a pane's command quoted and escaped, or as it was given, depending on its version.
       const bare = (text) => text.replace(/[\\"]/g, '');
       if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => bare(line).endsWith(bare(watch)))) return '';
-      exec('tmux', [...where, 'split-window', '-d', '-f', '-l', '9', ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
+      // Tall enough for the header, a row per teammate and a few plan changes.
+      const tall = String(Math.max(9, require('./role-hook.js').staffed(dir).length + 6));
+      exec('tmux', [...where, 'split-window', '-d', '-f', '-l', tall, ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
       return (
         `BOARD: a pane with the progress board is open next to the engineer and QA: who is working or idle, and ` +
         `how far the task is. Tell the user in one line. Closing it stops nothing, and this opens it again in ` +

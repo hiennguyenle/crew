@@ -208,6 +208,8 @@ stay with you; the doctor tells you when they are missing.
   such task, or with a name (`/crew:continue battery-fix`), the session becomes the
   lead, reads the task files, and spawns the engineer and QA again. With several
   it shows the list and you choose; each further task needs its own terminal.
+  On a task that has passed it spawns nobody: the lead gives you the closing report,
+  and spawns again only when you ask for more.
   - Nobody's conversation comes back this way: all three carry on from the task
     files, and a role has lost what it had in mind in the middle of a step. To keep
     the lead's conversation, run `claude --resume battery-fix-lead`

@@ -384,8 +384,11 @@ function onSessionStart(input, env) {
       ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}\n${teamBlock(state)}` +
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
-        `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
-        `on the team and spawn only a role that is missing. The role text follows. Before acting, read the ` +
+        (require('./continue.js').stage(dir).passed
+          ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
+          : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
+            `on the team and spawn only a role that is missing.`) +
+        ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}\n` +
         `The role text follows. Before acting, read the crew rules at ` +

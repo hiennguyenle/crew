@@ -1,6 +1,6 @@
 ---
 name: continue
-description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the lead of one, and spawns the engineer and QA again, who carry on from the task files.
+description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the lead of one, and spawns the engineer and QA the task still needs, who carry on from the task files.
 argument-hint: [task]
 disable-model-invocation: true
 ---
@@ -34,7 +34,9 @@ agent team. The task is not new: its files say where it stands.
 3. Tell the user in two or three lines where the task stands and what happens next.
 4. If the note has a line starting `ASK FIRST`, put it to the user once, and wait for
    the answer before any spawn. Without a yes, spawn nobody.
-5. The start is approved: spawn each role the note marks "not on the team", with its
+5. If the note says the task has passed, spawn nobody: give the closing report if the
+   user has not had it. Otherwise, with the start approved: spawn each role the note
+   marks "not on the team", with its
    spawn request from the note: name, `subagent_type` and prompt, unchanged. Do not
    spawn a role that is on the team. Another teammate the plan names (`engineer-ben`,
    `qa-tess`) is spawned the way the team note's last line says; of those engineers,

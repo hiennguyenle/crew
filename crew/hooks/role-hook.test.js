@@ -2529,7 +2529,7 @@ test('an idle event that is not a crew teammate of a crew team writes nothing, a
 // --- progress: the two commands ---
 
 const STATUS_JS = path.join(__dirname, 'status.js');
-const runStatus = (args, input = '') => spawnSync(process.execPath, [STATUS_JS, ...args], { input, encoding: 'utf8', env: { ...process.env, ...tenv } });
+const runStatus = (args, input = '', extra = {}) => spawnSync(process.execPath, [STATUS_JS, ...args], { input, encoding: 'utf8', env: { ...process.env, ...tenv, ...extra } });
 
 test('--line prints one line for a lead session, from the JSON the status bar hands it', () => {
   const r = runStatus(['--line'], JSON.stringify({ session_id: TP, cwd: trepo, model: { id: 'x' } }));
@@ -2591,9 +2591,15 @@ test('the live panes are asked from the tmux server the hook wrote down, whereve
   assert.deepEqual(calls, [['tmux', '-L', 'claude-swarm-100', 'list-panes', '-a', '-F', '#{pane_id}']]);
   // The server is gone: so is every pane in it.
   const dead = prog.livePanes(dir, 'prog-new-lead', () => {
-    throw new Error('no server');
+    throw Object.assign(new Error('no server running'), { status: 1 });
   });
   assert.deepEqual([dead instanceof Set, dead.size], [true, 0]);
+  // tmux itself could not be run, or did not answer in time: nothing is known, and nobody reads as gone.
+  for (const failure of [{ code: 'ENOENT' }, { status: null, signal: 'SIGTERM' }]) {
+    assert.equal(prog.livePanes(dir, 'prog-new-lead', () => {
+      throw Object.assign(new Error('spawn'), failure);
+    }), null, JSON.stringify(failure));
+  }
   // And the board of the task then shows nobody as working (the record of the newest lead is from an earlier test).
   fs.mkdirSync(path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-prog-new'), { recursive: true });
   fs.writeFileSync(
@@ -2601,9 +2607,14 @@ test('the live panes are asked from the tmux server the hook wrote down, whereve
     JSON.stringify({ members: [{ name: 'engineer-alex', isActive: true, tmuxPaneId: '%1' }] })
   );
   write('["-L","crew-test-no-such-server"]');
-  const r = runStatus(['--watch', dir, '--once']);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-bin-'));
+  fs.writeFileSync(path.join(bin, 'tmux'), '#!/bin/sh\necho "no server running" >&2\nexit 1\n', { mode: 0o755 });
+  const r = runStatus(['--watch', dir, '--once'], '', { PATH: bin });
   assert.match(r.stdout, /^engineer-alex   gone /m);
   assert.match(r.stdout, /^engineer-ben    not spawned /m);
+  // On a machine where tmux cannot be run the flag is shown as it is.
+  fs.rmSync(path.join(bin, 'tmux'));
+  assert.match(runStatus(['--watch', dir, '--once'], '', { PATH: bin }).stdout, /^engineer-alex   ● working /m);
 });
 
 // --- progress: the board opens next to the teammates ---
@@ -2829,4 +2840,72 @@ test('while a plan change answers a blocked or failed run, the stage is the chan
 test('the board has no empty column when the plan has no parts', () => {
   const lines = prog.board(solo('nocol', { 'impl-checklist.md': STEPS + OK }), NOW).split('\n');
   assert.deepEqual(lines.slice(2), ['engineer-alex   ● working   building 2/3', 'qa-quinn        ○ idle      no cases yet']);
+});
+
+// --- found by the final review of 0.21.0 ---
+
+test('one unreadable sample of the team file does not end the board', () => {
+  task('progblip', { 'plan.md': APPROVED });
+  const dir = rdir('progblip');
+  fs.writeFileSync(statePath('progblip-lead', env), JSON.stringify({ role: 'lead', task: 'progblip', cwd: rrepo, dir, mode: 'team' }));
+  const config = path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-progblip', 'config.json');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  const good = JSON.stringify({ members: [{ name: 'qa-quinn', isActive: true, tmuxPaneId: 'in-process' }] });
+  fs.writeFileSync(config, good);
+  const live = spawnSync(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const child = spawn(process.execPath, [${JSON.stringify(STATUS_JS)}, '--watch', ${JSON.stringify(dir)}], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let draws = 0;
+    let out = '';
+    let ended = null;
+    child.on('exit', (code) => { ended = code; process.stdout.write(JSON.stringify({ ended, draws, out })); });
+    child.stdout.on('data', (d) => {
+      out += d;
+      draws += 1;
+      // The second draw reads a half-written file, the third a good one again.
+      fs.writeFileSync(${JSON.stringify(config)}, draws === 1 ? '{"members": [' : ${JSON.stringify(good)});
+      if (draws === 5) { child.removeAllListeners('exit'); child.kill(); process.stdout.write(JSON.stringify({ ended, draws, out })); }
+    });
+  `], { encoding: 'utf8', timeout: 30000, env: { ...process.env, ...tenv } });
+  const got = JSON.parse(live.stdout);
+  assert.deepEqual([got.ended, got.draws], [null, 5], got.out);
+  assert.doesNotMatch(got.out, /the board ends/);
+});
+
+test('the board pane is as tall as the team, and a frame never scrolls the first line away', () => {
+  task('board7', { 'plan.md': `${APPROVED}${DUO}## Part 3: c\nEngineer: engineer-cara\n## Part 4: d\nEngineer: engineer-dan\n## Part 5: e\nEngineer: engineer-emma\n` });
+  const m = boardMachine(100);
+  panes.showBoard({ ...tenv, TMUX: '/tmp/s,1,0', TMUX_PANE: '%0' }, rdir('board7'), 'lead-b7', m.deps);
+  const split = m.splits()[0];
+  assert.equal(split[split.indexOf('-l') + 1], '13');
+  const text = ['one', 'two', 'three', 'four'].join('\n');
+  // No newline after the last line: a pane exactly as tall as the board keeps its first line.
+  assert.equal(prog.frame(text, 10), '\x1b[Hone\x1b[K\ntwo\x1b[K\nthree\x1b[K\nfour\x1b[K\x1b[J');
+  assert.equal(prog.frame(text, 3), '\x1b[Hone\x1b[K\ntwo\x1b[K\nthree\x1b[K\x1b[J');
+  assert.equal(prog.frame(text, undefined), prog.frame(text, 10));
+});
+
+test('after a compaction or a resume the lead of a passed task is told to spawn nobody', () => {
+  const restoredNote = (id, source) => ctx(handle({ hook_event_name: 'SessionStart', session_id: id, source }, tenv)).additionalContext;
+  for (const source of ['compact', 'resume']) {
+    const passed = restoredNote('close2-lead', source);
+    assert.match(passed, /The task has passed: spawn nobody, and stop a teammate that is still on the team/);
+    assert.doesNotMatch(passed, /spawn only a role that is missing/);
+    assert.match(restoredNote('close3-lead', source), /spawn only a role that is missing/);
+  }
+});
+
+test('no text tells the lead to spawn on a passed task, or forbids the stop that replaces a dead teammate', () => {
+  const cont = readPlugin('skills', 'continue', 'SKILL.md');
+  assert.match(cont, /says the task has passed, spawn nobody/);
+  const crew = readPlugin('skills', 'crew', 'SKILL.md');
+  assert.doesNotMatch(crew, /Stop nobody before the pass/);
+  assert.match(crew, /Before the pass, stop a teammate only to replace it/);
+  assert.match(crew, /If the team is closed, spawn who the change names first/);
+  const rules = readPlugin('RULES.md');
+  assert.doesNotMatch(rules, /Nobody is stopped earlier/);
+  assert.match(rules, /Before the pass a teammate is stopped only to be\s+replaced/);
+  assert.match(rules, /spawns the roles that are not on the team, or nobody when the task has\s+passed/);
+  assert.match(readPlugin('..', 'README.md'), /On a task that has passed it spawns nobody/);
 });
