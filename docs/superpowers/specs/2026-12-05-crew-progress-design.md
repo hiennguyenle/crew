@@ -245,3 +245,15 @@ closed while a failed run could still send work back to it.
   lead's turn could fire while QA is still finishing its own turn, and it would run at
   the end of every turn of every session on the machine. If a live run shows leads
   forgetting the rule, that check is the next step.
+
+## As built (0.21.0), where it differs
+
+- **Where the teammates' panes are asked.** Not through the lead's process: after a spawn the plugin writes the tmux server into `<task folder>/idle/.tmux-<lead session id>`, and the board and the line read it. So `gone` also works from another terminal and inside a status bar.
+- **An engineer with an open plan change** shows the change, not `done`. An idle engineer whose change steps have no verdict waits for the lead's review. While a change is open after a verdict the stage is `change open`.
+- **The line** shows the clock time for every idle teammate, also one that waits. A closed teammate reads `alex closed`.
+- **No "waits for" on a working teammate.**
+- **`--watch` takes the task folder**, not the task name, and ends by itself (see the section above).
+- **Two spawns at the same moment** open one board: a half-minute mark file in `idle/` lets one hook through.
+- **No bullet in `RULES.md` about the board.** It is for the user; the lead's skill texts carry the `BOARD:` line.
+- **Seen live:** the board pane is a full-width split under the lead's window, and Claude Code's layout of the teammates' panes left it alone. So it stayed a split, not a window of its own.
+
