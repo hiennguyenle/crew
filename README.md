@@ -479,14 +479,20 @@ qa-quinn        ○ idle 1m      parts 1, 2       cases approved · waits for en
   or `blocked`, and `change open` while a plan change is not finished.
 - `● working` and `○ idle` come from Claude Code's team record. The idle time is how
   long ago the teammate stopped. `gone` means its pane no longer exists, `not spawned`
-  that the plan names it and it is not on the team now.
+  that the plan names it and it is not on the team now, `closed` that the task has
+  passed and the lead closed it.
 - `building 3/5` counts the ticked steps in the engineer's checklist.
 - `waits for` says who a teammate is waiting on. A row that waits for the lead's review
   or for an answer is shown in yellow: there the lead, or you, hold the team up.
 - Open plan changes are listed under the teammates.
 
-Closing the pane stops nothing. The lead tells you the command that opens it again; it
-works in any terminal on the machine:
+When the task has passed, the lead closes every engineer and QA before its closing
+report, so a finished task holds no memory on the machine. The board then shows them as
+`closed` and ends by itself. If you ask for more, the lead spawns only who that change
+needs, and the board comes back with them.
+
+Closing the board's pane stops nothing. The lead tells you the command that opens it
+again; it works in any terminal on the machine:
 
 ```bash
 node <plugin folder>/hooks/status.js --watch <task folder>

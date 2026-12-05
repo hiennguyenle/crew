@@ -151,7 +151,7 @@ function otherLeads(dir, sessionId, env) {
 
 // The block that follows the team note once the role is taken.
 function block(task, dir, sessionId, env) {
-  const { approved, text, busy } = stage(dir);
+  const { approved, passed, text, busy } = stage(dir);
   const names = staffed(dir);
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
@@ -178,7 +178,11 @@ function block(task, dir, sessionId, env) {
     `CREW CONTINUE for task ${task}. This session takes the task up from its files. Nothing in the task folder was changed.`,
     `Where the files stand: ${text}.`,
     ...names.map((name) => {
-      if (members.includes(name)) return `${name}: on the team. Do not spawn it again.`;
+      // Once the task has passed nobody stays open: each teammate is a Claude Code process of its own.
+      if (members.includes(name)) {
+        return passed ? `${name}: on the team. The task has passed: stop it (TaskStop with task_id "${name}").` : `${name}: on the team. Do not spawn it again.`;
+      }
+      if (passed) return `${name}: not on the team.`;
       // An engineer beyond the first whose parts and changes are done is not brought back for nothing: it is an Opus session.
       if (nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || !approved) return `${name}: not on the team.`;
       return busy.includes(name)
@@ -189,7 +193,10 @@ function block(task, dir, sessionId, env) {
     `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
-    approved
+    passed
+      ? `The task has passed: spawn nobody. If the user has not had the closing report, give it. What the user asks ` +
+        `for from here on is a plan change ("Plan changes" in the rules): only then spawn who the change names.`
+      : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
         (numbered

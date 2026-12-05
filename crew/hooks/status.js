@@ -92,7 +92,9 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
     const state = !members
       ? null
       : !member
-        ? 'not spawned'
+        ? st.passed
+          ? 'closed' // the lead stops everyone once the task has passed
+          : 'not spawned'
         : panes && typeof member.pane === 'string' && member.pane.startsWith('%') && !panes.has(member.pane)
           ? 'gone'
           : typeof member.isActive !== 'boolean'
@@ -179,6 +181,7 @@ function line(st) {
             .replace(/^cases approved$/, 'cases ok')
             .replace(/^(change \d+): .*$/, '$1');
       const mark = { working: '●', idle: '○', gone: '✗ gone', 'not spawned': '–', '?': '?' }[r.state];
+      if (r.state === 'closed') return `${short(r.name)} closed`;
       return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
     });
   return [`${st.task} ${st.stage}`, ...cells].join(' · ');
@@ -200,12 +203,21 @@ if (require.main === module) {
       } catch {}
     });
   } else if (mode === '--watch' && dir) {
+    let open = false;
     const draw = () => {
       if (!fs.existsSync(dir)) process.exit(0);
       try {
-        const text = board(current(dir, leadOf(dir, process.env), process.env), Date.now(), Boolean(process.stdout.isTTY));
+        const st = current(dir, leadOf(dir, process.env), process.env);
+        const text = board(st, Date.now(), Boolean(process.stdout.isTTY));
         // Drawn over the last one, line by line, so the pane does not flicker.
         process.stdout.write(once ? `${text}\n` : `\x1b[H${text.replace(/\n/g, '\x1b[K\n')}\x1b[K\n\x1b[J`);
+        // Its pane must not keep the teammates' tmux server alive after the last of them was closed.
+        const now = st.rows.some((r) => ['working', 'idle', '?'].includes(r.state));
+        if (open && !now) {
+          process.stdout.write('\nNo engineer or QA is open any more: the board ends.\n');
+          process.exit(0);
+        }
+        open = open || now;
       } catch {}
     };
     draw();

@@ -2611,17 +2611,20 @@ test('the live panes are asked from the tmux server the hook wrote down, whereve
 // A lead (its pid given) outside tmux, whose teammates' server is up; the hook is pid 300.
 const boardMachine = (leadPid, { server = true, refuse = false } = {}) => {
   const calls = [];
+  const open = []; // the commands of the panes in the server
   const exec = (cmd, args) => {
     calls.push([cmd, ...args]);
     if (cmd === 'ps') return args[args.length - 1] === '300' ? String(leadPid) : '1';
     if (args.includes('split-window')) {
       if (refuse) throw new Error('no space for new pane');
+      open.push(args[args.length - 1]);
       return '';
     }
+    if (args.includes('list-panes')) return ['claude --agent-id engineer-alex', ...open].join('\n');
     if (server && args[1] === `claude-swarm-${leadPid}`) return '';
     throw new Error('no server');
   };
-  return { calls, splits: () => calls.filter((c) => c.includes('split-window')), deps: { exec, pid: 300 } };
+  return { calls, open, splits: () => calls.filter((c) => c.includes('split-window')), deps: { exec, pid: 300 } };
 };
 const boardTask = (name) => {
   task(name, { 'plan.md': APPROVED });
@@ -2634,8 +2637,9 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   const m = boardMachine(100);
   const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
   const text = panes.showBoard(e, dir, 'lead-b1', m.deps);
-  assert.equal(m.calls.length, 1);
-  const call = m.calls[0];
+  assert.deepEqual(m.calls[0], ['tmux', '-S', '/tmp/tmux-501/default', 'list-panes', '-a', '-F', '#{pane_start_command}']);
+  assert.equal(m.calls.length, 2);
+  const call = m.calls[1];
   assert.deepEqual(call.slice(0, 10), ['tmux', '-S', '/tmp/tmux-501/default', 'split-window', '-d', '-f', '-l', '9', '-t', '%0']);
   const command = `"${process.execPath}" "${STATUS_JS}" --watch "${dir}"`;
   assert.equal(call[10], command);
@@ -2645,7 +2649,15 @@ test('inside tmux the board is opened as a pane in the lead\'s window, once', ()
   assert.equal(whereOf(dir, 'lead-b1'), '["-S","/tmp/tmux-501/default"]');
   // The second teammate's spawn opens nothing more and says nothing more.
   assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
-  assert.equal(m.calls.length, 1);
+  assert.equal(m.splits().length, 1);
+  // The board ended (everyone was closed) or the user closed its pane: the next spawn brings one back.
+  m.open.length = 0;
+  assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
+  assert.equal(m.splits().length, 2);
+  // Another task's board in the same window is not this task's.
+  m.open.length = 0;
+  m.open.push(`"node" "status.js" --watch "${dir}-other"`);
+  assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
   // The command it runs is one the board really accepts.
   assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew board1 · steps/);
 });
@@ -2711,4 +2723,68 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.21.0');
+});
+
+// --- the lead closes the team when the task has passed ---
+
+const PASSED = { 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': `- [ ] T1\n${OK}`, 'qa-report.md': 'Verdict: pass\n' };
+
+test('a teammate that is off the team on a passed task reads closed, not "not spawned"', () => {
+  const st = solo('close1', PASSED, { members: [] });
+  assert.deepEqual(st.rows.map((r) => r.state), ['closed', 'closed']);
+  assert.equal(prog.line(st), 'close1 passed · alex closed · quinn closed');
+  assert.match(prog.board(st, NOW), /^engineer-alex   closed  +done$/m);
+  // One that is still open on a passed task shows as it is, and so does one that never came on an open task.
+  const open = solo('close1', {}, { members: [{ name: 'qa-quinn', isActive: false, pane: '%3' }] });
+  assert.deepEqual(open.rows.map((r) => r.state), ['closed', 'idle']);
+  fs.appendFileSync(path.join(rdir('close1'), 'plan.md'), '## Change 1\nwhat\n');
+  assert.deepEqual(seen(rdir('close1'), { members: [] }).rows.map((r) => r.state), ['not spawned', 'not spawned']);
+});
+
+test('the board ends by itself once every teammate it saw is closed', () => {
+  task('progend', { 'plan.md': APPROVED, ...PASSED });
+  const dir = rdir('progend');
+  fs.writeFileSync(statePath('progend-lead', env), JSON.stringify({ role: 'lead', task: 'progend', cwd: rrepo, dir, mode: 'team' }));
+  const config = path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-progend-', 'config.json');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, JSON.stringify({ members: [{ name: 'qa-quinn', isActive: false, tmuxPaneId: 'in-process' }] }));
+  const live = spawnSync(process.execPath, ['-e', `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const child = spawn(process.execPath, [${JSON.stringify(STATUS_JS)}, '--watch', ${JSON.stringify(dir)}], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; fs.writeFileSync(${JSON.stringify(config)}, JSON.stringify({ members: [] })); });
+    child.on('exit', (code) => { process.stdout.write(JSON.stringify({ code, out })); });
+  `], { encoding: 'utf8', timeout: 15000, env: { ...process.env, ...tenv } });
+  const got = JSON.parse(live.stdout);
+  assert.equal(got.code, 0);
+  assert.match(got.out, /qa-quinn +○ idle/);
+  assert.match(got.out, /qa-quinn +closed[^\n]*\n[^]*the board ends/);
+  assert.ok(fs.existsSync(dir), 'the task folder is untouched');
+});
+
+test('/crew:continue on a passed task spawns nobody, and has a teammate that is still open stopped', () => {
+  task('close2', { 'plan.md': APPROVED, ...PASSED });
+  const config = path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-close2-l', 'config.json');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'qa-quinn' }] }));
+  const note = rnote('/crew:continue close2', 'close2-lead');
+  assert.match(note, /^engineer-alex: not on the team\.$/m);
+  assert.match(note, /^qa-quinn: on the team\. The task has passed: stop it \(TaskStop with task_id "qa-quinn"\)\.$/m);
+  assert.match(note, /^The task has passed: spawn nobody\./m);
+  assert.doesNotMatch(note, /The start is approved: spawn each role|Do not spawn it again/);
+  // A task that has not passed is brought back as before.
+  task('close3', { 'plan.md': APPROVED, ...PASSED, 'qa-report.md': 'Verdict: fail\n' });
+  assert.match(rnote('/crew:continue close3', 'close3-lead'), /The start is approved: spawn each role that is not on the team/);
+});
+
+test('the rules, the lead\'s team text and the README carry the closing rule', () => {
+  const rules = readPlugin('RULES.md');
+  const teamMode = rules.slice(rules.indexOf('## Team mode'));
+  assert.match(teamMode, /\*\*Closing the team\.\*\*[^]*?`TaskStop`[^]*?`task_id`/);
+  assert.match(teamMode, /unless the task has passed/);
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /\*\*Closing the team\.\*\*[^]*?`TaskStop`/);
+  const readme = readPlugin('..', 'README.md');
+  assert.match(readme, /closes every engineer and QA/);
+  assert.match(readme, /`closed`/);
 });

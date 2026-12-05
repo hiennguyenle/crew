@@ -51,6 +51,12 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
+- **Closing the team.** When QA's verdict is pass and no plan change is open, stop
+  every engineer and QA before your closing report: `TaskStop` once per teammate, with
+  its name as `task_id` (`engineer-alex`, `qa-quinn`, and any other the plan named).
+  They are whole Claude Code processes, and a finished task must not hold the user's
+  machine. Stop nobody before the pass. If the user asks for more afterwards, write
+  the plan change and spawn only who it names.
 - **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
   says, once. The board shows them who is working or idle and how far the task is,
   without asking anyone. It is for the user; you still read the task files yourself.

@@ -91,9 +91,9 @@ function show(env, deps = {}) {
   );
 }
 
-// After a spawn: the progress board (status.js) as one more pane where the teammates' panes are. Which
-// tmux server that is gets written into the task folder, where the board and the status-bar line read
-// it; a server that changed (a resumed lead's teammates get a new one) gets a board again.
+// After a spawn: the progress board (status.js) as one more pane where the teammates' panes are, unless
+// that tmux server shows one for the task already. Which server it is gets written into the task
+// folder, where the board and the status-bar line read it.
 function showBoard(env, dir, sessionId, deps = {}) {
   if (!fs.existsSync(dir)) return '';
   const { exec = run, pid = process.ppid } = deps;
@@ -104,12 +104,16 @@ function showBoard(env, dir, sessionId, deps = {}) {
   try {
     before = fs.readFileSync(file, 'utf8');
   } catch {}
-  if (before === JSON.stringify(where)) return '';
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(where));
-  const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" --watch "${dir}"`;
+  if (before !== JSON.stringify(where)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(where));
+  }
+  const watch = `--watch "${dir}"`;
+  const command = `"${process.execPath}" "${path.join(__dirname, 'status.js')}" ${watch}`;
   if (where.length) {
     try {
+      // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
+      if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => line.endsWith(watch))) return '';
       exec('tmux', [...where, 'split-window', '-d', '-f', '-l', '9', ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
       return (
         `BOARD: a pane with the progress board is open next to the engineer and QA: who is working or idle, and ` +
