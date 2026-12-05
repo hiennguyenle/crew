@@ -440,9 +440,8 @@ function onPrompt(input, env) {
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
     extra +=
-      `\nTWO FOLDERS: this task name has a folder in two places. This session uses ${dir}, the older place; ` +
-      `the other is ${twin}. Tell the user once: every session of a task must use one folder, and ` +
-      `/crew:cleanup ${cmd.task} removes the one this session uses first.`;
+      `\nTWO FOLDERS: this task name has a folder in two places. This session uses ${dir}; the other is ${twin}. ` +
+      `Tell the user once: every session of a task must use one folder, and /crew:cleanup ${cmd.task} shows both.`;
   }
   // In the repo a task folder can arrive with a clone or a branch; in the old home only this user's sessions wrote.
   if (cmd.role === 'lead' && path.dirname(dir) === crew) {
@@ -454,8 +453,9 @@ function onPrompt(input, env) {
         const state = readState(name.replace(/\.json$/, ''), env);
         return state && state.dir === dir && state.made;
       });
-    // Any file a role would read: verdicts and reviews without a plan.md are approvals too.
-    if (list(dir).some((name) => name.endsWith('.md')) && !vouched) {
+    // Any file a role would read: verdicts and reviews without a plan.md are approvals too. Any case: on a
+    // file system that ignores it, PLAN.MD is what the spawn gate reads as plan.md.
+    if (list(dir).some((name) => name.toLowerCase().endsWith('.md')) && !vouched) {
       asked = true;
       extra +=
         `\nASK FIRST: this task folder was not made by a crew session on this machine, and it already holds task files. ` +
@@ -928,6 +928,10 @@ function onSpawned(input, env) {
   const state = readState(input.session_id, env);
   if (!state || state.mode !== 'team') return '';
   if (!nameRole((input.tool_input || {}).name)) return '';
+  // The lead that spawned last is the task's live lead: the board reads the newest record (status.js).
+  try {
+    fs.utimesSync(statePath(input.session_id, env), new Date(), new Date());
+  } catch {}
   const panes = require('./panes.js');
   // Each on its own: a board that cannot be opened must not take the PANES line with it.
   const quiet = (fn) => {

@@ -321,10 +321,12 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
   - A task name with a folder in both places: the role command and `/crew:continue` carry a `TWO FOLDERS:` line naming both, and `/crew:cleanup <task>` shows the other as `Also:`. The older place still wins.
   - The board command is single-quoted (a `$`, a backtick, a quote in a path), checked against tmux 3.6b with such a path, and carries the lead's `CLAUDE_CONFIG_DIR` and `CREW_HOME` when they are set, since the pane has the tmux server's environment.
   - A folder that came with the repo is asked about when it holds any `.md` file, not only a `plan.md`.
-  - The board follows the lead whose team file changed last, not the newest record: an older lead resumed after a `/crew:continue` elsewhere gets its states.
+  - The board still follows the newest lead record, and every spawn now touches the spawning lead's record: an older lead that was resumed after a `/crew:continue` elsewhere gets its states back once it spawns.
   - An error while opening the board no longer drops the `PANES:` text.
   - The lead's record remembers that the question was put (`ask`), and the note after a compaction or a resume repeats it "unless the user already answered in this session".
 - My calls: the older place keeps winning for a name in both places (a folder that came with a clone must not take over a task of the user's); the reminder after a compaction is a line, not a gate, since no hook knows the user's answer; the README now says what the modes really ask.
-- Cost if wrong: a lead that ignores the reminder can still spawn on a plan the user said no to; a stale team file that is touched by something else than Claude Code would draw the board from the wrong lead.
+- Cost if wrong: a lead that ignores the reminder can still spawn on a plan the user said no to.
+- Final review (fresh reviewer), fixed, each with a test that failed first: the "any `.md` file" check was case-sensitive, so `PLAN.MD` on a Mac was read by the spawn gate and not asked about; my first rule for the board (the lead whose team file changed last) let an old lead's teammates, still ending a turn, take the board back, so it became "the lead that spawned last". Also the `TWO FOLDERS:` text no longer calls the used folder "the older place" (it is not always).
+- Final review, left as they are: two task folders whose paths differ only in quotes or backslashes count as one board, and a path with a control character is never matched (a `shortcut:` comment in `panes.js`); `/crew:cleanup <task>` asks git for the repo twice more.
 - Seen while testing: with the longest task name the restored note is within a few characters of the 9,800 limit, and the plugin's own path is in it several times. From a longer install path the note falls back to pointing at the role text, as built.
 

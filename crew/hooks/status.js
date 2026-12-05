@@ -16,17 +16,9 @@ const { stage, read, verdict } = require('./continue.js');
 
 const HOLDS_UP = ["the lead's review", 'an answer'];
 
-const teamFile = (sessionId, env) => path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'teams', `session-${sessionId.slice(0, 8)}`, 'config.json');
-const mtime = (file) => {
-  try {
-    return fs.statSync(file).mtimeMs;
-  } catch {
-    return 0;
-  }
-};
-
-// The live team lead of the task. After /crew:continue an older lead's team file is stale; when the user goes
-// back to the older lead instead, that one's team is the one that moves.
+// The live team lead of the task: the newest record. A role command writes it and every spawn touches it
+// (role-hook.js), so after /crew:continue it is the new lead, and the older one again once the user went
+// back to it and it spawned its teammates.
 function leadOf(dir, env) {
   const records = path.dirname(statePath('x', env));
   let best = null;
@@ -38,8 +30,7 @@ function leadOf(dir, env) {
     const id = name.replace(/\.json$/, '');
     const state = readState(id, env);
     if (!state || state.mode !== 'team' || state.dir !== path.resolve(dir)) continue;
-    // The team file changes whenever a teammate starts or ends a turn: the lead whose team moved last is the live one.
-    const at = Math.max(mtime(path.join(records, name)), mtime(teamFile(id, env)));
+    const at = fs.statSync(path.join(records, name)).mtimeMs;
     if (!best || at > best.at) best = { id, at };
   }
   return best && best.id;
@@ -48,7 +39,9 @@ function leadOf(dir, env) {
 // The teammates in the lead's team file, or null when there is no readable one.
 function team(sessionId, env) {
   try {
-    return JSON.parse(fs.readFileSync(teamFile(sessionId, env), 'utf8'))
+    const home = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const file = path.join(home, 'teams', `session-${sessionId.slice(0, 8)}`, 'config.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
       .members.filter((m) => m && typeof m.name === 'string' && m.name !== 'team-lead')
       .map((m) => ({ name: m.name, isActive: m.isActive, pane: m.tmuxPaneId }));
   } catch {

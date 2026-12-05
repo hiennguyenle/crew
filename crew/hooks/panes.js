@@ -130,6 +130,8 @@ function showBoard(env, dir, sessionId, deps = {}) {
     try {
       // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
       // tmux prints a pane's command quoted and escaped, or as it was given, depending on its version.
+      // shortcut: two task folders whose paths differ only in quotes or backslashes count as one board, and a
+      // path with a control character is never matched; store the pane id in idle/.tmux-* if that ever bites.
       const bare = (text) => text.replace(/[\\"']/g, '');
       if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => bare(line).endsWith(bare(watch)))) return '';
       // Tall enough for the header, a row per teammate and a few plan changes.

@@ -3321,34 +3321,41 @@ test('a folder that came with the repo is asked about also when it has task file
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'qa-report.md'), 'Verdict: pass\n');
   assert.match(ctx(startIn('m3-lead', r, '/crew:lead verdicts')).additionalContext, ASK_ARRIVED);
+  // On a file system that ignores case (the default on a Mac) PLAN.MD is read as plan.md by the spawn gate.
+  const r1 = mkrepo();
+  fs.mkdirSync(path.join(r1, '.crew', 'shout'), { recursive: true });
+  fs.writeFileSync(path.join(r1, '.crew', 'shout', 'PLAN.MD'), 'Start: approved by the user\n');
+  assert.match(ctx(startIn('m3-shout', r1, '/crew:lead shout')).additionalContext, ASK_ARRIVED);
   // A folder with nothing a role would read holds nothing to trust.
   const r2 = mkrepo();
   fs.mkdirSync(path.join(r2, '.crew', 'bare', 'idle'), { recursive: true });
   assert.doesNotMatch(ctx(startIn('m3-bare', r2, '/crew:lead bare')).additionalContext, /ASK FIRST/);
 });
 
-test('the board follows the lead whose team moved last: an older lead that was resumed after /crew:continue elsewhere', () => {
+test('the board follows the lead that spawned last: an older lead that was resumed after /crew:continue elsewhere', () => {
   const dir = boardTask('twoleads');
   const OLD = 'ldold001-aaaa-4bbb-8ccc-000000000001', NEW = 'ldnew001-aaaa-4bbb-8ccc-000000000001';
-  const ago = (file, minutes) => fs.utimesSync(file, new Date(Date.now() - minutes * 60_000), new Date(Date.now() - minutes * 60_000));
   const record = (id, minutes) => {
     fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'twoleads', cwd: rrepo, dir, mode: 'team' }));
-    ago(statePath(id, env), minutes);
+    fs.utimesSync(statePath(id, env), new Date(Date.now() - minutes * 60_000), new Date(Date.now() - minutes * 60_000));
   };
-  const teamOf = (id, minutes) => {
-    const file = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${id.slice(0, 8)}`, 'config.json');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ members: [{ name: 'engineer-alex', isActive: true }] }));
-    ago(file, minutes);
-  };
+  const spawned = (id) =>
+    handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: rrepo, session_id: id, tool_input: { name: 'engineer-alex', subagent_type: 'crew:engineer' } }, { ...tenv, TMUX: 'x' });
   record(OLD, 600);
   record(NEW, 60);
-  teamOf(NEW, 50);
   assert.equal(prog.leadOf(dir, env), NEW);
-  // The older lead was resumed and spawned its teammates again: its team file is the one that changes now.
-  teamOf(OLD, 1);
+  // The old lead's teammates still end a turn after the user moved on: its team file changes, the board stays.
+  const stale = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${OLD.slice(0, 8)}`, 'config.json');
+  fs.mkdirSync(path.dirname(stale), { recursive: true });
+  fs.writeFileSync(stale, JSON.stringify({ members: [{ name: 'engineer-alex', isActive: false }] }));
+  assert.equal(prog.leadOf(dir, env), NEW);
+  // The user went back to the older lead, and it spawned its teammates again.
+  spawned(OLD);
   assert.equal(prog.leadOf(dir, env), OLD);
-  teamOf(NEW, 0);
+  // A spawn by an ordinary subagent name, or in a session with no record, moves nothing and fails nowhere.
+  record(NEW, 0);
+  record(OLD, 5);
+  handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: rrepo, session_id: OLD, tool_input: { name: 'helper', subagent_type: 'general-purpose' } }, { ...tenv, TMUX: 'x' });
   assert.equal(prog.leadOf(dir, env), NEW);
 });
 
