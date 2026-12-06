@@ -271,8 +271,10 @@ Closed afterwards at the user's request (the review's minors):
   cut one.
 - In three terminals the output names the role commands; a resumed session is given its
   role command again, which ends its pause.
-- `/crew:cleanup <task>` shows and removes what an unfinished run left, and deletes
-  nothing when the task is only in what a run set aside.
+- `/crew:cleanup <task>` shows and removes what an unfinished run left: its stage and
+  its lock always, the original it set aside only together with the converted folder
+  (the one that still carries the mark). Next to any other folder, or alone, the aside
+  may be the task itself: it is named and left alone.
 
 The old names and their new ones:
 

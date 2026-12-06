@@ -4506,7 +4506,10 @@ test('0.24.0: two runs at once do not convert the same task', () => {
   const lock = path.join(path.dirname(mOld('mg-lock')), '.migrating-mg-lock');
   // A run that is alive holds the task.
   fs.writeFileSync(lock, `${process.ppid}\n`);
-  assert.equal(migrate().apply(id, env).refuse, 'another run of this command is converting the task: wait for it to finish, then run this again');
+  assert.equal(
+    migrate().apply(id, env).refuse,
+    `another run of this command is converting the task: wait for it to finish, then run this again. Its lock is ${lock}: if no run is going, the user removes that file`
+  );
   assert.deepEqual(snap(mOld('mg-lock')), OLD_FILES);
   assert.equal(fs.existsSync(lock), true);
   // A run that is gone holds nothing.
@@ -4538,7 +4541,8 @@ test('0.24.0: a run cut after the original was removed still takes the empty fol
 
 test('0.24.0: cleanup shows and removes what an unfinished migrate left, and never the only copy', () => {
   const f = mfresh('mg-left');
-  put(f.neu, NEW_FILES);
+  // The converted folder still carries the run's mark: what is set aside is the copy from before.
+  put(f.neu, { ...NEW_FILES, '.crew-migrate': 'x\n' });
   const aside = put(path.join(f.repo, '.crew', '.migrated-mg-left'), { 'plan.md': 'old\n' });
   const info = cleanup.inspect(f.repo, 'mg-left', env);
   assert.deepEqual(info.left, [aside]);
@@ -4554,4 +4558,29 @@ test('0.24.0: cleanup shows and removes what an unfinished migrate left, and nev
   assert.match(text, /\/crew:migrate/);
   cleanup.remove(g.repo, 'mg-left2', env);
   assert.deepEqual(snap(only), OLD_FILES);
+});
+
+test('0.24.0: cleanup of a folder made since a cut run leaves the task that run set aside', () => {
+  // The state /crew:migrate answers with "the user decides which to keep": the task is in the aside.
+  const f = mfresh('mg-keep');
+  put(f.neu, { 'plan.md': 'Start: not approved\n' });
+  const aside = put(path.join(f.repo, '.crew', '.migrated-mg-keep'), OLD_FILES);
+  const stage = put(path.join(f.repo, '.crew', '.migrate-mg-keep'), { 'plan.md': 'half\n' });
+  const info = cleanup.inspect(f.repo, 'mg-keep', env);
+  assert.deepEqual(info.left, [stage]);
+  assert.ok(cleanup.describe(info).includes(`Left alone: ${aside} (a /crew:migrate run set the task aside there, and it may be the task itself)`), cleanup.describe(info));
+  cleanup.remove(f.repo, 'mg-keep', env);
+  assert.equal(fs.existsSync(f.neu), false);
+  assert.equal(fs.existsSync(stage), false);
+  assert.deepEqual(snap(aside), OLD_FILES);
+});
+
+test('0.24.0: a session that types its own role command again is taken back, not refused', () => {
+  const f = mfresh('mg-again');
+  put(f.neu, { 'plan.md': APPROVED });
+  const say = () => JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'mg-again-eng', cwd: f.repo, prompt: '/crew:engineer mg-again' }, env)).hookSpecificOutput.additionalContext;
+  say();
+  const second = say();
+  assert.doesNotMatch(second, /already holds/);
+  assert.equal(readState('mg-again-eng', env).dir, f.neu);
 });

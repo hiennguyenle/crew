@@ -62,10 +62,13 @@ function inspect(cwd, task, env) {
   // lstat: a link is no task folder, and what it points at is not the plugin's to list or delete.
   const exists = fs.existsSync(dir) && fs.lstatSync(dir).isDirectory();
   const files = exists ? filesIn(dir) : [];
-  // What a /crew:migrate run that did not finish left next to the task, in either place.
-  const left = taskHomes(cwd, env)
-    .flatMap((home) => ['.migrate-', '.migrated-', '.migrating-'].map((kind) => path.join(home, kind + task)))
-    .filter((p) => fs.lstatSync(p, { throwIfNoEntry: false }));
+  // What a /crew:migrate run that did not finish left next to the task, in either place: its stage and
+  // its lock, and the original it set aside. The original goes only when the folder here is the converted
+  // one (it still carries the run's mark); next to any other folder it may be the task itself.
+  const beside = (kind) => taskHomes(cwd, env).map((home) => path.join(home, kind + task)).filter((p) => fs.lstatSync(p, { throwIfNoEntry: false }));
+  const converted = exists && fs.existsSync(path.join(dir, '.crew-migrate'));
+  const left = [...beside('.migrate-'), ...(converted ? beside('.migrated-') : []), ...beside('.migrating-')];
+  const aside = converted ? [] : beside('.migrated-');
   return {
     task,
     dir,
@@ -74,6 +77,7 @@ function inspect(cwd, task, env) {
     twin: exists ? twinOf(dir, cwd, env) : null,
     files,
     left,
+    aside,
     bytes: files.reduce((n, f) => n + f.bytes, 0),
     records: recordsFor(dir, env),
     plan: firstLine(path.join(dir, 'plan.md')),
@@ -93,7 +97,8 @@ function statusOf(info) {
 function describe(info) {
   if (!info.exists) {
     // The task as it was may be in there: never deleted from here.
-    const cut = info.left.length ? ` A /crew:migrate run that did not finish left ${info.left.join(', ')}: /crew:migrate, typed in the lead's terminal of the task, finishes or undoes that run.` : '';
+    const all = [...info.aside, ...info.left];
+    const cut = all.length ? ` A /crew:migrate run that did not finish left ${all.join(', ')}: /crew:migrate, typed in the lead's terminal of the task, finishes or undoes that run.` : '';
     return `Nothing to clean up: ${info.dir} does not exist.${cut}`;
   }
   const n = info.records.length;
@@ -101,6 +106,7 @@ function describe(info) {
     `Folder: ${info.dir}`,
     ...info.files.map((f) => `  ${f.name}  ${human(f.bytes)}`),
     ...info.left.map((p) => `Also removed: ${p} (left by a /crew:migrate run that did not finish)`),
+    ...info.aside.map((p) => `Left alone: ${p} (a /crew:migrate run set the task aside there, and it may be the task itself)`),
     ...(info.twin ? [`Also: ${info.twin} (the same task name in the other place; it is left alone, and listed once the folder above is removed)`] : []),
     `Total: ${human(info.bytes)} in ${info.files.length} file${info.files.length === 1 ? '' : 's'}, plus ${n} role record${n === 1 ? '' : 's'}.`,
     `Status: ${statusOf(info)}.`,

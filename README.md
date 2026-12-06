@@ -419,7 +419,8 @@ What to know:
   the new folder. If the script is interrupted or cannot finish, it says so and the lead
   spawns nobody; running `/crew:migrate` again finishes the run or puts the task back as
   it was. `/crew:cleanup <task>` also removes what an unfinished run left next to the
-  task.
+  task, except a task the run had set aside and not yet replaced: that one it names and
+  leaves alone.
 - **A teammate that does not reply** is waiting in a dialog or a permission prompt. Look
   at its pane, or tell the lead to go on without it: it is then stopped where it is, and
   its checklist says only what it had ticked.

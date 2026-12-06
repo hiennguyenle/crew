@@ -330,8 +330,12 @@ function apply(sessionId, env) {
   let held = false;
   try {
     if (lock && exists(path.dirname(lock))) {
-      if (alive(lock)) return { refuse: 'another run of this command is converting the task: wait for it to finish, then run this again' };
-      fs.writeFileSync(lock, `${process.pid}\n`);
+      if (alive(lock)) {
+        return { refuse: `another run of this command is converting the task: wait for it to finish, then run this again. Its lock is ${lock}: if no run is going, the user removes that file` };
+      }
+      // The lock of a run that is gone is taken away; wx: of two runs at the same instant only one gets it.
+      fs.rmSync(lock, { force: true });
+      fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' });
       held = true;
     }
     return convert(sessionId, env);
@@ -378,13 +382,8 @@ function convert(sessionId, env) {
   // Takes the stage away, and the .crew this run made for it.
   const unstage = () => {
     fs.rmSync(S, { recursive: true, force: true });
-    if (!fresh) return;
-    try {
-      fs.rmSync(path.join(crew, '.gitignore'), { force: true });
-      fs.rmdirSync(crew);
-    } catch {
-      // Something else is in it by now: it stays.
-    }
+    // Only when nothing but the ignore file is in it.
+    if (fresh && list(crew).every((e) => e.name === '.gitignore')) fs.rmSync(crew, { recursive: true, force: true });
   };
   if (at.cut) {
     // The original is set aside and the copy has not taken the task's name.
