@@ -71,7 +71,7 @@ function laidOff(dir) {
   }
   return TEAM_ORDER.filter((name) => off.has(name));
 }
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate', 'layoff', 'rehire'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -426,6 +426,9 @@ function onPrompt(input, env) {
   // /crew:status and /crew:brief are no roles: they get a note with where the task stands. Nothing is written.
   const where = /^\/crew:(status|brief)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(where[1], input.session_id, where[2], env));
+  // /crew:layoff and /crew:rehire are no roles: each gets a note with the seat, the notice and the line to write.
+  const seatCmd = /^\/crew:(layoff|rehire)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (seatCmd && seatCmd[1] === 'layoff') return output('UserPromptSubmit', layoffNote(input.session_id, seatCmd[2], env));
   // /crew:migrate is no role: it gets a note saying what is old about the task, whom to pause and what to run.
   const old = /^\/crew:migrate(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (old) return output('UserPromptSubmit', migrateNote(input.session_id, old[1], env));
@@ -718,6 +721,109 @@ function migrateNote(sessionId, argText, env) {
       `node '${script.replace(/'/g, `'\\''`)}' --session ${sessionId} --apply`
     );
   }
+  return lines.join('\n');
+}
+
+// The seats of a lead's task, for /crew:layoff and /crew:rehire. On a team: every name the plan staffs or
+// the team lists. In three terminals: the two roles. `label` is how the seat is written and addressed there.
+function seatsOf(state, sessionId, env) {
+  const off = laidOff(state.dir);
+  if (state.mode === 'team') {
+    const members = teamMembers(sessionId, env);
+    const staff = staffed(state.dir);
+    return TEAM_ORDER.filter((name) => staff.includes(name) || members.includes(name)).map((name) => ({
+      name,
+      label: name,
+      role: nameRole(name),
+      off: off.includes(name),
+      open: members.includes(name),
+    }));
+  }
+  const roster = rosterIn(state.dir);
+  return TEAMMATES.map((role) => ({
+    name: TEAM_NAME[role],
+    label: role,
+    role,
+    off: off.includes(TEAM_NAME[role]),
+    open: Boolean(roster && roster.entries[role]),
+    entry: roster && roster.entries[role],
+  }));
+}
+
+// What both notes start with: a refusal, or the lead's task with its seats and the seat the argument names.
+function seatCommand(kind, sessionId, argText, env) {
+  const head = `CREW ${kind.toUpperCase()}`;
+  const state = readState(sessionId, env);
+  if (!state) {
+    return { refuse: `${head}: this session holds no crew role, so it has no task. Change nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.` };
+  }
+  if (state.role !== 'lead') {
+    return {
+      refuse:
+        `${head}: this session holds the ${state.role} role on task ${state.task}. Only the lead ${kind === 'layoff' ? 'lays a role off' : 'rehires a role'}. ` +
+        `Change nothing and send nothing. Tell the user to type /crew:${kind} in the lead's terminal.`,
+    };
+  }
+  if (!fs.existsSync(state.dir)) return { refuse: `${head}: the folder of task ${state.task} is gone (${state.dir}). Change nothing. Tell the user.` };
+  if (require('./continue.js').stage(state.dir).passed) {
+    return { refuse: `${head}: task ${state.task} has passed, and everyone is closed already. Change nothing. Tell the user.` };
+  }
+  const team = state.mode === 'team';
+  const seats = seatsOf(state, sessionId, env);
+  const arg = String(argText || '').trim();
+  // The first seats also go by their role, and in three terminals by their team name.
+  const seat = seats.find((s) => s.label === arg || s.name === arg || (s.role === arg && s.name === TEAM_NAME[s.role])) || null;
+  const listed = seats.map((s) => `${s.label}: ${s.off ? 'laid off' : s.open ? (team ? 'on the team' : 'joined') : team ? 'not on the team' : 'not joined'}`);
+  const unknown = () =>
+    `${head}: ${/^[A-Za-z0-9._-]{1,40}$/.test(arg) ? `"${arg}"` : 'that'} is no engineer or QA of task ${state.task}. Change nothing. ` +
+    `The seats of this task:\n${listed.join('\n')}\nTell the user.`;
+  return { head, state, team, seats, arg, seat, listed, unknown, layoffs: path.join(state.dir, 'layoffs.md') };
+}
+
+// The text the hook puts in front of the layoff skill: the seat, a ready-made notice that asks it for a
+// handoff, and the line the lead writes in layoffs.md. It changes nothing.
+function layoffNote(sessionId, argText, env) {
+  const at = seatCommand('layoff', sessionId, argText, env);
+  if (at.refuse) return at.refuse;
+  const { head, state, team, seat, layoffs } = at;
+  if (!at.arg) {
+    return (
+      `${head} for task ${state.task}: no seat was named. Change nothing yet.\n${at.listed.join('\n')}\n` +
+      `Ask the user which one, with the question tool; they then type /crew:layoff <name>.`
+    );
+  }
+  if (!seat) return at.unknown();
+  if (seat.off) {
+    return (
+      `${head}: ${seat.label} is laid off on task ${state.task} already. Change nothing.` +
+      `${team && seat.open ? ` It is still on the team: stop it (TaskStop with task_id "${seat.name}").` : ''} ` +
+      `/crew:rehire ${seat.label}, typed by the user, brings it back.`
+    );
+  }
+  const notice = [
+    `[crew] task=${state.task} from=lead to=${seat.role}`,
+    `file: ${path.join(state.dir, `handoff-${fileKey(seat.name)}.md`)}`,
+    'ask: layoff: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the standup form, ' +
+      'with "## For the next session" at the end: what a new session in your place must know; reply with one notice "ask: handed over: <one line>"; then wait',
+  ];
+  const lines = [`${head} for task ${state.task}. This session holds the lead role${team ? ', as the lead of a team' : ''}.`];
+  // In three terminals the address is a line of sessions.md, which may have come with a clone.
+  const plain = team || !seat.open || /^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/.test(address(seat.entry));
+  const asked = seat.open && plain;
+  if (asked && team) lines.push(`${seat.label}: address "${seat.name}". Send it this notice, unchanged:`, ...notice);
+  else if (asked) lines.push(`${seat.label}: address "${address(seat.entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...notice);
+  else if (seat.open) lines.push(`${seat.label}: its line in sessions.md is not a plain session name, so it gets no notice.`);
+  else lines.push(`${seat.label}: ${team ? 'not on the team' : 'not joined'}. It gets no notice.`);
+  const made = '(make the file if it is not there), with the date and time after it:';
+  lines.push(
+    asked ? `After its "handed over" reply, or when the user says to go on without it, add this line to ${layoffs} ${made}` : `Add this line to ${layoffs} ${made}`,
+    `${seat.label}: laid off`
+  );
+  if (seat.open) lines.push(team ? `Then stop it: TaskStop with task_id "${seat.name}".` : "Then ask the user to close that role's terminal.");
+  lines.push(
+    `Nothing has been changed yet. From that line on the seat is closed: its steps wait for it, nobody else does them, ` +
+      `and you never spawn it or open it again by yourself. Only /crew:rehire ${seat.label}, typed by the user, brings it back.`
+  );
   return lines.join('\n');
 }
 
