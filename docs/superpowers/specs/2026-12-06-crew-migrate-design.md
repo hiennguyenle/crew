@@ -256,6 +256,24 @@ converted task, and said "nothing was changed" after the swap. Now:
 - Error texts of the system are not printed (they carry paths from inside the folder):
   the script says which step failed, and the error code.
 
+Closed afterwards at the user's request (the review's minors):
+
+- `CREW_HOME` with a slash at its end is the same home.
+- In the three-terminal note a line of `sessions.md` is printed only when it reads as a
+  session name; otherwise the role gets no notice and the user closes its terminal.
+- A teammate whose name cannot be shown gets a line that says so.
+- A run that fails before the swap removes the `.crew` it made.
+- A file is found under its name in any case.
+- A lock file (`.migrating-<task>`, the run's process id) keeps two runs apart; the lock
+  of a run that is gone holds nothing.
+- Only this repo's own folder in the old home moves into the repo.
+- The empty folder of the repo in the old home is removed also by a run that finishes a
+  cut one.
+- In three terminals the output names the role commands; a resumed session is given its
+  role command again, which ends its pause.
+- `/crew:cleanup <task>` shows and removes what an unfinished run left, and deletes
+  nothing when the task is only in what a run set aside.
+
 The old names and their new ones:
 
 | Old | New | Where |

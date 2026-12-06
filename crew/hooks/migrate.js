@@ -33,6 +33,8 @@ const STAGE = (task) => `.migrate-${task}`;
 const ASIDE = (task) => `.migrated-${task}`;
 // Inside a staged folder: it is this script's, and where it came from.
 const MARK = '.crew-migrate';
+// Next to the task while a run converts it: the run's process id.
+const LOCK = (task) => `.migrating-${task}`;
 
 // A name that stands alone: "qa-2", not "qa-20", "my-engineer-2" or "<task>-principal-engineer".
 const alone = (name) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`, 'g');
@@ -86,14 +88,18 @@ function changes(dir) {
     if (Buffer.from(decoded).equals(bytes)) text[f] = decoded;
     else raw[f] = bytes.toString('latin1');
   }
-  const named = (name) => Object.values(text).some((t) => alone(name).test(t)) || files.some((f) => KINDS.some((kind) => f === `${kind}-${name}.md`));
+  // A file is found under its name in any case; it keeps its spelling until it is renamed.
+  const actual = new Map(files.map((f) => [f.toLowerCase(), f]));
+  const named = (name) => Object.values(text).some((t) => alone(name).test(t)) || KINDS.some((kind) => actual.has(`${kind}-${name}.md`));
   // A numbered name whose new name is in use too: two teammates, not one under two names.
   const pairs = NUMBERED.filter((old) => named(old) && named(NAMES[old]));
   const active = Object.keys(NAMES).filter((old) => !pairs.includes(old));
   const wanted = [
     [`standup-${OLD_LEAD}.md`, 'standup-lead.md'],
     ...KINDS.flatMap((kind) => active.filter((old) => old !== OLD_LEAD).map((old) => [`${kind}-${old}.md`, `${kind}-${NAMES[old]}.md`])),
-  ].filter(([from]) => files.includes(from));
+  ]
+    .filter(([from]) => actual.has(from))
+    .map(([from, to]) => [actual.get(from), to]);
   const renames = wanted.filter(([, to]) => !taken.has(to)).map(([from, to]) => ({ from, to }));
   const kept = [
     ...wanted.filter(([, to]) => taken.has(to)).map(([from, to]) => ({ file: from, why: `a file named ${to} exists` })),
@@ -145,6 +151,8 @@ function where(sessionId, env) {
     const there = crew && path.join(crew, task);
     if (!repo) stays = 'the repo of this task is not known';
     else if (!crew) stays = "the repo's .crew cannot be used";
+    // Only this repo's own folder in the old home moves here.
+    else if (O !== home) stays = "its folder is not this repo's folder in the old home";
     // While the task's own folder exists, a folder of its name in the repo is never the task, whatever it holds.
     else if (exists(there) && exists(O)) stays = "a folder of that name is already in the repo's .crew";
     else [T, stays] = [there, null];
@@ -256,10 +264,13 @@ function finish(at, sessionId, env, vouch) {
   });
   step(`what is left of the original could not be removed: ${at.A}`, () => {
     fs.rmSync(at.A, { recursive: true, force: true });
-    // The last task takes the repo's folder in the old home along, as /crew:cleanup does.
-    const home = path.dirname(at.A);
-    if (home !== path.dirname(at.T) && home.startsWith(crewHome(env) + path.sep) && list(home).every((e) => e.name === 'repo.txt')) {
-      fs.rmSync(home, { recursive: true, force: true });
+    // The last task takes the repo's folder in the old home along, as /crew:cleanup does. The record may
+    // name the new folder already (a run cut after the original was removed): then it is found by the repo.
+    for (const home of new Set([path.dirname(at.A), at.home && path.dirname(at.home)])) {
+      const empty = (e) => e.name === 'repo.txt' || e.name === LOCK(at.task);
+      if (home && home !== path.dirname(at.T) && home.startsWith(crewHome(env) + path.sep) && exists(home) && list(home).every(empty)) {
+        fs.rmSync(home, { recursive: true, force: true });
+      }
     }
   });
   step('the mark in the task folder could not be removed', () => fs.rmSync(path.join(at.T, MARK), { force: true }));
@@ -313,10 +324,38 @@ function stage(at) {
 //   { partial }: the task is at `dir`, converted, and something is left for the next run.
 //   { stopped }: the run broke off; the next run finishes it or puts the original back.
 function apply(sessionId, env) {
+  const at = where(sessionId, env);
+  // One run at a time: a second one would take the first one's stage for a left-over.
+  const lock = at && path.join(path.dirname(at.O), LOCK(at.task));
+  let held = false;
   try {
+    if (lock && exists(path.dirname(lock))) {
+      if (alive(lock)) return { refuse: 'another run of this command is converting the task: wait for it to finish, then run this again' };
+      fs.writeFileSync(lock, `${process.pid}\n`);
+      held = true;
+    }
     return convert(sessionId, env);
   } catch (e) {
     return { stopped: e.code || String(e.message).replace(/\s+/g, ' ').slice(0, 300) };
+  } finally {
+    if (held) fs.rmSync(lock, { force: true });
+  }
+}
+
+// Whether the run that wrote this lock is still there. A lock of a run that died holds nothing.
+function alive(lock) {
+  let pid;
+  try {
+    pid = Number(fs.readFileSync(lock, 'utf8').trim());
+  } catch {
+    return false;
+  }
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
   }
 }
 
@@ -334,7 +373,19 @@ function convert(sessionId, env) {
     }
     return { done: true, dir: T, was };
   };
-  const unstage = () => fs.rmSync(S, { recursive: true, force: true });
+  const crew = path.dirname(T);
+  const fresh = O !== T && !exists(crew);
+  // Takes the stage away, and the .crew this run made for it.
+  const unstage = () => {
+    fs.rmSync(S, { recursive: true, force: true });
+    if (!fresh) return;
+    try {
+      fs.rmSync(path.join(crew, '.gitignore'), { force: true });
+      fs.rmdirSync(crew);
+    } catch {
+      // Something else is in it by now: it stays.
+    }
+  };
   if (at.cut) {
     // The original is set aside and the copy has not taken the task's name.
     if (!at.mine(T)) {
@@ -431,7 +482,10 @@ function after(result, sessionId, env) {
     ...describe(was).slice(2),
     ...(teamed
       ? team(was.task, result.dir, sessionId, env)
-      : [`Tell the user to open the engineer and QA again: claude --resume ${was.task}-engineer, claude --resume ${was.task}-qa (or /crew:<role> ${was.task} in a new terminal).`]),
+      : [
+          `Tell the user to open the engineer and QA again, each in a new terminal: /crew:engineer ${was.task} and /crew:qa ${was.task}. ` +
+            `A session that is resumed instead (claude --resume ${was.task}-engineer, claude --resume ${was.task}-qa) must be given the same command: it ends its pause.`,
+        ]),
   ].join('\n');
 }
 

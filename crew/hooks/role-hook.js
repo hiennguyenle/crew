@@ -126,7 +126,8 @@ function statePath(sessionId, env) {
 // The old home: where every task's files lived before 0.22.0, and where a task still goes
 // when the repo's own .crew cannot be used. CREW_HOME overrides the default.
 function crewHome(env) {
-  return env.CREW_HOME || path.join(os.homedir(), '.crew');
+  // resolve: a slash at the end must not make it another place.
+  return env.CREW_HOME ? path.resolve(env.CREW_HOME) : path.join(os.homedir(), '.crew');
 }
 
 // The repo a folder belongs to. For a linked worktree this is the main checkout, so
@@ -667,13 +668,17 @@ function migrateNote(sessionId, argText, env) {
     for (const name of members) {
       if (nameRole(name)) lines.push(`${name}: address "${name}". Send it this notice, unchanged:`, ...pause(nameRole(name), name));
       else if (/^[a-z0-9-]{1,40}$/.test(name)) lines.push(`${name}: stop it (TaskStop with task_id "${name}"); it gets no notice.`);
+      else lines.push('A teammate with a name that cannot be shown is on the team: the user closes its pane; it gets no notice.');
     }
   } else {
     const roster = rosterIn(state.dir);
     for (const role of TEAMMATES) {
       const entry = roster && roster.entries[role];
       if (!entry) lines.push(`${role}: not joined. Nothing to pause.`);
-      else lines.push(`${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...pause(role));
+      // The file may have come with a clone: only a line that reads as a session name is printed.
+      else if (!/^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/.test(address(entry))) {
+        lines.push(`${role}: its line in sessions.md is not a plain session name, so it gets no notice: the user closes its terminal.`);
+      } else lines.push(`${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...pause(role));
     }
     lines.push('A role that does not reply is closed by the user as it is: sessions from before 0.20.0 cannot reply.');
   }
