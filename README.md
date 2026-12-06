@@ -414,20 +414,23 @@ How it goes:
 What to know:
 
 - **No backup is kept.** The script builds the converted folder next to the task,
-  compares it with the original, and swaps it in. The original is removed when the
-  conversion is complete. If the script is interrupted, running `/crew:migrate` again
-  finishes it.
+  compares every file with the original, sets the original aside and puts the converted
+  folder in its place. The original is removed last, once the sessions' records point at
+  the new folder. If the script is interrupted or cannot finish, it says so and the lead
+  spawns nobody; running `/crew:migrate` again finishes the run or puts the task back as
+  it was.
 - **A teammate that does not reply** is waiting in a dialog or a permission prompt. Look
   at its pane, or tell the lead to go on without it: it is then stopped where it is, and
   its checklist says only what it had ticked.
 - **In three terminals** the lead cannot close or open the other roles. It asks you to
   close the engineer's and QA's terminals before the conversion, and gives you the
-  commands that open them again afterwards. A terminal you leave open on an older
-  plugin version can make the old folder again; `/crew:cleanup <task>` then shows both.
+  commands that open them again afterwards. A terminal you leave open keeps the folder
+  it remembers and can make the old folder again; `/crew:cleanup <task>` then shows both.
 - **A folder that cannot move** (the repo cannot hold a `.crew`, or a folder of that
   name is already there) stays where it is; the names are converted in place.
 - **Nothing is overwritten.** Where a file with the new name already exists, the old
-  file keeps its name, and the lead tells you.
+  file keeps its name, and the lead tells you. A file that is not plain text is moved as
+  it is, with no name replaced inside it.
 - **Session names do not change.** A lead opened before 0.20.0 is still resumed under
   the name it was given then.
 - **A task that has passed** is converted and nobody is spawned.

@@ -3896,24 +3896,251 @@ test('0.24.0: a failure before the swap leaves everything as it was', { skip: pr
 });
 
 test('0.24.0: a run cut between the renames is finished by the next one', () => {
-  // (a) A move: the stage is in place under the task's name, the original was not set aside yet.
+  // The original is set aside first, then the stage takes the task's name. Cut in between:
+  // (a) a move: the original is aside in the old home, the stage waits in the repo's .crew.
   const a = mtask('mg-cut-a', OLD_FILES);
-  put(mNew('mg-cut-a'), { ...NEW_FILES, '.crew-migrate': mOld('mg-cut-a') });
+  fs.renameSync(mOld('mg-cut-a'), path.join(path.dirname(mOld('mg-cut-a')), '.migrated-mg-cut-a'));
+  put(path.join(mrepo, '.crew', '.migrate-mg-cut-a'), { ...NEW_FILES, '.crew-migrate': `${mOld('mg-cut-a')}\n` });
+  assert.equal(migrate().look(a, env).cut, true);
   const first = migrate().apply(a, env);
   assert.equal(first.done, true, JSON.stringify(first));
   assert.deepEqual(snap(mNew('mg-cut-a')), NEW_FILES);
   assert.equal(fs.existsSync(mOld('mg-cut-a')), false);
   noLeftovers('mg-cut-a');
   assert.equal(readState(a, env).dir, mNew('mg-cut-a'));
-  // (b) In place: the original is set aside, the stage is not in place yet.
+  // (b) in place: the same, all in the repo's .crew.
   const b = mtask('mg-cut-b', OLD_FILES, { dir: mNew('mg-cut-b') });
   fs.renameSync(mNew('mg-cut-b'), path.join(mrepo, '.crew', '.migrated-mg-cut-b'));
-  put(path.join(mrepo, '.crew', '.migrate-mg-cut-b'), { ...NEW_FILES, '.crew-migrate': mNew('mg-cut-b') });
-  assert.equal(migrate().look(b, env).cut, true);
+  put(path.join(mrepo, '.crew', '.migrate-mg-cut-b'), { ...NEW_FILES, '.crew-migrate': `${mNew('mg-cut-b')}\n` });
   const second = migrate().apply(b, env);
   assert.equal(second.done, true, JSON.stringify(second));
   assert.deepEqual(snap(mNew('mg-cut-b')), NEW_FILES);
   noLeftovers('mg-cut-b');
+  // (c) cut after the stage took the name, before the records and the clean-up.
+  const c = mtask('mg-cut-c', OLD_FILES);
+  fs.renameSync(mOld('mg-cut-c'), path.join(path.dirname(mOld('mg-cut-c')), '.migrated-mg-cut-c'));
+  put(mNew('mg-cut-c'), { ...NEW_FILES, '.crew-migrate': `${mOld('mg-cut-c')}\n` });
+  const third = migrate().apply(c, env);
+  assert.equal(third.done, true, JSON.stringify(third));
+  assert.deepEqual(snap(mNew('mg-cut-c')), NEW_FILES);
+  noLeftovers('mg-cut-c');
+  assert.equal(readState(c, env).dir, mNew('mg-cut-c'));
+  // (d) the original was set aside and no stage is left: it is put back, and the run starts over.
+  const d = mtask('mg-cut-d', OLD_FILES);
+  fs.renameSync(mOld('mg-cut-d'), path.join(path.dirname(mOld('mg-cut-d')), '.migrated-mg-cut-d'));
+  const fourth = migrate().apply(d, env);
+  assert.equal(fourth.done, true, JSON.stringify(fourth));
+  assert.deepEqual(snap(mNew('mg-cut-d')), NEW_FILES);
+  noLeftovers('mg-cut-d');
+});
+
+test('0.24.0: a marked folder in the repo never beats the live task (found by the final review)', () => {
+  // A copy with the script's mark sits in the repo's .crew (a run of an older order that failed, or a
+  // folder that came with a clone), while the task in the old home is live and has moved on.
+  for (const mark of [null, 'somewhere else\n']) {
+    const name = mark ? 'mg-planted-b' : 'mg-planted-a';
+    const id = mtask(name, { ...OLD_FILES, 'qa-report.md': 'Verdict: pass\n' });
+    mteam(id, ['team-lead']);
+    put(mNew(name), { 'plan.md': 'Start: approved by the user\nplanted\n', '.crew-migrate': mark || `${mOld(name)}\n` });
+    const planted = snap(mNew(name));
+    const found = migrate().look(id, env);
+    assert.equal(found.stays, "a folder of that name is already in the repo's .crew");
+    assert.equal(found.cut, false);
+    const did = migrate().apply(id, env);
+    // The names are converted where the task is; the folder in the repo is not touched, and nothing is deleted.
+    assert.equal(did.done, true, JSON.stringify(did));
+    assert.equal(did.dir, mOld(name));
+    assert.deepEqual(snap(mOld(name)), { ...NEW_FILES, 'qa-report.md': 'Verdict: pass\n' });
+    assert.deepEqual(snap(mNew(name)), planted);
+  }
+  // The task's folder is gone and no run set it aside: a marked folder in the repo is not adopted.
+  const gone = mtask('mg-planted-c', OLD_FILES);
+  fs.rmSync(mOld('mg-planted-c'), { recursive: true });
+  put(mNew('mg-planted-c'), { 'plan.md': 'Start: approved by the user\nplanted\n', '.crew-migrate': `${mOld('mg-planted-c')}\n` });
+  assert.match(migrate().look(gone, env).refuse, /^the folder of task mg-planted-c is gone/);
+  assert.match(migrate().apply(gone, env).refuse, /^the folder of task mg-planted-c is gone/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(gone, env), 'utf8')).dir, mOld('mg-planted-c'));
+  assert.equal(fs.existsSync(path.join(mNew('mg-planted-c'), '.crew-migrate')), true);
+});
+
+test('0.24.0: a swap that fails halfway is put back, or is said to be unfinished', () => {
+  const real = fs.renameSync;
+  const failing = (...targets) => (from, to) => {
+    if (targets.includes(to)) throw Object.assign(new Error('EPERM: not permitted, rename /secret/place'), { code: 'EPERM', syscall: 'rename' });
+    return real(from, to);
+  };
+  // (i) The copy cannot take the task's name; the original goes back. "Nothing was changed" is then true.
+  const a = mtask('mg-half-a', OLD_FILES, { extra: { mode: 'team' } });
+  let did;
+  fs.renameSync = failing(mNew('mg-half-a'));
+  try {
+    did = migrate().apply(a, env);
+  } finally {
+    fs.renameSync = real;
+  }
+  assert.equal(typeof did.failed, 'string', JSON.stringify(did));
+  assert.doesNotMatch(did.failed, /secret/);
+  assert.deepEqual(snap(mOld('mg-half-a')), OLD_FILES);
+  assert.equal(fs.existsSync(mNew('mg-half-a')), false);
+  noLeftovers('mg-half-a');
+  assert.match(migrate().after(did, a, env), /^CREW MIGRATE: nothing was changed: /);
+  // (ii) The original cannot go back either: nothing false is said, and the next run finishes.
+  const b = mtask('mg-half-b', OLD_FILES, { extra: { mode: 'team' } });
+  fs.renameSync = failing(mNew('mg-half-b'), mOld('mg-half-b'));
+  try {
+    did = migrate().apply(b, env);
+  } finally {
+    fs.renameSync = real;
+  }
+  assert.equal(typeof did.stopped, 'string', JSON.stringify(did));
+  const out = migrate().after(did, b, env);
+  assert.match(out, /^CREW MIGRATE: the run stopped before it finished: /);
+  assert.doesNotMatch(out, /nothing was changed|Spawn now|bring the team back|secret/);
+  assert.match(out, /Spawn nobody yet\./);
+  assert.deepEqual(snap(path.join(path.dirname(mOld('mg-half-b')), '.migrated-mg-half-b')), OLD_FILES);
+  const again = migrate().apply(b, env);
+  assert.equal(again.done, true, JSON.stringify(again));
+  assert.deepEqual(snap(mNew('mg-half-b')), NEW_FILES);
+  noLeftovers('mg-half-b');
+});
+
+test('0.24.0: a failure after the swap says the task was converted, and the next run finishes it', { skip: process.getuid && process.getuid() === 0 }, () => {
+  // The lead's record cannot be written.
+  const id = mtask('mg-part', OLD_FILES, { extra: { mode: 'team' } });
+  fs.writeFileSync(statePath('mg-part-eng', env), JSON.stringify({ role: 'engineer', task: 'mg-part', cwd: mrepo, dir: mOld('mg-part') }));
+  fs.chmodSync(statePath(id, env), 0o444);
+  let out;
+  try {
+    out = mrun(id, '--apply');
+  } finally {
+    fs.chmodSync(statePath(id, env), 0o644);
+  }
+  assert.equal(out.status, 1);
+  assert.doesNotMatch(out.stdout, /nothing was changed/);
+  assert.match(out.stdout, /^CREW MIGRATE: the task was converted, but the run did not finish: /);
+  assert.ok(out.stdout.includes(`\nTask folder: ${mNew('mg-part')}\n`), out.stdout);
+  assert.match(out.stdout, /Spawn nobody yet\./);
+  assert.doesNotMatch(out.stdout, /Spawn now/);
+  assert.deepEqual(snap(mNew('mg-part')), { ...NEW_FILES, '.crew-migrate': `${mOld('mg-part')}\n` });
+  // The cause is gone: the same command finishes the rest and says whom to spawn.
+  const again = mrun(id, '--apply');
+  assert.equal(again.status, 0, again.stdout);
+  assert.match(again.stdout, /^Spawn now: /m);
+  assert.deepEqual(snap(mNew('mg-part')), NEW_FILES);
+  noLeftovers('mg-part');
+  assert.equal(readState(id, env).dir, mNew('mg-part'));
+});
+
+test('0.24.0: an original that cannot be removed is said so, kept track of, and removed by a later run', { skip: process.getuid && process.getuid() === 0 }, () => {
+  for (const [name, dir] of [['mg-ro-move', mOld('mg-ro-move')], ['mg-ro-place', mNew('mg-ro-place')]]) {
+    const id = mtask(name, OLD_FILES, { dir });
+    put(path.join(dir, 'shots'), { 'a.txt': 'kept\n' });
+    fs.chmodSync(path.join(dir, 'shots'), 0o555);
+    const aside = path.join(path.dirname(dir), `.migrated-${name}`);
+    const whole = { ...NEW_FILES, 'shots/a.txt': 'kept\n' };
+    try {
+      const did = migrate().apply(id, env);
+      assert.equal(did.done, undefined, name);
+      assert.equal(typeof did.partial, 'string', JSON.stringify(did));
+      assert.equal(did.dir, mNew(name));
+      // The converted task is in use and still carries the mark: the script knows what is left to do.
+      assert.equal(readState(id, env).dir, mNew(name));
+      assert.equal(fs.existsSync(aside), true);
+      assert.equal(migrate().look(id, env).cut, true);
+      assert.equal(typeof migrate().apply(id, env).partial, 'string');
+    } finally {
+      for (const d of [path.join(aside, 'shots'), path.join(mNew(name), 'shots')]) if (fs.existsSync(d)) fs.chmodSync(d, 0o755);
+    }
+    const again = migrate().apply(id, env);
+    assert.equal(again.done, true, JSON.stringify(again));
+    assert.deepEqual(snap(mNew(name)), whole);
+    noLeftovers(name);
+    assert.equal(migrate().look(id, env).nothing, true);
+  }
+});
+
+test('0.24.0: the compare catches a copy that is not whole, in a subfolder and in a rewritten file too', () => {
+  const { verify, changes } = migrate();
+  const O = put(path.join(mrepo, 'verify-o'), OLD_FILES);
+  put(path.join(O, 'shots'), { 'a.txt': 'kept\n' });
+  put(path.join(O, 'idle'), { 'engineer-alex': '' });
+  const todo = changes(O);
+  const good = () => {
+    const S = fs.mkdtempSync(path.join(mrepo, 'verify-s-'));
+    put(S, { ...NEW_FILES, '.crew-migrate': `${O}\n` });
+    put(path.join(S, 'shots'), { 'a.txt': 'kept\n' });
+    return S;
+  };
+  assert.doesNotThrow(() => verify(O, good(), todo));
+  const bad = (damage) => {
+    const S = good();
+    damage(S);
+    assert.throws(() => verify(O, S, todo), /the copy is not the same as the task folder/);
+  };
+  bad((S) => fs.writeFileSync(path.join(S, 'shots', 'a.txt'), 'ke'));
+  bad((S) => fs.rmSync(path.join(S, 'shots'), { recursive: true }));
+  bad((S) => fs.writeFileSync(path.join(S, 'plan.md'), 'Start: approved by the user\n'));
+  bad((S) => fs.rmSync(path.join(S, 'photo.bin')));
+  bad((S) => fs.writeFileSync(path.join(S, 'extra.md'), 'x'));
+  bad((S) => fs.renameSync(path.join(S, 'standup-lead.md'), path.join(S, 'standup-principal-engineer.md')));
+});
+
+test('0.24.0: a file that is not text, a name that differs only by case, a folder that is a link, a record without a repo', () => {
+  // Bytes that are not UTF-8 stay as they are.
+  const raw = Buffer.concat([Buffer.from('caf'), Buffer.from([0xe9]), Buffer.from(' principal-engineer\n')]);
+  const bin = mtask('mg-bytes', { 'plan.md': APPROVED });
+  fs.writeFileSync(path.join(mOld('mg-bytes'), 'old.md'), raw);
+  assert.deepEqual(migrate().look(bin, env).kept, [{ file: 'old.md', why: 'it is not UTF-8 text' }]);
+  assert.equal(migrate().apply(bin, env).done, true);
+  assert.ok(fs.readFileSync(path.join(mNew('mg-bytes'), 'old.md')).equals(raw));
+  // On a disk that ignores case, Standup-Lead.md is the file a rename to standup-lead.md would land on.
+  const cased = mtask('mg-case', { 'plan.md': APPROVED, 'standup-principal-engineer.md': 'old report\n', 'Standup-Lead.md': 'new report\n' });
+  assert.deepEqual(migrate().look(cased, env).kept, [{ file: 'standup-principal-engineer.md', why: 'a file named standup-lead.md exists' }]);
+  assert.equal(migrate().apply(cased, env).done, true);
+  assert.equal(fs.readFileSync(path.join(mNew('mg-case'), 'Standup-Lead.md'), 'utf8'), 'new report\n');
+  assert.equal(fs.readFileSync(path.join(mNew('mg-case'), 'standup-principal-engineer.md'), 'utf8'), 'old report\n');
+  // The task folder itself is a link: nothing is read through it.
+  const target = put(path.join(mrepo, 'elsewhere'), { 'readme.md': 'ask the principal-engineer\n' });
+  fs.mkdirSync(path.join(mrepo, '.crew'), { recursive: true });
+  fs.symlinkSync(target, mNew('mg-islink'));
+  const linked = mid();
+  mrec(linked, 'mg-islink', mNew('mg-islink'));
+  assert.equal(migrate().look(linked, env).refuse, "the task folder is a link: a link is not the plugin's to move");
+  assert.equal(migrate().apply(linked, env).refuse, "the task folder is a link: a link is not the plugin's to move");
+  assert.equal(fs.readFileSync(path.join(target, 'readme.md'), 'utf8'), 'ask the principal-engineer\n');
+  // A record that does not say which repo: the folder stays, nothing is put inside it.
+  const lost = mid();
+  const dir = put(mOld('mg-norepo'), { 'plan.md': `${APPROVED}QA: qa-2\n` });
+  fs.writeFileSync(statePath(lost, env), JSON.stringify({ role: 'lead', task: 'mg-norepo', cwd: '', dir }));
+  assert.equal(migrate().look(lost, env).stays, 'the repo of this task is not known');
+  assert.equal(migrate().apply(lost, env).done, true);
+  assert.deepEqual(snap(dir), { 'plan.md': `${APPROVED}QA: qa-tess\n` });
+});
+
+test('0.24.0: the hint and the note say nothing false about a task that cannot move', () => {
+  // A repo whose .crew is a link: its tasks live in the old place for good, and /crew:migrate could not move them.
+  const linked = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mig-nohint-')));
+  git(linked, 'init', '-q');
+  fs.symlinkSync(os.tmpdir(), path.join(linked, '.crew'));
+  const said = JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'mg-nohint-lead', cwd: linked, prompt: '/crew:lead mg-nohint' }, env)).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(said, /OLD PLACE/);
+  // An old task with a folder of its name in the repo already, and nothing else old: the note says why it stays.
+  const id = mtask('mg-twin-only', NEW_FILES);
+  put(mNew('mg-twin-only'), { 'plan.md': 'another\n' });
+  assert.equal(
+    mnote(id),
+    "CREW MIGRATE for task mg-twin-only: nothing to migrate. Its folder stays where it is (a folder of that name is already in the repo's .crew), and its files carry no old name. Tell the user in one line."
+  );
+  assert.equal(mrun(id, '--apply').stdout, "CREW MIGRATE: nothing to migrate for task mg-twin-only. Its folder stays where it is (a folder of that name is already in the repo's .crew), and its files carry no old name.\n");
+});
+
+test('0.24.0: the rules allow the stop for a migration, and say when a pause is over', () => {
+  const rules = readPlugin('RULES.md');
+  assert.match(rules, /stopped only to be\s+replaced[^.]*, or for a migration \(Pause\)/);
+  assert.match(rules, /opened again[^.]*the pause is over/);
+  const skill = readPlugin('skills', 'migrate', 'SKILL.md');
+  assert.match(skill, /converted,?\s+but\s+the\s+run\s+did\s+not\s+finish/);
+  assert.match(skill, /spawn\s+nobody/i);
 });
 
 test('0.24.0: a folder made in the gap of a cut run is not taken for the converted one', () => {
@@ -4126,7 +4353,7 @@ test('0.24.0: a lead on a task in the old home is told about /crew:migrate once'
   assert.match(say('77777771-aaaa-4bbb-8ccc-000000000007', '/crew:continue mg-hint'), LINE);
   assert.doesNotMatch(say('mg-hint-eng', '/crew:engineer mg-hint'), /OLD PLACE/);
   assert.doesNotMatch(say('mg-hint-lead', '', 'resume'), /OLD PLACE/);
-  // A task in the repo, and one whose repo cannot hold a .crew, are not told.
+  // A task in the repo is not told.
   assert.doesNotMatch(say('mg-hint-new', '/crew:lead mg-hint-new'), /OLD PLACE/);
 });
 

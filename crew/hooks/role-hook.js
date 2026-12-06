@@ -457,7 +457,7 @@ function onPrompt(input, env) {
       `\nTWO FOLDERS: this task name has a folder in two places. This session uses ${dir}; the other is ${twin}. ` +
       `Tell the user once: every session of a task must use one folder, and /crew:cleanup ${cmd.task} shows both.`;
   }
-  if (cmd.role === 'lead' && crew && !twin && dir.startsWith(crewHome(env) + path.sep)) {
+  if (cmd.role === 'lead' && inRepo(repo, env) && !twin && dir.startsWith(crewHome(env) + path.sep)) {
     extra +=
       `\nOLD PLACE: this task's files are where crew kept them before 0.22.0, not in the repo's .crew. Tell the user once: ` +
       `/crew:migrate, typed here, moves them into the repo.`;
@@ -648,7 +648,11 @@ function migrateNote(sessionId, argText, env) {
   const migrate = require('./migrate.js');
   const found = migrate.look(sessionId, env, false);
   if (found.refuse) return `CREW MIGRATE: nothing can be migrated now: ${found.refuse}. Change nothing. Tell the user.`;
-  if (found.nothing) return `CREW MIGRATE for task ${state.task}: this task is in the current layout. Nothing to migrate. Tell the user in one line.`;
+  if (found.nothing) {
+    return found.stays === migrate.IN_REPO
+      ? `CREW MIGRATE for task ${state.task}: this task is in the current layout. Nothing to migrate. Tell the user in one line.`
+      : `CREW MIGRATE for task ${state.task}: nothing to migrate. Its folder stays where it is (${found.stays}), and its files carry no old name. Tell the user in one line.`;
+  }
   const team = state.mode === 'team';
   const pause = (role, name = role) => [
     `[crew] task=${state.task} from=lead to=${role}`,

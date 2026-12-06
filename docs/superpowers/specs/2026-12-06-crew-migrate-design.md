@@ -200,15 +200,18 @@ moment, also when the script is killed:
      old file name by its new one;
    - in `sessions.md`, only the role at the start of a line is replaced. The session
      name after it stays: sessions are addressed by their real name.
-4. **Compare** the stage with the original: the same files after the renames, and the
-   same bytes for every file with no replacement.
+4. **Compare** the stage with the original: the same files after the renames, in every
+   subfolder, the same bytes for every file with no replacement, and exactly the
+   replaced text for the others. Nothing more may be in the stage.
 5. **Swap.** Rename the original to `.migrated-<task>` next to itself, then rename the
    stage to `<task>`. Each is one rename inside one folder.
 6. **Records.** Rewrite every role record of the task: `dir` to the task's folder,
    `principal-engineer` to `lead`, every other field kept; the lead's own record gets
    `made: true` and is written last, so the board keeps following it.
 7. **Clean.** Remove `.migrated-<task>`, and the repo's folder in the old home when
-   nothing else is in it (as `/crew:cleanup` does).
+   nothing else is in it (as `/crew:cleanup` does). The stage's mark file
+   (`.crew-migrate`) stays in the new folder until this is done and is removed last:
+   while it is there, the next run knows something is left.
 8. **Print:** the task folder, what was renamed, replaced and left alone, and on a team
    the spawn requests for whom `/crew:continue` would spawn (see "What exists today").
 
@@ -225,6 +228,33 @@ What a failure leaves:
   rewrites it, and removes a left-over `.migrated-<task>`.
 - **A stage left by a kill before the swap** is removed by the next run, which starts
   over.
+
+As built, after the final review (2026-12-06). The review found that the first build
+swapped in the other order for a move, took any marked folder in the repo for the
+converted task, and said "nothing was changed" after the swap. Now:
+
+- The script accepts as a cut run only what its own order can leave: an original set
+  aside (`.migrated-<task>`, next to the task or in the old home), or the converted
+  folder in use with its mark still on. While the task's own folder exists, a folder of
+  its name in the repo is never the task, marked or not; the names are then converted in
+  place. With the task's folder gone and nothing set aside, the answer is "the folder is
+  gone".
+- The mark's content is only compared with the two places the task can come from. No
+  path is built from it.
+- Original set aside and no stage: the original is put back and the run starts over.
+- The second rename fails: the original is put back, and "nothing was changed" is true.
+  If that fails too, the output says the run stopped, and the next run finishes it.
+- After the swap a failure never says "nothing was changed": the output says the task
+  was converted, names the folder and what is left, and says to spawn nobody until the
+  same command has run again.
+- The lead's record gets `made: true` only when this run did the swap or the original is
+  still set aside on this machine.
+- A file that is not UTF-8 text is copied as it is and listed as left alone when it
+  carries an old name. A name counts as taken in any spelling of its case, and by a
+  folder too. A task folder that is itself a link is refused. A record that names no
+  repo keeps its folder where it is.
+- Error texts of the system are not printed (they carry paths from inside the folder):
+  the script says which step failed, and the error code.
 
 The old names and their new ones:
 

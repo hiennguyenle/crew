@@ -223,6 +223,7 @@ A notice is a wake-up. The files say where the flow stands. On any notice, re-re
 task folder and do the step that is now yours. If nothing is yours, do nothing.
 
 The three standup notices are the exception: they hand out no step (see "Standup").
+The `pause` notice of a migration hands out none either: it stops the work (see "Pause").
 
 A `joined` notice asks for no work. The lead checks that the sender's line is in
 `sessions.md` and tells the user in one line who joined, under which name, short id
@@ -362,8 +363,10 @@ The lead sends each role one notice with `file: <that role's standup file>` and
    changes.
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: paused: <one line: where you stopped>`.
-5. Do nothing more, whatever arrives, until you are stopped. The session that is opened
-   in your place reads the task folder and carries on from your checklist and that file.
+5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
+   says `ask: carry on`. When your session is opened again, or a new one is opened in
+   your place, the pause is over: read the rules and the task folder again, and carry on
+   from your checklist and that file.
 
 A `paused` notice is never answered.
 
@@ -485,7 +488,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
   must not hold the machine's memory. Before the pass a teammate is stopped only to be
-  replaced (a dead or stuck one, above): a failed run can still come back to an engineer. What the user asks for after the
+  replaced (a dead or stuck one, above), or for a migration (Pause): a failed run can still come back to an engineer. What the user asks for after the
   pass is a plan change, and the lead then spawns only who the change names: its
   engineer, and `qa-quinn` unless the change says `QA: not needed`.
 - **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission

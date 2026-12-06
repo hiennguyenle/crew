@@ -118,7 +118,7 @@ With `O` the original folder, `T` the target, `S = dirname(T)/STAGE`, `A = dirna
 2. `look`; return its `refuse`; return `{ done, was: { nothing: true } }` when nothing is old.
 3. **Stage:** `crewIgnore` for a move; copy `O` to `S` without `idle/` (`fs.cpSync`, recursive); write `S/MARK` with `O`; do the renames and replacements of `look` in `S`.
 4. **Compare:** every top-level entry of `O` but `idle` is in `S` under its old or new name, and a file with no replacement is byte-equal. A mismatch: remove `S`, return `failed`.
-5. **Swap:** a move (`O !== T`): rename `S` to `T`, then `O` to `A`. In place: rename `O` to `A`, then `S` to `T`.
+5. **Swap:** rename `O` to `A`, then `S` to `T`, for a move and in place alike, as the spec says. (The first version of this line put `S` to `T` first for a move; the final review showed that leaves a marked `T` beside a live `O`.)
 6. **Finish:** rewrite the records (`dir: T`, `principal-engineer` → `lead`, other fields kept, the lead's last with `made: true`); remove `T/MARK`; remove `A`; when `A` was in the old home and only `repo.txt` is left there, remove that folder.
 
 Any exception in steps 3 and 4 removes `S` and returns `failed` with the error's message. After step 5 nothing is undone.
@@ -129,7 +129,7 @@ Any exception in steps 3 and 4 removes `S` and returns `failed` with the error's
   - `0.24.0: the records follow, the lead's last and vouching`: every record has `dir: T`; a raw `principal-engineer` role reads `lead`; `mode` and `ask` are kept; the lead's record has `made: true` and the newest mtime.
   - `0.24.0: names only, in the repo and in the old home, are converted in place`.
   - `0.24.0: a failure before the swap leaves everything as it was`: the repo's `.crew` made read-only (`chmod 555`, restored in `finally`; skip when the process is root): `failed`, `O` unchanged (file list and contents), no `S`.
-  - `0.24.0: a run cut between the renames is finished by the next one`: build by hand (a) `T` with `MARK` and `O` still there; (b) `A` and `S` with `MARK`, nothing at `T`; `apply` gives `done` and the end state of the first test.
+  - `0.24.0: a run cut between the renames is finished by the next one`: build by hand `A` and `S` with `MARK`, nothing at `T` (a move, and in place); `A` and `T` with `MARK`; `A` alone; `apply` gives `done` and the end state of the first test. (Changed after the final review: the first version of this line had `T` with `MARK` win over an `O` still there, which the review showed can delete a live task. The order is the spec's: `O` aside first, then `S` to `T`.)
   - `0.24.0: a folder made in the gap of a cut run is not taken for the converted one`: `A` exists and a fresh `T` without `MARK`: `refuse`, both folders untouched.
   - `0.24.0: a stage left behind is thrown away and the run starts over`.
   - `0.24.0: apply on a current task changes nothing`.

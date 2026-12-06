@@ -32,7 +32,9 @@ hook did not run: tell the user and stop.
 4. Each time a `paused` notice arrives, read the file it points at. While a teammate
    still owes its reply, tell the user in one line who has paused and who is owed. A
    teammate that does not reply is waiting in a dialog or a permission prompt; the user
-   can tell you to go on without it.
+   can tell you to go on without it. If the user calls the migration off instead, send
+   each teammate you asked its notice again with the `ask:` line replaced by
+   `ask: carry on: the migration is called off`, change nothing, and stop.
 5. **Stop.** When every teammate you asked has replied, or the user says to go on:
    - On a team: stop every teammate the note lists, one `TaskStop` each, with the
      teammate's name as `task_id`.
@@ -45,6 +47,10 @@ hook did not run: tell the user and stop.
      more.
    - If it says nothing was changed for another reason: tell the user why. On a team,
      bring the team back with the spawn requests it printed. Then stop.
+   - If it says the task was converted but the run did not finish, or that the run
+     stopped before it finished: tell the user the reason it gives and spawn nobody.
+     The task files are whole. When the user says the cause is gone, run the same
+     command again; it finishes what is left. Until it says done, start no step.
 7. Read what it printed. The `Task folder:` line is the task folder from now on: use
    that path and no other. Read the rules and your role text again, then the task
    files.

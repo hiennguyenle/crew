@@ -4,8 +4,10 @@
 // converts the lead's old role name (before 0.20.0) and the numbered teammate names (0.19.0) in the
 // task's files and role records. The lead runs it once its teammates are paused and stopped.
 //
-// The converted folder is built next to the task and swapped in by renames, so the task is whole at
-// every moment, and a run that was cut is finished by the next one.
+// The converted folder is built next to the task and compared with it before anything moves. Two
+// renames then swap it in: the original is set aside, the copy takes the task's name. The original is
+// removed only after the role records follow, and the mark in the new folder goes last: a run that was
+// cut anywhere is finished, or put back, by the next one.
 //
 // usage: node migrate.js --session <the lead's session id> [--apply]
 
@@ -47,6 +49,15 @@ const list = (dir) => {
 const and = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(''));
 // A name from Claude Code's team file, fit to print.
 const shown = (name) => (/^[a-z0-9-]{1,40}$/.test(name) ? name : 'a teammate');
+const IN_REPO = 'already in the repo';
+const LINK = "the task folder is a link: a link is not the plugin's to move";
+const linked = (dir) => {
+  try {
+    return fs.lstatSync(dir).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
 
 function links(dir) {
   let n = 0;
@@ -59,11 +70,22 @@ function links(dir) {
 
 // The renames and the new text of the files directly in a task folder. Reads only.
 function changes(dir) {
-  const files = list(dir)
+  const all = list(dir);
+  const files = all
     .filter((e) => e.isFile())
     .map((e) => e.name)
     .sort();
-  const text = Object.fromEntries(files.filter((f) => f.endsWith('.md')).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+  // A name is taken by a file or a folder, and on a disk that ignores case by any spelling of it.
+  const taken = new Set(all.map((e) => e.name.toLowerCase()));
+  const text = {};
+  // Files that are not UTF-8 text are never rewritten: decoding them would change their bytes.
+  const raw = {};
+  for (const f of files.filter((name) => name.endsWith('.md'))) {
+    const bytes = fs.readFileSync(path.join(dir, f));
+    const decoded = bytes.toString('utf8');
+    if (Buffer.from(decoded).equals(bytes)) text[f] = decoded;
+    else raw[f] = bytes.toString('latin1');
+  }
   const named = (name) => Object.values(text).some((t) => alone(name).test(t)) || files.some((f) => KINDS.some((kind) => f === `${kind}-${name}.md`));
   // A numbered name whose new name is in use too: two teammates, not one under two names.
   const pairs = NUMBERED.filter((old) => named(old) && named(NAMES[old]));
@@ -72,8 +94,13 @@ function changes(dir) {
     [`standup-${OLD_LEAD}.md`, 'standup-lead.md'],
     ...KINDS.flatMap((kind) => active.filter((old) => old !== OLD_LEAD).map((old) => [`${kind}-${old}.md`, `${kind}-${NAMES[old]}.md`])),
   ].filter(([from]) => files.includes(from));
-  const renames = wanted.filter(([, to]) => !files.includes(to)).map(([from, to]) => ({ from, to }));
-  const kept = wanted.filter(([, to]) => files.includes(to)).map(([from, to]) => ({ file: from, why: `a file named ${to} exists` }));
+  const renames = wanted.filter(([, to]) => !taken.has(to)).map(([from, to]) => ({ from, to }));
+  const kept = [
+    ...wanted.filter(([, to]) => taken.has(to)).map(([from, to]) => ({ file: from, why: `a file named ${to} exists` })),
+    ...Object.entries(raw)
+      .filter(([f, t]) => PLAIN.test(f) && active.some((old) => alone(old).test(t)))
+      .map(([f]) => ({ file: f, why: 'it is not UTF-8 text' })),
+  ];
   const writes = [];
   for (const [file, before] of Object.entries(text)) {
     let count = 0;
@@ -109,24 +136,40 @@ function where(sessionId, env) {
   const state = readState(sessionId, env);
   if (!state || state.role !== 'lead') return null;
   const { task, dir: O } = state;
-  const repo = repoRoot(state.cwd || O);
-  const old = O.startsWith(crewHome(env) + path.sep);
+  const repo = state.cwd ? repoRoot(state.cwd) : null;
+  const home = repo && oldTaskDir(repo, task, env);
   let T = O;
-  let stays = old ? null : 'already in the repo';
-  if (old) {
-    const crew = inRepo(repo, env);
+  let stays = IN_REPO;
+  if (O.startsWith(crewHome(env) + path.sep)) {
+    const crew = repo && inRepo(repo, env);
     const there = crew && path.join(crew, task);
-    if (!crew) stays = "the repo's .crew cannot be used";
-    else if (exists(there) && !exists(path.join(there, MARK))) stays = "a folder of that name is already in the repo's .crew";
-    else T = there;
+    if (!repo) stays = 'the repo of this task is not known';
+    else if (!crew) stays = "the repo's .crew cannot be used";
+    // While the task's own folder exists, a folder of its name in the repo is never the task, whatever it holds.
+    else if (exists(there) && exists(O)) stays = "a folder of that name is already in the repo's .crew";
+    else [T, stays] = [there, null];
   }
-  return { state, task, repo, O, T, stays, S: path.join(path.dirname(T), STAGE(task)), A: path.join(path.dirname(O), ASIDE(task)) };
+  // Where a run set the original aside: next to the task, or in the old home once the record names the new folder.
+  const asides = [O, home].filter(Boolean).map((dir) => path.join(path.dirname(dir), ASIDE(task)));
+  const A = asides.find(exists) || asides[0];
+  // A folder this script staged for this task. The mark is compared, never used as a path.
+  const mine = (dir) => {
+    try {
+      return [O, home].includes(fs.readFileSync(path.join(dir, MARK), 'utf8').trim());
+    } catch {
+      return false;
+    }
+  };
+  // Only what the script's own order can leave counts as a cut run: an original set aside, or the
+  // converted folder in use with its mark still on.
+  const cut = exists(A) || (O === T && mine(T));
+  return { state, task, repo, home, O, T, stays, S: path.join(path.dirname(T), STAGE(task)), A, origin: path.join(path.dirname(A), task), mine, cut };
 }
 
 // The role records of the task that must be rewritten once it is at `to`. The lead's own comes last:
 // the board follows the record that was written last.
 function stale(at, sessionId, env) {
-  const places = new Set([at.O, at.T, oldTaskDir(at.repo, at.task, env)]);
+  const places = new Set([at.O, at.T, at.home].filter(Boolean));
   const ids = list(path.dirname(statePath('x', env)))
     .map((e) => e.name.replace(/\.json$/, ''))
     .filter((id) => {
@@ -146,7 +189,8 @@ function stale(at, sessionId, env) {
 function look(sessionId, env, paused = true) {
   const at = where(sessionId, env);
   if (!at) return { refuse: 'this session does not hold the lead role on a crew task' };
-  const cut = exists(at.A) || exists(path.join(at.T, MARK));
+  const { cut } = at;
+  if (linked(at.O)) return { refuse: LINK };
   if (!exists(at.O) && !cut) return { refuse: `the folder of task ${at.task} is gone (${at.O})` };
   const on = (id) => teamMembers(id, env).filter((name) => typeof name === 'string' && name !== 'team-lead');
   // The note is written before the pause: its own teammates are who it is about.
@@ -167,7 +211,12 @@ function look(sessionId, env, paused = true) {
   }
   const n = links(at.O);
   if (n) return { refuse: `the task folder holds a link (${n}): a link is not the plugin's to move` };
-  const found = exists(at.O) ? changes(at.O) : { renames: [], kept: [], pairs: [], writes: [], replaced: [], unnamed: 0 };
+  let found = { renames: [], kept: [], pairs: [], writes: [], replaced: [], unnamed: 0 };
+  try {
+    if (exists(at.O)) found = changes(at.O);
+  } catch (e) {
+    return { refuse: `a file in the task folder cannot be read (${e.code || 'error'})` };
+  }
   const records = stale(at, sessionId, env);
   return {
     task: at.task,
@@ -185,87 +234,142 @@ function look(sessionId, env, paused = true) {
   };
 }
 
-// After the swap: the records follow the folder, and what the run set aside is removed.
-function finish(at, sessionId, env) {
-  for (const id of stale(at, sessionId, env)) {
-    const file = statePath(id, env);
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    // The lead's record vouches for the folder: this machine made it.
-    const next = { ...raw, role: raw.role === OLD_LEAD ? 'lead' : raw.role, dir: at.T, ...(id === sessionId ? { made: true } : {}) };
-    fs.writeFileSync(file, JSON.stringify(next));
-  }
-  fs.rmSync(path.join(at.T, MARK), { force: true });
-  fs.rmSync(at.A, { recursive: true, force: true });
-  // The last task takes the repo's folder in the old home along, as /crew:cleanup does.
-  const home = path.dirname(at.A);
-  if (home !== path.dirname(at.T) && home.startsWith(crewHome(env) + path.sep) && list(home).every((e) => e.name === 'repo.txt')) {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
+// After the swap: the records follow the folder, then what the run set aside is removed. The mark goes
+// last: while it is there, the next run knows something is left. Throws with its own words: an error
+// text of the system carries a path from inside the folder.
+function finish(at, sessionId, env, vouch) {
+  const step = (what, run) => {
+    try {
+      run();
+    } catch (e) {
+      throw new Error(`${what} (${e.code || 'error'})`);
+    }
+  };
+  step('a role record could not be rewritten', () => {
+    for (const id of stale(at, sessionId, env)) {
+      const file = statePath(id, env);
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      // The lead's record vouches for the folder when this machine made it: this run swapped it in, or its original is here.
+      const next = { ...raw, role: raw.role === OLD_LEAD ? 'lead' : raw.role, dir: at.T, ...(id === sessionId && vouch ? { made: true } : {}) };
+      fs.writeFileSync(file, JSON.stringify(next));
+    }
+  });
+  step(`what is left of the original could not be removed: ${at.A}`, () => {
+    fs.rmSync(at.A, { recursive: true, force: true });
+    // The last task takes the repo's folder in the old home along, as /crew:cleanup does.
+    const home = path.dirname(at.A);
+    if (home !== path.dirname(at.T) && home.startsWith(crewHome(env) + path.sep) && list(home).every((e) => e.name === 'repo.txt')) {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+  step('the mark in the task folder could not be removed', () => fs.rmSync(path.join(at.T, MARK), { force: true }));
+}
+
+// Throws unless the staged folder S is the task folder O with exactly `todo` applied: every file,
+// in every subfolder, byte for byte, and nothing more. This stands in for a backup.
+function verify(O, S, todo) {
+  const wrong = () => {
+    throw new Error('the copy is not the same as the task folder');
+  };
+  const to = new Map(todo.renames.map((r) => [r.from, r.to]));
+  const text = new Map(todo.writes.map((w) => [w.file, w.text]));
+  const walk = (from, copy, top) => {
+    const want = list(from).filter((e) => !(top && (e.name === 'idle' || e.name === MARK)));
+    if (list(copy).filter((e) => !(top && e.name === MARK)).length !== want.length) wrong();
+    for (const e of want) {
+      const src = path.join(from, e.name);
+      const dst = path.join(copy, (top && to.get(e.name)) || e.name);
+      let is;
+      try {
+        is = fs.lstatSync(dst);
+      } catch {
+        wrong();
+      }
+      if (e.isDirectory() && is.isDirectory()) walk(src, dst, false);
+      else if (!e.isFile() || !is.isFile()) wrong();
+      else if (!(top && text.has(e.name) ? Buffer.from(text.get(e.name)) : fs.readFileSync(src)).equals(fs.readFileSync(dst))) wrong();
+    }
+  };
+  walk(O, S, true);
 }
 
 // Builds the converted folder next to where it goes. Throws when it cannot, or when the copy is not whole.
 function stage(at) {
   const { O, T, S } = at;
   if (O !== T) crewIgnore(path.dirname(T));
+  const todo = changes(O);
   // idle/ holds the marks of sessions that are closed by now; the lead's own is written again at the next spawn.
   fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, filter: (src) => src !== path.join(O, 'idle') });
   fs.writeFileSync(path.join(S, MARK), `${O}\n`);
-  const todo = changes(S);
   for (const w of todo.writes) fs.writeFileSync(path.join(S, w.file), w.text);
   for (const r of todo.renames) fs.renameSync(path.join(S, r.from), path.join(S, r.to));
-  const to = new Map(todo.renames.map((r) => [r.from, r.to]));
-  const written = new Set(todo.writes.map((w) => w.file));
-  for (const e of list(O)) {
-    if (e.name === 'idle') continue;
-    const copy = path.join(S, to.get(e.name) || e.name);
-    const same = !e.isFile() || written.has(e.name) || fs.readFileSync(path.join(O, e.name)).equals(fs.readFileSync(copy));
-    if (!exists(copy) || !same) throw new Error('the copy is not the same as the task folder');
+  // Against the task as it is now: a file that changed since the copy stops the run.
+  verify(O, S, changes(O));
+}
+
+// Converts the session's task.
+//   { refuse } and { failed }: nothing was changed.
+//   { done }: the task is at `dir`.
+//   { partial }: the task is at `dir`, converted, and something is left for the next run.
+//   { stopped }: the run broke off; the next run finishes it or puts the original back.
+function apply(sessionId, env) {
+  try {
+    return convert(sessionId, env);
+  } catch (e) {
+    return { stopped: e.code || String(e.message).replace(/\s+/g, ' ').slice(0, 300) };
   }
 }
 
-// Converts the session's task. { refuse } and { failed } change nothing; { done } is the task at `dir`.
-function apply(sessionId, env) {
+function convert(sessionId, env) {
   const at = where(sessionId, env);
   if (!at) return { refuse: 'this session does not hold the lead role on a crew task' };
   const { O, T, S, A } = at;
-  const marked = (dir) => exists(path.join(dir, MARK));
+  if (linked(O)) return { refuse: LINK };
   const blank = { task: at.task, from: O, to: T, stays: at.stays, renames: [], kept: [], pairs: [], replaced: [], unnamed: 0, records: [], cut: true, nothing: false };
-  // A run that was cut between its renames is finished first: until then the task is in no place a session looks.
-  if (exists(A) || marked(T)) {
-    if (exists(A) && !marked(T)) {
-      if (exists(T) || !marked(S)) {
-        return { refuse: `a run was cut: the task is in ${A}, and ${T} was made since. Nothing was changed; the user decides which to keep.` };
-      }
-      fs.renameSync(S, T);
-    } else if (!exists(A) && O !== T && exists(O)) {
-      fs.renameSync(O, A);
+  const end = (was, vouch) => {
+    try {
+      finish(at, sessionId, env, vouch);
+    } catch (e) {
+      return { partial: e.message, dir: T, was };
     }
-    finish(at, sessionId, env);
-    return { done: true, dir: T, was: blank };
+    return { done: true, dir: T, was };
+  };
+  const unstage = () => fs.rmSync(S, { recursive: true, force: true });
+  if (at.cut) {
+    // The original is set aside and the copy has not taken the task's name.
+    if (!at.mine(T)) {
+      const made = [T, O].find(exists);
+      if (made) return { refuse: `a run was cut: the task is in ${A}, and ${made} was made since. Nothing was changed; the user decides which to keep.` };
+      if (at.mine(S)) fs.renameSync(S, T);
+      // No copy to put in place: the original goes back, and the run starts over below.
+      else if (at.origin === O) fs.renameSync(A, O);
+      else return { refuse: `a run was cut: ${T} is gone, and the task as it was before that run is in ${A}. Nothing was changed; the user decides.` };
+    }
+    if (at.mine(T)) return end(blank, exists(A));
   }
   // A stage with no swap begun is a run that died early: start over.
-  fs.rmSync(S, { recursive: true, force: true });
+  unstage();
   const found = look(sessionId, env);
   if (found.refuse) return { refuse: found.refuse };
   if (found.nothing) return { done: true, dir: T, was: found };
   if (O !== T || found.renames.length || found.replaced.length || found.unnamed) {
     try {
       stage(at);
+      fs.renameSync(O, A);
     } catch (e) {
-      fs.rmSync(S, { recursive: true, force: true });
-      return { failed: String(e.message).replace(/\s+/g, ' ').slice(0, 300), dir: O };
+      unstage();
+      return { failed: e.code ? `the task folder could not be copied or set aside (${e.code})` : e.message, dir: O };
     }
-    // One rename each, inside one folder. A move puts the new folder in place first: the old one wins until it is set aside.
-    if (O !== T) {
+    try {
       fs.renameSync(S, T);
-      fs.renameSync(O, A);
-    } else {
-      fs.renameSync(O, A);
-      fs.renameSync(S, T);
+    } catch (e) {
+      // The original goes back. If that throws too, the stage stays, and the next run finishes from it.
+      fs.renameSync(A, O);
+      unstage();
+      return { failed: `the converted folder could not be put in place (${e.code || 'error'})`, dir: O };
     }
   }
-  finish(at, sessionId, env);
-  return { done: true, dir: T, was: found };
+  return end(found, true);
 }
 
 // What look() found, in lines for the lead. No name from the folder is printed unless it is a plain one.
@@ -295,6 +399,19 @@ function team(task, dir, sessionId, env) {
 function after(result, sessionId, env) {
   const state = readState(sessionId, env);
   const teamed = state && state.role === 'lead' && state.mode === 'team';
+  if (result.partial) {
+    return [
+      `CREW MIGRATE: the task was converted, but the run did not finish: ${result.partial}`,
+      `Task folder: ${result.dir}`,
+      'Spawn nobody yet. When the cause is gone, run the same command again: it finishes what is left and says how the team comes back.',
+    ].join('\n');
+  }
+  if (result.stopped) {
+    return [
+      `CREW MIGRATE: the run stopped before it finished: ${result.stopped}`,
+      'Spawn nobody yet. Run the same command again: it finishes the run or puts the task back as it was.',
+    ].join('\n');
+  }
   if (!result.done) {
     return [
       `CREW MIGRATE: nothing was changed: ${result.refuse || result.failed}`,
@@ -302,7 +419,11 @@ function after(result, sessionId, env) {
     ].join('\n');
   }
   const { was } = result;
-  if (was.nothing) return `CREW MIGRATE: task ${was.task} is in the current layout. Nothing was changed.`;
+  if (was.nothing) {
+    return was.stays === IN_REPO
+      ? `CREW MIGRATE: task ${was.task} is in the current layout. Nothing was changed.`
+      : `CREW MIGRATE: nothing to migrate for task ${was.task}. Its folder stays where it is (${was.stays}), and its files carry no old name.`;
+  }
   return [
     `CREW MIGRATE done for task ${was.task}.`,
     `Task folder: ${result.dir}`,
@@ -319,13 +440,7 @@ if (require.main === module) {
   const id = args[args.indexOf('--session') + 1] || '';
   let text;
   if (args.includes('--apply')) {
-    let result;
-    try {
-      result = apply(id, process.env);
-    } catch (e) {
-      // After the swap nothing is undone: say what is known, and that running it again finishes the rest.
-      result = { failed: `${String(e.message).replace(/\s+/g, ' ').slice(0, 300)}. If the folder was already swapped, running this again finishes it` };
-    }
+    const result = apply(id, process.env);
     text = after(result, id, process.env);
     process.exitCode = result.done ? 0 : 1;
   } else {
@@ -340,4 +455,4 @@ if (require.main === module) {
   process.stdout.write(`${text}\n`);
 }
 
-module.exports = { NAMES, STAGE, ASIDE, MARK, look, apply, describe, after };
+module.exports = { NAMES, STAGE, ASIDE, MARK, IN_REPO, changes, verify, look, apply, describe, after };
