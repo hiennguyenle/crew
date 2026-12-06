@@ -4242,6 +4242,9 @@ test('0.24.0: the note says what will change and hands over the pause notices an
     assert.equal(notice.split('\n')[1], `file: ${path.join(mOld('mg-note'), file)}`);
     assert.match(notice.split('\n')[2], /^ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file/);
     assert.equal(msend({ session_id: id }, name, notice), '', notice);
+    // Calling the migration off: the same notice with a carry-on ask passes too.
+    const off = notice.split('\n').slice(0, 2).concat('ask: carry on: the migration is called off').join('\n');
+    assert.equal(msend({ session_id: id }, name, off), '', off);
   }
   // A name the plugin does not know as a teammate is stopped, not asked.
   assert.ok(lines.includes('engineer: stop it (TaskStop with task_id "engineer"); it gets no notice.'), note);
@@ -4404,4 +4407,30 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.24.0');
+});
+
+test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
+  const real = fs.cpSync;
+  const cases = [
+    ['mg-badcopy-a', (O, S) => fs.writeFileSync(path.join(S, 'shots', 'a.txt'), 'ke'), {}],
+    ['mg-badcopy-b', (O) => fs.appendFileSync(path.join(O, 'plan.md'), 'since\n'), { 'plan.md': `${OLD_FILES['plan.md']}since\n` }],
+  ];
+  for (const [name, damage, changed] of cases) {
+    const id = mtask(name, OLD_FILES);
+    put(path.join(mOld(name), 'shots'), { 'a.txt': 'kept\n' });
+    fs.cpSync = (from, to, opts) => {
+      real(from, to, opts);
+      damage(from, to);
+    };
+    let did;
+    try {
+      did = migrate().apply(id, env);
+    } finally {
+      fs.cpSync = real;
+    }
+    assert.equal(did.failed, 'the copy is not the same as the task folder', JSON.stringify(did));
+    assert.deepEqual(snap(mOld(name)), { ...OLD_FILES, 'shots/a.txt': 'kept\n', ...changed });
+    assert.equal(fs.existsSync(mNew(name)), false);
+    noLeftovers(name);
+  }
 });

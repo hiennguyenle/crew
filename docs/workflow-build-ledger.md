@@ -366,4 +366,5 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
   - The hint for a task in the old place also fired where the task cannot move.
   - Smaller ones taken into the same pass because of what a user would get: a file that is not UTF-8 had bytes changed; on a disk that ignores case a rename could overwrite; a task folder that is itself a link was written through; a record with no repo failed on every run; the rules said a teammate is stopped only to be replaced, and a resumed paused session was told to do nothing for good.
   - Replayed after the fix: old-home folder read-only, run (nothing changed, said truly), task edited, run again: the edited plan and the new report are in the repo.
+- Both live runs were before this fix pass, which rewrote the swap order, the recovery and the outputs. Those are held by the suite and the replay above, not by a new live run.
 - Lesson: for a command that deletes, review the states between the steps before the code, and make the tests build those states with different content on each side. The first cut test had the same content in both folders, so "the wrong one wins" could not show.

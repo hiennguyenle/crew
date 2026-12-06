@@ -174,7 +174,7 @@ the lead tells the user it will not reply, and the user closes it as it is.
 
 ### The script (`migrate.js`)
 
-`node migrate.js --cwd <folder in the repo> --session <lead's session id> <task>`
+`node migrate.js --session <lead's session id> [--apply]` (as built: the lead's record holds the repo and the task)
 prints what it would do. With `--apply` it does it.
 
 The conversion is built next to the task and swapped in, so the task is whole at every
