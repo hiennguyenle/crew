@@ -152,6 +152,16 @@ function otherLeads(dir, sessionId, env) {
     .map((id) => ({ id, team: teamMembers(id, env).filter((name) => nameRole(name)) }));
 }
 
+// Whom the lead spawns now, by the rule block() words out: nobody before the start is approved or after the
+// pass; otherwise every name the plan staffs that is not on the team, an engineer beyond the first only with work open.
+function toSpawn(dir, sessionId, env) {
+  const { approved, passed, busy } = stage(dir);
+  if (passed || !approved) return { names: [], why: passed ? 'the task has passed' : 'the start is not approved' };
+  const members = teamMembers(sessionId, env);
+  const wanted = (name) => nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || busy.includes(name);
+  return { names: staffed(dir).filter((name) => !members.includes(name) && wanted(name)), why: '' };
+}
+
 // The block that follows the team note once the role is taken.
 function block(task, dir, sessionId, env) {
   const { approved, passed, text, busy } = stage(dir);
@@ -278,4 +288,4 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn };

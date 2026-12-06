@@ -11,7 +11,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir } = require('./role-hook.js');
+const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, teamBlock } = require('./role-hook.js');
 
 // Old name -> today's name.
 const NAMES = {
@@ -143,13 +143,14 @@ function stale(at, sessionId, env) {
 }
 
 // What is old about the session's task, or why nothing can be migrated now. Reads only.
-function look(sessionId, env) {
+function look(sessionId, env, paused = true) {
   const at = where(sessionId, env);
   if (!at) return { refuse: 'this session does not hold the lead role on a crew task' };
   const cut = exists(at.A) || exists(path.join(at.T, MARK));
   if (!exists(at.O) && !cut) return { refuse: `the folder of task ${at.task} is gone (${at.O})` };
   const on = (id) => teamMembers(id, env).filter((name) => typeof name === 'string' && name !== 'team-lead');
-  const mine = on(sessionId);
+  // The note is written before the pause: its own teammates are who it is about.
+  const mine = paused ? on(sessionId) : [];
   if (mine.length) {
     return { refuse: `${and(mine.map(shown))} still on the team: stop each with TaskStop first; if you just did, wait a few seconds and run this again` };
   }
@@ -267,4 +268,76 @@ function apply(sessionId, env) {
   return { done: true, dir: T, was: found };
 }
 
-module.exports = { NAMES, STAGE, ASIDE, MARK, look, apply };
+// What look() found, in lines for the lead. No name from the folder is printed unless it is a plain one.
+function describe(found) {
+  const SHOWN = 12;
+  const more = Math.max(0, found.replaced.length - SHOWN) + found.unnamed;
+  return [
+    `Folder now: ${found.from}`,
+    found.to !== found.from ? `Folder after: ${found.to}` : `Folder stays: ${found.stays}`,
+    ...found.renames.map((r) => `Renamed: ${r.from} -> ${r.to}`),
+    ...found.kept.map((k) => `Left alone: ${k.file} (${k.why})`),
+    ...found.pairs.map((old) => `Left alone: ${old} (the plan also names ${NAMES[old]}: two teammates, not one under two names)`),
+    ...found.replaced.slice(0, SHOWN).map((r) => `Replaced: ${r.file} ${r.count}`),
+    ...(more ? [`and ${more} more file${more === 1 ? '' : 's'}`] : []),
+    `Role records: ${found.records.length}`,
+    ...(found.cut ? ['A run was cut before it finished: this run finishes it.'] : []),
+  ];
+}
+
+// Whom a team lead spawns for the task as it stands at `dir`, with the requests.
+function team(task, dir, sessionId, env) {
+  const { names, why } = require('./continue.js').toSpawn(dir, sessionId, env);
+  return [teamBlock({ task, dir }), names.length ? `Spawn now: ${names.join(', ')}` : `Spawn nobody: ${why || 'everyone the plan names is on the team'}`];
+}
+
+// What the command prints after --apply.
+function after(result, sessionId, env) {
+  const state = readState(sessionId, env);
+  const teamed = state && state.role === 'lead' && state.mode === 'team';
+  if (!result.done) {
+    return [
+      `CREW MIGRATE: nothing was changed: ${result.refuse || result.failed}`,
+      ...(teamed && fs.existsSync(state.dir) ? ['To bring the team back as it was:', ...team(state.task, state.dir, sessionId, env)] : []),
+    ].join('\n');
+  }
+  const { was } = result;
+  if (was.nothing) return `CREW MIGRATE: task ${was.task} is in the current layout. Nothing was changed.`;
+  return [
+    `CREW MIGRATE done for task ${was.task}.`,
+    `Task folder: ${result.dir}`,
+    'This is the task folder from now on. Read the rules and your role text again, then the task files.',
+    ...describe(was).slice(2),
+    ...(teamed
+      ? team(was.task, result.dir, sessionId, env)
+      : [`Tell the user to open the engineer and QA again: claude --resume ${was.task}-engineer, claude --resume ${was.task}-qa (or /crew:<role> ${was.task} in a new terminal).`]),
+  ].join('\n');
+}
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const id = args[args.indexOf('--session') + 1] || '';
+  let text;
+  if (args.includes('--apply')) {
+    let result;
+    try {
+      result = apply(id, process.env);
+    } catch (e) {
+      // After the swap nothing is undone: say what is known, and that running it again finishes the rest.
+      result = { failed: `${String(e.message).replace(/\s+/g, ' ').slice(0, 300)}. If the folder was already swapped, running this again finishes it` };
+    }
+    text = after(result, id, process.env);
+    process.exitCode = result.done ? 0 : 1;
+  } else {
+    const found = look(id, process.env);
+    text = found.refuse
+      ? `CREW MIGRATE: nothing can be migrated now: ${found.refuse}`
+      : found.nothing
+        ? `CREW MIGRATE: task ${found.task} is in the current layout. Nothing to migrate.`
+        : describe(found).join('\n');
+    process.exitCode = found.refuse ? 1 : 0;
+  }
+  process.stdout.write(`${text}\n`);
+}
+
+module.exports = { NAMES, STAGE, ASIDE, MARK, look, apply, describe, after };

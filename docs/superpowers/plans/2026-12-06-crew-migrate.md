@@ -179,7 +179,7 @@ The texts:
   - else: header, `describe`, then per teammate on the team (team file, `nameRole` knows it): `<name>: address "<name>". Send it this notice, unchanged:` and the notice; a listed name `nameRole` does not know: `<name>: stop it (TaskStop); it gets no notice`. In three terminals: per joined role as `standupNote` does. Then `Nothing has been changed yet. After the user says yes, the teammates are paused and stopped, run exactly this, once:` and the command, or the "no command is offered" line when a path has a control character.
 - The pause notice: header `[crew] task=<task> from=lead to=<role>`, `file: <dir>/standup-<fileKey(name)>.md`, and
   `ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait`
-- `OLD PLACE:` line, added to the lead's role-command and `/crew:continue` note when the task folder is in the old home and `inRepo()` gives a folder: `OLD PLACE: this task's files are outside the repo, where crew kept them before 0.22.0. Tell the user once: /crew:migrate, typed here, moves them into the repo.` Not added to the restore note (its size limit).
+- `OLD PLACE:` line, added to the lead's role-command and `/crew:continue` note when the task folder is in the old home and `inRepo()` gives a folder: `OLD PLACE: this task's files are where crew kept them before 0.22.0, not in the repo's .crew. Tell the user once: /crew:migrate, typed here, moves them into the repo.` Not added to the restore note (its size limit).
 
 - [ ] **Step 1: Write the failing tests**
 

@@ -54,7 +54,7 @@ const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) |
 const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
 const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -399,6 +399,9 @@ function onPrompt(input, env) {
   // /crew:status and /crew:brief are no roles: they get a note with where the task stands. Nothing is written.
   const where = /^\/crew:(status|brief)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(where[1], input.session_id, where[2], env));
+  // /crew:migrate is no role: it gets a note saying what is old about the task, whom to pause and what to run.
+  const old = /^\/crew:migrate(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (old) return output('UserPromptSubmit', migrateNote(input.session_id, old[1], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
@@ -453,6 +456,11 @@ function onPrompt(input, env) {
     extra +=
       `\nTWO FOLDERS: this task name has a folder in two places. This session uses ${dir}; the other is ${twin}. ` +
       `Tell the user once: every session of a task must use one folder, and /crew:cleanup ${cmd.task} shows both.`;
+  }
+  if (cmd.role === 'lead' && crew && !twin && dir.startsWith(crewHome(env) + path.sep)) {
+    extra +=
+      `\nOLD PLACE: this task's files are where crew kept them before 0.22.0, not in the repo's .crew. Tell the user once: ` +
+      `/crew:migrate, typed here, moves them into the repo.`;
   }
   // In the repo a task folder can arrive with a clone or a branch; in the old home only this user's sessions wrote.
   if (cmd.role === 'lead' && path.dirname(dir) === crew) {
@@ -615,6 +623,66 @@ function foreignOwner(to, own, ownDir, env) {
     }
   }
   return null;
+}
+
+// The text the hook puts in front of the migrate skill: what is old about the lead's task, the pause
+// notice for each teammate, and the command that converts it. It changes nothing.
+function migrateNote(sessionId, argText, env) {
+  const state = readState(sessionId, env);
+  if (!state) {
+    return "CREW MIGRATE: this session holds no crew role, so it has no task. Change nothing. Tell the user to type /crew:migrate in the lead's terminal of the task.";
+  }
+  if (state.role !== 'lead') {
+    return (
+      `CREW MIGRATE: this session holds the ${state.role} role on task ${state.task}. Only the lead migrates a task. ` +
+      `Change nothing and send nothing. Tell the user to type /crew:migrate in the lead's terminal.`
+    );
+  }
+  const arg = String(argText || '').trim();
+  if (arg && arg !== state.task) {
+    return (
+      `CREW MIGRATE: this session holds the lead role on task ${state.task} and migrates only that task. Change nothing. ` +
+      `Tell the user to type /crew:migrate in the lead's terminal of the task they mean.`
+    );
+  }
+  const migrate = require('./migrate.js');
+  const found = migrate.look(sessionId, env, false);
+  if (found.refuse) return `CREW MIGRATE: nothing can be migrated now: ${found.refuse}. Change nothing. Tell the user.`;
+  if (found.nothing) return `CREW MIGRATE for task ${state.task}: this task is in the current layout. Nothing to migrate. Tell the user in one line.`;
+  const team = state.mode === 'team';
+  const pause = (role, name = role) => [
+    `[crew] task=${state.task} from=lead to=${role}`,
+    `file: ${path.join(state.dir, `standup-${fileKey(name)}.md`)}`,
+    'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
+      'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait',
+  ];
+  const lines = [`CREW MIGRATE for task ${state.task}. This session holds the lead role${team ? ', as the lead of a team' : ''}.`, ...migrate.describe(found)];
+  if (team) {
+    const members = teamMembers(sessionId, env).filter((name) => typeof name === 'string' && name !== 'team-lead');
+    if (!members.length) lines.push('Nobody is on the team: there is nobody to pause.');
+    for (const name of members) {
+      if (nameRole(name)) lines.push(`${name}: address "${name}". Send it this notice, unchanged:`, ...pause(nameRole(name), name));
+      else if (/^[a-z0-9-]{1,40}$/.test(name)) lines.push(`${name}: stop it (TaskStop with task_id "${name}"); it gets no notice.`);
+    }
+  } else {
+    const roster = rosterIn(state.dir);
+    for (const role of TEAMMATES) {
+      const entry = roster && roster.entries[role];
+      if (!entry) lines.push(`${role}: not joined. Nothing to pause.`);
+      else lines.push(`${role}: address "${address(entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...pause(role));
+    }
+    lines.push('A role that does not reply is closed by the user as it is: sessions from before 0.20.0 cannot reply.');
+  }
+  const script = path.join(__dirname, 'migrate.js');
+  if (/[\x00-\x1f\x7f]/.test(script)) {
+    lines.push('Nothing has been changed. The plugin path has unusual characters, so no command is offered: tell the user.');
+  } else {
+    lines.push(
+      `Nothing has been changed yet. After the user says yes, and every teammate is paused and ${team ? 'stopped' : 'its terminal closed'}, run exactly this, once:`,
+      `node '${script.replace(/'/g, `'\\''`)}' --session ${sessionId} --apply`
+    );
+  }
+  return lines.join('\n');
 }
 
 // The text the hook puts in front of the standup skill: the other roles of the lead's
