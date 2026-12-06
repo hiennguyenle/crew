@@ -4797,3 +4797,87 @@ test('0.25.0: /crew layoff and /crew rehire are named as crew commands', () => {
     assert.equal(parseRoleCommand(`/crew:${name}`), null);
   }
 });
+
+test('0.25.0: the rehire note gives the line and a request the gate accepts', () => {
+  const id = lo('lo-back', { 'layoffs.md': 'engineer-ben: laid off 2026-12-06 14:02\n', 'handoff-engineer-ben.md': '# Handoff: engineer on lo-back\n' });
+  const dir = mNew('lo-back');
+  const note = mnote(id, '/crew:rehire engineer-ben');
+  const lines = note.split('\n');
+  assert.equal(lines[0], 'CREW REHIRE for task lo-back. This session holds the lead role, as the lead of a team.');
+  assert.equal(lines[1], `engineer-ben: laid off. Handoff: ${path.join(dir, 'handoff-engineer-ben.md')}`);
+  assert.equal(lineFor(note, dir), 'engineer-ben: back');
+  const request = spawnRequest({ task: 'lo-back', dir }, 'engineer-ben', path.join(dir, 'handoff-engineer-ben.md'));
+  assert.ok(note.includes(`\nThen spawn it once with the Agent tool, with exactly this name, subagent_type and prompt:\n${request}\n`), note);
+  assert.match(lines.at(-1), /^Nothing has been changed yet\./);
+  // The request from the note: refused while the seat is laid off, accepted once the line is written.
+  assert.match(whyNot(hire(id, callOf(request))), /^engineer-ben is laid off/);
+  fs.appendFileSync(path.join(dir, 'layoffs.md'), `${lineFor(note, dir)} 2026-12-06 15:40\n`);
+  assert.equal(hire(id, callOf(request)), '');
+  assert.equal(fs.readFileSync(path.join(dir, 'layoffs.md'), 'utf8').split('\n').length, 3);
+  // No handoff was left: the plain request.
+  const bare = lo('lo-back-bare', { 'layoffs.md': 'qa: laid off\n' });
+  const plain = mnote(bare, '/crew:rehire qa-quinn');
+  assert.equal(plain.split('\n')[1], 'qa-quinn: laid off. It left no handoff file.');
+  assert.doesNotMatch(plain, /Handoff:/);
+  assert.ok(plain.includes(`\n${spawnRequest({ task: 'lo-back-bare', dir: mNew('lo-back-bare') }, 'qa-quinn')}\n`), plain);
+});
+
+test('0.25.0: the rehire note refuses a seat that is not laid off', () => {
+  assert.match(mnote('lo-no-role-2', '/crew:rehire qa-quinn'), /^CREW REHIRE: this session holds no crew role, so it has no task\. Change nothing\./);
+  const id = lo('lo-back-no', { 'layoffs.md': 'qa-quinn: laid off\n' }, ['team-lead', 'engineer-alex']);
+  fs.writeFileSync(statePath('lo-back-no-eng', env), JSON.stringify({ role: 'engineer', task: 'lo-back-no', cwd: mrepo, dir: mNew('lo-back-no') }));
+  assert.match(mnote('lo-back-no-eng', '/crew:rehire qa-quinn'), /^CREW REHIRE: this session holds the engineer role on task lo-back-no\. Only the lead rehires a role\. Change nothing/);
+  const no = mnote(id, '/crew:rehire engineer-alex');
+  assert.match(no, /^CREW REHIRE: engineer-alex is not laid off on task lo-back-no\. Change nothing\. Laid off: qa-quinn\./);
+  assert.match(mnote(id, '/crew:rehire engineer-zed'), /^CREW REHIRE: "engineer-zed" is no engineer or QA of task lo-back-no\. Change nothing\./);
+  // With no name and exactly one laid-off seat, it is that seat's note.
+  assert.equal(mnote(id, '/crew:rehire'), mnote(id, '/crew:rehire qa-quinn'));
+  assert.match(mnote(id, '/crew:rehire'), /^CREW REHIRE for task lo-back-no\./);
+  const none = lo('lo-back-none');
+  assert.match(mnote(none, '/crew:rehire'), /^CREW REHIRE: nobody is laid off on task lo-back-none\. Change nothing\./);
+  assert.match(mnote(none, '/crew:rehire engineer-ben'), /is not laid off on task lo-back-none\. Change nothing\. Nobody is laid off on this task\./);
+  const two = lo('lo-back-two', { 'layoffs.md': 'qa-quinn: laid off\nengineer-ben: laid off\n' });
+  const which = mnote(two, '/crew:rehire');
+  assert.match(which, /^CREW REHIRE for task lo-back-two: no seat was named\. Change nothing yet\. Laid off: engineer-ben, qa-quinn\./);
+  assert.match(which, /Ask the user which one/);
+  const passed = lo('lo-back-passed', { 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'impl-checklist-engineer-ben.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': OK, 'qa-report.md': 'Verdict: pass\n', 'layoffs.md': 'qa-quinn: laid off\n' });
+  assert.match(mnote(passed, '/crew:rehire qa-quinn'), /^CREW REHIRE: task lo-back-passed has passed/);
+});
+
+test('0.25.0: the rehire note in three terminals', () => {
+  const id = lo('lo-back-3t', { 'plan.md': APPROVED, 'layoffs.md': 'engineer: laid off\nqa: laid off\n', 'handoff-engineer.md': '# Handoff\n' }, null, {});
+  const dir = mNew('lo-back-3t');
+  const note = mnote(id, '/crew:rehire engineer');
+  const lines = note.split('\n');
+  assert.equal(lines[0], 'CREW REHIRE for task lo-back-3t. This session holds the lead role.');
+  assert.equal(lines[1], `engineer: laid off. Handoff: ${path.join(dir, 'handoff-engineer.md')}`);
+  assert.ok(lines.includes('Tell the user to open a new terminal in the repo and type: /crew:engineer lo-back-3t (a session that is resumed instead is given the same command).'), note);
+  assert.equal(lineFor(note, dir), 'engineer: back');
+  assert.match(note, /When its "joined" notice arrives, add this line to /);
+  const notice = noticeAfter(note, 'Then send it this notice, unchanged, to the address its line in sessions.md gives:');
+  assert.equal(notice, `[crew] task=lo-back-3t from=lead to=engineer\nfile: ${path.join(dir, 'handoff-engineer.md')}\nask: rehired: read this file first, then carry on from your checklist`);
+  assert.doesNotMatch(note, /Agent tool/);
+  // The notice passes the guard once the role has joined again.
+  fs.writeFileSync(path.join(dir, 'sessions.md'), 'engineer: lo-back-3t-engineer [ccc333] session zzzzzzzz\n');
+  assert.equal(msend({ session_id: id }, 'lo-back-3t-engineer [ccc333]', notice), '', notice);
+  // No handoff file: the notice points at the role's checklist.
+  const qa = noticeAfter(mnote(id, '/crew:rehire qa-quinn'), 'Then send it this notice, unchanged, to the address its line in sessions.md gives:');
+  assert.equal(qa, `[crew] task=lo-back-3t from=lead to=qa\nfile: ${path.join(dir, 'test-checklist.md')}\nask: rehired: carry on from your checklist`);
+});
+
+test('0.25.0: a laid-off role that is opened again is told to wait', () => {
+  const f = mfresh('lo-wait');
+  put(f.neu, { 'plan.md': APPROVED, 'layoffs.md': 'engineer: laid off\n' });
+  const say = (sid, role, source) =>
+    JSON.parse(
+      handle(source ? { hook_event_name: 'SessionStart', source, session_id: sid, cwd: f.repo } : { hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: f.repo, prompt: `/crew:${role} lo-wait` }, env)
+    ).hookSpecificOutput.additionalContext;
+  const LINE = /^LAID OFF: the engineer role was laid off on this task\. Join as the rules say, then do no step and send nothing more until a "rehired" notice from the lead arrives\. Tell the user once: \/crew:rehire engineer, typed in the lead's terminal, brings this role back\.$/m;
+  assert.match(say('lo-wait-eng', 'engineer'), LINE);
+  assert.match(say('lo-wait-eng', 'engineer', 'resume'), LINE);
+  assert.doesNotMatch(say('lo-wait-qa', 'qa'), /LAID OFF/);
+  assert.doesNotMatch(say('lo-wait-lead', 'lead'), /LAID OFF/);
+  fs.appendFileSync(path.join(f.neu, 'layoffs.md'), 'engineer: back\n');
+  assert.doesNotMatch(say('lo-wait-eng', 'engineer'), /LAID OFF/);
+  assert.doesNotMatch(say('lo-wait-eng', 'engineer', 'resume'), /LAID OFF/);
+});
