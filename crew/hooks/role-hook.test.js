@@ -4584,3 +4584,98 @@ test('0.24.0: a session that types its own role command again is taken back, not
   assert.doesNotMatch(second, /already holds/);
   assert.equal(readState('mg-again-eng', env).dir, f.neu);
 });
+
+// --- 0.25.0: /crew:layoff and /crew:rehire: a seat is closed on purpose and brought back ---
+
+const { laidOff, spawnRequest, teamBlock: teamBlockOf } = require('./role-hook.js');
+const PLAN2 = `${APPROVED}## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-quinn\n`;
+// A task in the repo with a lead on it: a team lead unless `extra` says otherwise. Returns the lead's session id.
+const lo = (name, files = {}, members = ['team-lead'], extra = { mode: 'team' }) => {
+  const id = mtask(name, { 'plan.md': PLAN2, ...files }, { dir: mNew(name), extra });
+  if (members) mteam(id, members);
+  return id;
+};
+// The Agent call a spawn request asks for.
+const callOf = (request) => {
+  const [head, ...rest] = request.split('\n');
+  const m = /name "([^"]+)", subagent_type "([^"]+)", prompt:$/.exec(head);
+  return { name: m[1], subagent_type: m[2], prompt: rest.map((l) => l.replace(/^ {2}/, '')).join('\n') };
+};
+const hire = (id, call) => handle({ hook_event_name: 'PreToolUse', tool_name: 'Agent', session_id: id, cwd: mrepo, tool_input: call }, tenv);
+const whyNot = (out) => JSON.parse(out).hookSpecificOutput.permissionDecisionReason;
+
+test('0.25.0: layoffs.md is read by its last line per name', () => {
+  const dir = put(mNew('lo-read'), {
+    'layoffs.md': 'engineer-ben: laid off 1\njunk\nqa: laid off\nengineer-ben: back\nengineer-ben: laid off again\nnobody: laid off\nengineer-cara: back\nengineer-benx: laid off\n engineer-dan: laid off\nengineer-emma: laid offish\n',
+  });
+  assert.deepEqual(laidOff(dir), ['engineer-ben', 'qa-quinn']);
+  assert.deepEqual(laidOff(put(mNew('lo-read-none'), { 'plan.md': APPROVED })), []);
+  // A huge file is read by its start only, and never throws.
+  assert.deepEqual(laidOff(put(mNew('lo-read-big'), { 'layoffs.md': `${'x'.repeat(70000)}\nengineer-ben: laid off\n` })), []);
+});
+
+test('0.25.0: the spawn request is the same text for every seat', () => {
+  const x = { task: 'lo-req', dir: mNew('lo-req') };
+  const block = teamBlockOf(x);
+  assert.ok(block.includes(spawnRequest(x, 'engineer-alex')), block);
+  assert.ok(block.includes(spawnRequest(x, 'qa-quinn')));
+  assert.match(spawnRequest(x, 'engineer-alex'), /^engineer: name "engineer-alex", subagent_type "crew:engineer", prompt:\n/);
+  const ben = spawnRequest(x, 'engineer-ben');
+  assert.match(ben, /^engineer-ben: name "engineer-ben", subagent_type "crew:engineer", prompt:\n/);
+  assert.match(ben, /^ {2}Name on the team: engineer-ben$/m);
+  assert.doesNotMatch(ben, /Handoff/);
+  const handed = spawnRequest(x, 'qa-tess', path.join(x.dir, 'handoff-qa-tess.md')).split('\n');
+  assert.equal(handed.at(-2), `  Handoff: ${path.join(x.dir, 'handoff-qa-tess.md')} (read it before your checklist)`);
+  assert.equal(handed.at(-1), ben.split('\n').at(-1));
+});
+
+test('0.25.0: the spawn gate refuses a laid-off name until it is back', () => {
+  const id = lo('lo-gate', { 'layoffs.md': 'engineer-ben: laid off 2026-12-06 14:02\n' });
+  const call = callOf(spawnRequest({ task: 'lo-gate', dir: mNew('lo-gate') }, 'engineer-ben'));
+  const said = whyNot(hire(id, call));
+  assert.match(said, /^engineer-ben is laid off on this task/);
+  assert.match(said, /\/crew:rehire engineer-ben/);
+  // Another seat is not held.
+  assert.equal(hire(id, callOf(spawnRequest({ task: 'lo-gate', dir: mNew('lo-gate') }, 'qa-quinn'))), '');
+  fs.appendFileSync(path.join(mNew('lo-gate'), 'layoffs.md'), 'engineer-ben: back 2026-12-06 15:40\n');
+  assert.equal(hire(id, call), '');
+});
+
+test('0.25.0: continue and migrate leave a laid-off seat out', () => {
+  const { block, toSpawn } = require('./continue.js');
+  const id = lo('lo-cont', { 'impl-checklist.md': `${STEPS}${OK}`, 'impl-checklist-engineer-ben.md': `${STEPS}${OK}`, 'test-checklist.md': OK, 'layoffs.md': 'qa-quinn: laid off\nengineer-ben: laid off\n' });
+  const dir = mNew('lo-cont');
+  assert.deepEqual(toSpawn(dir, id, env).names, ['engineer-alex']);
+  const said = block('lo-cont', dir, id, env);
+  assert.ok(said.includes('\nqa-quinn: laid off. Do not spawn it: the user brings it back with /crew:rehire qa-quinn.\n'), said);
+  assert.ok(said.includes('\nengineer-ben: laid off. Do not spawn it: the user brings it back with /crew:rehire engineer-ben.\n'), said);
+  // The two still agree, read the way the 0.24.0 test reads them.
+  const marked = said.split('\n').flatMap((l) => (/^(\S+): not on the team(\.|, work open)/.exec(l) || []).slice(1, 2));
+  assert.deepEqual(toSpawn(dir, id, env).names, marked);
+  // A laid-off name that is still on the team reads as on the team.
+  mteam(id, ['team-lead', 'qa-quinn']);
+  assert.ok(block('lo-cont', dir, id, env).includes('\nqa-quinn: on the team. Do not spawn it again.\n'));
+});
+
+test('0.25.0: a resumed lead is told who is laid off', () => {
+  const restore = (id) => JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: id, cwd: mrepo }, tenv)).hookSpecificOutput.additionalContext;
+  const id = lo('lo-resume', { 'layoffs.md': 'qa-quinn: laid off\n' });
+  assert.ok(restore(id).includes(' Laid off, never spawned by you: qa-quinn (the user brings one back with /crew:rehire <name>).'), restore(id).slice(0, 2500));
+  assert.doesNotMatch(restore(lo('lo-resume-none')), /Laid off/);
+});
+
+test('0.25.0: the board, the status note and the standup note show a laid-off seat', () => {
+  const st = require('./status.js');
+  const id = lo('lo-board', { 'layoffs.md': 'qa-quinn: laid off\nengineer-ben: laid off\n' }, ['team-lead', 'engineer-ben']);
+  const dir = mNew('lo-board');
+  const rows = (opts) => Object.fromEntries(st.status(dir, opts).rows.map((r) => [r.name, r.state]));
+  // On a team: laid off where it would read "not spawned"; a member keeps its live state.
+  const live = rows({ members: [{ name: 'team-lead' }, { name: 'engineer-ben', isActive: true }] });
+  assert.deepEqual(live, { 'engineer-alex': 'not spawned', 'engineer-ben': 'working', 'qa-quinn': 'laid off' });
+  assert.match(st.line(st.status(dir, { members: [{ name: 'team-lead' }] })), /quinn laid off/);
+  assert.match(st.line(st.status(dir, { members: [{ name: 'team-lead' }] })), /ben laid off/);
+  // In three terminals the rows carry no state, except a laid-off one.
+  assert.deepEqual(rows(), { 'engineer-alex': null, 'engineer-ben': 'laid off', 'qa-quinn': 'laid off' });
+  assert.match(mnote(id, '/crew:status'), /^qa-quinn: laid off/m);
+  assert.match(mnote(id, '/crew:standup'), /^qa-quinn: laid off\. Send it nothing\.$/m);
+});

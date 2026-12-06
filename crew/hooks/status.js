@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { statePath, readState, staffed, nameRole, fileKey } = require('./role-hook.js');
+const { statePath, readState, staffed, nameRole, fileKey, laidOff } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 
 const HOLDS_UP = ["the lead's review", 'an answer'];
@@ -92,15 +92,18 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
     .filter((e) => (e.owns && !built(e)) || st.changes.some((c) => c.engineer === e.name && c.state !== 'done, QA not passed'))
     .map((e) => e.name);
 
+  const off = laidOff(dir);
   const rows = staffed(dir).map((name) => {
     const role = nameRole(name);
     const member = members && members.find((m) => m.name === name);
+    // Closed on purpose (/crew:layoff), also in three terminals, where the other rows carry no state.
+    const away = off.includes(name) && !st.passed ? 'laid off' : null;
     const state = !members
-      ? null
+      ? away
       : !member
         ? st.passed
           ? 'closed' // the lead stops everyone once the task has passed
-          : 'not spawned'
+          : away || 'not spawned'
         : panes && typeof member.pane === 'string' && member.pane.startsWith('%') && !panes.has(member.pane)
           ? 'gone'
           : typeof member.isActive !== 'boolean'
@@ -188,7 +191,7 @@ function line(st) {
             .replace(/^cases approved$/, 'cases ok')
             .replace(/^(change \d+): .*$/, '$1');
       const mark = { working: '●', idle: '○', gone: '✗ gone', 'not spawned': '–', '?': '?' }[r.state];
-      if (r.state === 'closed') return `${short(r.name)} closed`;
+      if (r.state === 'closed' || r.state === 'laid off') return `${short(r.name)} ${r.state}`;
       return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
     });
   return [`${st.task} ${st.stage}`, ...cells].join(' · ');

@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed } = require('./role-hook.js');
+const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -159,7 +159,8 @@ function toSpawn(dir, sessionId, env) {
   if (passed || !approved) return { names: [], why: passed ? 'the task has passed' : 'the start is not approved' };
   const members = teamMembers(sessionId, env);
   const wanted = (name) => nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || busy.includes(name);
-  return { names: staffed(dir).filter((name) => !members.includes(name) && wanted(name)), why: '' };
+  const off = laidOff(dir);
+  return { names: staffed(dir).filter((name) => !members.includes(name) && !off.includes(name) && wanted(name)), why: '' };
 }
 
 // The block that follows the team note once the role is taken.
@@ -169,6 +170,7 @@ function block(task, dir, sessionId, env) {
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
   const others = otherLeads(dir, sessionId, env);
+  const off = laidOff(dir);
   const ask = [];
   if (others.length) {
     const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
@@ -196,6 +198,8 @@ function block(task, dir, sessionId, env) {
         return passed ? `${name}: on the team. The task has passed: stop it (TaskStop with task_id "${name}").` : `${name}: on the team. Do not spawn it again.`;
       }
       if (passed) return `${name}: not on the team.`;
+      // Closed on purpose (/crew:layoff): only the user brings it back.
+      if (off.includes(name)) return `${name}: laid off. Do not spawn it: the user brings it back with /crew:rehire ${name}.`;
       // An engineer beyond the first whose parts and changes are done is not brought back for nothing: it is an Opus session.
       if (nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || !approved) return `${name}: not on the team.`;
       return busy.includes(name)

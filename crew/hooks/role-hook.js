@@ -54,6 +54,23 @@ const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) |
 const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
 const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
+
+// The seats that are closed on purpose (/crew:layoff), as team names. The lead writes one line per event
+// in layoffs.md, "<name>: laid off ..." or "<name>: back ..."; the last line per name decides. In three
+// terminals the names are the roles: "engineer" reads as the first engineer, "qa" as the first QA.
+function laidOff(dir) {
+  let text = '';
+  try {
+    text = fs.readFileSync(path.join(dir, 'layoffs.md'), 'utf8').slice(0, 65536);
+  } catch {}
+  const off = new Set();
+  for (const line of text.split('\n')) {
+    const m = /^([a-z0-9-]{1,40}): (laid off|back)(?![\w-])/.exec(line);
+    const name = m && (TEAMMATES.includes(m[1]) ? TEAM_NAME[m[1]] : nameRole(m[1]) && m[1]);
+    if (name) off[m[2] === 'back' ? 'delete' : 'add'](name);
+  }
+  return TEAM_ORDER.filter((name) => off.has(name));
+}
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate'];
 
 function parseRoleCommand(prompt) {
@@ -305,15 +322,24 @@ function folderNote(dir, sessionId, team) {
 
 // What a team lead needs beyond the folder: where the texts are, and both spawn
 // requests ready-made, so no name, type or path is built by hand.
-function teamBlock({ task, dir }) {
-  const request = (role) =>
-    `${role}: name "${TEAM_NAME[role]}", subagent_type "crew:${role}", prompt:\n` +
+// The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged. A seat that
+// /crew:rehire brings back is pointed at the handoff the session before it left.
+function spawnRequest({ task, dir }, name, handoff = null) {
+  const role = nameRole(name);
+  return (
+    `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
-    `  Name on the team: ${TEAM_NAME[role]}\n` +
+    `  Name on the team: ${name}\n` +
     `  Task folder: ${dir}\n` +
     `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
-    `  Read both, then the task folder, and do your next step in the flow.`;
+    (handoff ? `  Handoff: ${handoff} (read it before your checklist)\n` : '') +
+    `  Read both, then the task folder, and do your next step in the flow.`
+  );
+}
+
+function teamBlock({ task, dir }) {
+  const request = (role) => spawnRequest({ task, dir }, TEAM_NAME[role]);
   return (
     `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
@@ -537,7 +563,8 @@ function onSessionStart(input, env) {
         (require('./continue.js').stage(dir).passed
           ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
-            `on the team and spawn only a role that is missing.`) +
+            `on the team and spawn only a role that is missing.` +
+            (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back with /crew:rehire <name>).` : '')) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}${ask}\n` +
@@ -738,9 +765,11 @@ function standupNote(sessionId, argText, env) {
       ...TEAM_ORDER.flatMap((name) =>
         members.includes(name)
           ? [`${name}: address "${name}". Send it this notice, unchanged:`, ...ask(nameRole(name), name)]
-          : name === TEAM_NAME[nameRole(name)]
-            ? [`${name}: not spawned (not on the team). Send it nothing.`]
-            : []
+          : laidOff(state.dir).includes(name)
+            ? [`${name}: laid off. Send it nothing.`]
+            : name === TEAM_NAME[nameRole(name)]
+              ? [`${name}: not spawned (not on the team). Send it nothing.`]
+              : []
       ),
     ].join('\n');
   }
@@ -927,6 +956,12 @@ function onAgent(input, env) {
         `Without such a line the team is name "${TEAM_NAME.engineer}", subagent_type "crew:engineer" and name "${TEAM_NAME.qa}", subagent_type "crew:qa".`
     );
   }
+  if (laidOff(state.dir).includes(byName)) {
+    return deny(
+      `${byName} is laid off on this task (${path.join(state.dir, 'layoffs.md')}). It is spawned again only when the user ` +
+        `asks for it: they type /crew:rehire ${byName}, and that note says what to write first.`
+    );
+  }
   // In its own pane nothing else tells a teammate which one it is.
   if (!new RegExp(`^[ \\t]*Name on the team: ${byName}[ \\t]*$`, 'm').test(String(call.prompt))) {
     return deny(`The prompt of ${byName} needs this line, so that it knows its name and its files: Name on the team: ${byName}`);
@@ -1065,7 +1100,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, handle };
 
 if (require.main === module) {
   let raw = '';
