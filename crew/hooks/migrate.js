@@ -27,7 +27,7 @@ const NAMES = {
 const OLD_LEAD = 'principal-engineer';
 const NUMBERED = Object.keys(NAMES).filter((name) => name !== OLD_LEAD);
 // The files that carry a teammate's name.
-const KINDS = ['impl-checklist', 'test-checklist', 'questions', 'standup'];
+const KINDS = ['impl-checklist', 'test-checklist', 'questions', 'standup', 'handoff'];
 // None of these can be a task's name: a task starts with a letter or a digit.
 const STAGE = (task) => `.migrate-${task}`;
 const ASIDE = (task) => `.migrated-${task}`;

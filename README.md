@@ -22,6 +22,8 @@ Two ways to start a task:
 | `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
+| `/crew:layoff <name>` | none | In the lead's terminal: closes one engineer or QA on purpose. It writes a handoff, the lead stops it, and its steps wait for the seat. | any |
+| `/crew:rehire <name>` | none | In the lead's terminal: brings a laid-off engineer or QA back. A new session reads the handoff and carries on. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
@@ -38,6 +40,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Where the task files are](#where-the-task-files-are)
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
+- [Laying off and rehiring](#laying-off-and-rehiring)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
@@ -198,7 +201,7 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
-- `/crew:standup`, `/crew:status`, `/crew:brief`, `/crew:migrate` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:standup`, `/crew:status`, `/crew:brief`, `/crew:migrate`, `/crew:layoff`, `/crew:rehire` and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
@@ -287,6 +290,8 @@ In the repo's top folder, in a folder git ignores:
   questions-<role>.md the engineer's and QA's questions, with the lead's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the lead's summary of the latest standup
+  layoffs.md          which seats the lead closed on purpose, and which are back
+  handoff-<role>.md   where a laid-off role stopped, for the session that takes its seat
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
 <repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
@@ -439,6 +444,52 @@ What to know:
 - **A task that has passed** is converted and nobody is spawned.
 - The lead of a task in the old place is told about this command when it takes the
   task up, and passes that on once.
+
+## Laying off and rehiring
+
+Each engineer and QA is a Claude Code session of its own. To close one on purpose, type
+this in the lead's terminal:
+
+```
+/crew:layoff engineer-ben
+```
+
+Use it to free the machine while a role has nothing to do, when the task no longer
+needs a seat, or when a session works badly and a fresh one should take over. The names
+are the ones the plan gives (`engineer-alex`, `qa-quinn`, ...); in three terminals they
+are `engineer` and `qa`. With no name the lead lists the seats and asks.
+
+What happens:
+
+1. The lead asks that teammate for a handoff. It finishes the edit in hand, ticks what
+   is done, writes `handoff-<role>.md` (where it stopped, what is unfinished, what a new
+   session must know) and replies.
+2. The lead writes `engineer-ben: laid off <time>` in `layoffs.md` in the task folder
+   and stops the session. In three terminals it asks you to close that terminal.
+3. The lead tells you where the teammate stopped and which steps now wait for the seat.
+
+While the seat is laid off:
+
+- **Nothing brings it back by itself.** The lead does not spawn it, `/crew:continue` and
+  `/crew:migrate` leave it out, and the plugin refuses the spawn. The board and
+  `/crew:status` show `laid off`.
+- **Its steps wait.** Nobody else does them, the lead included. When the task reaches
+  one of them, the lead tells you it waits for that seat. To give the work to someone
+  else, ask the lead for a plan change.
+- **A teammate that does not answer** the handoff notice (stuck, or waiting in a dialog)
+  is closed without one when you tell the lead to go on. Its checklist then shows only
+  what it had ticked.
+
+To bring it back:
+
+```
+/crew:rehire engineer-ben
+```
+
+The lead writes `engineer-ben: back <time>` and spawns a new session for the seat. It
+reads the handoff first and carries on from its checklist; it has no memory of the
+session before it. In three terminals the lead gives you the role command to type in a
+new terminal. A role you open again without `/crew:rehire` joins and waits.
 
 ## Cleaning up a task
 
@@ -819,6 +870,8 @@ crew/
   skills/status/SKILL.md            the status command
   skills/brief/SKILL.md             the brief command
   skills/migrate/SKILL.md           the migrate command
+  skills/layoff/SKILL.md            the layoff command
+  skills/rehire/SKILL.md            the rehire command
   hooks/role-hook.test.js
 ```
 

@@ -1,6 +1,6 @@
 # `/crew:layoff` and `/crew:rehire`: design (0.25.0)
 
-Status: waiting for the user's approval.
+Status: approved by the user on 2026-12-06.
 
 ## Intent
 
