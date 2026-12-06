@@ -1,6 +1,6 @@
 # Crew 0.24.0: `/crew:migrate`
 
-Date: 2026-12-06. Status: waiting for the user's approval.
+Date: 2026-12-06. Status: approved by the user on 2026-12-06.
 
 ## Intent
 

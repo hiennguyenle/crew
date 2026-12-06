@@ -346,6 +346,27 @@ A `standup report` and a `standup summary` notice are never answered. A report f
 counts for a standup only once its `standup report` notice has arrived; an older file
 is stale.
 
+## Pause
+
+`/crew:migrate`, typed in the lead's terminal, brings a task from an older crew version
+to the current layout. Before the task files are converted, every engineer and QA is
+paused and closed; afterwards the lead spawns them again, or the user reopens them.
+
+The lead sends each role one notice with `file: <that role's standup file>` and
+`ask: pause: ...`. When it arrives and passes the checks of every notice:
+
+1. Finish the edit in hand. Start no new step. Revert nothing.
+2. Tick the steps that are done in your checklist, and nothing that is not.
+3. Write the file the notice names, in the standup form ("Standup"). Under
+   `## In progress` say exactly where you stopped and which files hold unfinished
+   changes.
+4. Reply to the lead with one notice: `file:` the same file, and
+   `ask: paused: <one line: where you stopped>`.
+5. Do nothing more, whatever arrives, until you are stopped. The session that is opened
+   in your place reads the task folder and carries on from your checklist and that file.
+
+A `paused` notice is never answered.
+
 ## Reviews
 
 A review verdict is appended to the reviewed file in exactly this form:
