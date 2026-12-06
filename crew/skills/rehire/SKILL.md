@@ -24,8 +24,10 @@ note is missing, the plugin's hook did not run: tell the user and stop.
    spawn the seat once, with the name, subagent_type and prompt from the note,
    unchanged. If the spawn is refused because the name is still on the team, stop that
    one first (`TaskStop`, its name as `task_id`), wait a few seconds, and spawn once.
-4. **In three terminals:** tell the user the command the note names, for a new terminal.
-   End your turn. When the role's `joined` notice arrives, add the line the note gives
-   to `layoffs.md`, then send the role the notice from the note, unchanged, to the
+4. **In three terminals:** if the note gives the role's address and the session list
+   shows it, the role is open already: add the line the note gives to `layoffs.md` and
+   send the role the notice from the note, unchanged, now. Otherwise tell the user the
+   command the note names, for a new terminal, and end your turn; when the role's
+   `joined` notice arrives, add the line, then send the notice, unchanged, to the
    address its line in `sessions.md` gives. Until that notice the role does nothing.
 5. Tell the user in one or two lines who is back and from which step it carries on.

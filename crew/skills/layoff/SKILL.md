@@ -29,7 +29,8 @@ note. If the note is missing, the plugin's hook did not run: tell the user and s
    does not reply is stuck or waiting in a dialog: tell the user, and go on without the
    handoff only when the user says so.
 5. **Write the line.** Add the line the note gives to `layoffs.md` in the task folder,
-   with the date and time after it. Write nothing else in that file and change no line
+   exactly as given, with the date and time after it. If the note gives a second line
+   for going on without a new handoff and that is what happened, write that one. Write nothing else in that file and change no line
    that is already there. This comes before the stop: from this line on, nothing spawns
    the seat again.
 6. **Close it.** On a team: one `TaskStop`, with the teammate's name as `task_id`. In

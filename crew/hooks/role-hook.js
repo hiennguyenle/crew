@@ -59,17 +59,29 @@ const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
 // in layoffs.md, "<name>: laid off ..." or "<name>: back ..."; the last line per name decides. In three
 // terminals the names are the roles: "engineer" reads as the first engineer, "qa" as the first QA.
 function laidOff(dir) {
+  const off = layoffLines(dir);
+  return TEAM_ORDER.filter((name) => off.has(name));
+}
+
+// Each laid-off name with the rest of its last line. A lead may write the line as a list item, in bold,
+// with the time before the word: a line that is not read would open the seat again without a word.
+function layoffLines(dir) {
   let text = '';
   try {
     text = fs.readFileSync(path.join(dir, 'layoffs.md'), 'utf8').slice(0, 65536);
   } catch {}
-  const off = new Set();
+  const off = new Map();
   for (const line of text.split('\n')) {
-    const m = /^([a-z0-9-]{1,40}): (laid off|back)(?![\w-])/.exec(line);
-    const name = m && (TEAMMATES.includes(m[1]) ? TEAM_NAME[m[1]] : nameRole(m[1]) && m[1]);
-    if (name) off[m[2] === 'back' ? 'delete' : 'add'](name);
+    const m = /^[\s>*+`_-]*([a-z0-9-]{1,40})[\s*`_]*:(.*)$/i.exec(line);
+    const word = m && /(?<![\w-])(laid[\s-]*off|back)(?![\w-])/i.exec(m[2]);
+    if (!word) continue;
+    const key = m[1].toLowerCase();
+    const name = TEAMMATES.includes(key) ? TEAM_NAME[key] : nameRole(key) && key;
+    if (!name) continue;
+    if (/^back$/i.test(word[1])) off.delete(name);
+    else off.set(name, m[2]);
   }
-  return TEAM_ORDER.filter((name) => off.has(name));
+  return off;
 }
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate', 'layoff', 'rehire'];
 
@@ -782,6 +794,9 @@ function seatCommand(kind, sessionId, argText, env) {
   return { head, state, team, seats, arg, seat, listed, unknown, layoffs: path.join(state.dir, 'layoffs.md') };
 }
 
+const plainAddress = (entry) => /^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/.test(address(entry));
+const isFile = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile());
+
 // The text the hook puts in front of the layoff skill: the seat, a ready-made notice that asks it for a
 // handoff, and the line the lead writes in layoffs.md. It changes nothing.
 function layoffNote(sessionId, argText, env) {
@@ -810,17 +825,23 @@ function layoffNote(sessionId, argText, env) {
   ];
   const lines = [`${head} for task ${state.task}. This session holds the lead role${team ? ', as the lead of a team' : ''}.`];
   // In three terminals the address is a line of sessions.md, which may have come with a clone.
-  const plain = team || !seat.open || /^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/.test(address(seat.entry));
+  const plain = team || !seat.open || plainAddress(seat.entry);
   const asked = seat.open && plain;
   if (asked && team) lines.push(`${seat.label}: address "${seat.name}". Send it this notice, unchanged:`, ...notice);
   else if (asked) lines.push(`${seat.label}: address "${address(seat.entry)}". If the session list shows exactly that, send it this notice, unchanged:`, ...notice);
   else if (seat.open) lines.push(`${seat.label}: its line in sessions.md is not a plain session name, so it gets no notice.`);
   else lines.push(`${seat.label}: ${team ? 'not on the team' : 'not joined'}. It gets no notice.`);
   const made = '(make the file if it is not there), with the date and time after it:';
-  lines.push(
-    asked ? `After its "handed over" reply, or when the user says to go on without it, add this line to ${layoffs} ${made}` : `Add this line to ${layoffs} ${made}`,
-    `${seat.label}: laid off`
-  );
+  // The seat is not laid off now, so a handoff file that is there is from an earlier layoff.
+  const old = isFile(path.join(state.dir, `handoff-${fileKey(seat.name)}.md`));
+  const bare = `${seat.label}: laid off without handoff`;
+  if (asked) {
+    lines.push(`After its "handed over" reply, or when the user says to go on without it, add this line to ${layoffs} ${made}`, `${seat.label}: laid off`);
+    if (old) lines.push('That file holds an older handoff, from an earlier layoff. If you go on without a new one, write this line instead, so that nobody goes by the old one:', bare);
+  } else {
+    lines.push(`Add this line to ${layoffs} ${made}`, old ? bare : `${seat.label}: laid off`);
+    if (old) lines.push('It says so because an older handoff, from an earlier layoff, is in the task folder: nobody goes by it.');
+  }
   if (seat.open) lines.push(team ? `Then stop it: TaskStop with task_id "${seat.name}".` : "Then ask the user to close that role's terminal.");
   lines.push(
     `Nothing has been changed yet. From that line on the seat is closed: its steps wait for it, nobody else does them, ` +
@@ -848,10 +869,14 @@ function rehireNote(sessionId, argText, env) {
   if (!seat) return at.unknown();
   if (!seat.off) return `${head}: ${seat.label} is not laid off on task ${state.task}. Change nothing. ${who} Tell the user.`;
   const file = path.join(state.dir, `handoff-${fileKey(seat.name)}.md`);
-  const handoff = fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() ? file : null;
+  // "laid off without handoff": the file that is there is from an earlier layoff.
+  const stale = /without\s+(a\s+)?handoff/i.test(layoffLines(state.dir).get(seat.name) || '');
+  const handoff = isFile(file) && !stale ? file : null;
   const lines = [
     `${head} for task ${state.task}. This session holds the lead role${team ? ', as the lead of a team' : ''}.`,
-    `${seat.label}: laid off. ${handoff ? `Handoff: ${handoff}` : 'It left no handoff file.'}`,
+    `${seat.label}: laid off. ${
+      handoff ? `Handoff: ${handoff}` : stale && isFile(file) ? 'It left no handoff: the file there is from an earlier layoff, and nobody goes by it.' : 'It left no handoff file.'
+    }`,
   ];
   if (team) {
     lines.push(
@@ -861,9 +886,19 @@ function rehireNote(sessionId, argText, env) {
       spawnRequest(state, seat.name, handoff)
     );
   } else {
+    const open = `open a new terminal in the repo and type: /crew:${seat.role} ${state.task} (a session that is resumed instead is given the same command)`;
+    // A line in sessions.md outlives a closed terminal, so the session list decides whether the role is there.
+    if (seat.open && plainAddress(seat.entry)) {
+      lines.push(
+        `${seat.label}: sessions.md gives its address as "${address(seat.entry)}". If the session list shows exactly that, the role is open already and waits: ` +
+          `open no terminal, wait for no "joined" notice, and go on with the line and the notice below now.`,
+        `If the list does not show it: tell the user to ${open}, and end your turn.`,
+        `Now, or in the second case when its "joined" notice arrives, add this line to ${layoffs}, with the date and time after it:`
+      );
+    } else {
+      lines.push(`Tell the user to ${open}.`, `When its "joined" notice arrives, add this line to ${layoffs}, with the date and time after it:`);
+    }
     lines.push(
-      `Tell the user to open a new terminal in the repo and type: /crew:${seat.role} ${state.task} (a session that is resumed instead is given the same command).`,
-      `When its "joined" notice arrives, add this line to ${layoffs}, with the date and time after it:`,
       `${seat.label}: back`,
       'Then send it this notice, unchanged, to the address its line in sessions.md gives:',
       `[crew] task=${state.task} from=lead to=${seat.role}`,
@@ -880,7 +915,7 @@ function waitLine(role, dir) {
   if (!TEAMMATES.includes(role) || !laidOff(dir).includes(TEAM_NAME[role])) return '';
   return (
     `\nLAID OFF: the ${role} role was laid off on this task. Join as the rules say, then do no step and send nothing more until a ` +
-    `"rehired" notice from the lead arrives. Tell the user once: /crew:rehire ${role}, typed in the lead's terminal, brings this role back.`
+`"rehired" notice from the lead arrives. If the user has not typed /crew:rehire ${role} in the lead's terminal yet, tell them once that this brings the role back.`
   );
 }
 
@@ -949,6 +984,10 @@ function standupNote(sessionId, argText, env) {
   ];
   for (const role of ROLES.filter((r) => r !== state.role)) {
     const entry = roster && roster.entries[role];
+    if (laidOff(state.dir).includes(TEAM_NAME[role])) {
+      lines.push(`${role}: laid off. Send it nothing.`);
+      continue;
+    }
     if (!entry) {
       lines.push(`${role}: not joined (no line in sessions.md). Send it nothing. The user opens it with /crew:${role} ${state.task}`);
       continue;

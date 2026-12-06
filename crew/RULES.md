@@ -402,7 +402,9 @@ The lead then writes one line in `layoffs.md` in the task folder,
 `<name>: laid off <date and time>`, and closes the session: `TaskStop` on a team; in
 three terminals the user closes the terminal. Only the lead writes that file, one line
 per event, and no line in it is ever changed. `/crew:rehire` adds
-`<name>: back <date and time>`. The last line for a name decides.
+`<name>: back <date and time>`. The last line for a name decides. A seat closed
+without a new handoff while an older one is in the folder gets
+`<name>: laid off without handoff <date and time>`, and nobody goes by the old file.
 
 While a seat is laid off:
 
@@ -418,8 +420,9 @@ The session that takes the seat again is told where the handoff is: on a team by
 `Handoff:` line in its spawn message, in three terminals by a notice with
 `ask: rehired: ...` that points at the file. It reads that file before its checklist.
 A session that comes in any other way does not go by an old handoff. An engineer or QA
-that opens a laid-off role in three terminals without the rehire joins, does no step,
-and tells the user to type `/crew:rehire <role>` in the lead's terminal.
+that is opened in three terminals while its role is laid off joins, then does no step
+until the `rehired` notice arrives. If the user has not typed `/crew:rehire <role>` in
+the lead's terminal yet, it tells them once that this brings the role back.
 
 ## Reviews
 
