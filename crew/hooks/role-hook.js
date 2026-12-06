@@ -833,11 +833,12 @@ function layoffNote(sessionId, argText, env) {
   else lines.push(`${seat.label}: ${team ? 'not on the team' : 'not joined'}. It gets no notice.`);
   const made = '(make the file if it is not there), with the date and time after it:';
   // The seat is not laid off now, so a handoff file that is there is from an earlier layoff.
-  const old = isFile(path.join(state.dir, `handoff-${fileKey(seat.name)}.md`));
+  const before = path.join(state.dir, `handoff-${fileKey(seat.name)}.md`);
+  const old = isFile(before);
   const bare = `${seat.label}: laid off without handoff`;
   if (asked) {
     lines.push(`After its "handed over" reply, or when the user says to go on without it, add this line to ${layoffs} ${made}`, `${seat.label}: laid off`);
-    if (old) lines.push('That file holds an older handoff, from an earlier layoff. If you go on without a new one, write this line instead, so that nobody goes by the old one:', bare);
+    if (old) lines.push(`An older handoff, from an earlier layoff, is at ${before}. If you go on without a new one, write this line instead, so that nobody goes by the old one:`, bare);
   } else {
     lines.push(`Add this line to ${layoffs} ${made}`, old ? bare : `${seat.label}: laid off`);
     if (old) lines.push('It says so because an older handoff, from an earlier layoff, is in the task folder: nobody goes by it.');

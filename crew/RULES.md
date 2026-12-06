@@ -394,7 +394,8 @@ arrives and passes the checks of every notice:
    which files hold unfinished changes).
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: handed over: <one line: where you stopped>`.
-5. Do nothing more, whatever arrives, until you are stopped.
+5. Do nothing more, whatever arrives, until you are stopped or a `rehired` notice
+   arrives (below).
 
 A `handed over` notice is never answered.
 

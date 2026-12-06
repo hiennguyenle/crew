@@ -4918,6 +4918,8 @@ test('0.25.0: the rules know the layoff', () => {
     assert.ok(rules.includes(part), part);
   }
   assert.match(rules, /spawned\s+again[^.]*unless\s+it\s+is\s+laid\s+off/);
+  // A role whose terminal stayed open is rehired by a notice, so the wait ends with it.
+  assert.match(rules, /Do nothing more, whatever arrives, until you are stopped or a `rehired`\s+notice\s+arrives/);
   assert.match(rules, /stopped only to be\s+replaced[^.]*, for a migration \(Pause\) or a layoff \(Layoff\)/);
   assert.match(rules, /^\| `layoffs\.md` \| lead \|/m);
   assert.match(rules, /^\| `handoff-<role>\.md` \| engineer, qa \|/m);
@@ -4979,7 +4981,7 @@ test('0.25.0: a seat laid off again without a new handoff is not pointed at the 
   const dir = mNew('lo-stale');
   const asked = mnote(open, '/crew:layoff engineer-ben').split('\n');
   assert.equal(lineFor(asked.join('\n'), dir), 'engineer-ben: laid off');
-  const alt = asked.findIndex((l) => /^That file holds an older handoff, from an earlier layoff\. If you go on without a new one, write this line instead/.test(l));
+  const alt = asked.indexOf(`An older handoff, from an earlier layoff, is at ${path.join(dir, 'handoff-engineer-ben.md')}. If you go on without a new one, write this line instead, so that nobody goes by the old one:`);
   assert.ok(alt > 0, asked.join('\n'));
   assert.equal(asked[alt + 1], 'engineer-ben: laid off without handoff');
   // Not open, so no notice: the only line says so.
