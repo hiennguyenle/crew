@@ -195,6 +195,20 @@ function twinOf(dir, cwd, env, repo = repoRoot(cwd)) {
   );
 }
 
+// The repo's .crew, made if missing, with the ignore file that keeps git from seeing the task files.
+// Throws when it cannot be had.
+function crewIgnore(crew) {
+  fs.mkdirSync(crew, { recursive: true });
+  if (fs.lstatSync(crew).isSymbolicLink()) throw new Error('a link is no place for task folders');
+  const ignore = path.join(crew, '.gitignore');
+  try {
+    // wx: never over a file that is there, and never through a link.
+    fs.writeFileSync(ignore, '*\n', { flag: 'wx' });
+  } catch (e) {
+    if (e.code !== 'EEXIST' || fs.lstatSync(ignore).isSymbolicLink()) throw e;
+  }
+}
+
 function makeTaskDir(repo, task, env) {
   const old = oldTaskDir(repo, task, env);
   const dir = taskDir(repo, task, env, repo);
@@ -203,13 +217,7 @@ function makeTaskDir(repo, task, env) {
       const fresh = !fs.existsSync(dir);
       fs.mkdirSync(dir, { recursive: true });
       if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('a link is no task folder');
-      const ignore = path.join(path.dirname(dir), '.gitignore');
-      try {
-        // wx: never over a file that is there, and never through a link.
-        fs.writeFileSync(ignore, '*\n', { flag: 'wx' });
-      } catch (e) {
-        if (e.code !== 'EEXIST' || fs.lstatSync(ignore).isSymbolicLink()) throw e;
-      }
+      crewIgnore(path.dirname(dir));
       return { dir, fresh };
     } catch {}
   }
@@ -980,7 +988,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, handle };
 
 if (require.main === module) {
   let raw = '';

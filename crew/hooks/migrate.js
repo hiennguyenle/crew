@@ -11,7 +11,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, oldTaskDir } = require('./role-hook.js');
+const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir } = require('./role-hook.js');
 
 // Old name -> today's name.
 const NAMES = {
@@ -184,4 +184,87 @@ function look(sessionId, env) {
   };
 }
 
-module.exports = { NAMES, STAGE, ASIDE, MARK, look };
+// After the swap: the records follow the folder, and what the run set aside is removed.
+function finish(at, sessionId, env) {
+  for (const id of stale(at, sessionId, env)) {
+    const file = statePath(id, env);
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // The lead's record vouches for the folder: this machine made it.
+    const next = { ...raw, role: raw.role === OLD_LEAD ? 'lead' : raw.role, dir: at.T, ...(id === sessionId ? { made: true } : {}) };
+    fs.writeFileSync(file, JSON.stringify(next));
+  }
+  fs.rmSync(path.join(at.T, MARK), { force: true });
+  fs.rmSync(at.A, { recursive: true, force: true });
+  // The last task takes the repo's folder in the old home along, as /crew:cleanup does.
+  const home = path.dirname(at.A);
+  if (home !== path.dirname(at.T) && home.startsWith(crewHome(env) + path.sep) && list(home).every((e) => e.name === 'repo.txt')) {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+
+// Builds the converted folder next to where it goes. Throws when it cannot, or when the copy is not whole.
+function stage(at) {
+  const { O, T, S } = at;
+  if (O !== T) crewIgnore(path.dirname(T));
+  // idle/ holds the marks of sessions that are closed by now; the lead's own is written again at the next spawn.
+  fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, filter: (src) => src !== path.join(O, 'idle') });
+  fs.writeFileSync(path.join(S, MARK), `${O}\n`);
+  const todo = changes(S);
+  for (const w of todo.writes) fs.writeFileSync(path.join(S, w.file), w.text);
+  for (const r of todo.renames) fs.renameSync(path.join(S, r.from), path.join(S, r.to));
+  const to = new Map(todo.renames.map((r) => [r.from, r.to]));
+  const written = new Set(todo.writes.map((w) => w.file));
+  for (const e of list(O)) {
+    if (e.name === 'idle') continue;
+    const copy = path.join(S, to.get(e.name) || e.name);
+    const same = !e.isFile() || written.has(e.name) || fs.readFileSync(path.join(O, e.name)).equals(fs.readFileSync(copy));
+    if (!exists(copy) || !same) throw new Error('the copy is not the same as the task folder');
+  }
+}
+
+// Converts the session's task. { refuse } and { failed } change nothing; { done } is the task at `dir`.
+function apply(sessionId, env) {
+  const at = where(sessionId, env);
+  if (!at) return { refuse: 'this session does not hold the lead role on a crew task' };
+  const { O, T, S, A } = at;
+  const marked = (dir) => exists(path.join(dir, MARK));
+  const blank = { task: at.task, from: O, to: T, stays: at.stays, renames: [], kept: [], pairs: [], replaced: [], unnamed: 0, records: [], cut: true, nothing: false };
+  // A run that was cut between its renames is finished first: until then the task is in no place a session looks.
+  if (exists(A) || marked(T)) {
+    if (exists(A) && !marked(T)) {
+      if (exists(T) || !marked(S)) {
+        return { refuse: `a run was cut: the task is in ${A}, and ${T} was made since. Nothing was changed; the user decides which to keep.` };
+      }
+      fs.renameSync(S, T);
+    } else if (!exists(A) && O !== T && exists(O)) {
+      fs.renameSync(O, A);
+    }
+    finish(at, sessionId, env);
+    return { done: true, dir: T, was: blank };
+  }
+  // A stage with no swap begun is a run that died early: start over.
+  fs.rmSync(S, { recursive: true, force: true });
+  const found = look(sessionId, env);
+  if (found.refuse) return { refuse: found.refuse };
+  if (found.nothing) return { done: true, dir: T, was: found };
+  if (O !== T || found.renames.length || found.replaced.length || found.unnamed) {
+    try {
+      stage(at);
+    } catch (e) {
+      fs.rmSync(S, { recursive: true, force: true });
+      return { failed: String(e.message).replace(/\s+/g, ' ').slice(0, 300), dir: O };
+    }
+    // One rename each, inside one folder. A move puts the new folder in place first: the old one wins until it is set aside.
+    if (O !== T) {
+      fs.renameSync(S, T);
+      fs.renameSync(O, A);
+    } else {
+      fs.renameSync(O, A);
+      fs.renameSync(S, T);
+    }
+  }
+  finish(at, sessionId, env);
+  return { done: true, dir: T, was: found };
+}
+
+module.exports = { NAMES, STAGE, ASIDE, MARK, look, apply };

@@ -3778,3 +3778,173 @@ test('0.24.0: an odd file name reaches no list by name', () => {
   // They are still converted: counted without a name.
   assert.equal(found.unnamed, 2);
 });
+
+// Every file under a folder with its text, to compare a folder before and after.
+const snap = (dir) =>
+  Object.fromEntries(
+    fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => [path.relative(dir, path.join(e.parentPath, e.name)), fs.readFileSync(path.join(e.parentPath, e.name), 'utf8')])
+  );
+const OLD_FILES = {
+  'plan.md': `${APPROVED}## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\n## Part 2: b\nEngineer: engineer-2\nQA: qa-quinn\n`,
+  'impl-checklist.md': STEPS,
+  'impl-checklist-engineer-2.md': '- [x] a\n## Review 1 by principal-engineer\nVerdict: approved\n',
+  'standup-principal-engineer.md': 'see impl-checklist-engineer-2.md\n',
+  'photo.bin': 'bytes principal-engineer\n',
+};
+const NEW_FILES = {
+  'plan.md': `${APPROVED}## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-quinn\n`,
+  'impl-checklist.md': STEPS,
+  'impl-checklist-engineer-ben.md': '- [x] a\n## Review 1 by lead\nVerdict: approved\n',
+  'standup-lead.md': 'see impl-checklist-engineer-ben.md\n',
+  'photo.bin': 'bytes principal-engineer\n',
+};
+const noLeftovers = (name) => {
+  for (const home of [path.dirname(mOld(name)), path.dirname(mNew(name))]) {
+    for (const left of [`.migrate-${name}`, `.migrated-${name}`]) assert.equal(fs.existsSync(path.join(home, left)), false, path.join(home, left));
+  }
+  for (const dir of [mOld(name), mNew(name)]) assert.equal(fs.existsSync(path.join(dir, '.crew-migrate')), false, dir);
+};
+
+test('0.24.0: a task moves into the repo with its names converted', () => {
+  const id = mtask('mg-go', OLD_FILES);
+  fs.writeFileSync(path.join(path.dirname(mOld('mg-go')), 'repo.txt'), `${mrepo}\n`);
+  put(path.join(mOld('mg-go'), 'idle'), { 'engineer-alex': '', [`.tmux-${id}`]: '[]' });
+  const did = migrate().apply(id, env);
+  assert.equal(did.done, true, JSON.stringify(did));
+  assert.equal(did.dir, mNew('mg-go'));
+  assert.deepEqual(snap(mNew('mg-go')), NEW_FILES);
+  assert.equal(fs.existsSync(mOld('mg-go')), false);
+  assert.equal(fs.readFileSync(path.join(mrepo, '.crew', '.gitignore'), 'utf8'), '*\n');
+  noLeftovers('mg-go');
+  assert.equal(taskDir(mrepo, 'mg-go', env), mNew('mg-go'));
+  // What it did is what it said it would do.
+  assert.deepEqual(did.was.renames.map((r) => r.to), ['standup-lead.md', 'impl-checklist-engineer-ben.md']);
+  assert.equal(migrate().look(id, env).nothing, true);
+});
+
+test('0.24.0: the last task takes its folder in the old home along, another task keeps it', () => {
+  const home = path.dirname(mOld('mg-last'));
+  // Earlier tests left tasks in this repo's old folder: with them there it stays.
+  const id = mtask('mg-last');
+  assert.equal(migrate().apply(id, env).done, true);
+  assert.equal(fs.existsSync(home), true);
+  const solo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mig-solo-')));
+  git(solo, 'init', '-q');
+  const dir = put(oldTaskDir(solo, 'mg-solo', env), { 'plan.md': APPROVED });
+  fs.writeFileSync(path.join(path.dirname(dir), 'repo.txt'), `${solo}\n`);
+  const lone = mid();
+  fs.writeFileSync(statePath(lone, env), JSON.stringify({ role: 'lead', task: 'mg-solo', cwd: solo, dir }));
+  assert.equal(migrate().apply(lone, env).done, true);
+  assert.equal(fs.existsSync(path.dirname(dir)), false);
+  assert.equal(fs.existsSync(path.join(solo, '.crew', 'mg-solo', 'plan.md')), true);
+});
+
+test('0.24.0: the records follow, the lead\'s last and vouching', () => {
+  const id = mtask('mg-rec', OLD_FILES, { extra: { role: 'principal-engineer', mode: 'team', ask: true } });
+  fs.writeFileSync(statePath('mg-rec-eng', env), JSON.stringify({ role: 'engineer', task: 'mg-rec', cwd: mrepo, dir: mOld('mg-rec') }));
+  // Another repo's task of the same name is not this task.
+  fs.writeFileSync(statePath('mg-rec-else', env), JSON.stringify({ role: 'qa', task: 'mg-rec', cwd: '/elsewhere', dir: '/elsewhere/.crew/mg-rec' }));
+  assert.equal(migrate().apply(id, env).done, true);
+  const raw = (sid) => JSON.parse(fs.readFileSync(statePath(sid, env), 'utf8'));
+  assert.deepEqual(raw(id), { role: 'lead', task: 'mg-rec', cwd: mrepo, dir: mNew('mg-rec'), mode: 'team', ask: true, made: true });
+  assert.deepEqual(raw('mg-rec-eng'), { role: 'engineer', task: 'mg-rec', cwd: mrepo, dir: mNew('mg-rec') });
+  assert.equal(raw('mg-rec-else').dir, '/elsewhere/.crew/mg-rec');
+  assert.ok(fs.statSync(statePath(id, env)).mtimeMs >= fs.statSync(statePath('mg-rec-eng', env)).mtimeMs);
+  assert.equal(readState(id, env).dir, mNew('mg-rec'));
+});
+
+test('0.24.0: names only, in the repo and in the old home, are converted in place', () => {
+  const here = mtask('mg-inrepo', OLD_FILES, { dir: mNew('mg-inrepo') });
+  const did = migrate().apply(here, env);
+  assert.equal(did.done, true, JSON.stringify(did));
+  assert.equal(did.dir, mNew('mg-inrepo'));
+  assert.deepEqual(snap(mNew('mg-inrepo')), NEW_FILES);
+  noLeftovers('mg-inrepo');
+  // A folder of that name is in the repo already: the old one stays where it is, converted.
+  const stuck = mtask('mg-stuck', OLD_FILES);
+  put(mNew('mg-stuck'), { 'plan.md': 'another task\n' });
+  const kept = migrate().apply(stuck, env);
+  assert.equal(kept.done, true, JSON.stringify(kept));
+  assert.equal(kept.dir, mOld('mg-stuck'));
+  assert.deepEqual(snap(mOld('mg-stuck')), NEW_FILES);
+  assert.deepEqual(snap(mNew('mg-stuck')), { 'plan.md': 'another task\n' });
+  noLeftovers('mg-stuck');
+});
+
+test('0.24.0: a failure before the swap leaves everything as it was', { skip: process.getuid && process.getuid() === 0 }, () => {
+  const locked = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mig-locked-')));
+  git(locked, 'init', '-q');
+  const dir = put(oldTaskDir(locked, 'mg-fail', env), OLD_FILES);
+  const id = mid();
+  fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'mg-fail', cwd: locked, dir }));
+  fs.mkdirSync(path.join(locked, '.crew'));
+  fs.chmodSync(path.join(locked, '.crew'), 0o555);
+  try {
+    const did = migrate().apply(id, env);
+    assert.equal(did.done, undefined);
+    assert.equal(typeof did.failed, 'string');
+    assert.equal(did.dir, dir);
+    assert.deepEqual(snap(dir), OLD_FILES);
+    assert.deepEqual(fs.readdirSync(path.join(locked, '.crew')), []);
+    assert.equal(JSON.parse(fs.readFileSync(statePath(id, env), 'utf8')).dir, dir);
+  } finally {
+    fs.chmodSync(path.join(locked, '.crew'), 0o755);
+  }
+});
+
+test('0.24.0: a run cut between the renames is finished by the next one', () => {
+  // (a) A move: the stage is in place under the task's name, the original was not set aside yet.
+  const a = mtask('mg-cut-a', OLD_FILES);
+  put(mNew('mg-cut-a'), { ...NEW_FILES, '.crew-migrate': mOld('mg-cut-a') });
+  const first = migrate().apply(a, env);
+  assert.equal(first.done, true, JSON.stringify(first));
+  assert.deepEqual(snap(mNew('mg-cut-a')), NEW_FILES);
+  assert.equal(fs.existsSync(mOld('mg-cut-a')), false);
+  noLeftovers('mg-cut-a');
+  assert.equal(readState(a, env).dir, mNew('mg-cut-a'));
+  // (b) In place: the original is set aside, the stage is not in place yet.
+  const b = mtask('mg-cut-b', OLD_FILES, { dir: mNew('mg-cut-b') });
+  fs.renameSync(mNew('mg-cut-b'), path.join(mrepo, '.crew', '.migrated-mg-cut-b'));
+  put(path.join(mrepo, '.crew', '.migrate-mg-cut-b'), { ...NEW_FILES, '.crew-migrate': mNew('mg-cut-b') });
+  assert.equal(migrate().look(b, env).cut, true);
+  const second = migrate().apply(b, env);
+  assert.equal(second.done, true, JSON.stringify(second));
+  assert.deepEqual(snap(mNew('mg-cut-b')), NEW_FILES);
+  noLeftovers('mg-cut-b');
+});
+
+test('0.24.0: a folder made in the gap of a cut run is not taken for the converted one', () => {
+  const id = mtask('mg-gap', OLD_FILES, { dir: mNew('mg-gap') });
+  const aside = path.join(mrepo, '.crew', '.migrated-mg-gap');
+  fs.renameSync(mNew('mg-gap'), aside);
+  put(mNew('mg-gap'), { 'plan.md': 'Start: not approved\n' });
+  const did = migrate().apply(id, env);
+  assert.equal(did.refuse, `a run was cut: the task is in ${aside}, and ${mNew('mg-gap')} was made since. Nothing was changed; the user decides which to keep.`);
+  assert.deepEqual(snap(aside), OLD_FILES);
+  assert.deepEqual(snap(mNew('mg-gap')), { 'plan.md': 'Start: not approved\n' });
+});
+
+test('0.24.0: a stage left behind is thrown away and the run starts over', () => {
+  const id = mtask('mg-stale', OLD_FILES);
+  put(path.join(mrepo, '.crew', '.migrate-mg-stale'), { 'plan.md': 'half\n' });
+  const did = migrate().apply(id, env);
+  assert.equal(did.done, true, JSON.stringify(did));
+  assert.deepEqual(snap(mNew('mg-stale')), NEW_FILES);
+  noLeftovers('mg-stale');
+});
+
+test('0.24.0: apply on a current task changes nothing, and a refusal changes nothing', () => {
+  const id = mtask('mg-same', NEW_FILES, { dir: mNew('mg-same') });
+  const did = migrate().apply(id, env);
+  assert.equal(did.done, true);
+  assert.equal(did.was.nothing, true);
+  assert.deepEqual(snap(mNew('mg-same')), NEW_FILES);
+  const busy = mtask('mg-held', OLD_FILES);
+  mteam(busy, ['team-lead', 'qa-quinn']);
+  assert.match(migrate().apply(busy, env).refuse, /qa-quinn still on the team/);
+  assert.deepEqual(snap(mOld('mg-held')), OLD_FILES);
+  assert.equal(fs.existsSync(mNew('mg-held')), false);
+});
