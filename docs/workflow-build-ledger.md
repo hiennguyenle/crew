@@ -425,4 +425,5 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Kept by the user's choice: both teammates on Opus.
 - Left: the rules are one file of 43.6K characters, of which a three-seat team does not use about 45% (Joining, Standup, Pause, Layoff, Adopt, More than one engineer or QA). Splitting it saves about 3% of a run and touches many tests.
 - Lesson: measure where the tokens go before cutting text. Crew's own text was a sixth of a teammate's context; the tool listings it never asked for were the larger part.
+- Seen live after the change (scratch Sonnet sessions, a one-line task, run to `Verdict: pass`): the engineer went 13.5K -> 37.4K (rules read) -> 42.3K tokens of context, QA 13.6K -> 37.7K -> 43.2K; the same seats in the run of 4 December went 33.5K -> 81.4K -> 103K. No tool-search call, six notices sent, and the closing texts sent to the lead were 137 to 340 characters (before: 355 to 1,077). In that run QA ran its checks before its checklist was approved; the lead recorded it. Not seen: a standup, and a task that needs a skill or an MCP tool.
 
