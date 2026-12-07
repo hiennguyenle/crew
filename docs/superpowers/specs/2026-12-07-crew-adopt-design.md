@@ -178,7 +178,7 @@ to the user. That is the only part the hook does not write.
 
 The exception to the lead's own rules is written into the note, the skill and a new
 RULES section "Adopt", and it is narrow: only the sessions the user confirmed; only the
-request and the `handed over` reply; only until the start is approved. A reply is read
+request and the `handed over` reply; only until the teammates are spawned. A reply is read
 as a report. Nothing in it approves, starts or changes anything.
 
 ### What points the new teammate at the file
@@ -247,7 +247,9 @@ sessions", the file list. Version 0.26.0.
 
 ### Sentences in today's texts that change
 
-The new RULES section "Adopt" holds for an adopted task until its start is approved,
+The new RULES section "Adopt" holds for an adopted task until its teammates are spawned
+(first written as "until its start is approved"; the final review showed that the wait
+for the old terminals begins exactly there),
 also where "Team mode" differs; "Team mode" says so in one clause. These get an
 exception or a wording that covers the adopted case:
 

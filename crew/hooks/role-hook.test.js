@@ -5283,6 +5283,11 @@ test('0.26.0: until somebody has started, every note with spawn requests says to
   const dir = put(mNew('ad-hold'), { 'plan.md': APPROVED });
   for (const source of ['compact', 'resume']) assert.ok(restore(id, source).split('\n').includes(HOLD), restore(id, source).slice(0, 3000));
   assert.ok(adoptNote(id, '/crew:continue ad-hold').split('\n').includes(HOLD));
+  // The lines below it that say "spawn" give way to it.
+  const YIELD = " First the user's word that the old terminals are closed (ADOPTED TASK, above).";
+  assert.ok(restore(id, 'resume').includes(`spawn only a role that is missing.${YIELD}`), restore(id, 'resume').slice(0, 3500));
+  assert.ok(adoptNote(id, '/crew:continue ad-hold').includes(`it has no memory of the earlier session.${YIELD}`));
+  assert.doesNotMatch(restore(lo('ad-hold-plain', { 'plan.md': APPROVED }), 'resume'), /First the user's word/);
   // Another session that continues it has no flag; the file says it was adopted.
   put(dir, { 'before-crew-qa.md': '# Before crew\n' });
   assert.ok(adoptNote(mid(), '/crew:continue ad-hold').split('\n').includes(HOLD));

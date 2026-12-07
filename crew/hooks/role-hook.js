@@ -673,6 +673,7 @@ function onSessionStart(input, env) {
           ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
             `on the team and spawn only a role that is missing.` +
+            (adoptOpen(dir, state.adopt) ? " First the user's word that the old terminals are closed (ADOPTED TASK, above)." : '') +
             (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back with /crew:rehire <name>).` : '') +
             (state.adopt && !approvedIn(dir)
               ? ` ADOPT: this task is being adopted and its start is not approved. If you no longer have the request texts for the old sessions, tell the user to type /crew:adopt ${task} again.`
@@ -1398,7 +1399,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, handle };
+module.exports = { nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';

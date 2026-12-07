@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff } = require('./role-hook.js');
+const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -216,6 +216,7 @@ function block(task, dir, sessionId, env) {
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
+        (adoptOpen(dir, (readState(sessionId, env) || {}).adopt) ? " First the user's word that the old terminals are closed (ADOPTED TASK, above)." : '') +
         (numbered
           ? ` Another teammate is spawned as the team note says (its name, also in the prompt line "Name on the team: <name>"); ` +
             `of the other engineers, only those marked "work open".`
