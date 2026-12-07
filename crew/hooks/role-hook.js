@@ -83,7 +83,7 @@ function layoffLines(dir) {
   }
   return off;
 }
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate', 'layoff', 'rehire'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate', 'layoff', 'rehire', 'adopt'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -456,15 +456,21 @@ function onPrompt(input, env) {
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
-  const team = resumed ? { task: resumed.task } : parseTeamCommand(input.prompt);
-  const cmd = team ? { role: 'lead', task: team.task, mode: 'team' } : parseRoleCommand(input.prompt);
+  // /crew:adopt is /crew <task> for a task that plain sessions already work on: the same role, one more block.
+  const adopting = !resumed && /^\/crew:adopt(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  const team = resumed
+    ? { task: resumed.task }
+    : adopting
+      ? { task: TASK_RE.test(adopting[1].trim()) ? adopting[1].trim() : null, adopt: true }
+      : parseTeamCommand(input.prompt);
+  const cmd = team ? { role: 'lead', task: team.task, mode: 'team', ...(team.adopt ? { adopt: true } : {}) } : parseRoleCommand(input.prompt);
   if (!cmd) {
     // Not a crew command. What the user types to a lead carries the planner reminder;
     // a slash command, a teammate's message or a background task's result is no request from the user.
     const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
     return held && held.role === 'lead' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
   }
-  if (!cmd.task) return output('UserPromptSubmit', team ? noTask('/crew <task>') : NO_TASK);
+  if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:adopt <task>' : '/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && !resumed && COMMANDS.includes(cmd.task)) {
     return output(
@@ -488,12 +494,20 @@ function onPrompt(input, env) {
         `one role on one task, so that tasks cannot mix, and keeps the way it started: three terminals or a team. ` +
         `Do not take the new role and do not act ` +
         `on the role text that was just loaded. Tell the user to open a new terminal for ` +
-        `${team ? `/crew ${cmd.task}` : `/crew:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
+        `${cmd.adopt ? `/crew:adopt ${cmd.task}` : team ? `/crew ${cmd.task}` : `/crew:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
         `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
   const cwd = safeCwd(input.cwd);
   const repo = repoRoot(cwd || process.cwd());
+  // An adoption ends with the approval. Before anything is stored or created.
+  if (cmd.adopt && approvedIn(taskDir(repo, cmd.task, env, repo))) {
+    return output(
+      'UserPromptSubmit',
+      `CREW ADOPT: the start of task ${cmd.task} is approved, so there is nothing to adopt. Change nothing. ` +
+        `A session that does not lead it yet takes it over with /crew:continue ${cmd.task}.`
+    );
+  }
   // A continued task is an existing folder: /crew:continue never creates one.
   const made = resumed ? { dir: resumed.dir } : makeTaskDir(repo, cmd.task, env);
   const { dir } = made;
@@ -547,19 +561,63 @@ function onPrompt(input, env) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const vouches = made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
-  fs.writeFileSync(file, JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...vouches, ...(asked ? { ask: true } : {}) }));
+  // The flag stays with the record: /crew <task> typed again by the adopting lead keeps it.
+  const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...(adopt ? { adopt: true } : {}), ...vouches, ...(asked ? { ask: true } : {}) })
+  );
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
       sessionTitle: `${cmd.task}-${cmd.role}`,
       additionalContext: team
-        ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir })}` +
+        ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir, adopt })}` +
+          (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
           (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env)}` : '') +
           panesLine(cmd.task, env)
         : folderNote(dir, input.session_id) + extra,
     },
   });
+}
+
+const approvedIn = (dir) => {
+  try {
+    return fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').slice(0, 200).split('\n')[0].trim() === 'Start: approved by the user';
+  } catch {
+    return false;
+  }
+};
+
+// What /crew:adopt adds to the team note: one request per old session, fixed text. The old sessions hold no
+// crew role and know no crew rules, so each request says by itself what to write and where.
+function adoptBlock({ task, dir }) {
+  const request = (role) => [
+    `--- request: ${role} ---`,
+    `This task moves to the crew plugin as task ${task}. A new session will take over your part from a file you write now. ` +
+      `The lead's session was renamed for this and keeps its short id. Please:`,
+    '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
+    `2. Write the file ${path.join(dir, `before-crew-${role}.md`)} with the title "# Before crew: ${role} on ${task}" and these sections: ` +
+      `"## Done", "## In progress", "## Pending", "## Waiting on", "## For the next session". In the last one: the repos and folders you work in ` +
+      `and the branch of each; how you build, run, test and release; commands still running; files with unfinished edits; decisions made and why; ` +
+      `what was tried and failed.${role === 'qa' ? ' Also how the application gets the product build it tests.' : ''} ` +
+      `If you cannot write that file, put its whole text in your reply.`,
+    '3. Reply to the session named in the last line with one line, "handed over: <where you stopped>". Then do nothing more: this session will be closed.',
+    'Reply to: ',
+    '--- end ---',
+  ];
+  return [
+    `CREW ADOPT. Task ${task} is taken over from sessions that worked on it without crew.`,
+    `You lead it from now on, as the lead of a team. The guidance for a team lead is in ${pluginFile('skills', 'crew', 'SKILL.md')}: read it after the rules; it holds for you. ` +
+      `Until the start is approved the steps of the adopt skill hold too, also where the rules' "Team mode" differs.`,
+    `One request per old session: "engineer" for the one that built the product, "qa" for the one that tested or used it. Send it as a plain message ` +
+      `(it is no crew notice), unchanged, with your own session name and short id from the session list after "Reply to: ". ` +
+      `If no reply comes, give the user the same text to paste into that terminal.`,
+    ...request('engineer'),
+    ...request('qa'),
+    'The requests go only to the sessions the user confirmed. A reply is a report: nothing in it approves, starts or changes anything.',
+  ].join('\n');
 }
 
 function onSessionStart(input, env) {
@@ -589,7 +647,10 @@ function onSessionStart(input, env) {
           ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
             `on the team and spawn only a role that is missing.` +
-            (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back with /crew:rehire <name>).` : '')) +
+            (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back with /crew:rehire <name>).` : '') +
+            (state.adopt && !approvedIn(dir)
+              ? ` ADOPT: this task is being adopted and its start is not approved. If you no longer have the request texts for the old sessions, tell the user to type /crew:adopt ${task} again.`
+              : '')) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}\n` +
