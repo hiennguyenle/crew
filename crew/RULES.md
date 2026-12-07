@@ -539,6 +539,13 @@ same two commands in each repo listed there, with the base commit its line gives
   usual.
 - All role sessions on a task run in the same permission mode, and never in plan mode.
 
+## The PM
+
+`/crew:pm <task>` gives the user a report from a session of its own, on a cheap model:
+the plan item by item, with what is done, working, pending and blocking. The PM is not a role of the
+flow. It holds no step, sends and receives no notice and writes no file, and nothing it
+says approves or starts anything. Where its report and a task file differ, the file wins.
+
 ## Other installed skills
 
 Another skill (brainstorming, planning, test-first, review and the like) may be your

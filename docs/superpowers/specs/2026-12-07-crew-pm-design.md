@@ -1,6 +1,6 @@
 # Crew PM: a read-only reporter on a cheap model (0.28.0)
 
-Status: waiting for the user's approval.
+Status: approved by the user on 2026-12-07 (start by hand, no pane).
 
 ## Intent
 

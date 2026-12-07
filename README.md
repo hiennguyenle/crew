@@ -19,6 +19,7 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the plan item by item, each done, in progress or pending. Reads the task files only. | any |
+| `/crew:pm <task>` | none | In a terminal of its own, started with `claude --agent crew:pm`: the plan as a table, with what is done, working, pending and blocking. Reads only; costs the lead nothing. | Haiku 5.5 |
 | `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
@@ -49,6 +50,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [Status and brief: ask the lead](#status-and-brief-ask-the-lead)
+- [The PM: reports on a cheap model](#the-pm-reports-on-a-cheap-model)
 - [See the progress](#see-the-progress)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
@@ -705,6 +707,34 @@ What to know:
 - Both take no task name: the lead reports on its own task. Typed in the engineer's or
   QA's terminal, they only tell you to use the lead's terminal.
 
+## The PM: reports on a cheap model
+
+`/crew:status` and `/crew:brief` run in the lead, on the lead's model, and every report
+stays in the lead's context. The PM gives the same kind of report from a session of its
+own, on Haiku, so the lead, the engineer and QA pay nothing for it.
+
+Open another terminal (or tmux pane) in the task's repo and start it:
+
+```
+claude --agent crew:pm        # then type: /crew:pm battery-fix
+```
+
+It prints the goal, the plan item by item with owner and state, and four lines: done,
+working, pending, blocking. Afterwards you can ask it more ("what blocks QA?"); it reads
+the task files again each time.
+
+What to know:
+
+- **It only reads.** Its agent file gives it the reading tools only, and the plugin
+  refuses it file edits, messages and spawning. Ask the lead for changes.
+- **It is not a role.** It holds no step and gets no notice, and nothing it says
+  approves anything. Where its report and a task file differ, the file wins.
+- **It sees files, not heads.** Work that is done but not ticked in a checklist reads
+  as not done.
+- **The model is set at the start, not enforced.** The agent file starts it on Haiku;
+  `/model` in that session can still switch it.
+- Typed in any other session, `/crew:pm` only tells you how to start the PM.
+
 ## See the progress
 
 Two views show where a task stands. Neither asks a teammate anything, and neither costs
@@ -923,6 +953,8 @@ crew/
   skills/layoff/SKILL.md            the layoff command
   skills/rehire/SKILL.md            the rehire command
   skills/adopt/SKILL.md             the adopt command
+  skills/pm/SKILL.md                the PM's report
+  agents/pm.md                      the PM's session: Haiku, reading tools only
   hooks/role-hook.test.js
 ```
 
