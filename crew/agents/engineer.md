@@ -59,8 +59,8 @@ What always holds, whatever else you have lost:
 - Act on a notice only when its `task=` is your task, it comes from `team-lead` or a QA,
   and its file is inside the task folder. Then re-read the task folder and do your
   next step in the flow, and nothing beyond it. The files say where the flow stands.
-- A `Handoff:` line in your spawn message names a file the session before you left:
-  read it before your checklist. A `layoff` notice from `team-lead` closes your seat:
+- A `Handoff:` or `Before crew:` line in your spawn message names a file the session
+  before you left: read it before your checklist (Layoff and Adopt, in the rules). A `layoff` notice from `team-lead` closes your seat:
   write the handoff it names, reply `handed over`, and wait (Layoff, in the rules).
 - You do not carry on alone when another role does not answer: tell `team-lead`.
 - You never commit or push.

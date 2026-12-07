@@ -22,6 +22,7 @@ Two ways to start a task:
 | `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
+| `/crew:adopt <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
 | `/crew:layoff <name>` | none | In the lead's terminal: closes one engineer or QA on purpose. It writes a handoff, the lead stops it, and its steps wait for the seat. | any |
 | `/crew:rehire <name>` | none | In the lead's terminal: brings a laid-off engineer or QA back. A new session reads the handoff and carries on. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -40,6 +41,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Where the task files are](#where-the-task-files-are)
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
+- [Taking over a task from plain sessions](#taking-over-a-task-from-plain-sessions)
 - [Laying off and rehiring](#laying-off-and-rehiring)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
@@ -292,6 +294,7 @@ In the repo's top folder, in a folder git ignores:
   standup.md          the lead's summary of the latest standup
   layoffs.md          which seats the lead closed on purpose, and which are back
   handoff-<role>.md   where a laid-off role stopped, for the session that takes its seat
+  before-crew-<role>.md  what a session from before crew did and knows (/crew:adopt)
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
 <repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
@@ -444,6 +447,46 @@ What to know:
 - **A task that has passed** is converted and nobody is spawned.
 - The lead of a task in the old place is told about this command when it takes the
   task up, and passes that on once.
+
+## Taking over a task from plain sessions
+
+A task that already runs in plain Claude Code sessions, set up before crew, can carry
+on under crew: one session that leads, others that build and check and report to it.
+In the session that leads, type:
+
+```
+/crew:adopt sdk-release
+```
+
+That session becomes the lead of a team and keeps its memory. The other sessions are
+replaced by fresh teammates:
+
+1. The lead names the session that built (it becomes the engineer) and the one that
+   tested or used the product (QA), and asks you to confirm.
+2. It sends each a request. Each finishes the edit in hand, writes
+   `before-crew-<role>.md` in the task folder (what is done, what is open, how it
+   builds and releases, what a new session must know) and replies. A session that does
+   not reply gets the same text pasted by you.
+3. The lead writes `plan.md` from its memory and those files, with a section
+   `## Before crew` for what was already done. You approve the start, as for any task.
+4. You close the old terminals and tell the lead. It spawns a fresh engineer and a
+   fresh QA, each pointed at its file.
+
+What to know:
+
+- **Old work is taken as it is.** The base commit is the commit at adoption. Earlier
+  work is listed in the plan and in the first checklists, marked `(before crew)`, and
+  is not reviewed again. QA still tests the whole product.
+- **The old sessions lose their memory**, which is why the file matters. Read it before
+  you close a terminal if the work is delicate.
+- **More than one repo.** When the tests live in another repo than the product (an
+  application built on an SDK, for example), the plan lists it under `## Repos`, with
+  how the tests get the product build. If that needs a commit, a tag or a publish, the
+  lead asks you who does it.
+- **An engineer that depends on another engineer** does not exist in crew. A session
+  that consumes what another builds becomes QA, or its work goes into a task of its own.
+- If the lead says it cannot make a team, close it, start Claude Code again, resume
+  the session and type the command again. It keeps its memory.
 
 ## Laying off and rehiring
 
@@ -872,6 +915,7 @@ crew/
   skills/migrate/SKILL.md           the migrate command
   skills/layoff/SKILL.md            the layoff command
   skills/rehire/SKILL.md            the rehire command
+  skills/adopt/SKILL.md             the adopt command
   hooks/role-hook.test.js
 ```
 
