@@ -5035,3 +5035,76 @@ test('0.25.0: three terminals: the standup sends a laid-off role nothing', () =>
   assert.doesNotMatch(note, /lo-su-3t-engineer \[bbb222\]/);
   assert.match(note, /^qa: address "lo-su-3t-qa \[ccc333\]"/m);
 });
+
+// --- 0.26.0: /crew:adopt takes a task over from sessions that worked without crew ---
+
+const { readState: stateOfRecord } = require('./role-hook.js');
+const beforeLine = (dir, role) =>
+  `  Before crew: ${path.join(dir, `before-crew-${role}.md`)} (if this file exists, the session that did this work before crew left it: read it before you write your checklist)`;
+
+test('0.26.0: a spawn request is unchanged without an adoption', () => {
+  const task = 'ad-plain';
+  const dir = put(mNew(task), { 'plan.md': APPROVED });
+  for (const name of ['engineer-alex', 'qa-quinn', 'engineer-ben']) {
+    const lines = spawnRequest({ task, dir }, name).split('\n');
+    assert.equal(lines.length, 7, name);
+    assert.match(lines[5], /^ {2}Role text: /);
+    assert.equal(lines[6], '  Read both, then the task folder, and do your next step in the flow.');
+  }
+  assert.doesNotMatch(teamBlockOf({ task, dir }), /Before crew/);
+});
+
+test('0.26.0: the first seats are pointed at the before-crew file while they have no checklist', () => {
+  const task = 'ad-file';
+  const dir = put(mNew(task), { 'plan.md': APPROVED, 'before-crew-engineer.md': '# Before crew: engineer on ad-file\n' });
+  const eng = spawnRequest({ task, dir }, 'engineer-alex').split('\n');
+  assert.equal(eng.length, 8);
+  assert.equal(eng[6], beforeLine(dir, 'engineer'));
+  assert.doesNotMatch(spawnRequest({ task, dir }, 'qa-quinn'), /Before crew/);
+  assert.doesNotMatch(spawnRequest({ task, dir }, 'engineer-ben'), /Before crew/);
+  assert.equal(teamBlockOf({ task, dir }).split('\n').filter((l) => l === beforeLine(dir, 'engineer')).length, 1);
+  // The checklist is the state once it is there.
+  put(dir, { 'impl-checklist.md': STEPS });
+  assert.doesNotMatch(spawnRequest({ task, dir }, 'engineer-alex'), /Before crew/);
+  // Only a regular file counts.
+  const odd = put(mNew('ad-odd'), { 'plan.md': APPROVED });
+  fs.mkdirSync(path.join(odd, 'before-crew-engineer.md'));
+  fs.symlinkSync(path.join(dir, 'before-crew-engineer.md'), path.join(odd, 'before-crew-qa.md'));
+  assert.doesNotMatch(teamBlockOf({ task: 'ad-odd', dir: odd }), /Before crew/);
+});
+
+test('0.26.0: an adopting lead\'s requests carry the line before any file exists', () => {
+  const task = 'ad-flag';
+  const id = lo(task, { 'plan.md': APPROVED }, ['team-lead'], { mode: 'team', adopt: true });
+  const dir = mNew(task);
+  assert.equal(stateOfRecord(id, env).adopt, true);
+  for (const role of ['engineer', 'qa']) {
+    const request = spawnRequest({ task, dir, adopt: true }, role === 'qa' ? 'qa-quinn' : 'engineer-alex');
+    assert.equal(request.split('\n')[6], beforeLine(dir, role));
+    // The gate takes the request as it is.
+    assert.equal(hire(id, callOf(request)), '', request);
+  }
+  assert.doesNotMatch(spawnRequest({ task, dir, adopt: true }, 'engineer-ben'), /Before crew/);
+  // The restore note is built from the record.
+  const restored = JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: id, cwd: mrepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.ok(restored.includes(beforeLine(dir, 'engineer')) && restored.includes(beforeLine(dir, 'qa')), restored.slice(0, 2500));
+  // Only a team lead's record carries the flag.
+  assert.equal(stateOfRecord(lo('ad-flag-3t', { 'plan.md': APPROVED }, null, { adopt: true }), env).adopt, undefined);
+  assert.equal(stateOfRecord(lo('ad-flag-no', { 'plan.md': APPROVED }), env).adopt, undefined);
+});
+
+test('0.26.0: the continue note and a rehire carry the line from the file', () => {
+  const files = { 'plan.md': APPROVED, 'before-crew-qa.md': '# Before crew: qa\n', 'handoff-qa.md': '# Handoff\n', 'layoffs.md': 'qa-quinn: laid off\n' };
+  const id = lo('ad-cont', files);
+  const dir = mNew('ad-cont');
+  // A seat laid off before its first checklist: both lines, the older file first.
+  const back = mnote(id, '/crew:rehire qa-quinn').split('\n');
+  const at = back.indexOf(beforeLine(dir, 'qa'));
+  assert.ok(at > 0, back.join('\n'));
+  assert.equal(back[at + 1], `  Handoff: ${path.join(dir, 'handoff-qa.md')} (read it before your checklist)`);
+  // Another session that continues the task has no flag; the file is enough.
+  put(mNew('ad-cont-2'), { 'plan.md': APPROVED, 'before-crew-engineer.md': '# Before crew\n' });
+  const other = JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: mid(), cwd: mrepo, prompt: '/crew:continue ad-cont-2' }, tenv)).hookSpecificOutput.additionalContext;
+  assert.ok(other.split('\n').includes(beforeLine(mNew('ad-cont-2'), 'engineer')), other.slice(0, 3000));
+  assert.ok(!other.includes(beforeLine(mNew('ad-cont-2'), 'qa')));
+});

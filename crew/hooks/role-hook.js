@@ -314,7 +314,9 @@ function readState(sessionId, env) {
   // `made`: this session's role command created the task folder, so the folder did not come with a repo.
   // `ask`: its role command carried the question about a folder that came with the repo (repeated after a compaction).
   const made = { ...(state.made === true ? { made: true } : {}), ...(state.ask === true ? { ask: true } : {}) };
-  return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...made } : { role, task, cwd, dir, ...made };
+  // `adopt`: this lead took the task over from sessions that worked without crew (/crew:adopt).
+  const adopt = state.adopt === true ? { adopt: true } : {};
+  return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...adopt, ...made } : { role, task, cwd, dir, ...made };
 }
 
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
@@ -336,8 +338,13 @@ function folderNote(dir, sessionId, team) {
 // requests ready-made, so no name, type or path is built by hand.
 // The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged. A seat that
 // /crew:rehire brings back is pointed at the handoff the session before it left.
-function spawnRequest({ task, dir }, name, handoff = null) {
+// A first seat that has no checklist yet is pointed at what the session before crew left (/crew:adopt).
+// An adopting lead's note is written before that file is, so there the line does not wait for it.
+function spawnRequest({ task, dir, adopt = false }, name, handoff = null) {
   const role = nameRole(name);
+  const before = path.join(dir, `before-crew-${role}.md`);
+  const started = isFile(path.join(dir, role === 'qa' ? 'test-checklist.md' : 'impl-checklist.md'));
+  const pointed = name === TEAM_NAME[role] && !started && (adopt === true || isFile(before));
   return (
     `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
@@ -345,13 +352,14 @@ function spawnRequest({ task, dir }, name, handoff = null) {
     `  Task folder: ${dir}\n` +
     `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
+    (pointed ? `  Before crew: ${before} (if this file exists, the session that did this work before crew left it: read it before you write your checklist)\n` : '') +
     (handoff ? `  Handoff: ${handoff} (read it before your checklist)\n` : '') +
     `  Read both, then the task folder, and do your next step in the flow.`
   );
 }
 
-function teamBlock({ task, dir }) {
-  const request = (role) => spawnRequest({ task, dir }, TEAM_NAME[role]);
+function teamBlock({ task, dir, adopt = false }) {
+  const request = (role) => spawnRequest({ task, dir, adopt }, TEAM_NAME[role]);
   return (
     `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
