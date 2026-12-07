@@ -547,6 +547,17 @@ function onPrompt(input, env) {
         `A session that does not lead it yet takes it over with /crew:continue ${cmd.task}.`
     );
   }
+  // A task whose lead is running in another session is not taken a second time (continue.js refuses the same way).
+  const busy = team && !resumed && require('./continue.js').busyLead(kept || taskDir(repo, cmd.task, env, repo), input.session_id, env);
+  if (busy) {
+    return output(
+      'UserPromptSubmit',
+      `CREW: task ${cmd.task} is led by another session that is running now, ${busy}. Two crews on one task would ` +
+        `write over each other. Nothing was stored. Take no role, spawn nobody and create nothing, and do not act on ` +
+        `the role text that was just loaded. Tell the user: the task continues in that session's terminal; to move ` +
+        `it here they close that terminal and its engineer and QA panes first and then type /crew:continue ${cmd.task} here.`
+    );
+  }
   // A continued task is an existing folder: /crew:continue never creates one.
   const made = resumed ? { dir: resumed.dir } : kept ? { dir: kept } : makeTaskDir(repo, cmd.task, env);
   const { dir } = made;
@@ -614,7 +625,7 @@ function onPrompt(input, env) {
       additionalContext: team
         ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir, adopt })}` +
           (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
-          (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env)}` : '') +
+          (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env, !held)}` : '') +
           panesLine(cmd.task, env)
         : folderNote(dir, input.session_id) + extra,
     },

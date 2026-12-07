@@ -5551,6 +5551,7 @@ test('0.28.1: a bare continue does not take the task of a lead that is running',
   const me2 = mid();
   assert.match(b.type(me2, '/crew:continue').additionalContext, new RegExp(`led by another session, ${b.other} \\(its team lists qa-quinn\\)\\. Nothing was stored\\.`));
   assert.equal(fs.existsSync(statePath(me2, tenv)), false);
+  assert.match(b.type(me2, '/crew:continue').additionalContext, /If that session is closed, they type \/crew:continue solo-b here: with the name, the command takes the task and asks first\./);
 
   // A lead that has ended and left no team: taken as before, with the question.
   const c = led('solo-c');
@@ -5577,8 +5578,8 @@ test('0.28.1: a named continue is refused while that lead runs, and taken with a
   fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
   const taken = a.type(me, '/crew:continue named-a').additionalContext;
   assert.equal(JSON.parse(fs.readFileSync(statePath(me, tenv), 'utf8')).task, 'named-a');
-  assert.ok(taken.includes(`On a no: run  node ${plugin('hooks', 'continue.js')} leave ${me}  once`), 'the way back is in the question line');
-  assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /On a no, run the command that line gives/);
+  assert.ok(taken.includes(`On a no: run  node "${plugin('hooks', 'continue.js')}" leave ${me}  once`), 'the way back is in the question line, its path quoted');
+  assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /If the line gives a command for a no, run it once/);
 });
 
 test('0.28.1: leave gives the role back only where nothing was taken over', () => {
@@ -5627,4 +5628,76 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
+});
+
+// 0.28.1, after the final review.
+test('0.28.1: the way back is offered only to a session that just took the task', () => {
+  const a = led('held-a');
+  const me = mid();
+  // me takes the task; a.other has ended. Later me is resumed and types the command again: it is the task's lead.
+  assert.ok(a.type(me, '/crew:continue held-a').additionalContext.includes(`leave ${me}`));
+  mteam(me, ['team-lead']);
+  for (const text of ['/crew:continue', '/crew:continue held-a']) {
+    const again = a.type(me, text).additionalContext;
+    assert.ok(again.includes('ASK FIRST: another session holds the lead role'), text);
+    assert.ok(!again.includes(' leave '), `${text}: a no must not take the task from its lead`);
+  }
+  assert.equal(JSON.parse(fs.readFileSync(statePath(me, tenv), 'utf8')).task, 'held-a');
+});
+
+test('0.28.1: /crew <task> and /crew:adopt do not take a task whose lead is running either', () => {
+  const a = led('twice-a');
+  fs.writeFileSync(path.join(a.dir, 'plan.md'), 'Start: not approved\n');
+  runs(a.other);
+  for (const text of ['/crew twice-a', '/crew:adopt twice-a']) {
+    const me = mid();
+    const note = a.type(me, text).additionalContext;
+    assert.match(note, new RegExp(`^CREW: task twice-a is led by another session that is running now, ${a.other}\\. .*Nothing was stored\\. Take no role, spawn nobody and create nothing, and do not act on`), text);
+    assert.equal(fs.existsSync(statePath(me, tenv)), false, text);
+  }
+  // The lead itself types it again: untouched by this.
+  assert.ok(!a.type(a.other, '/crew twice-a').additionalContext.startsWith('CREW: task twice-a is led'));
+  // That session has ended: as before.
+  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
+  const me = mid();
+  a.type(me, '/crew twice-a');
+  assert.equal(JSON.parse(fs.readFileSync(statePath(me, tenv), 'utf8')).task, 'twice-a');
+});
+
+test('0.28.1: leave and running at their edges', () => {
+  const a = led('edge-a');
+  // A three-terminal lead (no team) does not leave this way, even with another lead on the task.
+  const plain = mid();
+  fs.writeFileSync(statePath(plain, tenv), JSON.stringify({ role: 'lead', task: 'edge-a', cwd: a.repo, dir: a.dir }));
+  assert.match(cont().leave(plain, tenv).refuse, /does not hold the lead role on a team task/);
+  // A record that cannot be removed is a refusal, not a crash.
+  const me = mid();
+  a.type(me, '/crew:continue edge-a');
+  const roles = path.dirname(statePath(me, tenv));
+  if (process.getuid && process.getuid() !== 0) {
+    fs.chmodSync(roles, 0o555);
+    try {
+      assert.match(cont().leave(me, tenv).refuse, /could not be removed/);
+    } finally {
+      fs.chmodSync(roles, 0o755);
+    }
+  }
+  assert.equal(cont().leave(me, tenv).task, 'edge-a');
+  // A pid that is there but not ours counts as running; a pid that is no number does not.
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'e.json'), JSON.stringify({ pid: true, sessionId: a.other }));
+  assert.equal(cont().running(a.other, tenv), false);
+  fs.writeFileSync(path.join(dir, 'e.json'), JSON.stringify({ pid: 424242, sessionId: a.other }));
+  const kill = process.kill;
+  process.kill = () => {
+    throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
+  };
+  try {
+    assert.equal(cont().running(a.other, tenv), true);
+  } finally {
+    process.kill = kill;
+  }
+  fs.rmSync(path.join(dir, 'e.json'));
+  assert.doesNotMatch(readPlugin('..', 'README.md'), /says where the task runs/);
 });

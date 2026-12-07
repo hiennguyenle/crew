@@ -233,13 +233,14 @@ stay with you; the doctor tells you when they are missing.
     instead and type `/crew:continue` there: it then only brings back the engineer and
     QA.
   - A task whose lead is running in another terminal is not taken: the command
-    stores nothing and says where the task runs. Close that terminal first.
+    stores nothing and names the session that leads it. Close that terminal first.
+    `/crew <task>` and `/crew:adopt <task>` refuse such a task the same way.
     Typed without a name, the command does not take a task either whose lead's
     team still lists a teammate.
   - Before it spawns, the lead asks you once if another session still holds the
     task or the task was run in three terminals. Close those first: two crews on one
-    task write over each other. If you answer no, the session gives the task back
-    and holds none.
+    task write over each other. If you say that another session still holds the
+    task, this one gives it back and holds none.
   - A task from before crew is not in the list: take it over with
     `/crew:adopt <task>` in the session that led it.
   - If an old engineer or QA pane is still open, close it first.

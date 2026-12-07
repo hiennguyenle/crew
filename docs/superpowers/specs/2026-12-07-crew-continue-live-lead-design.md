@@ -58,6 +58,9 @@ named command works as today, with one question.
   lists no teammate, and another session leads the same task. The `ASK FIRST` line and
   the continue skill tell the lead to run it on a no.
 - The not-found note names `/crew:adopt` too.
+- After the final review: the way back is given only to a session that did not hold the
+  task before the command, and `/crew <task>` and `/crew:adopt <task>` refuse a task whose
+  lead is running, as the named continue does.
 - Version 0.28.1.
 
 ## My calls

@@ -462,4 +462,11 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Ruling: a pid reused after a crash reads as running. Cost if wrong: one refused takeover until that process ends.
 - Not covered: tasks of the old `workflow` plugin are still not read (the user chose not to). The records of ended sessions are never dropped.
 - Lesson: a command that guesses its target must not write before the guess is confirmed.
+- The final review (a fresh reviewer, 12 mutations, runs against a temp config folder) found:
+  - Fixed, Important: the question line gave the way back to every session that asked, also to a task's own lead that was resumed and typed the command again. A truthful no there removed the real lead's record. The line is now given only to a session that did not hold the task before the command. Test "the way back is offered only to a session that just took the task" RED→GREEN, suite 380/380.
+  - Fixed, re-graded from "outside the branch" (the same stray record by a sibling command): `/crew <task>` and `/crew:adopt <task>` typed in a second session stored a lead record while the task's lead was running. Both now refuse as the named continue does. Test "/crew <task> and /crew:adopt do not take a task whose lead is running either" RED→GREEN.
+  - Fixed, Minor but cheap: the bare note no longer tells the user to close a terminal when only the team file matched; the script path in the command is quoted; a record that cannot be removed is a refusal, not a stack; a pid that is no number is not running; the skill and README sentences say only what the code does. Test "leave and running at their edges" RED→GREEN.
+- Seen live after the fixes: after `/clear` in a lead's terminal, Claude Code's session file carries the new id, so the old id reads as ended and `/crew:continue <task>` in the same terminal takes the task back, with the question.
+- Ruling: whether a team file outlives a lead that was closed normally was not settled. On this machine team folders are gone after a normal close. Cost if wrong: the bare form lists instead of taking, each time, and the note says to type the name.
+- Deferred minors: a three-terminal role command (`/crew:lead <task>`) in a second session is not checked against a running lead; the records of ended sessions are never dropped.
 

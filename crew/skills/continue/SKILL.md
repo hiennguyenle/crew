@@ -33,9 +33,9 @@ agent team. The task is not new: its files say where it stands.
    the files already carry (the start, a checklist verdict, the QA verdict).
 3. Tell the user in two or three lines where the task stands and what happens next.
 4. If the note has a line starting `ASK FIRST`, put it to the user once, and wait for
-   the answer before any spawn. Without a yes, spawn nobody. On a no, run the command that line gives,
-   once: it gives this session's role back. Then do nothing more as the lead and tell
-   the user what it printed.
+   the answer before any spawn. Without a yes, spawn nobody. If the line gives a command for a no, run it once
+   on a no: it gives this session's role back. Then do nothing more as the lead and
+   tell the user what it printed.
 5. If the note says the task has passed, spawn nobody: give the closing report if the
    user has not had it. Otherwise, with the start approved: spawn each role the note
    marks "not on the team", with its

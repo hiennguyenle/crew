@@ -165,7 +165,8 @@ function toSpawn(dir, sessionId, env) {
 }
 
 // The block that follows the team note once the role is taken.
-function block(task, dir, sessionId, env) {
+// taken: this session did not hold the task before this command, so a no can give it back.
+function block(task, dir, sessionId, env, taken = false) {
   const { approved, passed, text, busy } = stage(dir);
   const names = staffed(dir);
   const numbered = names.length > 2;
@@ -180,9 +181,11 @@ function block(task, dir, sessionId, env) {
         `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
         `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
         `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${others[0].id} and type /crew:continue there. ` +
-        `On a no: run  node ${__filename} leave ${sessionId}  once, which gives this session's role back, ` +
-        `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
+        `one, run claude --resume ${others[0].id} and type /crew:continue there.` +
+        (taken
+          ? ` On a no: run  node "${__filename}" leave ${sessionId}  once, which gives this session's role back, ` +
+            `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
+          : '')
     );
   }
   if (read(dir, 'sessions.md') !== null) {
@@ -239,8 +242,8 @@ function running(sessionId, env) {
   return files.some((f) => {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      const pid = Number(s.pid);
-      if (s.sessionId !== sessionId || !Number.isInteger(pid) || pid <= 0) return false;
+      const pid = /^[1-9]\d*$/.test(String(s.pid)) ? Number(s.pid) : 0;
+      if (s.sessionId !== sessionId || !pid) return false;
       process.kill(pid, 0);
       return true;
     } catch (e) {
@@ -258,8 +261,17 @@ function leave(sessionId, env) {
   const mine = teamMembers(sessionId, env).filter((name) => nameRole(name));
   if (mine.length) return { refuse: `${mine.join(' and ')} ${mine.length > 1 ? 'are' : 'is'} on this session's team: it leads the task` };
   if (!otherLeads(state.dir, sessionId, env).length) return { refuse: 'no other session leads this task: this session is its only lead' };
-  fs.rmSync(statePath(sessionId, env));
+  try {
+    fs.rmSync(statePath(sessionId, env));
+  } catch (e) {
+    return { refuse: `the role record could not be removed (${e.code || 'error'})` };
+  }
   return { task: state.task };
+}
+
+// The other session that leads this task folder and is running now, if any: its id.
+function busyLead(dir, sessionId, env) {
+  return (otherLeads(dir, sessionId, env).find((o) => running(o.id, env)) || {}).id;
 }
 
 // What the command means in this session: { task, dir } when the role is to be taken
@@ -307,11 +319,11 @@ function resolve(cwd, argText, sessionId, held, env) {
     const found = TASK_RE.test(arg) && tasks.find((t) => t.task === arg);
     if (found) {
       // A lead that is running is never asked about: nothing is stored, so there is nothing to give back.
-      const busy = otherLeads(found.dir, sessionId, env).find((o) => running(o.id, env));
+      const busy = busyLead(found.dir, sessionId, env);
       if (busy) {
         return {
           note:
-            `CREW CONTINUE: task ${found.task} is led by another session that is running now, ${busy.id}. Two crews on ` +
+            `CREW CONTINUE: task ${found.task} is led by another session that is running now, ${busy}. Two crews on ` +
             `one task would write over each other. Nothing was stored. ${none} Tell the user: the task continues in ` +
             `that session's terminal; to move it here they close that terminal and its engineer and QA panes first ` +
             `and then type /crew:continue ${found.task} here again.`,
@@ -332,13 +344,18 @@ function resolve(cwd, argText, sessionId, held, env) {
     // counts here too; it can outlive its lead, and a wrong yes costs the user one typed task name.
     const busy = otherLeads(pending[0].dir, sessionId, env).find((o) => running(o.id, env) || o.team.length);
     if (busy) {
+      const runs = running(busy.id, env);
       return {
         note:
           `CREW CONTINUE: the one unfinished task of this repo, ${pending[0].task}, is led by another session, ` +
-          `${busy.id} (${running(busy.id, env) ? 'running now' : `its team lists ${busy.team.join(' and ')}`}). ` +
-          `Nothing was stored. ${none} Tell the user: that task continues in that session's terminal; to move it ` +
-          `here they close that terminal and its engineer and QA panes first and then type ` +
-          `/crew:continue ${pending[0].task} here. If they meant another task, show them this list: a task that ` +
+          `${busy.id} (${runs ? 'running now' : `its team lists ${busy.team.join(' and ')}`}). ` +
+          `Nothing was stored. ${none} Tell the user: ` +
+          (runs
+            ? `that task continues in that session's terminal; to move it here they close that terminal and its ` +
+              `engineer and QA panes first and then type /crew:continue ${pending[0].task} here. `
+            : `that session may still be open, with its engineer and QA panes. If that session is closed, they type ` +
+              `/crew:continue ${pending[0].task} here: with the name, the command takes the task and asks first. `) +
+          `If they meant another task, show them this list: a task that ` +
           `ran without crew is not in it and is taken over with /crew:adopt <task>.\n${listing(tasks)}`,
       };
     }
@@ -360,7 +377,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, leave };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
