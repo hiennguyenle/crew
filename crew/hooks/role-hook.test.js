@@ -5701,3 +5701,16 @@ test('0.28.1: leave and running at their edges', () => {
   fs.rmSync(path.join(dir, 'e.json'));
   assert.doesNotMatch(readPlugin('..', 'README.md'), /says where the task runs/);
 });
+
+test('0.28.1: the note of a session that takes over a four-seat task stays under the cap', () => {
+  const a = led('cap-a');
+  put(a.dir, {
+    'plan.md': `${APPROVED}## Part 1: a\nEngineer: engineer-alex\nQA: qa-quinn\n## Part 2: b\nEngineer: engineer-ben\nQA: qa-quinn\n## Part 3: c\nEngineer: engineer-cara\nQA: qa-quinn\n`,
+    'sessions.md': 'lead: cap-a-lead [aaaaaa]\n',
+  });
+  const me = mid();
+  const note = a.type(me, '/crew:continue cap-a').additionalContext;
+  assert.ok(note.includes(`leave ${me}`) && note.includes('it has a sessions.md'));
+  for (const name of ['engineer-alex', 'engineer-ben', 'engineer-cara', 'qa-quinn']) assert.ok(note.includes(`${name}: not on the team`), name);
+  assert.ok(note.length < 9800, String(note.length));
+});

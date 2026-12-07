@@ -1,6 +1,9 @@
 # /crew:continue and a lead that is running: design
 
-Status: approved by the user on 2026-12-07 (their choice "Fix the bare continue").
+Status: the user chose "Fix the bare continue" on 2026-12-07: the bare form, and a
+declined takeover giving the role back. The refusals of the named form, of `/crew <task>`
+and of `/crew:adopt <task>` are my additions (see My calls) and are named in the ship
+question.
 
 ## Intent
 
@@ -65,6 +68,9 @@ named command works as today, with one question.
 
 ## My calls
 
+- Beyond what the user picked: the named continue, `/crew <task>` and `/crew:adopt <task>`
+  are refused while the task's lead is running. Each of them stored the same second lead
+  record; with the lead known to run there is nothing to ask.
 - The team file counts as "running" only for the bare form. It can outlive a lead that
   was killed; a wrong yes there costs one typed task name, on the named form it would
   lock the task.
