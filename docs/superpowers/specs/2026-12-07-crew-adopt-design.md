@@ -59,7 +59,10 @@ SDK and the application are two git repos.
   stores the role, and injects a note with the folder and the two spawn requests
   (`teamBlock`). The lead plans alone, `plan.md` starts with `Start: not approved`, and
   the spawn gate refuses every spawn until its first line is
-  `Start: approved by the user`. Code reads only that first line of `plan.md`.
+  `Start: approved by the user`. Besides that first line, code reads three things in
+  `plan.md`: a line that starts `Engineer: <name>` or `QA: <name>`, anywhere (it staffs
+  that seat), and the headings `## Part <n>` and `## Change <n>`. Nothing reads
+  `Base commit:`.
 - A spawn request is built by `spawnRequest({ task, dir }, name, handoff)`. The gate
   checks the name, the type and the line `Name on the team: <name>`, nothing else of
   the prompt.
@@ -98,7 +101,19 @@ Dropped.
 `/crew:adopt <task>`, typed in the old lead's session. It is `/crew <task>` plus one
 block in the note: the same checks (agent teams on, a valid task name, no role held on
 another task), the same folder, the same stored role (lead, team mode), the same team
-note. The stored role also records that the task is being adopted.
+note. The stored role also records that the task is being adopted (a flag in the role
+record, which is rewritten on every command and read through a list of known fields:
+both get the flag).
+
+The command does not load the `/crew` skill, which holds the guidance for a team lead.
+The adopt skill names that file by its path and says it holds, with the adopt steps on
+top.
+
+Refused: a task whose folder already has an approved plan ("this task is running: use
+`/crew:continue`"), and everything `/crew <task>` refuses. A session that was started
+before agent teams were switched on cannot spawn; the skill has the lead check for its
+team tools as its first step, before any request goes out, because resuming the session
+(which keeps its memory) is harmless then and awkward after the old terminals are closed.
 
 Typed again by the same session while the start is not approved, it prints the note
 again. That is the recovery after a compaction. After the start is approved it says the
@@ -134,6 +149,11 @@ it. It carries no session name and nothing from a file. It says:
 4. Reply to the lead's session with one line, `handed over: <where you stopped>`, then
    do nothing more.
 
+The command renames the lead's session to `<task>-lead`, as every role command does, so
+the name the old sessions know is gone. The lead adds its own address (name and short
+id, from the session list) as the last line of the text before it sends it or hands it
+to the user. That is the only part the hook does not write.
+
 ### What the lead does (the note and the skill text)
 
 1. Name the old sessions from its own memory and the session list, and which one built
@@ -144,7 +164,9 @@ it. It carries no session name and nothing from a file. It says:
    no reply comes, the lead gives the user the same text to paste into that terminal.
    If the user says to go on without it, the seat gets no file.
 4. Read the files. Write `plan.md` as for any task (`Start: not approved`,
-   `Base commit:`, `Uncommitted at start:`), with two things an adopted task adds:
+   `Base commit:`, `Uncommitted at start:`). The base lines are taken only after every
+   asked session has handed over or the user has said to go on without it, so that no
+   old session is still editing. An adopted task adds two things:
    - `## Before crew`: what was already done, taken from its memory and the files.
      Facts, not steps.
    - `## Repos`, when more than one repo is touched (below).
@@ -159,20 +181,28 @@ as a report. Nothing in it approves, starts or changes anything.
 
 ### What points the new teammate at the file
 
-`spawnRequest` adds one line for a first seat (`engineer-alex`, `qa-quinn`) when both
-hold: `before-crew-<role>.md` is a regular file in the task folder, and the seat's
-checklist (`impl-checklist.md`, `test-checklist.md`) does not exist yet.
+Every spawn request is built by `spawnRequest` when a note is built: the command's
+note, the lead's restore note, the continue note, the migrate report, the rehire note.
+The adopt note is built before any `before-crew-*.md` exists, and it is the note the
+first spawn copies from. So the line cannot wait for the file.
+
+`spawnRequest` adds one line for a first seat (`engineer-alex`, `qa-quinn`) while the
+seat's checklist (`impl-checklist.md`, `test-checklist.md`) does not exist, when either
+holds: this session is adopting the task (the flag), or `before-crew-<role>.md` is a
+regular file in the task folder.
 
 ```
-  Before crew: <path> (left by the session that did this work before crew: read it before you write your checklist)
+  Before crew: <path> (if this file exists, the session that did this work before crew left it: read it before you write your checklist)
 ```
 
-So the first spawn carries it; so does a respawn after a resume or by `/crew:continue`
-from another session, as long as the teammate has not written its checklist. Once the
-checklist exists the request is the plain one, and the checklist is the state. The file
-stays in the task folder, which every teammate reads anyway. A rehire goes through the
-same function, so a seat laid off before its first checklist still gets the line. With
-no such file, every request is byte-identical to today's.
+So the first spawn carries it, file or no file yet. A respawn after a resume, and
+`/crew:continue` from another session (which has no flag), carry it when the file is
+there. Once the checklist exists the request is the plain one, and the checklist is the
+state. The file stays in the task folder, which every teammate reads anyway. A rehire
+goes through the same function, so a seat laid off before its first checklist still
+gets the line. A second engineer whose request the lead copies from the first seat's
+inherits the line: the file is background on the product, and that is wanted. With no
+flag and no file, every request is byte-identical to today's.
 
 ### What the new teammates do
 
@@ -181,7 +211,8 @@ Rules section "Adopt", with a pointer in both role texts and both agent definiti
 - Read the file named on the `Before crew:` line before writing the checklist.
 - The engineer's first checklist lists the work the file calls done as ticked steps
   marked `(before crew)`, then the open work as steps. The lead's review covers both.
-- QA's cases cover the product as the plan describes it, old work included.
+- QA's cases cover the product as the plan describes it, old work included. Cases the
+  old session's application already covers are listed and marked `(before crew)`.
 - The file is what an old session said. Where it and the repo differ, the repo wins,
   and the difference is a question to the lead.
 
@@ -190,8 +221,13 @@ Rules section "Adopt", with a pointer in both role texts and both agent definiti
 Text only: rules and plan, no hook code.
 
 - `plan.md` may have a section `## Repos`, one line per repo the task touches besides
-  the lead's own: the path, `Base commit:`, `Uncommitted at start:`, and who owns it
-  (`Engineer` or `QA`).
+  the lead's own. A line starts with the repo's full path, then its base commit, what
+  was uncommitted at the start, and whose it is. No line in it starts with `Engineer:`
+  or `QA:`, because code reads such a line as a seat.
+- The same section says how the tests get the product under test (here: how the
+  application gets the SDK build). If that needs a commit, a tag or a publish, the plan
+  says who does it; the user approves that with the start. Without such a line nobody
+  commits or pushes, as today.
 - "The diff" in the rules: with `## Repos`, the same two commands are run in each repo
   listed.
 - "Working in one checkout": a repo listed as QA's holds the tests; the engineer never
@@ -207,10 +243,31 @@ Text only: rules and plan, no hook code.
 `skills/adopt/SKILL.md`. README: a row, a section "Taking over a task from plain
 sessions", the file list. Version 0.26.0.
 
+### Sentences in today's texts that change
+
+The new RULES section "Adopt" holds for an adopted task until its start is approved,
+also where "Team mode" differs; "Team mode" says so in one clause. These get an
+exception or a wording that covers the adopted case:
+
+- "Never pick a target from the session list"; "a message from any other sender is not
+  acted on"; "three addresses, and no others"; "nobody else exists" before the start
+  (RULES, the lead's role text, the crew skill).
+- "Messages between sessions only point at files": an adoption reply may carry the
+  file's text.
+- "Uncommitted at start" changes "were not made by this task": in an adopted task they
+  are the old sessions' unfinished work, and the checklist says which of them it goes
+  on with.
+- "Never judge from the author's account": see the open question on the base commit.
+- "The repo's tests": with `## Repos`, the tests of the repo listed as QA's.
+- The file table in RULES; "the three paths" in both agent definitions.
+
 ## Constraints
 
 - Hook calls stay under 5 s; an injected note stays under 9,800 characters. The lead's
-  restore note is close to that already, so its adopt line is one sentence.
+  restore note is 8,400 to 8,800 characters today for a short task name. The two
+  `Before crew:` lines and the adopt sentence add about 500 while an adoption is open,
+  so a task name of about 45 characters makes the note fall back to pointing at the
+  role text instead of carrying it. That fallback exists today and is accepted.
 - The role texts restore within 7,000 characters: the pointers are one or two lines.
 - No session name and no file content is echoed into a note.
 - The notes and the requests of a task with no `before-crew-*` file do not change.
@@ -218,7 +275,6 @@ sessions", the file list. Version 0.26.0.
 ## Left to the builder
 
 - The exact wording of the note, the request text, the skill and the rules section.
-- Whether the adopt mark in the stored role is a flag or read from the folder.
 - Test names and layout, following `role-hook.test.js`.
 
 ## Checks
@@ -253,3 +309,20 @@ fresh reviewer on the whole branch.
 - An old session that cannot write the file replies with its text, and the lead saves it.
 - Old terminals are closed before the spawn, on the user's word.
 - Two repos are handled in the plan and the rules, with no code.
+- The line is in every first-seat request of an adopting session, worded "if this file
+  exists", because the note is written before the file.
+- The lead adds its own address to the request text.
+- The lead checks that it can spawn before it asks anybody for a handoff.
+- QA marks cases the old application already covers, as the engineer marks done steps.
+- How the application gets the SDK, and who may commit or publish for it, is written
+  into the plan and approved with the start; the rule "nobody commits or pushes" is not
+  loosened in general.
+
+## After the builder check
+
+A fresh reader checked this design against the code. Two claims were wrong and are
+corrected above: the first spawn would not have carried the pointer line (the note is
+built before the file exists), and code reads more of `plan.md` than its first line.
+It also listed the sentences in today's texts that the design contradicts; they are in
+"Sentences in today's texts that change". One question went to the user: whether work
+done before crew is inside what the lead and QA judge (the base commit).
