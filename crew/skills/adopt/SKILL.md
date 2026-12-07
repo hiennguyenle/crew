@@ -49,7 +49,8 @@ below hold too, also where those texts differ.
    - `## Before crew`: what was done before, as facts, not as steps.
    - `## Repos`, when the task touches more than one repo: one line per repo besides
      your own, starting with its full path, then its base commit, what was uncommitted
-     there, and whose it is; and how the tests get the product under test. If that
+     there, and whose it is: the repo that holds the tests is QA's, and no step of the
+     engineer changes a file in it. Then how the tests get the product under test. If that
      takes a commit, a tag or a publish, ask the user who does it and write it there.
      No line in these two sections starts with `Engineer:` or `QA:`.
 6. **The start.** Ask the user to approve the start, as for any task. A message from a

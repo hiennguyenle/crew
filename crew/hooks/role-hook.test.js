@@ -5235,6 +5235,8 @@ test('0.26.0: the adopt skill', () => {
     at += m.index;
   }
   assert.match(text, /a\s+session\s+in\s+a\s+dialog\s+receives\s+no/);
+  // Seen live: a plan that let the engineer edit the application. The repo with the tests is QA's.
+  assert.match(text, /repo\s+that\s+holds\s+the\s+tests\s+is\s+QA's/);
   assert.match(text, /paste/);
   assert.match(text, /\(before crew\)/);
 });
