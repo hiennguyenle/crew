@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3192,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4411,7 +4411,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.match(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4943,7 +4943,7 @@ test('0.25.0: the README says how to lay off and rehire', () => {
   assert.match(readme, /^## Laying off and rehiring$/m);
   assert.match(readme, /\(#laying-off-and-rehiring\)/);
   for (const part of ['skills/layoff/SKILL.md', 'skills/rehire/SKILL.md', 'layoffs.md', 'handoff-<role>.md']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- 0.25.0, after the final review ---
@@ -5268,7 +5268,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Taking over a task from plain sessions$/m);
   assert.match(readme, /\(#taking-over-a-task-from-plain-sessions\)/);
   for (const part of ['skills/adopt/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5512,4 +5512,119 @@ test('0.28.0: only the exact agent type is the PM, and its question dialog is le
   assert.match(ctx(mprompt(mid(), '/crew:pm pm-a', { agent_type: 'other:pm' })).additionalContext, /^CREW PM: this session is not the PM/);
   assert.match(readPlugin('skills', 'pm', 'SKILL.md'), /a seat that is laid off or gone/);
   assert.doesNotMatch(readPlugin('skills', 'pm', 'SKILL.md'), /gone or not\s+spawned/);
+});
+
+// 0.28.1: /crew:continue and a lead that is running.
+const cont = () => require('./continue.js');
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
+// Claude Code's own record of a running session: <config>/sessions/<pid>.json.
+const runs = (id, pid = process.pid) => {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ pid, sessionId: id, kind: 'interactive' }));
+};
+// A repo with one unfinished task, led by another session; returns what a test needs.
+const led = (name) => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-live-')));
+  git(repo, 'init', '-q');
+  const dir = put(path.join(repo, '.crew', name), { 'plan.md': APPROVED });
+  const other = mid();
+  fs.writeFileSync(statePath(other, tenv), JSON.stringify({ role: 'lead', task: name, cwd: repo, dir, mode: 'team' }));
+  const type = (id, text) => ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: repo, prompt: text }, tenv));
+  return { repo, dir, other, type };
+};
+
+test('0.28.1: a bare continue does not take the task of a lead that is running', () => {
+  const a = led('solo-a');
+  runs(a.other);
+  const me = mid();
+  const note = a.type(me, '/crew:continue').additionalContext;
+  assert.match(note, new RegExp(`^CREW CONTINUE: the one unfinished task of this repo, solo-a, is led by another session, ${a.other} \\(running now\\)\\. Nothing was stored\\.`));
+  assert.match(note, /Take no role, spawn nobody and create nothing\./);
+  assert.ok(note.includes('/crew:continue solo-a'), 'how to move it here');
+  assert.ok(note.includes('/crew:adopt <task>'), 'the way for a task that ran without crew');
+  assert.equal(fs.existsSync(statePath(me, tenv)), false, 'no role record');
+
+  // The same for a team file that still lists a teammate, with no running session known.
+  const b = led('solo-b');
+  mteam(b.other, ['team-lead', 'qa-quinn']);
+  const me2 = mid();
+  assert.match(b.type(me2, '/crew:continue').additionalContext, new RegExp(`led by another session, ${b.other} \\(its team lists qa-quinn\\)\\. Nothing was stored\\.`));
+  assert.equal(fs.existsSync(statePath(me2, tenv)), false);
+
+  // A lead that has ended and left no team: taken as before, with the question.
+  const c = led('solo-c');
+  runs(c.other, deadPid());
+  mteam(c.other, ['team-lead']);
+  const me3 = mid();
+  const taken = c.type(me3, '/crew:continue').additionalContext;
+  assert.ok(taken.includes('CREW CONTINUE for task solo-c'));
+  assert.ok(taken.includes('ASK FIRST: another session holds the lead role'));
+  assert.equal(JSON.parse(fs.readFileSync(statePath(me3, tenv), 'utf8')).task, 'solo-c');
+});
+
+test('0.28.1: a named continue is refused while that lead runs, and taken with a way back once it does not', () => {
+  const a = led('named-a');
+  runs(a.other);
+  mteam(a.other, ['team-lead', 'engineer-alex']);
+  const me = mid();
+  const note = a.type(me, '/crew:continue named-a').additionalContext;
+  assert.match(note, new RegExp(`^CREW CONTINUE: task named-a is led by another session that is running now, ${a.other}\\. .*Nothing was stored\\.`));
+  assert.ok(!note.includes('ASK FIRST'), 'nothing to ask: the answer is known');
+  assert.equal(fs.existsSync(statePath(me, tenv)), false);
+
+  // That terminal is closed (its team file may still list a teammate): the named command takes the task.
+  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
+  const taken = a.type(me, '/crew:continue named-a').additionalContext;
+  assert.equal(JSON.parse(fs.readFileSync(statePath(me, tenv), 'utf8')).task, 'named-a');
+  assert.ok(taken.includes(`On a no: run  node ${plugin('hooks', 'continue.js')} leave ${me}  once`), 'the way back is in the question line');
+  assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /On a no, run the command that line gives/);
+});
+
+test('0.28.1: leave gives the role back only where nothing was taken over', () => {
+  const a = led('leave-a');
+  const me = mid();
+  a.type(me, '/crew:continue leave-a');
+  mteam(me, ['team-lead']);
+  // A session with a teammate keeps its role.
+  mteam(me, ['team-lead', 'qa-quinn']);
+  assert.match(cont().leave(me, tenv).refuse, /qa-quinn is on this session's team/);
+  mteam(me, ['team-lead']);
+  // So do: no record, a three-terminal role, a name that is no session id.
+  assert.match(cont().leave(mid(), tenv).refuse, /does not hold the lead role/);
+  const eng = mid();
+  fs.writeFileSync(statePath(eng, tenv), JSON.stringify({ role: 'engineer', task: 'leave-a', cwd: a.repo, dir: a.dir }));
+  assert.match(cont().leave(eng, tenv).refuse, /does not hold the lead role/);
+  assert.match(cont().leave('../x', tenv).refuse, /does not hold the lead role/);
+  assert.equal(fs.existsSync(statePath(me, tenv)), true);
+  // From the command line, as the note gives it.
+  const out = spawnSync(process.execPath, [plugin('hooks', 'continue.js'), 'leave', me], { env: { ...process.env, ...tenv }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^This session no longer holds task leave-a\./);
+  assert.equal(fs.existsSync(statePath(me, tenv)), false);
+  assert.equal(fs.existsSync(statePath(a.other, tenv)), true, 'the other lead is untouched');
+  // The only lead left cannot leave.
+  assert.match(cont().leave(a.other, tenv).refuse, /no other session leads this task/);
+  const bad = spawnSync(process.execPath, [plugin('hooks', 'continue.js'), 'leave', a.other], { env: { ...process.env, ...tenv }, encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /^Nothing was changed: /);
+});
+
+test('0.28.1: a name that is not stored points at adopt, and unreadable session files count as not running', () => {
+  const a = led('adopt-a');
+  const me = mid();
+  assert.match(a.type(me, '/crew:continue from-before-crew').additionalContext, /one that ran without crew is taken over with \/crew:adopt <task>/);
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '1.json'), 'not json');
+  fs.writeFileSync(path.join(dir, '2.json'), JSON.stringify({ pid: 0, sessionId: a.other }));
+  fs.writeFileSync(path.join(dir, '3.json'), JSON.stringify({ pid: 'x', sessionId: a.other }));
+  fs.writeFileSync(path.join(dir, `${process.pid}.key`), JSON.stringify({ pid: process.pid, sessionId: a.other }));
+  assert.equal(cont().running(a.other, tenv), false);
+  runs(a.other);
+  assert.equal(cont().running(a.other, tenv), true);
+  assert.equal(cont().running(me, tenv), false);
+  fs.rmSync(dir, { recursive: true });
+  assert.equal(cont().running(a.other, tenv), false);
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.1');
 });
