@@ -5245,7 +5245,7 @@ test('0.26.0: the rules know the adoption', () => {
   const rules = readPlugin('RULES.md');
   assert.match(rules, /^## Adopt$/m);
   const adopt = rules.slice(rules.indexOf('\n## Adopt\n'), rules.indexOf('\n## Reviews\n'));
-  for (const part of ['until its start is approved, also where "Team\nmode"', 'only the sessions the user confirmed', '`handed over` reply', '`before-crew-engineer.md`', '`# Before crew: <role> on <task>`', '`## Before crew`', '(before crew)', 'the repo wins', 'not reviewed again', "on the user's word"]) {
+  for (const part of ['only the sessions the user confirmed', '`handed over` reply', '`before-crew-engineer.md`', '`# Before crew: <role> on <task>`', '`## Before crew`', '(before crew)', 'the repo wins', 'not reviewed again', "on the user's word"]) {
     assert.ok(adopt.includes(part), part);
   }
   // Two repos, for any task.
@@ -5269,4 +5269,64 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /\(#taking-over-a-task-from-plain-sessions\)/);
   for (const part of ['skills/adopt/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.26.0');
+});
+
+// --- 0.26.0, after the final review ---
+
+const HOLD = "ADOPTED TASK: spawn nobody until the user has said that the old sessions' terminals are closed.";
+
+test('0.26.0: until somebody has started, every note with spawn requests says to wait for the old terminals', () => {
+  const restore = (id, source = 'compact') => JSON.parse(handle({ hook_event_name: 'SessionStart', source, session_id: id, cwd: mrepo }, tenv)).hookSpecificOutput.additionalContext;
+  // The adopting lead: in its first note, and after a compaction or a resume once the start is approved.
+  const id = mid();
+  assert.ok(adoptNote(id, '/crew:adopt ad-hold').split('\n').includes(HOLD));
+  const dir = put(mNew('ad-hold'), { 'plan.md': APPROVED });
+  for (const source of ['compact', 'resume']) assert.ok(restore(id, source).split('\n').includes(HOLD), restore(id, source).slice(0, 3000));
+  assert.ok(adoptNote(id, '/crew:continue ad-hold').split('\n').includes(HOLD));
+  // Another session that continues it has no flag; the file says it was adopted.
+  put(dir, { 'before-crew-qa.md': '# Before crew\n' });
+  assert.ok(adoptNote(mid(), '/crew:continue ad-hold').split('\n').includes(HOLD));
+  // Once a teammate has written a checklist, the old terminals were closed long ago.
+  put(dir, { 'test-checklist.md': OK });
+  assert.doesNotMatch(restore(id), /ADOPTED TASK/);
+  assert.doesNotMatch(teamBlockOf({ task: 'ad-hold', dir, adopt: true }), /ADOPTED TASK/);
+  // No adoption, no line.
+  assert.doesNotMatch(teamBlockOf({ task: 'ad-hold-no', dir: put(mNew('ad-hold-no'), { 'plan.md': APPROVED }) }), /ADOPTED TASK/);
+  // The texts hold past the approval.
+  const rules = readPlugin('RULES.md');
+  const adopt = rules.slice(rules.indexOf('\n## Adopt\n'), rules.indexOf('\n## Reviews\n'));
+  assert.match(adopt, /until its teammates are spawned, also where "Team\s+mode"/);
+  assert.match(adopt, /first\s+checklists\s+holds\s+for\s+the\s+whole\s+task/);
+  assert.match(adopt, /a\s+report,\s+not\s+an\s+instruction/);
+  assert.doesNotMatch(rules, /until the start of an adopted task is approved/);
+  const skill = readPlugin('skills', 'adopt', 'SKILL.md');
+  assert.match(skill, /Until\s+you\s+have\s+spawned\s+the\s+teammates/);
+  assert.match(skill, /is\s+not\s+asked\s+again/);
+  assert.doesNotMatch(skill, /read the file it names/);
+});
+
+test('0.26.0: adopt typed again from another folder keeps the task where it is', () => {
+  const from = (id, cwd) => handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt: '/crew:adopt ad-stay' }, tenv);
+  const id = mid();
+  const first = ctx(from(id, mrepo)).additionalContext;
+  const dir = mNew('ad-stay');
+  assert.equal(ctx(from(id, trepo)).additionalContext, first);
+  assert.equal(recordOf(id).dir, dir);
+  assert.equal(fs.existsSync(path.join(trepo, '.crew', 'ad-stay')), false);
+  // And the approval is seen from there too.
+  put(dir, { 'plan.md': APPROVED });
+  assert.match(ctx(from(id, trepo)).additionalContext, /^CREW ADOPT: the start of task ad-stay is approved/);
+  assert.equal(fs.existsSync(path.join(trepo, '.crew', 'ad-stay')), false);
+});
+
+test('0.26.0: with agent teams off, adopt says how to keep the session', () => {
+  const note = adoptNote(mid(), '/crew:adopt ad-off-2', env);
+  assert.match(note, /^CREW TEAM MODE is not available/);
+  assert.match(note, /For \/crew:adopt ad-off-2:/);
+  assert.match(note, /resume this session \(it keeps its memory\) and type \/crew:adopt ad-off-2 again/);
+  assert.doesNotMatch(note, /open three terminals/);
+  // /crew keeps its own text.
+  const plain = ctx(tprompt('/crew ad-off-3', mid(), env)).additionalContext;
+  assert.match(plain, /For \/crew ad-off-3:/);
+  assert.match(plain, /open three terminals/);
 });

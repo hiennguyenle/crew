@@ -358,7 +358,19 @@ function spawnRequest({ task, dir, adopt = false }, name, handoff = null) {
   );
 }
 
-function teamBlock({ task, dir, adopt = false }) {
+// An adopted task that nobody has started under crew: the old sessions may still be open in the checkout.
+// The approval does not end that, and a compaction takes the skill's steps away, so every note that carries
+// the spawn requests carries the hold.
+const adoptOpen = (dir, adopt) =>
+  (adopt === true || TEAMMATES.some((role) => isFile(path.join(dir, `before-crew-${role}.md`)))) &&
+  !isFile(path.join(dir, 'impl-checklist.md')) &&
+  !isFile(path.join(dir, 'test-checklist.md'));
+
+function teamBlock(seat) {
+  return teamRequests(seat) + (adoptOpen(seat.dir, seat.adopt) ? "\nADOPTED TASK: spawn nobody until the user has said that the old sessions' terminals are closed." : '');
+}
+
+function teamRequests({ task, dir, adopt = false }) {
   const request = (role) => spawnRequest({ task, dir, adopt }, TEAM_NAME[role]);
   return (
     `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
@@ -407,7 +419,19 @@ const plannerNote = (task) =>
   `"Plan changes" in the rules) and notify the engineer, who does it. Reading code, history and the task ` +
   `files to plan or review is yours.`;
 
-const teamsOff = (task) =>
+// An adoption keeps the session's memory, so its way on is a resume, never a new session.
+const teamsOff = (task, adopt = false) =>
+  adopt
+    ? `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
+      `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
+      `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the way on. ` +
+      `For /crew:adopt ${task}: type /crew:doctor, which checks this machine and adds the settings after the user ` +
+      `confirms (by hand: "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } and "teammateMode": "auto" in ` +
+      `~/.claude/settings.json). Then close this session, start Claude Code again, inside tmux for a pane per role, ` +
+      `resume this session (it keeps its memory) and type /crew:adopt ${task} again. No new session and no /clear: ` +
+      `the memory of this session is what an adoption keeps.`
+    : teamsOffPlain(task);
+const teamsOffPlain = (task) =>
   `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
   `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
   `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the two ` +
@@ -481,7 +505,7 @@ function onPrompt(input, env) {
     );
   }
   // Before anything is stored or created: without agent teams there is no team mode.
-  if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task));
+  if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task, cmd.adopt));
   const file = statePath(input.session_id, env);
   if (!file) return '';
   if (held && (held.role !== cmd.role || held.task !== cmd.task || held.mode !== cmd.mode)) {
@@ -501,7 +525,9 @@ function onPrompt(input, env) {
   const cwd = safeCwd(input.cwd);
   const repo = repoRoot(cwd || process.cwd());
   // An adoption ends with the approval. Before anything is stored or created.
-  if (cmd.adopt && approvedIn(taskDir(repo, cmd.task, env, repo))) {
+  // Typed again by the lead that holds the task, it stays where it is, wherever the session stands now.
+  const kept = cmd.adopt && held && held.task === cmd.task && held.mode === 'team' && fs.existsSync(held.dir) ? held.dir : null;
+  if (cmd.adopt && approvedIn(kept || taskDir(repo, cmd.task, env, repo))) {
     return output(
       'UserPromptSubmit',
       `CREW ADOPT: the start of task ${cmd.task} is approved, so there is nothing to adopt. Change nothing. ` +
@@ -509,7 +535,7 @@ function onPrompt(input, env) {
     );
   }
   // A continued task is an existing folder: /crew:continue never creates one.
-  const made = resumed ? { dir: resumed.dir } : makeTaskDir(repo, cmd.task, env);
+  const made = resumed ? { dir: resumed.dir } : kept ? { dir: kept } : makeTaskDir(repo, cmd.task, env);
   const { dir } = made;
   const crew = path.join(repo, '.crew');
   let asked = Boolean(held && held.dir === dir && held.ask);
@@ -610,7 +636,7 @@ function adoptBlock({ task, dir }) {
   return [
     `CREW ADOPT. Task ${task} is taken over from sessions that worked on it without crew.`,
     `You lead it from now on, as the lead of a team. The guidance for a team lead is in ${pluginFile('skills', 'crew', 'SKILL.md')}: read it after the rules; it holds for you. ` +
-      `Until the start is approved the steps of the adopt skill hold too, also where the rules' "Team mode" differs.`,
+      `Until the teammates are spawned the steps of the adopt skill hold too, also where the rules' "Team mode" differs.`,
     `One request per old session: "engineer" for the one that built the product, "qa" for the one that tested or used it. Send it as a plain message ` +
       `(it is no crew notice), unchanged, with your own session name and short id from the session list after "Reply to: ". ` +
       `If no reply comes, give the user the same text to paste into that terminal.`,

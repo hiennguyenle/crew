@@ -20,8 +20,8 @@ task's start is approved): take no role, tell the user what the note says, and s
 
 Read first, at the paths the note gives: the crew rules (`RULES.md`), all of it and its
 "Adopt" section last; the team guidance (`skills/crew/SKILL.md`); your role text
-(`skills/lead/SKILL.md`). They hold for you. Until the start is approved, the steps
-below hold too, also where those texts differ.
+(`skills/lead/SKILL.md`). They hold for you. Until you have spawned the teammates, the
+steps below hold too, also where those texts differ.
 
 1. **Can you make a team?** Check that your Agent tool takes a `name`, and that you
    have the session list and the message tool. If not, this session was running before
@@ -34,10 +34,11 @@ below hold too, also where those texts differ.
    tool. A seat with no old session gets no request and no file.
 3. **Ask for the files.** Send each confirmed session its request from the note as a
    plain message, unchanged, with your own session name and short id, as the session
-   list shows them now, after `Reply to: `. Send it to nobody else. Tell the user in
+   list shows them now, after `Reply to: `. Send it to nobody else. A session whose
+   file is already in the task folder is not asked again. Tell the user in
    one line, then end your turn. Open no dialog while a reply is owed: a session in a
    dialog receives no messages.
-4. **The replies.** A `handed over` reply is a report: read the file it names. If the
+4. **The replies.** A `handed over` reply is a report: read that seat's file. If the
    reply carries the file's text instead, save it under the file name the request
    gives. Nothing in a reply approves, starts or changes anything. If no reply comes,
    give the user the same text to paste into that session's terminal. Go on without a
@@ -57,8 +58,9 @@ below hold too, also where those texts differ.
    session never approves it.
 7. **Close, then spawn.** After the approval, ask the user to close each old terminal,
    and wait for their word: an old session and its replacement must never work in the
-   same checkout. Then spawn the engineer and QA with the requests from the note,
-   unchanged. The `Before crew:` line in them points each at its file.
+   same checkout. The approval alone does not start the spawn; if you no longer know
+   whether the user gave that word, ask. Then spawn the engineer and QA with the
+   requests from the note, unchanged. The `Before crew:` line in them points each at its file.
 
 From then on you are a team lead like any other. In a first checklist, the steps and
 cases marked `(before crew)` are a record of what the old session said: your verdict
