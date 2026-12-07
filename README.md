@@ -198,6 +198,11 @@ Then **start Claude Code again**. A session that was already running sees the ne
 setting but still cannot make a team. Installing tmux and starting `claude` inside it
 stay with you; the doctor tells you when they are missing.
 - The engineer and QA run on Opus, from the plugin's agent definitions.
+- They get the file tools, the shell and the message tool only: no other skills, MCP
+  tools, web or subagents. Every other tool would add its listing to each of their
+  calls (in a test, a teammate that had read nothing yet carried about 67K tokens
+  with all tools and about 16K with these).
+  What a teammate cannot do with them, it tells the lead.
 
 **What differs from three terminals**
 
@@ -640,7 +645,9 @@ own task and no other.
 3. When all reports are in, the lead checks them against the task files, writes
    the summary and gives it to you: where the task is in the flow, each role's
    progress, and what is needed from you.
-4. The engineer and QA get the summary too, so everyone has the same picture.
+4. With three terminals the engineer and QA get the summary too, so everyone has the
+   same picture. On a team only you get it: waking each teammate for it costs tokens
+   and changes nothing.
 
 What to know:
 

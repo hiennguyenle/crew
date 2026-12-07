@@ -414,3 +414,15 @@ Written into `workflow/RULES.md` and the role texts in 0.2.0; test "the three de
 - Left open after the review: `/crew <task>` typed again from another folder still moves the task; a session that already holds a role is told to `/clear`; a link in place of the file in a cloned folder; no size fallback for the adopt note with a very long path; six gaps in the tests; the lead's role text still has the old sentences without the exception.
 - Lesson: a rule that is scoped "until X" must be checked against the step that comes right after X. The scope was written for the plan and silently covered the spawn.
 
+## 2026-12-07, 0.27.0: what a teammate carries on every call (user request: review the token use)
+
+- Measured first, from the transcripts of a finished real task (Opus, older flow) and a scratch run (Sonnet): almost all tokens are context read again on each call. A teammate started at about 81K tokens before any work: about 32K Claude Code's own base, about 35K listings of the user's plugins, MCP servers, skills and agents, about 13K crew's rules and role text.
+- Tested before the change, with two scratch Sonnet teammates that read nothing: all tools 67K tokens, `tools: Read, Write, Edit, Bash, Grep, Glob, SendMessage` 16K, and the limited one sent its message without a tool-search call.
+- Changed, each chosen by the user:
+  - The agent files limit the engineer and QA to those tools. They lose other skills, MCP tools, the web and subagents; the rules say so and say "Other installed skills" holds for the lead only. Team mode only: three-terminal sessions take the role from skills.
+  - On a team a standup sends no `standup summary` notice: it woke each teammate and then the lead again.
+  - A teammate ends every turn with one line: Claude Code sends that text to the lead at each idle wake-up.
+- Kept by the user's choice: both teammates on Opus.
+- Left: the rules are one file of 43.6K characters, of which a three-seat team does not use about 45% (Joining, Standup, Pause, Layoff, Adopt, More than one engineer or QA). Splitting it saves about 3% of a run and touches many tests.
+- Lesson: measure where the tokens go before cutting text. Crew's own text was a sixth of a teammate's context; the tool listings it never asked for were the larger part.
+

@@ -581,7 +581,13 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   the step that is its own. The lead sends no plan notice after it.
 - **A teammate's turn ending is not a notice.** Claude Code wakes the lead each
   time a teammate goes idle. That text hands nothing out and approves nothing. The
-  lead re-reads the task folder; if no step is its own, it does nothing.
+  lead re-reads the task folder; if no step is its own, it does nothing. A teammate
+  ends every turn with one line, what it did and what it waits for: Claude Code sends
+  that text to the lead, and the details are in the task files.
+- **A teammate's tools.** The engineer and QA have the file tools, the shell and the
+  message tool: no other skill, no MCP tool, no web and no subagent. Every other tool
+  would add its listing to each of their calls. "Other installed skills" holds for the lead only. What a teammate
+  cannot do with its tools, it tells `team-lead`.
 - **A role that cannot be reached.** The engineer and QA tell `team-lead` and stop
   there. The lead looks at the team. A role that is missing is spawned again
   with the same request, unless it is laid off (Layoff). A role that is listed but dead (its pane was closed) or
@@ -614,7 +620,9 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
 - **Plan changes.** As in "Plan changes": the notice goes to `engineer-alex`, and to
   `qa-quinn` when it is needed.
 - **Standup.** As in "Standup", by team names. "Not joined" reads "not spawned", and
-  no line in `sessions.md` is checked or rewritten.
+  no line in `sessions.md` is checked or rewritten. The standup ends with the report
+  for the user: no `standup summary` notice is sent, because it would wake each
+  teammate, and then the lead again, for a text nobody acts on.
 - **Commands.** `/crew:standup` and `/crew:cleanup` are typed in the
   lead's pane only. A teammate's pane takes no crew command.
 - **"Tell the user"** in another section reads, for the engineer and QA, "tell

@@ -47,4 +47,5 @@ the user and stop.
 On a team (the note says "as the lead of a team"): skip step 2, there is no
 `sessions.md`. In step 4 send each notice to the name the note gives, such as
 `engineer-alex` or `qa-quinn`, unchanged. A role the note calls not spawned gets nothing: in step 5 say it is
-not spawned, and that you spawn it once the start is approved.
+not spawned, and that you spawn it once the start is approved. In step 7 send no `standup summary`
+notice: on a team the report for the user ends the standup.
