@@ -1,6 +1,6 @@
 # `/crew:adopt`: taking over a task from sessions that worked without crew
 
-Status: waiting for the user's approval.
+Status: approved by the user on 2026-12-07.
 
 ## Intent
 
@@ -51,6 +51,8 @@ SDK and the application are two git repos.
   goes to the engineer as a failed run; remarks on the API go to the lead as questions.
 - The SDK and the application are two repos.
 - A command is built, because this will be done often.
+- The base commit of an adopted task is the commit at adoption. Work done before crew
+  is on record and is not reviewed again; QA still tests the whole product.
 - Approach A below.
 
 ## What exists today (0.25.0)
@@ -257,7 +259,9 @@ exception or a wording that covers the adopted case:
 - "Uncommitted at start" changes "were not made by this task": in an adopted task they
   are the old sessions' unfinished work, and the checklist says which of them it goes
   on with.
-- "Never judge from the author's account": see the open question on the base commit.
+- "Never judge from the author's account": steps marked `(before crew)` are a record of
+  what the old session said, not something the lead approves. The lead's verdict covers
+  the open steps. QA's run covers the whole product.
 - "The repo's tests": with `## Repos`, the tests of the repo listed as QA's.
 - The file table in RULES; "the three paths" in both agent definitions.
 
@@ -325,4 +329,5 @@ corrected above: the first spawn would not have carried the pointer line (the no
 built before the file exists), and code reads more of `plan.md` than its first line.
 It also listed the sentences in today's texts that the design contradicts; they are in
 "Sentences in today's texts that change". One question went to the user: whether work
-done before crew is inside what the lead and QA judge (the base commit).
+done before crew is inside what the lead and QA judge. Their answer: no, the base is the
+commit at adoption.
