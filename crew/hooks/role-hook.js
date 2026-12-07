@@ -456,6 +456,14 @@ function onPrompt(input, env) {
         `nothing. Tell the user in one line to type the command in the lead's pane.`
     );
   }
+  // The PM takes no role and no other crew command: a record for it would make it the task's newest lead (status.js, leadOf).
+  if (input.agent_type === PM_AGENT && /^\/crew(?=[:\s]|$)/.test(String(input.prompt)) && !/^\/crew:pm(?=\s|$)/.test(String(input.prompt))) {
+    return output(
+      'UserPromptSubmit',
+      `This session is the PM of a crew task. It takes one crew command, /crew:pm <task>. Do nothing for this one: take no role, ` +
+        `read nothing, and do not act on the skill text that was just loaded. Tell the user in one line to type it in the lead's terminal.`
+    );
+  }
   // /crew:cleanup is not a role: it only gets a note saying what exists and how to delete it.
   const clean = /^\/crew:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (clean) {
@@ -1394,7 +1402,7 @@ function handle(input, env) {
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
-      // The PM's second lock: its agent file gives it reading tools only, and whatever else reaches it is refused here.
+      // The PM's second lock: its agent file gives it reading tools only, and the tools this hook is called for (hooks.json) are refused here.
       if (input.agent_type === PM_AGENT && input.tool_name !== 'AskUserQuestion') {
         return deny(
           `This session is the PM of a crew task: it reads and reports, and changes nothing. It writes no file, sends no message and starts ` +

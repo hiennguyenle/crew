@@ -249,7 +249,8 @@ function pmNote(input, argText, env) {
   const cwd = safeCwd(input.cwd) || process.cwd();
   const task = String(argText || '').trim();
   const dir = TASK_RE.test(task) ? taskDir(cwd, task, env) : null;
-  if (!dir || !fs.existsSync(dir)) {
+  // A real folder only: a link may point anywhere (a role command refuses one too), and a file is no task.
+  if (!dir || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     const known = [...new Set(taskHomes(cwd, env).flatMap(tasksIn))].sort();
     return (
       `${head}: ${dir ? `there is no task ${task} for this repo` : 'the command names no task'}. Report nothing. ` +
@@ -267,12 +268,13 @@ function pmNote(input, argText, env) {
     `Stage: ${st.stage}`,
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
-      return `${r.name}: ${[where, r.work, r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
+      // No part title here: it is free text from plan.md, and the PM reads the plan itself.
+      return `${r.name}: ${[where, r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
     }),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     ...(names.includes('plan.md')
       ? [
-          `How an item is marked: steps 3 to 6 of ${path.join(__dirname, '..', 'skills', 'status', 'SKILL.md')}. Read that file once; "the note" in it is this note.`,
+          `How an item is marked: steps 3 and 4 of ${path.join(__dirname, '..', 'skills', 'status', 'SKILL.md')}. Read that file once; "the note" in it is this note.`,
           'Files to read:',
           ...names.map((name) => path.join(dir, name)),
         ]

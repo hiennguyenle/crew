@@ -105,8 +105,10 @@ a row, a short section and the start line. Version 0.28.0.
 
 ## Constraints
 
-- The hook's note stays under 9,800 characters; with many seats it lists the files and
-  drops the per-seat lines last.
+- The hook's note carries nothing a task file says in free text (no part title): every
+  line but the file paths is from a fixed vocabulary, as in the status note. It has no
+  size fallback, as the status note has none (first written with one; the final review
+  showed that the unbounded line was the part title, which is now left out).
 - A plan is free text. Where the files do not let the PM tell which steps belong to an
   item, the state is `unclear`, never `done` (the rule `/crew:status` has).
 

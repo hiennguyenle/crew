@@ -26,8 +26,8 @@ and stop.
      note's words.
    - `Blocking`: only what the files and the note show. A review that is owed, a
      question without an answer (its file, and what it says it blocks), a failed or
-     blocked run, a seat that waits for another, a seat that is laid off, gone or not
-     spawned. Write `none` when nothing holds the task up.
+     blocked run, a seat that waits for another, a seat that is laid off or gone. Write
+     `none` when nothing holds the task up.
 4. Stop there. Write no file, send no message, start no step and approve nothing.
 
 The report has this form:
