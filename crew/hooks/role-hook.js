@@ -411,6 +411,39 @@ function movedNote({ task, to }) {
   );
 }
 
+// A lead session open in two processes (claude --resume while it still runs): the newer one is told, once, that the
+// older one holds the team, and how to bring the team over. deps.pid: this hook's claude process.
+function twinNote(input, env, deps = {}) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role !== 'lead' || state.mode !== 'team' || input.agent_id) return '';
+  const { sessionProcs } = require('./continue.js');
+  const own = deps.pid || process.ppid;
+  const procs = sessionProcs(input.session_id, env);
+  const me = procs.find((p) => Number(p.pid) === own);
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return e.code === 'EPERM';
+    }
+  };
+  const older = me && procs.find((p) => Number(p.pid) !== own && Number(p.startedAt) < Number(me.startedAt) && alive(Number(p.pid)));
+  if (!older) return '';
+  const mark = path.join(deps.tmp || os.tmpdir(), `crew-twin-${own}-${older.pid}`);
+  if (fs.existsSync(mark)) return '';
+  try {
+    fs.writeFileSync(mark, '');
+  } catch {}
+  return (
+    `TWIN: this session is open in two processes. The older one, pid ${older.pid}, holds the team: its engineer and QA take ` +
+    `orders only from it, so this process cannot reach them. Ask the user once, with the question tool, whether to bring the ` +
+    `team here: that stops the older process and its teammates, and an edit in hand there is cut off. On yes run once: ` +
+    `node "${path.join(__dirname, 'continue.js')}" takeover ${input.session_id} ${older.pid}  and spawn each teammate with ` +
+    `the requests it prints. On no: do nothing as the lead in this process, and tell the user to close one of the two terminals.`
+  );
+}
+
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
 // A team has no sessions.md, so its note leaves that file out.
 function folderNote(dir, sessionId, team) {
@@ -1496,7 +1529,7 @@ function onIdle(input, env) {
   return '';
 }
 
-function handle(input, env) {
+function handle(input, env, deps = {}) {
   try {
     // A copy or fork takes its role over first; it is then told what a resumed session is told.
     const carried = input.hook_event_name !== 'TeammateIdle' && carryRole(input, env);
@@ -1530,7 +1563,13 @@ function handle(input, env) {
       if (lead) return deny(movedNote(moved));
     }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
-    if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
+    if (input.hook_event_name === 'UserPromptSubmit') {
+      const reply = onPrompt(input, env);
+      const twin = twinNote(input, env, deps);
+      if (!twin) return reply;
+      const out = reply ? JSON.parse(reply).hookSpecificOutput : { hookEventName: 'UserPromptSubmit' };
+      return JSON.stringify({ hookSpecificOutput: { ...out, additionalContext: [twin, out.additionalContext].filter(Boolean).join('\n\n') } });
+    }
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
