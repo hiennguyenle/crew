@@ -66,6 +66,7 @@ function stage(dir) {
   // engineer's "## Change <n> done" and, unless the plan says "QA: not needed", QA's "Change <n>: pass".
   const open = [];
   const changes = [];
+  const off = laidOff(dir);
   for (const [, n] of (plan || '').matchAll(/^## Change (\d+)\b/gm)) {
     const has = (text, re) => text !== null && new RegExp(re, 'm').test(text);
     const section = (new RegExp(`^## Change ${n}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
@@ -75,7 +76,9 @@ function stage(dir) {
     // Any heading of the change but its "done" holds its steps: "## Change 20 (engineer-2: …), steps for review" too.
     const heading = `^## Change ${n}\\b(?! done\\b)`;
     // A section with no Engineer: line belongs to the engineer whose checklist took it up.
-    const engineer = ENGINEER_LINE.test(section) ? engineerOf(section) : engineers.find((name) => has(lists[name], heading)) || engineerOf(section);
+    // One laid off handed it over: the one still on the team that took it up comes first.
+    const takers = engineers.filter((name) => has(lists[name], heading));
+    const engineer = ENGINEER_LINE.test(section) ? engineerOf(section) : takers.find((name) => !off.includes(name)) || takers[0] || engineerOf(section);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
     // Done but not passed by QA can still come back to its engineer as a failed run.
     busy.add(engineer);
