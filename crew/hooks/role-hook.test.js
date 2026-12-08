@@ -6091,3 +6091,51 @@ test('0.30.0: a change\'s steps under a heading with text, and an engineer\'s ev
   const row = prog.board(prog.status(rdir('ch30b')), NOW).split('\n').find((l) => l.startsWith('engineer-3 '));
   assert.match(row, /change 22, 23: no steps yet/);
 });
+
+// A teammate's transcript, one record per line, in the shapes Claude Code 2.1.339 writes.
+const T0 = Date.parse('2026-12-08T06:40:00Z');
+const at = (min) => new Date(T0 + min * 60_000).toISOString();
+const rec = {
+  use: (min, id, name, input) => ({ type: 'assistant', timestamp: at(min), message: { content: [{ type: 'tool_use', id, name, input }] } }),
+  bg: (min, id, task) => ({ type: 'user', timestamp: at(min), toolUseResult: { backgroundTaskId: task }, message: { content: [{ type: 'tool_result', tool_use_id: id, content: `moved to the background (ID: ${task})` }] } }),
+  ended: (min, task) => ({ type: 'user', timestamp: at(min), message: { role: 'user', content: `<task-notification>\n<task-id>${task}</task-id>\n<status>completed</status>\n</task-notification>` } }),
+  say: (min, text) => ({ type: 'assistant', timestamp: at(min), message: { content: [{ type: 'text', text }] } }),
+};
+const transcriptFile = (records, pad = '') => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-act-')), 't.jsonl');
+  fs.writeFileSync(file, pad + records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return file;
+};
+const act = () => require('./activity.js');
+const NAMES = ['engineer-alex', 'engineer-3', 'qa-quinn', 'lead', 'user'];
+
+test('0.30.0: activity: a background job still running, its age and what it is', () => {
+  const start = [rec.use(0, 't1', 'Bash', { command: './gradlew test', description: 'C20 test run', run_in_background: true }), rec.bg(0, 't1', 'bX')];
+  assert.deepEqual(act().activity(transcriptFile(start), NAMES, T0 + 15 * 60_000).job, { what: 'C20 test run', since: T0 });
+  assert.equal(act().activity(transcriptFile([...start, rec.ended(9, 'bX')]), NAMES, T0 + 15 * 60_000).job, null);
+});
+
+test('0.30.0: activity: last tool call and the last sentence with whom it waits for', () => {
+  const a = act().activity(
+    transcriptFile([
+      rec.use(1, 't2', 'SendMessage', { to: 'team-lead', message: 'x' }),
+      rec.say(2, "I've added the notes. The commits still wait for the lead to review C20.3 and for engineer-3."),
+    ]),
+    NAMES,
+    T0
+  );
+  assert.equal(a.said, 'The commits still wait for the lead to review C20.3 and for engineer-3.');
+  assert.deepEqual(a.waits, ['lead', 'engineer-3']);
+  assert.deepEqual(a.last, { what: 'SendMessage → team-lead', at: T0 + 60_000 });
+  assert.deepEqual(act().activity(transcriptFile([rec.say(0, 'Waiting on team-lead and the user.')]), NAMES, T0).waits, ['lead', 'user']);
+});
+
+test('0.30.0: activity: a cut tail and long text', () => {
+  const long = 'x'.repeat(300);
+  // Over 256 KB of padding: the read starts mid-line, which is skipped.
+  const a = act().activity(transcriptFile([rec.use(0, 't3', 'Bash', { command: long })], `${'{"pad":"' + 'p'.repeat(300_000)}"}\n`), NAMES, T0);
+  assert.equal(a.last.what.length, 60);
+  assert.ok(a.last.what.startsWith('Bash: xxx') && a.last.what.endsWith('…'));
+  assert.equal(a.said, '');
+  assert.equal(act().activity('/nowhere/at/all.jsonl', NAMES, T0), null);
+});
