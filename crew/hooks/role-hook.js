@@ -321,6 +321,49 @@ function readState(sessionId, env) {
   return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...adopt, ...made } : { role, task, cwd, dir, ...made };
 }
 
+// A session that Claude Code made from another one (a fork, or the copy it makes when the user goes on under another
+// account) begins its transcript with a derived-from entry naming that session. Returns its id, or null.
+function derivedFrom(transcript) {
+  let head = '';
+  try {
+    const fd = fs.openSync(String(transcript), 'r');
+    try {
+      const buf = Buffer.alloc(65536);
+      head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+  for (const line of head.split('\n')) {
+    if (!line.includes('"derived-from"')) continue;
+    try {
+      const entry = JSON.parse(line);
+      const id = entry && entry.type === 'derived-from' && Array.isArray(entry.sessions) && entry.sessions[0] && entry.sessions[0].id;
+      return typeof id === 'string' && SESSION_RE.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+// The role of the session this one was copied or forked from moves here, when that session holds one and no longer
+// runs: one task keeps one lead, and the copy keeps the gates. A copy whose original still runs takes nothing.
+function carryRole(input, env) {
+  if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
+  const from = derivedFrom(input.transcript_path);
+  if (!from || from === input.session_id || !readState(from, env)) return null;
+  if (require('./continue.js').running(from, env)) return null;
+  try {
+    fs.renameSync(statePath(from, env), statePath(input.session_id, env));
+  } catch {
+    return null;
+  }
+  return readState(input.session_id, env);
+}
+
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
 // A team has no sessions.md, so its note leaves that file out.
 function folderNote(dir, sessionId, team) {
@@ -1408,6 +1451,16 @@ function onIdle(input, env) {
 
 function handle(input, env) {
   try {
+    // A copy or fork takes its role over first; it is then told what a resumed session is told.
+    if (input.hook_event_name !== 'TeammateIdle' && carryRole(input, env)) {
+      const note = onSessionStart({ ...input, source: 'resume' }, env);
+      if (input.hook_event_name === 'SessionStart') return note;
+      if (input.hook_event_name === 'UserPromptSubmit') {
+        const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
+        const both = [text(note), text(onPrompt(input, env))].filter(Boolean).join('\n\n');
+        return both ? output('UserPromptSubmit', both) : '';
+      }
+    }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);

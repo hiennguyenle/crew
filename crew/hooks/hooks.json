@@ -13,7 +13,7 @@
     ],
     "SessionStart": [
       {
-        "matcher": "resume|compact",
+        "matcher": "resume|compact|fork",
         "hooks": [
           {
             "type": "command",
