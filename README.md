@@ -219,6 +219,14 @@ stay with you; the doctor tells you when they are missing.
 **Coming back**
 
 - **After `/compact`:** the role and the team come back by themselves.
+- **After switching accounts, or with a forked session:** in a fresh terminal run
+  `claude --resume <task>-lead`. If the session belongs to the other account, Claude Code
+  asks; choose "Copy to <account> and continue". The copy is a new session, and it takes
+  the lead role (and the name `<task>-lead`) with its first prompt, as long as the session
+  it came from is not running anymore: close that terminal first. The old session then
+  holds no role, so the task never has two leads. The engineer and QA do not come along:
+  the lead spawns them again, and the cmux split opens with that spawn. A copy whose
+  original still runs takes nothing.
 - **After the lead's terminal was closed:** open a terminal in the repo, start
   `claude` and type `/crew:continue`. It lists the repo's tasks that QA has not passed
   and where each stands (start, checklists, implementation, QA verdict). With one
