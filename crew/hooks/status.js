@@ -127,8 +127,9 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
     let others = '';
     if (role === 'engineer') {
       const e = st.engineers.find((x) => x.name === name);
-      const change = st.changes.find((c) => c.engineer === name);
-      if (change) progress = `change ${change.n}: ${change.state}`;
+      const open = st.changes.filter((c) => c.engineer === name);
+      const change = open[0];
+      if (change) progress = `change ${open.map((c) => c.n).join(', ')}: ${change.state}`;
       else if (!e.owns) progress = '';
       else if (!e.list) progress = 'no steps yet';
       else if (e.list.done) progress = 'done';
