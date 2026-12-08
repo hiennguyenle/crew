@@ -73,7 +73,17 @@ function transcripts(projectDir, teamName) {
         const n = fs.readSync(fd, buf, 0, buf.length, 0);
         fs.closeSync(fd);
         const text = buf.toString('utf8', 0, n);
-        head = { name: (/"agentName":"([^"]+)"/.exec(text) || [])[1], team: (/"teamName":"([^"]+)"/.exec(text) || [])[1] };
+        // The team record names both; a compacted or forked file starts with another agent-name record first.
+        head = {};
+        for (const line of text.split('\n')) {
+          try {
+            const d = JSON.parse(line);
+            if (d && typeof d.teamName === 'string' && typeof d.agentName === 'string') {
+              head = { team: d.teamName, name: d.agentName };
+              break;
+            }
+          } catch {}
+        }
       } catch {
         continue;
       }
@@ -205,11 +215,12 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
       if (first && seenBy === 'approved') others = unfinished.join(', ');
     }
     const act = activities && activities.get(name);
-    const job = (act && act.job) || null;
+    // A teammate laid off, gone or closed may leave a job its transcript never ended: only a live one runs it.
+    const job = (act && ['working', 'idle', '?'].includes(state) && act.job) || null;
     const doing = !act ? '' : job ? job.what : state === 'working' ? (act.last && act.last.what) || '' : act.said;
     // Whom its own last words name, when it sits still; else the gates' guess, as before.
     const named = act && !job && state !== 'working' && act.waits.length ? act.waits.join(', ') : '';
-    const waits = state === 'working' || job ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : named || others;
+    const waits = state === 'working' ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : job ? '' : named || others;
     return { name, role, state, since, work, progress, waits, job, now: doing };
   });
   return { task: path.basename(dir), stage: word, rows, changes: st.changes };
