@@ -5714,3 +5714,104 @@ test('0.28.1: the note of a session that takes over a four-seat task stays under
   for (const name of ['engineer-alex', 'engineer-ben', 'engineer-cara', 'qa-quinn']) assert.ok(note.includes(`${name}: not on the team`), name);
   assert.ok(note.length < 9800, String(note.length));
 });
+
+// --- 0.28.2: a session Claude Code copied (to another account) or forked takes the role of the one it came from ---
+
+// A transcript as Claude Code 2.1.339 writes it for a fork: a derived-from entry near the top names the session it came from.
+const transcriptFrom = (from, via = 'fork') => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'x.jsonl');
+  fs.writeFileSync(
+    file,
+    [
+      { type: 'mode', mode: 'normal' },
+      { type: 'session-owner', accountUuid: 'a' },
+      { type: 'derived-from', v: 1, sessions: [{ type: 'claude_code_session', id: from, via }] },
+      { type: 'user', message: { content: 'x'.repeat(5000) } },
+    ]
+      .map((e) => JSON.stringify(e))
+      .join('\n') + '\n'
+  );
+  return file;
+};
+const copyEvent = (event, id, from, extra = {}) => ({ hook_event_name: event, session_id: id, cwd: mrepo, transcript_path: transcriptFrom(from, extra.via), ...extra });
+
+test('0.28.2: a forked or copied session takes the lead role of a session that no longer runs', () => {
+  const old = lo('cp-fork', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
+  const copy = mid();
+  const out = ctx(handle(copyEvent('SessionStart', copy, old, { source: 'fork' }), tenv));
+  assert.equal(out.hookEventName, 'SessionStart');
+  assert.match(out.additionalContext, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-fork.*, as the lead of a team\./);
+  assert.match(out.additionalContext, /after a resume they are gone/);
+  assert.equal(readState(copy, tenv).role, 'lead');
+  assert.equal(readState(copy, tenv).mode, 'team');
+  // One lead: the old record is gone.
+  assert.equal(fs.existsSync(statePath(old, tenv)), false);
+});
+
+test('0.28.2: any via counts, so the copy to another account does too', () => {
+  const old = lo('cp-acct', {}, ['team-lead']);
+  const copy = mid();
+  ctx(handle(copyEvent('SessionStart', copy, old, { source: 'startup', via: 'account-copy' }), tenv));
+  assert.equal(readState(copy, tenv).task, 'cp-acct');
+});
+
+test('0.28.2: a copy whose original still runs takes nothing', () => {
+  const old = lo('cp-busy', {}, ['team-lead']);
+  const copy = mid();
+  runs(old);
+  try {
+    assert.equal(handle(copyEvent('SessionStart', copy, old, { source: 'fork' }), tenv), '');
+    assert.equal(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'hello' }), tenv), '');
+  } finally {
+    fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
+  }
+  assert.equal(readState(copy, tenv), null);
+  assert.equal(readState(old, tenv).role, 'lead');
+});
+
+test('0.28.2: the first prompt of a copy that had no SessionStart carries the role and says so', () => {
+  const old = lo('cp-prompt', {}, ['team-lead']);
+  const copy = mid();
+  const out = ctx(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'how far is it?' }), tenv));
+  assert.equal(out.hookEventName, 'UserPromptSubmit');
+  assert.match(out.additionalContext, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-prompt/);
+  assert.equal(readState(copy, tenv).task, 'cp-prompt');
+  // The lead's own reminder for the prompt comes along.
+  assert.match(out.additionalContext, /\n\nCREW: you are the lead of task cp-prompt\./);
+  // From then on it is the lead: its next prompt gets the reminder only.
+  const next = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, prompt: 'and now?' }, tenv)).additionalContext;
+  assert.match(next, /^CREW: you are the lead of task cp-prompt\./);
+});
+
+test('0.28.2: a tool call of a copy carries the role, so the lead gates hold', () => {
+  const old = lo('cp-tool', {}, ['team-lead']);
+  const copy = mid();
+  const out = handle({ ...copyEvent('PreToolUse', copy, old), tool_name: 'Agent', tool_input: { name: 'engineer-alex', subagent_type: 'crew:qa', prompt: 'x' } }, tenv);
+  assert.match(whyNot(out), /pairs name "engineer-alex" with subagent_type "crew:qa"/);
+  assert.equal(readState(copy, tenv).role, 'lead');
+});
+
+test('0.28.2: nothing is carried without a derived-from entry, from a session with no role, or into a teammate or a session with a role', () => {
+  const none = mid();
+  const plain = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'p.jsonl');
+  fs.writeFileSync(plain, '{"type":"mode"}\nnot json\n');
+  assert.equal(handle({ hook_event_name: 'SessionStart', source: 'fork', session_id: none, cwd: mrepo, transcript_path: plain }, tenv), '');
+  assert.equal(handle({ hook_event_name: 'SessionStart', source: 'fork', session_id: none, cwd: mrepo, transcript_path: '/no/such/file.jsonl' }, tenv), '');
+  assert.equal(handle(copyEvent('SessionStart', none, 'nobody-had-this', { source: 'fork' }), tenv), '');
+  assert.equal(handle(copyEvent('SessionStart', none, '../evil', { source: 'fork' }), tenv), '');
+  assert.equal(readState(none, tenv), null);
+  // A teammate's hook (agent_id) never takes the lead's role.
+  const old = lo('cp-mate', {}, ['team-lead']);
+  handle(copyEvent('UserPromptSubmit', mid(), old, { prompt: 'x', agent_id: 'aqa-quinn-0123', agent_type: 'qa-quinn' }), tenv);
+  assert.equal(readState(old, tenv).role, 'lead');
+  // A session with a role of its own keeps it.
+  const own = lo('cp-own', {}, ['team-lead']);
+  handle(copyEvent('SessionStart', own, old, { source: 'fork' }), tenv);
+  assert.equal(readState(own, tenv).task, 'cp-own');
+  assert.equal(readState(old, tenv).task, 'cp-mate');
+});
+
+test('0.28.2: hooks.json runs the session-start hook for a fork too', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.equal(hooks.SessionStart[0].matcher, 'resume|compact|fork');
+});
