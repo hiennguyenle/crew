@@ -350,8 +350,9 @@ function derivedFrom(transcript) {
   return ids;
 }
 
-// The role of the session this one was copied or forked from moves here, when that session holds one and no longer
-// runs: one task keeps one lead, and the copy keeps the gates. A copy whose original still runs takes nothing.
+// The role of the session this one was copied or forked from moves here, even while that session still runs: the
+// user went on in the copy. The old session keeps a marker (role "moved", which readState does not read as a role),
+// so its hooks stop it leading. Its teammates cannot be moved: they take orders only from the lead that spawned them.
 function carryRole(input, env) {
   if (input.agent_id || input.agent_type === PM_AGENT || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
   const from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
@@ -359,13 +360,40 @@ function carryRole(input, env) {
   const { running, entrypoint } = require('./continue.js');
   // A fork run by claude -p or the SDK is a one-off: the task stays with the session it came from.
   const how = entrypoint(input.session_id, env);
-  if (running(from, env) || (how !== null && how !== 'cli')) return null;
+  if (how !== null && how !== 'cli') return null;
+  const wasRunning = running(from, env);
   try {
     fs.renameSync(statePath(from, env), statePath(input.session_id, env));
   } catch {
     return null;
   }
-  return readState(input.session_id, env);
+  const state = readState(input.session_id, env);
+  if (!state) return null;
+  try {
+    fs.writeFileSync(statePath(from, env), JSON.stringify({ role: 'moved', task: state.task, cwd: state.cwd, dir: state.dir, to: input.session_id }));
+  } catch {}
+  return { ...state, from, wasRunning };
+}
+
+// A session whose task moved to a copy of it: { task, dir, to } from its marker record, or null.
+function movedTo(sessionId, env) {
+  const file = statePath(sessionId, env);
+  try {
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return rec && rec.role === 'moved' && TASK_RE.test(String(rec.task)) && SESSION_RE.test(String(rec.to))
+      ? { task: rec.task, dir: String(rec.dir || ''), to: rec.to }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// What the old session is told, on its prompts and on each lead action it tries.
+function movedNote({ task, to }) {
+  return (
+    `Task ${task} moved to session ${to}, a copy of this one. Stop your teammates now, each with TaskStop (task_id its name), ` +
+    `spawn nobody, send them nothing and write nothing in the task folder. Then tell the user to close this terminal: the copy leads the task.`
+  );
 }
 
 // sessionId is Claude Code's own id for the session, as the hook receives it. Nothing is made up here.
@@ -1459,12 +1487,32 @@ function handle(input, env) {
     const carried = input.hook_event_name !== 'TeammateIdle' && carryRole(input, env);
     if (carried) {
       const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
-      const note = text(onSessionStart({ ...input, source: 'resume' }, env));
+      const copyLine = carried.wasRunning
+        ? `\nCOPY: the session this one was copied from, ${carried.from}, still runs with its own engineer and QA. They cannot be moved here: ` +
+          `spawn your own now, and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
+        : '';
+      const start = text(onSessionStart({ ...input, source: 'resume' }, env));
+      const note = start && start.replace(/\n/, `${copyLine}\n`);
       const both = input.hook_event_name === 'UserPromptSubmit' ? [note, text(onPrompt(input, env))].filter(Boolean).join('\n\n') : note;
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
       if (both && ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name)) {
         return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
       }
+    }
+    // The old session of a task that moved to a copy: it is told so on every prompt and on every lead action.
+    const moved = !carried && !input.agent_id && ['UserPromptSubmit', 'PreToolUse'].includes(input.hook_event_name) && movedTo(input.session_id, env);
+    if (moved) {
+      if (input.hook_event_name === 'UserPromptSubmit') return output('UserPromptSubmit', movedNote(moved));
+      const call = input.tool_input || {};
+      const raw = call.file_path || call.notebook_path;
+      const inDir = (p) => moved.dir && typeof p === 'string' && p && real(path.resolve(safeCwd(input.cwd) || process.cwd(), p)).startsWith(real(moved.dir) + path.sep);
+      const lead =
+        input.tool_name === 'Agent'
+          ? nameRole(call.name) || /^crew:(engineer|qa)$/.test(String(call.subagent_type || ''))
+          : input.tool_name === 'SendMessage'
+          ? Boolean(nameRole(call.to))
+          : WRITE_TOOLS.includes(input.tool_name) && inDir(raw);
+      if (lead) return deny(movedNote(moved));
     }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') return onPrompt(input, env);
@@ -1488,7 +1536,7 @@ function handle(input, env) {
   return '';
 }
 
-module.exports = { PM_AGENT, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { movedTo, PM_AGENT, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';
