@@ -337,27 +337,29 @@ function derivedFrom(transcript) {
   } catch {
     return [];
   }
+  if (!head.includes('"derived-from"')) return [];
+  const ids = [];
   for (const line of head.split('\n')) {
     if (!line.includes('"derived-from"')) continue;
     try {
       const entry = JSON.parse(line);
-      if (!entry || entry.type !== 'derived-from' || !Array.isArray(entry.sessions)) return [];
-      return entry.sessions
-        .filter((s) => s && s.via !== 'subprocess' && typeof s.id === 'string' && SESSION_RE.test(s.id))
-        .map((s) => s.id);
-    } catch {
-      return [];
-    }
+      if (!entry || entry.type !== 'derived-from' || !Array.isArray(entry.sessions)) continue;
+      for (const s of entry.sessions) if (s && s.via !== 'subprocess' && typeof s.id === 'string' && SESSION_RE.test(s.id)) ids.push(s.id);
+    } catch {}
   }
-  return [];
+  return ids;
 }
 
 // The role of the session this one was copied or forked from moves here, when that session holds one and no longer
 // runs: one task keeps one lead, and the copy keeps the gates. A copy whose original still runs takes nothing.
 function carryRole(input, env) {
-  if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
+  if (input.agent_id || input.agent_type === PM_AGENT || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
   const from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
-  if (!from || require('./continue.js').running(from, env)) return null;
+  if (!from) return null;
+  const { running, entrypoint } = require('./continue.js');
+  // A fork run by claude -p or the SDK is a one-off: the task stays with the session it came from.
+  const how = entrypoint(input.session_id, env);
+  if (running(from, env) || (how !== null && how !== 'cli')) return null;
   try {
     fs.renameSync(statePath(from, env), statePath(input.session_id, env));
   } catch {

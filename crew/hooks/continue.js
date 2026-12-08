@@ -253,6 +253,23 @@ function running(sessionId, env) {
   });
 }
 
+// How Claude Code started a session, from its <config>/sessions/<pid>.json: "cli" in a terminal, "sdk-cli" for
+// claude -p and the SDK. null when no such file names the session.
+function entrypoint(sessionId, env) {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
+  let files = [];
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  } catch {}
+  for (const f of files) {
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      if (s.sessionId === sessionId) return typeof s.entrypoint === 'string' ? s.entrypoint : null;
+    } catch {}
+  }
+  return null;
+}
+
 // A takeover the user declined: the session gives the lead role back. Only where nothing was taken over:
 // it has no teammate, and another session leads the task.
 function leave(sessionId, env) {
@@ -377,7 +394,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, leave, busyLead };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, entrypoint, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

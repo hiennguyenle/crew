@@ -5838,3 +5838,43 @@ test('0.28.2: the session that launched the process is not the one the copy came
   assert.equal(readState(copy, tenv).task, 'cp-real');
   assert.equal(readState(parent, tenv).task, 'cp-parent');
 });
+
+test('0.28.2: a headless fork (claude -p, the SDK) takes nothing; a terminal copy does', () => {
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const old = lo('cp-headless', {}, ['team-lead']);
+  const headless = mid();
+  fs.writeFileSync(path.join(sessions, 'h1.json'), JSON.stringify({ pid: 999991, sessionId: headless, kind: 'interactive', entrypoint: 'sdk-cli' }));
+  assert.equal(handle(copyEvent('UserPromptSubmit', headless, old, { prompt: 'summarize' }), tenv), '');
+  assert.equal(readState(old, tenv).task, 'cp-headless');
+  const terminal = mid();
+  fs.writeFileSync(path.join(sessions, 'h2.json'), JSON.stringify({ pid: 999992, sessionId: terminal, kind: 'interactive', entrypoint: 'cli' }));
+  handle(copyEvent('UserPromptSubmit', terminal, old, { prompt: 'go on' }), tenv);
+  assert.equal(readState(terminal, tenv).task, 'cp-headless');
+  fs.rmSync(path.join(sessions, 'h1.json'));
+  fs.rmSync(path.join(sessions, 'h2.json'));
+});
+
+test('0.28.2: a PM session started from a fork of the lead does not become the lead', () => {
+  const old = lo('cp-pm', {}, ['team-lead']);
+  const pm = mid();
+  handle(copyEvent('UserPromptSubmit', pm, old, { prompt: 'status', agent_type: 'crew:pm' }), tenv);
+  assert.equal(readState(pm, tenv), null);
+  assert.equal(readState(old, tenv).task, 'cp-pm');
+});
+
+test('0.28.2: a line that only mentions derived-from does not end the search', () => {
+  const old = lo('cp-stray', {}, ['team-lead']);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'x.jsonl');
+  fs.writeFileSync(
+    file,
+    [
+      JSON.stringify({ type: 'user', message: { content: 'what is a "derived-from" entry?' } }),
+      '{"derived-from" broken',
+      JSON.stringify({ type: 'derived-from', v: 1, sessions: [{ type: 'claude_code_session', id: old, via: 'fork' }] }),
+    ].join('\n') + '\n'
+  );
+  const copy = mid();
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, transcript_path: file, prompt: 'hi' }, tenv);
+  assert.equal(readState(copy, tenv).task, 'cp-stray');
+});
