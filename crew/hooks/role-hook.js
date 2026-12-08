@@ -355,12 +355,27 @@ function derivedFrom(transcript) {
 // so its hooks stop it leading. Its teammates cannot be moved: they take orders only from the lead that spawned them.
 function carryRole(input, env) {
   if (input.agent_id || input.agent_type === PM_AGENT || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
-  const from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
-  if (!from) return null;
-  const { running, entrypoint } = require('./continue.js');
+  // A session whose task moved to a copy of it never takes it back: the copy leads.
+  if (movedTo(input.session_id, env)) return null;
+  const { running, sessionRecord } = require('./continue.js');
+  const own = sessionRecord(input.session_id, env);
   // A fork run by claude -p or the SDK is a one-off: the task stays with the session it came from.
-  const how = entrypoint(input.session_id, env);
-  if (how !== null && how !== 'cli') return null;
+  if (own && typeof own.entrypoint === 'string' && own.entrypoint !== 'cli') return null;
+  let from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
+  // The copy's transcript is written only after its first prompt; until then it is known by the name it inherited.
+  const named = !from && own && /^(.+)-lead$/.exec(String(own.name || ''));
+  if (named && TASK_RE.test(named[1])) {
+    const leads = fs
+      .readdirSync(path.dirname(statePath('x', env)))
+      .map((f) => f.replace(/\.json$/, ''))
+      .filter((id) => id !== input.session_id && SESSION_RE.test(id))
+      .filter((id) => {
+        const st = readState(id, env);
+        return st && st.role === 'lead' && st.task === named[1];
+      });
+    if (leads.length === 1) [from] = leads;
+  }
+  if (!from) return null;
   const wasRunning = running(from, env);
   try {
     fs.renameSync(statePath(from, env), statePath(input.session_id, env));

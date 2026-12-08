@@ -253,9 +253,9 @@ function running(sessionId, env) {
   });
 }
 
-// How Claude Code started a session, from its <config>/sessions/<pid>.json: "cli" in a terminal, "sdk-cli" for
-// claude -p and the SDK. null when no such file names the session.
-function entrypoint(sessionId, env) {
+// Claude Code's record of a session, <config>/sessions/<pid>.json (entrypoint "cli" in a terminal, "sdk-cli" for
+// claude -p and the SDK; name, the session's title), or null when no such file names it.
+function sessionRecord(sessionId, env) {
   const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
   let files = [];
   try {
@@ -264,7 +264,7 @@ function entrypoint(sessionId, env) {
   for (const f of files) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      if (s.sessionId === sessionId) return typeof s.entrypoint === 'string' ? s.entrypoint : null;
+      if (s && s.sessionId === sessionId) return s;
     } catch {}
   }
   return null;
@@ -394,7 +394,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, entrypoint, leave, busyLead };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

@@ -5910,3 +5910,39 @@ test('0.28.2: a line that only mentions derived-from does not end the search', (
   handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, transcript_path: file, prompt: 'hi' }, tenv);
   assert.equal(readState(copy, tenv).task, 'cp-stray');
 });
+
+test('0.28.3: before its transcript exists, a copy is known by the name it inherited, <task>-lead', () => {
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const old = lo('cp-early', {}, ['team-lead']);
+  const copy = mid();
+  fs.writeFileSync(path.join(sessions, 'n1.json'), JSON.stringify({ pid: 999993, sessionId: copy, kind: 'interactive', entrypoint: 'cli', name: 'cp-early-lead' }));
+  const out = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, transcript_path: '/no/such/yet.jsonl', prompt: 'hi' }, tenv));
+  assert.match(out.additionalContext, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-early/);
+  assert.equal(movedTo(old, tenv).to, copy);
+  // Another name, or two sessions leading that task: nothing.
+  const other = mid();
+  fs.writeFileSync(path.join(sessions, 'n2.json'), JSON.stringify({ pid: 999994, sessionId: other, entrypoint: 'cli', name: 'cp-early' }));
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: other, cwd: mrepo, prompt: 'hi' }, tenv), '');
+  lo('cp-twice', {}, ['team-lead']);
+  lo('cp-twice', {}, ['team-lead']);
+  const third = mid();
+  fs.writeFileSync(path.join(sessions, 'n3.json'), JSON.stringify({ pid: 999995, sessionId: third, entrypoint: 'cli', name: 'cp-twice-lead' }));
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: third, cwd: mrepo, prompt: 'hi' }, tenv), '');
+  assert.equal(readState(third, tenv), null);
+  for (const f of ['n1.json', 'n2.json', 'n3.json']) fs.rmSync(path.join(sessions, f));
+});
+
+test('0.28.3: the old lead, named <task>-lead too, never takes the role back from its copy', () => {
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const old = lo('cp-back', {}, ['team-lead']);
+  const copy = mid();
+  handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'hi' }), tenv);
+  fs.writeFileSync(path.join(sessions, 'b1.json'), JSON.stringify({ pid: 999996, sessionId: old, entrypoint: 'cli', name: 'cp-back-lead' }));
+  const note = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: old, cwd: mrepo, transcript_path: transcriptFrom(copy), prompt: 'go on' }, tenv)).additionalContext;
+  assert.match(note, /^Task cp-back moved to session /);
+  assert.equal(readState(copy, tenv).task, 'cp-back');
+  assert.equal(movedTo(old, tenv).to, copy);
+  fs.rmSync(path.join(sessions, 'b1.json'));
+});
