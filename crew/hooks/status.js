@@ -14,6 +14,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { statePath, readState, staffed, nameRole, fileKey, laidOff, PM_AGENT, safeCwd, taskHomes, taskDir, TASK_RE } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
+const { activity } = require('./activity.js');
 
 const HOLDS_UP = ["the lead's review", 'an answer'];
 
@@ -50,6 +51,63 @@ function team(sessionId, env) {
   }
 }
 
+// Each teammate's transcript in a Claude Code project folder: the newest *.jsonl whose head names it (agentName)
+// on this team (teamName session-<lead 8>). Who a file is never changes, so a file's head is read once per process.
+const heads = new Map();
+function transcripts(projectDir, teamName) {
+  const found = new Map();
+  let files = [];
+  try {
+    files = fs.readdirSync(projectDir).filter((f) => f.endsWith('.jsonl'));
+  } catch {
+    return found;
+  }
+  const best = new Map();
+  for (const f of files) {
+    const file = path.join(projectDir, f);
+    let head = heads.get(file);
+    if (!head) {
+      try {
+        const fd = fs.openSync(file, 'r');
+        const buf = Buffer.alloc(4096);
+        const n = fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        const text = buf.toString('utf8', 0, n);
+        head = { name: (/"agentName":"([^"]+)"/.exec(text) || [])[1], team: (/"teamName":"([^"]+)"/.exec(text) || [])[1] };
+      } catch {
+        continue;
+      }
+      // Claude Code writes the names with the first records: a file too young to carry them is read again.
+      if (head.name) heads.set(file, head);
+    }
+    if (!head.name || head.team !== teamName) continue;
+    let at = 0;
+    try {
+      at = fs.statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (!best.has(head.name) || at > best.get(head.name).at) best.set(head.name, { file, at });
+  }
+  for (const [name, { file }] of best) found.set(name, file);
+  return found;
+}
+
+// What each teammate does now, from its transcript. The lead's record names the cwd, and so its project folder.
+function activities(dir, sessionId, env, now = Date.now()) {
+  const state = sessionId && readState(sessionId, env);
+  if (!state || typeof state.cwd !== 'string') return new Map();
+  const home = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const project = path.join(home, 'projects', state.cwd.replace(/[^A-Za-z0-9]/g, '-'));
+  const names = [...staffed(dir), 'lead', 'user'];
+  const found = new Map();
+  for (const [name, file] of transcripts(project, `session-${sessionId.slice(0, 8)}`)) {
+    const a = activity(file, names.filter((n) => n !== name), now);
+    if (a) found.set(name, a);
+  }
+  return found;
+}
+
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
 
 // The pane ids alive in the tmux server the teammates live in. After a spawn panes.js writes down which
@@ -70,7 +128,7 @@ function livePanes(dir, sessionId, exec = run) {
   }
 }
 
-function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
+function status(dir, { members = null, panes = null, now = Date.now(), activities = null } = {}) {
   const st = stage(dir);
   const owners = st.engineers.filter((e) => e.owns);
   const built = (e) => Boolean(e.list && e.list.done);
@@ -129,7 +187,7 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
       const e = st.engineers.find((x) => x.name === name);
       const open = st.changes.filter((c) => c.engineer === name);
       const change = open[0];
-      if (change) progress = `change ${open.map((c) => c.n).join(', ')}: ${change.state}`;
+      if (change) progress = open.length > 1 ? `changes ${open.map((c) => c.n).join(', ')}` : `change ${change.n}: ${change.state}`;
       else if (!e.owns) progress = '';
       else if (!e.list) progress = 'no steps yet';
       else if (e.list.done) progress = 'done';
@@ -146,8 +204,13 @@ function status(dir, { members = null, panes = null, now = Date.now() } = {}) {
       else progress = { approved: 'cases approved', rejected: 'cases rejected', 'not reviewed': 'cases written' }[seenBy];
       if (first && seenBy === 'approved') others = unfinished.join(', ');
     }
-    const waits = state === 'working' ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : others;
-    return { name, role, state, since, work, progress, waits };
+    const act = activities && activities.get(name);
+    const job = (act && act.job) || null;
+    const doing = !act ? '' : job ? job.what : state === 'working' ? (act.last && act.last.what) || '' : act.said;
+    // Whom its own last words name, when it sits still; else the gates' guess, as before.
+    const named = act && !job && state !== 'working' && act.waits.length ? act.waits.join(', ') : '';
+    const waits = state === 'working' || job ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : named || others;
+    return { name, role, state, since, work, progress, waits, job, now: doing };
   });
   return { task: path.basename(dir), stage: word, rows, changes: st.changes };
 }
@@ -165,10 +228,12 @@ const ago = (ms) => {
 // The board: one row per teammate, then the open plan changes. color: mark the rows that wait for the lead or the user.
 function board(st, now = Date.now(), color = false) {
   const stateCell = (r) =>
-    r.state === 'working' ? '● working' : r.state === 'idle' ? `○ idle${r.since === null ? '' : ` ${ago(now - r.since)}`}` : r.state;
+    r.job
+      ? `⏳ running ${ago(now - r.job.since)}`
+      : r.state === 'working' ? '● working' : r.state === 'idle' ? `○ idle${r.since === null ? '' : ` ${ago(now - r.since)}`}` : r.state;
   const parts = st.rows.some((r) => r.work);
   const table = [
-    ...st.rows.map((r) => [r.name, ...(r.state === null ? [] : [stateCell(r)]), ...(parts ? [r.work] : []), [r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')]),
+    ...st.rows.map((r) => [r.name, ...(r.state === null ? [] : [stateCell(r)]), ...(parts ? [r.work] : []), [r.progress, r.now, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')]),
     ...st.changes.map((c) => [`change ${c.n}`, c.engineer, c.state]),
   ];
   const width = (i) => Math.max(...table.map((cells) => (i < cells.length - 1 ? cells[i].length : 0))) + 3;
@@ -179,7 +244,7 @@ function board(st, now = Date.now(), color = false) {
 }
 
 // The status-bar line: the same, short. An idle teammate shows the clock time it stopped: the bar is not redrawn every second.
-function line(st) {
+function line(st, now = Date.now()) {
   const short = (name) => name.slice(name.indexOf('-') + 1);
   const cells = st.rows
     .filter((r) => r.state !== null)
@@ -190,9 +255,11 @@ function line(st) {
             .replace(/^building (?=\d)/, '')
             .replace(/^steps written$/, 'steps')
             .replace(/^cases approved$/, 'cases ok')
-            .replace(/^(change \d+): .*$/, '$1');
+            .replace(/^(change \d+): .*$/, '$1')
+            .replace(/^changes (\d+)((?:, \d+)+)$/, (_, first, rest) => `changes ${first} +${rest.split(',').length - 1}`);
       const mark = { working: '●', idle: '○', gone: '✗ gone', 'not spawned': '–', '?': '?' }[r.state];
       if (r.state === 'closed' || r.state === 'laid off') return `${short(r.name)} ${r.state}`;
+      if (r.job) return `${short(r.name)} ⏳ ${ago(now - r.job.since)}`;
       return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
     });
   return [`${st.task} ${st.stage}`, ...cells].join(' · ');
@@ -211,7 +278,8 @@ function frame(text, rows, cols) {
   return `\x1b[H${text.split('\n').slice(0, rows || undefined).map(fit).join('\x1b[K\n')}\x1b[K\x1b[J`;
 }
 
-const current = (dir, sessionId, env) => status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId) });
+const current = (dir, sessionId, env) =>
+  status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId), activities: activities(dir, sessionId, env) });
 // For a lead's own session. Only a team lead has teammates: Claude Code keeps a team file for every session,
 // the lead alone in it, and a three-terminal task would read "not spawned" from that.
 const own = (state, sessionId, env) => (state.mode === 'team' ? current(state.dir, sessionId, env) : status(state.dir));
@@ -270,7 +338,7 @@ function pmNote(input, argText, env) {
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
       // No part title here: it is free text from plan.md, and the PM reads the plan itself.
-      return `${r.name}: ${[where, r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
+      return `${r.name}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
     }),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     ...(names.includes('plan.md')
@@ -317,7 +385,7 @@ function note(kind, sessionId, argText, env) {
     `Stage: ${st.stage}`,
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
-      return `${teamed ? r.name : r.role}: ${[where, r.progress, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
+      return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
     }),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     ...(names.includes('plan.md')
@@ -365,4 +433,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, status, board, line, frame, note, pmNote };
+module.exports = { leadOf, team, livePanes, transcripts, activities, status, board, line, frame, note, pmNote };

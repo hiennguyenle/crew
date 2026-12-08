@@ -773,9 +773,9 @@ more pane next to the engineer and QA. It redraws every 2 seconds:
 ```
 crew battery-fix · building  14:02:31
 
-engineer-alex   ● working      part 1 slugify   building 3/5
-engineer-ben    ○ idle 4m      part 2 clamp     done
-qa-quinn        ○ idle 1m      parts 1, 2       cases approved · waits for engineer-alex
+engineer-alex   ● working          part 1 slugify   building 3/5 · Bash: npm test
+engineer-ben    ⏳ running 12m     part 2 clamp     change 3: steps approved · emulator test run
+qa-quinn        ○ idle 1m          parts 1, 2       cases approved · Ready once alex is done. · waits for engineer-alex
 ```
 
 - The first line is the task and its stage: `planning`, `steps` (the engineers write
@@ -785,8 +785,14 @@ qa-quinn        ○ idle 1m      parts 1, 2       cases approved · waits for en
   long ago the teammate stopped. `gone` means its pane no longer exists, `not spawned`
   that the plan names it and it is not on the team now, `closed` that the task has
   passed and the lead closed it.
-- `building 3/5` counts the ticked steps in the engineer's checklist.
-- `waits for` says who a teammate is waiting on. A row that waits for the lead's review
+- `building 3/5` counts the ticked steps in the engineer's checklist. An engineer with
+  several open changes shows their numbers (`changes 4, 8, 13`); each one's state is on
+  its row below.
+- What the teammate does now comes from its own transcript: `⏳ running 12m` and the job
+  while a background job it started still runs (it is idle while it waits for it), its
+  last command while it works, else the last sentence it said. No model turn is spent.
+- `waits for` says who a teammate is waiting on: the teammates, `lead` or `user` that its
+  last sentence names, else what the task files say. A row that waits for the lead's review
   or for an answer is shown in yellow: there the lead, or you, hold the team up.
 - Open plan changes are listed under the teammates.
 
@@ -970,6 +976,7 @@ crew/
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status and brief
+  hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
