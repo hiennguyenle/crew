@@ -72,17 +72,21 @@ function stage(dir) {
     // A review written before 0.20.0 carries the lead's old role name.
     const reviews = [...impl.matchAll(new RegExp(`^## Review \\d+ by (?:lead|principal-engineer) \\(Change ${n}\\)[ \\t]*\\nVerdict: (approved|rejected)`, 'gm'))];
     const done = has(impl, `^## Change ${n} done\\b`);
+    // Any heading of the change but its "done" holds its steps: "## Change 20 (engineer-2: …), steps for review" too.
+    const heading = `^## Change ${n}\\b(?! done\\b)`;
+    // A section with no Engineer: line belongs to the engineer whose checklist took it up.
+    const engineer = ENGINEER_LINE.test(section) ? engineerOf(section) : engineers.find((name) => has(lists[name], heading)) || engineerOf(section);
     if (done && (/^QA: not needed/m.test(section) || has(qa, `^Change ${n}: pass[ \\t]*$`))) continue;
     // Done but not passed by QA can still come back to its engineer as a failed run.
-    busy.add(engineerOf(section));
+    busy.add(engineer);
     const state = done
       ? 'done, QA not passed'
-      : !has(impl, `^## Change ${n}[ \\t]*$`)
+      : !has(impl, heading)
         ? 'no steps yet'
         : reviews.length
           ? `steps ${reviews[reviews.length - 1][1]}`
           : 'steps not reviewed';
-    changes.push({ n: Number(n), engineer: engineerOf(section), state });
+    changes.push({ n: Number(n), engineer, state });
     open.push(`change ${n} open: ${state}`);
   }
   // A failed run goes back to an engineer, and the report does not say which: every part's engineer may have to fix.

@@ -6067,3 +6067,27 @@ test('0.29.0: the takeover command prints what it did and the spawn requests', (
     gone();
   }
 });
+
+// --- 0.30.0: the board says what each teammate does now ---
+
+test('0.30.0: a change\'s steps under a heading with text, and an engineer\'s every open change', () => {
+  const plan =
+    `${APPROVED}## Part 1 a\nEngineer: engineer-alex\n## Part 2 b\nEngineer: engineer-2\n## Part 3 c\nEngineer: engineer-3\n` +
+    `## Change 20 (user): the tick wrap\nwhat\n## Change 22 (user): the screen\nEngineer: engineer-3\n`;
+  const done = `${STEPS}${OK}## Implementation done\n`;
+  const files = {
+    'plan.md': plan,
+    'impl-checklist.md': done,
+    'impl-checklist-engineer-2.md': `${done}## Change 20 (engineer-2: the lane image), steps for the lead's review\n- [ ] x\n`,
+    'impl-checklist-engineer-3.md': done,
+    'qa-report.md': 'Verdict: pass\n',
+  };
+  task('ch30', files);
+  assert.deepEqual(cont().stage(rdir('ch30')).changes, [
+    { n: 20, engineer: 'engineer-2', state: 'steps not reviewed' },
+    { n: 22, engineer: 'engineer-3', state: 'no steps yet' },
+  ]);
+  task('ch30b', { ...files, 'plan.md': `${plan}## Change 23 (user): more\nEngineer: engineer-3\n` });
+  const row = prog.board(prog.status(rdir('ch30b')), NOW).split('\n').find((l) => l.startsWith('engineer-3 '));
+  assert.match(row, /change 22, 23: no steps yet/);
+});
