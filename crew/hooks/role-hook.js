@@ -1504,7 +1504,7 @@ function handle(input, env) {
       const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
       const copyLine = carried.wasRunning
         ? `\nCOPY: the session this one was copied from, ${carried.from}, still runs with its own engineer and QA. They cannot be moved here: ` +
-          `spawn your own now, and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
+          `spawn your own now (if you cannot, tell the user to type /crew:continue here: it spawns them), and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
         : '';
       const start = text(onSessionStart({ ...input, source: 'resume' }, env));
       const note = start && start.replace(/\n/, `${copyLine}\n`);

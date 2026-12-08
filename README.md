@@ -225,7 +225,8 @@ stay with you; the doctor tells you when they are missing.
   first prompt it takes the lead role and the name `<task>-lead`, also while the old lead
   still runs. The engineer and QA cannot follow: they take orders only from the session
   that spawned them. So the copy spawns its own, from the task files, and the cmux split
-  opens with that spawn. The old lead is told to stop its teammates: its spawns, its
+  opens with that spawn. If it has not, type `/crew:continue` in the copy: in a session
+  that already leads the task it spawns every engineer and QA its team lacks. The old lead is told to stop its teammates: its spawns, its
   notices to them and its writes in the task folder are refused from then on. Close its
   terminal and its engineer and QA panes; until then two crews work on the task.
   A `claude -p` or SDK fork takes nothing.

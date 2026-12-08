@@ -5767,7 +5767,7 @@ test('0.28.3: a copy takes the role even while its original runs, and is told ab
     assert.ok(
       out.additionalContext.includes(
         `COPY: the session this one was copied from, ${old}, still runs with its own engineer and QA. They cannot be moved here: ` +
-          `spawn your own now, and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
+          `spawn your own now (if you cannot, tell the user to type /crew:continue here: it spawns them), and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
       ),
       out.additionalContext
     );
