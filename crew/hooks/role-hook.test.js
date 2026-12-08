@@ -5950,8 +5950,8 @@ test('0.28.3: the old lead, named <task>-lead too, never takes the role back fro
 // --- 0.29.0: a lead session open in two processes: the newer one can bring the team over ---
 
 // A process of its own, not a child of the tests (so nothing keeps it as a zombie once it ends). Returns its pid.
-const loner = (code = 'setInterval(() => {}, 1000)') =>
-  Number(spawnSync('sh', ['-c', `"${process.execPath}" -e '${code}' >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }).stdout.trim());
+const loner = (code = 'setInterval(() => {}, 1000)', tag = 'claude-stand-in') =>
+  Number(spawnSync('sh', ['-c', `"${process.execPath}" -e '${code}' ${tag} >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }).stdout.trim());
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -5984,6 +5984,13 @@ test('0.29.0: the newer process of a lead session hears once that an older one h
     assert.match(note, /\n\nCREW: you are the lead of task tw-note\./);
     // Once per pair of processes.
     assert.doesNotMatch(ask('and now?'), /^TWIN/);
+    // With no start times on record, the process whose teammates' server runs is the older one.
+    const bare = lo('tw-bare', {}, ['team-lead', 'qa-quinn']);
+    const f2 = [procFile(old, bare, undefined), procFile(me, bare, undefined)];
+    const say = (swarm) => handle({ hook_event_name: 'UserPromptSubmit', session_id: bare, cwd: mrepo, prompt: 'x' }, tenv, { pid: me, tmp: twinTmp(), swarm });
+    assert.doesNotMatch(say(() => false), /TWIN/);
+    assert.match(say((pid) => pid === old), /TWIN: this session is open in two processes/);
+    f2.forEach((f) => f());
     // The older process is not told to take anything over.
     const theirs = handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: mrepo, prompt: 'x' }, tenv, { pid: old, tmp });
     assert.doesNotMatch(theirs, /TWIN/);
@@ -6027,6 +6034,13 @@ test('0.29.0: takeover refuses and changes nothing', () => {
     assert.equal(alive(other), true);
     // This process itself, or one of its parents.
     assert.match(cont().takeover(id, process.pid, tenv, { exec: none }).refuse, /is this session's own process/);
+    // A pid reused by a process that is not claude.
+    const stranger = loner('setInterval(() => {}, 1000)', 'not-it');
+    const goneToo = procFile(stranger, id, 1000);
+    assert.match(cont().takeover(id, stranger, tenv, { exec: none }).refuse, /is not a process of this session/);
+    assert.equal(alive(stranger), true);
+    goneToo();
+    process.kill(stranger, 'SIGKILL');
     // A session that does not lead a team.
     assert.match(cont().takeover(mid(), other, tenv, { exec: none }).refuse, /does not hold the lead role on a team task/);
     // A process that does not stop: the team stays as it was.
