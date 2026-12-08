@@ -230,6 +230,13 @@ stay with you; the doctor tells you when they are missing.
   notices to them and its writes in the task folder are refused from then on. Close its
   terminal and its engineer and QA panes; until then two crews work on the task.
   A `claude -p` or SDK fork takes nothing.
+- **The lead's session is open twice** (`claude --resume <task>-lead` while the old
+  terminal still runs it, on the same account): the old process holds the team, and its
+  engineer and QA take orders only from it. The new one is told so with its next prompt,
+  and the lead asks you once whether to bring the team here. On yes it runs one plugin
+  command: it stops the old process and its teammates (an edit in hand there is cut off),
+  sets the old team file aside, and gives the spawn requests; the lead spawns the engineer
+  and QA in this process, and they carry on from the task files.
 - **After the lead's terminal was closed:** open a terminal in the repo, start
   `claude` and type `/crew:continue`. It lists the repo's tasks that QA has not passed
   and where each stands (start, checklists, implementation, QA verdict). With one

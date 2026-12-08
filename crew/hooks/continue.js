@@ -6,7 +6,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen } = require('./role-hook.js');
+const { execFileSync } = require('node:child_process');
+const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -253,21 +254,71 @@ function running(sessionId, env) {
   });
 }
 
-// Claude Code's record of a session, <config>/sessions/<pid>.json (entrypoint "cli" in a terminal, "sdk-cli" for
-// claude -p and the SDK; name, the session's title), or null when no such file names it.
-function sessionRecord(sessionId, env) {
+// Claude Code's records of the processes that run a session, <config>/sessions/<pid>.json (entrypoint "cli" in a
+// terminal, "sdk-cli" for claude -p and the SDK; name, the session's title; startedAt). A session opened twice has two.
+function sessionProcs(sessionId, env) {
   const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
   let files = [];
   try {
     files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
   } catch {}
+  const found = [];
   for (const f of files) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      if (s && s.sessionId === sessionId) return s;
+      if (s && s.sessionId === sessionId && /^[1-9]\d*$/.test(String(s.pid))) found.push(s);
     } catch {}
   }
-  return null;
+  return found;
+}
+const sessionRecord = (sessionId, env) => sessionProcs(sessionId, env)[0] || null;
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+// The lead session runs in two processes and the older one holds the team: this one (the caller's) takes it over.
+// It stops the older process (SIGTERM, which also ends its team file) and its teammates' tmux server, sets a team
+// file that is left aside, and returns the spawn requests of the roles to bring back. Refuses without changing anything.
+function takeover(sessionId, pidArg, env, deps = {}) {
+  const {
+    exec = (cmd, args) => execFileSync(cmd, args, { stdio: 'ignore', timeout: 4000 }),
+    wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  } = deps;
+  const state = readState(sessionId, env);
+  if (!state || state.role !== 'lead' || state.mode !== 'team') return { refuse: 'this session does not hold the lead role on a team task' };
+  const pid = /^[1-9]\d*$/.test(String(pidArg)) ? Number(pidArg) : 0;
+  // Never this process or one of its parents (the claude process that runs the command).
+  for (let p = process.pid, i = 0; p > 1 && i < 16; i++) {
+    if (p === pid) return { refuse: `process ${pid} is this session's own process` };
+    try {
+      p = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8' }).trim());
+    } catch {
+      break;
+    }
+  }
+  if (!pid || !sessionProcs(sessionId, env).some((s) => Number(s.pid) === pid) || !alive(pid)) {
+    return { refuse: `${String(pidArg).slice(0, 20)} is not a process of this session that runs now` };
+  }
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {}
+  for (let i = 0; i < 40 && alive(pid); i++) wait(200);
+  if (alive(pid)) return { refuse: `process ${pid} did not stop, so nothing else was changed. The user closes that terminal, then this runs again` };
+  try {
+    exec('tmux', ['-L', `claude-swarm-${pid}`, 'kill-server']);
+  } catch {}
+  const team = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'teams', `session-${sessionId.slice(0, 8)}`);
+  try {
+    if (fs.existsSync(team)) fs.renameSync(team, `${team}.old-${Date.now()}`);
+  } catch {}
+  const { names, why } = toSpawn(state.dir, sessionId, env);
+  return { task: state.task, names, why, requests: names.map((name) => spawnRequest(state, name)).join('\n') };
 }
 
 // A takeover the user declined: the session gives the lead role back. Only where nothing was taken over:
@@ -394,16 +445,27 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, leave, busyLead };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
-  const [cmd, id] = process.argv.slice(2);
-  const done = cmd === 'leave' ? leave(id, process.env) : { refuse: 'the one command is: leave <session id>' };
+  const [cmd, id, pid] = process.argv.slice(2);
+  // node continue.js takeover <session id> <pid>: run once by a lead whose session is open twice (the TWIN note gives it).
+  const done =
+    cmd === 'leave'
+      ? leave(id, process.env)
+      : cmd === 'takeover'
+      ? takeover(id, pid, process.env)
+      : { refuse: 'the commands are: leave <session id>, takeover <session id> <pid>' };
   console.log(
     done.refuse
       ? `Nothing was changed: ${done.refuse}.`
-      : `This session no longer holds task ${done.task}. It holds no crew task now and can take one. Its name may still say ${done.task}-lead: the user changes that with /rename.`
+      : cmd === 'leave'
+      ? `This session no longer holds task ${done.task}. It holds no crew task now and can take one. Its name may still say ${done.task}-lead: the user changes that with /rename.`
+      : `Stopped process ${pid} and its teammates. This process leads task ${done.task} now. ` +
+        (done.names.length
+          ? `Spawn each of these once with the Agent tool, unchanged:\n${done.requests}`
+          : `Spawn nobody now: ${done.why || 'every role is on the team'}.`)
   );
   process.exit(done.refuse ? 1 : 0);
 }
