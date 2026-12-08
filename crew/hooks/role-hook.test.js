@@ -5815,3 +5815,26 @@ test('0.28.2: hooks.json runs the session-start hook for a fork too', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
   assert.equal(hooks.SessionStart[0].matcher, 'resume|compact|fork');
 });
+
+test('0.28.2: the copy takes the name <task>-<role>, so claude --resume <task>-lead finds it next time', () => {
+  const old = lo('cp-name', {}, ['team-lead']);
+  assert.equal(ctx(handle(copyEvent('SessionStart', mid(), old, { source: 'fork' }), tenv)).sessionTitle, 'cp-name-lead');
+  const old2 = lo('cp-name2', {}, ['team-lead']);
+  assert.equal(ctx(handle(copyEvent('UserPromptSubmit', mid(), old2, { prompt: 'hi' }), tenv)).sessionTitle, 'cp-name2-lead');
+});
+
+test('0.28.2: the session that launched the process is not the one the copy came from', () => {
+  // Claude Code 2.1.339 lists the launching session first ("subprocess"), then the session forked or copied.
+  const parent = lo('cp-parent', {}, ['team-lead']);
+  const old = lo('cp-real', {}, ['team-lead']);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'x.jsonl');
+  fs.writeFileSync(file, JSON.stringify({ type: 'derived-from', v: 1, sessions: [
+    { type: 'claude_code_session', id: parent, via: 'subprocess', started: old },
+    { type: 'claude_code_session', id: 'no-role-here', via: 'fork' },
+    { type: 'claude_code_session', id: old, via: 'fork' },
+  ] }) + '\n');
+  const copy = mid();
+  handle({ hook_event_name: 'SessionStart', source: 'fork', session_id: copy, cwd: mrepo, transcript_path: file }, tenv);
+  assert.equal(readState(copy, tenv).task, 'cp-real');
+  assert.equal(readState(parent, tenv).task, 'cp-parent');
+});

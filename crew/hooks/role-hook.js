@@ -322,7 +322,8 @@ function readState(sessionId, env) {
 }
 
 // A session that Claude Code made from another one (a fork, or the copy it makes when the user goes on under another
-// account) begins its transcript with a derived-from entry naming that session. Returns its id, or null.
+// account) has a derived-from entry near the top of its transcript. It lists the session that launched the process
+// first ("via": "subprocess"), then the session it was made from. Returns the ids of the latter, in order.
 function derivedFrom(transcript) {
   let head = '';
   try {
@@ -334,28 +335,29 @@ function derivedFrom(transcript) {
       fs.closeSync(fd);
     }
   } catch {
-    return null;
+    return [];
   }
   for (const line of head.split('\n')) {
     if (!line.includes('"derived-from"')) continue;
     try {
       const entry = JSON.parse(line);
-      const id = entry && entry.type === 'derived-from' && Array.isArray(entry.sessions) && entry.sessions[0] && entry.sessions[0].id;
-      return typeof id === 'string' && SESSION_RE.test(id) ? id : null;
+      if (!entry || entry.type !== 'derived-from' || !Array.isArray(entry.sessions)) return [];
+      return entry.sessions
+        .filter((s) => s && s.via !== 'subprocess' && typeof s.id === 'string' && SESSION_RE.test(s.id))
+        .map((s) => s.id);
     } catch {
-      return null;
+      return [];
     }
   }
-  return null;
+  return [];
 }
 
 // The role of the session this one was copied or forked from moves here, when that session holds one and no longer
 // runs: one task keeps one lead, and the copy keeps the gates. A copy whose original still runs takes nothing.
 function carryRole(input, env) {
   if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
-  const from = derivedFrom(input.transcript_path);
-  if (!from || from === input.session_id || !readState(from, env)) return null;
-  if (require('./continue.js').running(from, env)) return null;
+  const from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
+  if (!from || require('./continue.js').running(from, env)) return null;
   try {
     fs.renameSync(statePath(from, env), statePath(input.session_id, env));
   } catch {
@@ -1452,13 +1454,14 @@ function onIdle(input, env) {
 function handle(input, env) {
   try {
     // A copy or fork takes its role over first; it is then told what a resumed session is told.
-    if (input.hook_event_name !== 'TeammateIdle' && carryRole(input, env)) {
-      const note = onSessionStart({ ...input, source: 'resume' }, env);
-      if (input.hook_event_name === 'SessionStart') return note;
-      if (input.hook_event_name === 'UserPromptSubmit') {
-        const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
-        const both = [text(note), text(onPrompt(input, env))].filter(Boolean).join('\n\n');
-        return both ? output('UserPromptSubmit', both) : '';
+    const carried = input.hook_event_name !== 'TeammateIdle' && carryRole(input, env);
+    if (carried) {
+      const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
+      const note = text(onSessionStart({ ...input, source: 'resume' }, env));
+      const both = input.hook_event_name === 'UserPromptSubmit' ? [note, text(onPrompt(input, env))].filter(Boolean).join('\n\n') : note;
+      // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
+      if (both && ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name)) {
+        return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
       }
     }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
