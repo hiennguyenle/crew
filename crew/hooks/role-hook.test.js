@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3192,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4411,7 +4411,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.match(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4943,7 +4943,7 @@ test('0.25.0: the README says how to lay off and rehire', () => {
   assert.match(readme, /^## Laying off and rehiring$/m);
   assert.match(readme, /\(#laying-off-and-rehiring\)/);
   for (const part of ['skills/layoff/SKILL.md', 'skills/rehire/SKILL.md', 'layoffs.md', 'handoff-<role>.md']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- 0.25.0, after the final review ---
@@ -5268,7 +5268,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Taking over a task from plain sessions$/m);
   assert.match(readme, /\(#taking-over-a-task-from-plain-sessions\)/);
   for (const part of ['skills/adopt/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5627,7 +5627,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.28.3');
 });
 
 // 0.28.1, after the final review.
@@ -5733,6 +5733,7 @@ const transcriptFrom = (from, via = 'fork') => {
   );
   return file;
 };
+const { movedTo } = require('./role-hook.js');
 const copyEvent = (event, id, from, extra = {}) => ({ hook_event_name: event, session_id: id, cwd: mrepo, transcript_path: transcriptFrom(from, extra.via), ...extra });
 
 test('0.28.2: a forked or copied session takes the lead role of a session that no longer runs', () => {
@@ -5744,8 +5745,9 @@ test('0.28.2: a forked or copied session takes the lead role of a session that n
   assert.match(out.additionalContext, /after a resume they are gone/);
   assert.equal(readState(copy, tenv).role, 'lead');
   assert.equal(readState(copy, tenv).mode, 'team');
-  // One lead: the old record is gone.
-  assert.equal(fs.existsSync(statePath(old, tenv)), false);
+  // One lead: the old session keeps only a marker that names the copy.
+  assert.equal(readState(old, tenv), null);
+  assert.equal(movedTo(old, tenv).to, copy);
 });
 
 test('0.28.2: any via counts, so the copy to another account does too', () => {
@@ -5755,18 +5757,48 @@ test('0.28.2: any via counts, so the copy to another account does too', () => {
   assert.equal(readState(copy, tenv).task, 'cp-acct');
 });
 
-test('0.28.2: a copy whose original still runs takes nothing', () => {
-  const old = lo('cp-busy', {}, ['team-lead']);
+test('0.28.3: a copy takes the role even while its original runs, and is told about the old team', () => {
+  const old = lo('cp-busy', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
   const copy = mid();
   runs(old);
   try {
-    assert.equal(handle(copyEvent('SessionStart', copy, old, { source: 'fork' }), tenv), '');
-    assert.equal(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'hello' }), tenv), '');
+    const out = ctx(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'hello' }), tenv));
+    assert.match(out.additionalContext, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-busy/);
+    assert.ok(
+      out.additionalContext.includes(
+        `COPY: the session this one was copied from, ${old}, still runs with its own engineer and QA. They cannot be moved here: ` +
+          `spawn your own now, and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
+      ),
+      out.additionalContext
+    );
   } finally {
     fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
   }
-  assert.equal(readState(copy, tenv), null);
-  assert.equal(readState(old, tenv).role, 'lead');
+  assert.equal(readState(copy, tenv).task, 'cp-busy');
+  assert.equal(readState(old, tenv), null);
+  assert.deepEqual(movedTo(old, tenv), { task: 'cp-busy', dir: mNew('cp-busy'), to: copy });
+});
+
+test('0.28.3: the old lead is stopped from leading once its task moved to a copy', () => {
+  const old = lo('cp-old', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
+  const copy = mid();
+  handle(copyEvent('UserPromptSubmit', copy, old, { prompt: 'hi' }), tenv);
+  const reason = new RegExp(`^Task cp-old moved to session ${copy}, a copy of this one\\. Stop your teammates now, each with TaskStop`);
+  const at = (tool_name, tool_input, extra = {}) => handle({ hook_event_name: 'PreToolUse', tool_name, session_id: old, cwd: mrepo, tool_input, ...extra }, tenv);
+  assert.match(whyNot(at('Agent', { name: 'engineer-alex', subagent_type: 'crew:engineer', prompt: 'x' })), reason);
+  assert.match(whyNot(at('Agent', { subagent_type: 'crew:qa', prompt: 'x' })), reason);
+  assert.equal(at('Agent', { subagent_type: 'general-purpose', prompt: 'x' }), '');
+  assert.match(whyNot(at('SendMessage', { to: 'qa-quinn', message: '[crew] task=cp-old from=lead to=qa\nask: x' })), reason);
+  assert.equal(at('SendMessage', { to: 'someone-else', message: 'hi' }), '');
+  assert.match(whyNot(at('Write', { file_path: path.join(mNew('cp-old'), 'plan.md'), content: 'x' })), reason);
+  assert.equal(at('Write', { file_path: '/tmp/elsewhere.txt', content: 'x' }), '');
+  // Its teammates' own hooks (in-process they share its session id) are not stopped by the marker.
+  assert.equal(at('SendMessage', { to: 'team-lead', message: 'x' }, { agent_id: 'aqa-quinn-0123', agent_type: 'qa-quinn' }), '');
+  // Its next prompt says the same.
+  const note = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: old, cwd: mrepo, prompt: 'go on' }, tenv)).additionalContext;
+  assert.match(note, reason);
+  // The copy is the lead now: a crew command there works as for any lead.
+  assert.equal(readState(copy, tenv).role, 'lead');
 });
 
 test('0.28.2: the first prompt of a copy that had no SessionStart carries the role and says so', () => {
