@@ -281,6 +281,27 @@ const alive = (pid) => {
     return e.code === 'EPERM';
   }
 };
+// This process and its parents, nearest first: the claude process that runs a hook or a command is one of them.
+function ancestors() {
+  const found = [];
+  for (let p = process.pid, i = 0; p > 1 && i < 16; i++) {
+    found.push(p);
+    try {
+      p = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8' }).trim());
+    } catch {
+      break;
+    }
+  }
+  return found;
+}
+// A pid in a sessions file can outlive its claude (a crash) and be reused: only a claude process is ever stopped.
+const isClaude = (pid) => {
+  try {
+    return /claude/.test(execFileSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }));
+  } catch {
+    return false;
+  }
+};
 
 // The lead session runs in two processes and the older one holds the team: this one (the caller's) takes it over.
 // It stops the older process (SIGTERM, which also ends its team file) and its teammates' tmux server, sets a team
@@ -289,20 +310,14 @@ function takeover(sessionId, pidArg, env, deps = {}) {
   const {
     exec = (cmd, args) => execFileSync(cmd, args, { stdio: 'ignore', timeout: 4000 }),
     wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+    claude = isClaude,
   } = deps;
   const state = readState(sessionId, env);
   if (!state || state.role !== 'lead' || state.mode !== 'team') return { refuse: 'this session does not hold the lead role on a team task' };
   const pid = /^[1-9]\d*$/.test(String(pidArg)) ? Number(pidArg) : 0;
   // Never this process or one of its parents (the claude process that runs the command).
-  for (let p = process.pid, i = 0; p > 1 && i < 16; i++) {
-    if (p === pid) return { refuse: `process ${pid} is this session's own process` };
-    try {
-      p = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8' }).trim());
-    } catch {
-      break;
-    }
-  }
-  if (!pid || !sessionProcs(sessionId, env).some((s) => Number(s.pid) === pid) || !alive(pid)) {
+  if (ancestors().includes(pid)) return { refuse: `process ${pid} is this session's own process` };
+  if (!pid || !sessionProcs(sessionId, env).some((s) => Number(s.pid) === pid) || !alive(pid) || !claude(pid)) {
     return { refuse: `${String(pidArg).slice(0, 20)} is not a process of this session that runs now` };
   }
   try {
@@ -445,7 +460,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, takeover, leave, busyLead };
+module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
