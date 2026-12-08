@@ -6185,3 +6185,27 @@ test('0.30.0: transcripts: the newest file per teammate of this team only', () =
   assert.equal(found.get('qa-quinn'), path.join(dir, 'd.jsonl'));
   assert.equal(prog.transcripts(path.join(dir, 'nowhere'), 'session-aaaa1111').size, 0);
 });
+
+test('0.30.0 review: a running job keeps "waits for an answer", and never covers laid off or gone', () => {
+  const job = { job: { what: 'long run', since: NOW - 5 * 60_000 }, last: null, said: '', waits: [] };
+  // engineer-ben asked a question, then started a run.
+  const dir = duo21();
+  fs.writeFileSync(path.join(dir, 'questions-engineer-ben.md'), '## Question 1\nwhich?\n');
+  const ben = prog.status(dir, { members: MEMBERS, panes: ALIVE, now: NOW, activities: new Map([['engineer-ben', job]]) }).rows.find((r) => r.name === 'engineer-ben');
+  assert.equal(ben.waits, 'an answer');
+  // Its pane is gone: the stale job does not make it look alive.
+  const gone = prog.status(duo21(), { members: MEMBERS, panes: new Set(['%1', '%3']), now: NOW, activities: new Map([['engineer-ben', job]]) });
+  assert.match(prog.board(gone, NOW), /engineer-ben +gone/);
+  assert.doesNotMatch(prog.line(gone, NOW), /ben ⏳/);
+});
+
+test('0.30.0 review: a compacted transcript is found by its team record, and an odd line breaks nothing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-proj-'));
+  fs.writeFileSync(
+    path.join(dir, 'x.jsonl'),
+    `${JSON.stringify({ type: 'agent-name', agentName: 'crew:engineer' })}\n${JSON.stringify({ type: 'user', teamName: 'session-cccc3333', agentName: 'engineer-2' })}\n`
+  );
+  assert.equal(prog.transcripts(dir, 'session-cccc3333').get('engineer-2'), path.join(dir, 'x.jsonl'));
+  const file = transcriptFile([null, 7, 'text', rec.say(0, 'Fine.')]);
+  assert.equal(act().activity(file, NAMES, T0).said, 'Fine.');
+});

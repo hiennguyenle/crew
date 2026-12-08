@@ -59,6 +59,7 @@ function activity(file, names, now = Date.now()) {
     } catch {
       continue;
     }
+    if (!d || typeof d !== 'object') continue;
     const time = Date.parse(d.timestamp) || 0;
     const content = d.message && d.message.content;
     const ended = (text) => {
