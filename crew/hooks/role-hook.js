@@ -83,6 +83,8 @@ function layoffLines(dir) {
   }
   return off;
 }
+// Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
+const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm'];
 const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'migrate', 'adopt'];
 
 function parseRoleCommand(prompt) {
@@ -632,6 +634,13 @@ function onPrompt(input, env) {
   }
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:adopt <task>' : '/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
+  if (team && !resumed && REMOVED.includes(cmd.task)) {
+    return output(
+      'UserPromptSubmit',
+      `"${cmd.task}" was a crew command; it was removed in 0.33.0, and it is no task name either. Do not take the role and do not act on the ` +
+        `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
+    );
+  }
   if (team && !resumed && COMMANDS.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
@@ -988,7 +997,7 @@ function waitLine(role, dir) {
   if (!TEAMMATES.includes(role) || !laidOff(dir).includes(TEAM_NAME[role])) return '';
   return (
     `\nLAID OFF: the ${role} role was laid off on this task. Do no step and send nothing. Tell the user once: the line ` +
-    `"${role}: back" in ${path.join(dir, 'layoffs.md')} brings the role back, and then they open this role again.`
+    `"${role}: back" in ${path.join(dir, 'layoffs.md')} brings the role back, and then they type /crew:${role} ${path.basename(dir)} again in this terminal.`
   );
 }
 

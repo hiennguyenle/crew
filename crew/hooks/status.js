@@ -307,6 +307,18 @@ const filesOf = (dir, more = () => []) =>
     ...staffed(dir).flatMap(more),
   ].filter((name) => read(dir, name) !== null);
 
+// The plan's changes, each number once: the note lists only the open ones.
+const changeCount = (dir) => new Set([...(read(dir, 'plan.md') || '').matchAll(/^## Change (\d+)\b/gm)].map((m) => m[1])).size;
+
+// A page that cannot be written leaves the rest of the note standing.
+function reportPage(state, sessionId, env) {
+  try {
+    return ['Report page:', require('./report.js').page(state, sessionId, env)];
+  } catch (e) {
+    return [`Report page: could not be written (${e.code || 'error'}); the rest of this note stands.`];
+  }
+}
+
 // The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
 // words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
 function note(sessionId, argText, env) {
@@ -339,7 +351,7 @@ function note(sessionId, argText, env) {
     `${head} for task ${state.task}. This session holds the lead role${teamed ? ', as the lead of a team' : ''}.`,
     `Task folder: ${state.dir}`,
     `Stage: ${st.stage}`,
-    ...(names.includes('plan.md') ? ['Report page:', require('./report.js').page(state, sessionId, env)] : []),
+    ...(names.includes('plan.md') ? [`Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`, ...reportPage(state, sessionId, env)] : []),
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
       return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;

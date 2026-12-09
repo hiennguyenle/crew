@@ -4686,7 +4686,7 @@ test('0.25.0: a laid-off role that is opened again is told to wait', () => {
     JSON.parse(
       handle(source ? { hook_event_name: 'SessionStart', source, session_id: sid, cwd: f.repo } : { hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: f.repo, prompt: `/crew:${role} lo-wait` }, env)
     ).hookSpecificOutput.additionalContext;
-  const LINE = /^LAID OFF: the engineer role was laid off on this task\. Do no step and send nothing\. Tell the user once: the line "engineer: back" in .+layoffs\.md brings the role back, and then they open this role again\.$/m;
+  const LINE = /^LAID OFF: the engineer role was laid off on this task\. Do no step and send nothing\. Tell the user once: the line "engineer: back" in .+layoffs\.md brings the role back, and then they type \/crew:engineer lo-wait again in this terminal\.$/m;
   assert.match(say('lo-wait-eng', 'engineer'), LINE);
   assert.match(say('lo-wait-eng', 'engineer', 'resume'), LINE);
   assert.doesNotMatch(say('lo-wait-qa', 'qa'), /LAID OFF/);
@@ -5972,4 +5972,35 @@ test('0.33.0: no PM, and the README names none of the removed commands', () => {
   for (const f of ['role-hook.js', 'status.js']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /PM_AGENT|pmNote|crew:pm/);
   assert.doesNotMatch(readPlugin('RULES.md'), /crew:pm|\/crew:brief|\/crew:report\b|\/crew:layoff|\/crew:rehire/);
   assert.doesNotMatch(readPlugin('..', 'README.md'), /crew:pm|\/crew:brief|\/crew:report\b|\/crew:layoff|\/crew:rehire/);
+});
+
+// --- 0.33.0, after the final review ---
+test('0.33.0 review: /crew:status never writes through a link, keeps its note when the page fails, and counts the changes', () => {
+  const id = '33333339-aaaa-4bbb-8ccc-000000000061';
+  const lead = (name) => fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: name, mode: 'team', cwd: rrepo, dir: rdir(name) }));
+  const plan = `${APPROVED}## Change 1 (user)\nx\n## Change 2 (user)\ny\n`;
+  task('rv1', { 'plan.md': plan, 'impl-checklist.md': '## Change 1 done\n', 'qa-report.md': 'Verdict: pass\nChange 1: pass\n' });
+  const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-victim-')), 'victim.txt');
+  fs.writeFileSync(target, 'keep\n');
+  fs.symlinkSync(target, path.join(rdir('rv1'), 'report.html'));
+  lead('rv1');
+  const note = rnote('/crew:status', id);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep\n');
+  assert.ok(!fs.lstatSync(path.join(rdir('rv1'), 'report.html')).isSymbolicLink());
+  assert.match(note, /^Changes: 2 in the plan, 1 open$/m);
+  task('rv2', { 'plan.md': plan });
+  fs.mkdirSync(path.join(rdir('rv2'), 'report.html'));
+  lead('rv2');
+  const failed = rnote('/crew:status', id);
+  assert.match(failed, /^CREW STATUS for task rv2/);
+  assert.match(failed, /^Report page: could not be written \(/m);
+});
+
+test('0.33.0 review: a removed command typed with a space is no task', () => {
+  for (const name of ['layoff', 'rehire', 'pm', 'brief', 'report']) {
+    const sid = `9999999${name.length}-aaaa-4bbb-8ccc-00000000009${name.length}`;
+    const out = ctx(tprompt(`/crew ${name}`, sid));
+    assert.match(out.additionalContext, new RegExp(`"${name}" was a crew command; it was removed in 0\\.33\\.0`), name);
+    assert.equal(fs.existsSync(statePath(sid, env)), false, name);
+  }
 });

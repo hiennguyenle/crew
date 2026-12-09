@@ -25,8 +25,8 @@ asked; `/crew:standup` is the command for that.
    does not count.
 4. Then three lines:
    - **Goal**: one or two sentences from the plan: what the task is for.
-   - **Done**: the stage, and how many plan changes are done out of how many. A change
-     is done only when the note does not list it as open. QA's part is done only when
+   - **Done**: the stage, and from the note's `Changes:` line how many plan changes are
+     done out of how many (the total less the open ones). QA's part is done only when
      `qa-report.md` starts with `Verdict: pass`. Never guess done.
    - **Blocking**: whoever the note says waits for whom, with the open change if there
      is one. Put anything only the user can answer first. If nothing waits, say so.
