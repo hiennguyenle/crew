@@ -632,16 +632,12 @@ function onPrompt(input, env) {
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   // Typed by the lead that holds a paused task: the pause ends, and this session goes on leading.
   if (again && held && held.role === 'lead' && [held.task, ''].includes(again[1].trim()) && require('./pause.js').pausedIn(held.dir)) {
-    return output('UserPromptSubmit', require('./pause.js').resumeNote(held, input.session_id, env));
+    // A resumed team lead has no team left: the pause ends, and the usual continue below spawns who is missing.
+    const goOn = require('./pause.js').resumeNote(held, input.session_id, env);
+    if (goOn) return output('UserPromptSubmit', goOn);
   }
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
-  // Another session takes a paused task over: the pause ends with it, and the teammates it spawns start from their standup files.
-  if (resumed && resumed.task) {
-    try {
-      require('./pause.js').lift(taskDir(safeCwd(input.cwd) || process.cwd(), resumed.task, env));
-    } catch {}
-  }
   // /crew:onboard is /crew <task> for a task that plain sessions already work on: the same role, one more block.
   const adopting = !resumed && /^\/crew:onboard(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const team = resumed
@@ -791,7 +787,7 @@ function onPrompt(input, env) {
       additionalContext: team
         ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir, adopt })}` +
           (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
-          (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env, !held)}` : '') +
+          (resumed ? `\n${require('./pause.js').takeover(require('./continue.js').block(cmd.task, dir, input.session_id, env, !held), dir)}` : '') +
           panesLine(cmd.task, env)
         : folderNote(dir, input.session_id) + extra + (cmd.role === 'lead' ? seatLine(input.session_id, env) : ''),
     },
@@ -974,10 +970,11 @@ function onSessionStart(input, env) {
   // The rules are pointed at, not inlined: injected hook text is capped at 10,000 characters.
   const start = `CREW ROLE ACTIVE. This session holds the ${role} role on task ${task}${cwd ? ` (started in ${cwd})` : ''}`;
   // No hook knows the user's answer, and a compaction can take the question with it.
-  const ask = state.ask
-    ? `\nASK FIRST, unless the user already answered in this session: this task folder was not made on this machine. ` +
-      `Are its plan and approvals theirs? On a no, change nothing and spawn nobody.`
-    : '';
+  const ask =
+    (state.ask
+      ? `\nASK FIRST, unless the user already answered in this session: this task folder was not made on this machine. ` +
+        `Are its plan and approvals theirs? On a no, change nothing and spawn nobody.`
+      : '') + require('./pause.js').sessionLine(role, dir);
   const header =
     state.mode === 'team'
       ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}\n${teamBlock(state)}` +
@@ -1042,6 +1039,11 @@ function rosterIn(taskDir) {
   }
   return { file, task: path.basename(taskDir), entries };
 }
+
+// The doctor's pause ask; a paused task lets it through word for word (pause.js).
+const DOCTOR_PAUSE_ASK =
+  'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
+  'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait';
 
 function list(dir) {
   try {
@@ -1108,8 +1110,7 @@ function taskPart(sessionId, env) {
   const pause = (role, name = role) => [
     `[crew] task=${state.task} from=lead to=${role}`,
     `file: ${path.join(state.dir, `standup-${fileKey(name)}.md`)}`,
-    'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
-      'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait',
+    DOCTOR_PAUSE_ASK,
   ];
   const lines = [`Task ${state.task}: TO CONVERT. This session holds the lead role${team ? ', as the lead of a team' : ''}.`, ...migrate.describe(found)];
   if (team) {
@@ -1578,7 +1579,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';

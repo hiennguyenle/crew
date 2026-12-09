@@ -20,7 +20,8 @@ const pausedIn = (dir) => {
 // When it was paused: the file's first line, "Paused <date, time> by the user".
 const since = (dir) => {
   try {
-    return fs.readFileSync(path.join(dir, FILE), 'utf8').split('\n')[0].replace(/^Paused\s*/, '').replace(/\s*by the user$/, '');
+    // A teammate can write the file: only a date and time are shown.
+    return (/^Paused (\d{4}-\d\d-\d\d \d\d:\d\d)/.exec(fs.readFileSync(path.join(dir, FILE), 'utf8')) || [])[1] || '';
   } catch {
     return '';
   }
@@ -52,11 +53,14 @@ function recipients(state, sessionId, env) {
       .map((name) => ({ name, role: hook.nameRole(name), to: name }));
   }
   const roster = hook.rosterOf(state.dir);
-  return ['engineer', 'qa']
-    .map((role) => ({ role, name: role, entry: roster && roster.entries[role] }))
-    .filter((r) => r.entry && /^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/.test(hook.addressOf(r.entry)))
-    .map((r) => ({ name: r.name, role: r.role, to: hook.addressOf(r.entry) }));
+  const listed = ['engineer', 'qa'].map((role) => ({ role, name: role, entry: roster && roster.entries[role] })).filter((r) => r.entry);
+  const ok = listed.filter((r) => SESSION_NAME.test(hook.addressOf(r.entry))).map((r) => ({ name: r.name, role: r.role, to: hook.addressOf(r.entry) }));
+  ok.skipped = listed.length - ok.length;
+  return ok;
 }
+const SESSION_NAME = /^[A-Za-z0-9._:-]{1,100}( \[[A-Za-z0-9._-]{1,40}\])?$/;
+const skippedLine = (who) =>
+  who.skipped ? `${who.skipped} role(s) in sessions.md have a line that is no plain session name, so they get no notice: the plugin still holds them; tell the user.` : '';
 
 const standupFile = (state, name) => path.join(state.dir, `standup-${require('./role-hook.js').fileKey(name)}.md`);
 
@@ -88,7 +92,8 @@ function pauseNote(sessionId, argText, env, now = new Date()) {
       `the plugin refuses your spawns and every notice but pause and carry on, and the engineers' and QA's shell commands and edits outside the task folder. ` +
       `Start no step, write no plan change and approve nothing; answer the user and read files only.`,
   ];
-  if (!who.length) lines.push('Nobody is on the team now, so there is nobody to tell. Tell the user the task is paused, in one line.');
+  if (skippedLine(who)) lines.push(skippedLine(who));
+  if (!who.length) lines.push('Nobody else can be told now. Tell the user the task is paused, in one line.');
   else {
     lines.push('Send each of these one notice, unchanged (a teammate that already replied "paused" gets none):');
     for (const r of who) lines.push(`${r.name}: address "${r.to}".`, ...notice(state, r, PAUSE_ASK));
@@ -104,8 +109,11 @@ function pauseNote(sessionId, argText, env, now = new Date()) {
 function resumeNote(state, sessionId, env) {
   lift(state.dir);
   const who = recipients(state, sessionId, env);
+  // A resumed team lead has no team: the usual /crew:continue spawns who is missing, from their standup files.
+  if (state.mode === 'team' && !who.length) return null;
   const lines = [`CREW CONTINUE: the pause of task ${state.task} is over (${path.join(state.dir, FILE)} removed). Nothing is spawned or taken over: this session keeps leading.`];
-  if (!who.length) lines.push('Nobody is on the team now. Read the task folder and carry on from where it stands; spawn whoever it needs.');
+  if (skippedLine(who)) lines.push(skippedLine(who).replace('the plugin still holds them', 'they are no longer held'));
+  if (!who.length) lines.push('Nobody else can be told. Read the task folder and carry on from where it stands.');
   else {
     lines.push('Send each of these one notice, unchanged:');
     for (const r of who) lines.push(`${r.name}: address "${r.to}".`, ...notice(state, r, CARRY_ASK));
@@ -128,10 +136,21 @@ function guard(input, env) {
   // shortcut: two teams on one repo, one of them paused, hold the other's pane teammates too; record the team's task per pane if that bites.
   if (mate && !input.agent_id) {
     const cwd = hook.safeCwd(input.cwd) || process.cwd();
-    dir = null;
+    const { leadOf } = require('./status.js');
+    const { running } = require('./continue.js');
+    const live = [];
     for (const home of hook.taskHomes(cwd, env)) {
-      for (const task of hook.listDir(home)) if (pausedIn(path.join(home, task))) dir = dir || path.join(home, task);
+      for (const task of hook.listDir(home)) {
+        const d = path.join(home, task);
+        // Only a paused task whose team lead runs now: a paused.md left behind holds nobody.
+        if (pausedIn(d)) {
+          const id = leadOf(d, env);
+          if (id && running(id, env)) live.push(d);
+        }
+      }
     }
+    // shortcut: with two live teams on one repo, one paused, a pane teammate cannot tell which is its own, so neither holds it; record each pane's task (TeammateIdle's team_name) if that bites.
+    dir = live.length === 1 ? live[0] : null;
   }
   if (!pausedIn(dir)) return '';
   const task = path.basename(dir);
@@ -140,11 +159,16 @@ function guard(input, env) {
     if (tool === 'Agent' && (hook.nameRole(call.name) || /^crew:(engineer|qa)$/.test(String(call.subagent_type || '')))) {
       return hook.denyWith(`${held} Spawn nobody now. Tell the user that /crew:continue ends the pause.`);
     }
-    if (tool === 'SendMessage') {
-      const message = typeof call.message === 'string' ? call.message.trimStart() : '';
-      const ask = (/^ask:[ \t]*(.*)$/m.exec(message) || [])[1] || '';
-      const toMate = Boolean(hook.nameRole(call.to)) || message.startsWith('[crew]');
-      if (toMate && !(message.startsWith('[crew]') && /^(pause|carry on)\b/.test(ask))) {
+    // A structured message (a shutdown request) is no work: it passes.
+    if (tool === 'SendMessage' && typeof call.message === 'string') {
+      const message = call.message.trimStart();
+      const to = String(call.to || '');
+      const roster = hook.rosterOf(dir);
+      const listed = roster ? ['engineer', 'qa'].map((r) => roster.entries[r]).filter(Boolean).map((e) => hook.addressOf(e)) : [];
+      const toMate = Boolean(hook.nameRole(to)) || to === '*' || listed.some((a) => to === a || to.includes((/\[([^\]]+)\]$/.exec(a) || [])[1] || a)) || message.startsWith('[crew]');
+      // Only the asks this note hands out, word for word (and the doctor's pause).
+      const ask = (/^ask:[\s\S]*$/m.exec(message) || [''])[0].trim();
+      if (toMate && !(message.startsWith('[crew]') && [PAUSE_ASK, CARRY_ASK, hook.DOCTOR_PAUSE_ASK].includes(ask))) {
         return hook.denyWith(`${held} The lead sends only the pause and carry-on notices now. Send nothing else to the team; tell the user what you wanted to send.`);
       }
     }
@@ -162,4 +186,39 @@ function guard(input, env) {
   return '';
 }
 
-module.exports = { FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard };
+// After /crew:continue in another session: the takeover ends the pause once it is final. With an
+// ASK FIRST still open the lead lifts it after the user's yes, with the command given.
+function takeover(blockText, dir) {
+  if (!pausedIn(dir)) return blockText;
+  if (/ASK FIRST/.test(blockText)) {
+    const sh = (t) => `'${String(t).replace(/'/g, `'\\''`)}'`;
+    return (
+      `${blockText}\nPAUSED: this task is paused (${path.join(dir, FILE)}). After the user's yes above, and before any spawn, run ` +
+      `node ${sh(__filename)} --lift ${sh(dir)} once: it ends the pause. On a no, leave it.`
+    );
+  }
+  lift(dir);
+  return `${blockText}\nPAUSE ENDED: this task was paused; this takeover ends it. The roles you spawn start from their standup files.`;
+}
+
+// In front of a resumed or compacted role session of a paused task.
+function sessionLine(role, dir) {
+  if (!pausedIn(dir)) return '';
+  return role === 'lead'
+    ? `\nPAUSED: task ${path.basename(dir)} is paused (${path.join(dir, FILE)}). Spawn nobody, start no step and send no work. The user ends it with /crew:continue in this terminal.`
+    : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing but write your standup file if you have not, and wait for the lead's carry-on notice.`;
+}
+
+module.exports = { FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
+
+// node pause.js --lift <task folder>: run by a lead whose takeover the user said yes to.
+if (require.main === module) {
+  const [flag, dir] = process.argv.slice(2);
+  if (flag === '--lift' && dir && fs.existsSync(path.join(dir, 'plan.md'))) {
+    lift(dir);
+    process.stdout.write(`The pause of task ${path.basename(dir)} is over.\n`);
+  } else {
+    process.stderr.write('usage: node pause.js --lift <task folder>\n');
+    process.exit(1);
+  }
+}

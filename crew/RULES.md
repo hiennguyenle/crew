@@ -382,8 +382,9 @@ The lead sends each role one notice with `file: <that role's standup file>` and
    `ask: paused: <one line: where you stopped>`.
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
    says `ask: carry on`; then read that file and your checklist again and carry on where
-   you stopped. When your session is opened again, or a new one is opened in
-   your place, the pause is over: read the rules and the task folder again, and carry on
+   you stopped. After the doctor's pause, when your session is opened again, or a new
+   one is opened in your place, the pause is over (while `paused.md` exists it is not:
+   wait for `carry on`): read the rules and the task folder again, and carry on
    from your checklist and that file.
 
 A `paused` notice is never answered.
