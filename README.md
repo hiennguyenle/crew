@@ -20,10 +20,9 @@ Two ways to start a task:
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
-| `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
 | `/crew:adopt <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
-| `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
+| `/crew:doctor` | none | Checks that everything is current: this machine for team mode (settings, environment, terminal) and, in the lead's terminal, the task's layout. Converts an old task and adds the settings after you confirm; run it until it says `PASSED`. | any |
 
 `<task>` is a short name you choose, for example `battery-fix`. It is the key that ties
 the three sessions together. Use letters, digits, dot, dash and underscore.
@@ -205,7 +204,7 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
-- `/crew:standup`, `/crew:status`, `/crew:migrate` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:standup`, `/crew:status`, `/crew:doctor` (for the task) and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
@@ -365,7 +364,7 @@ What to know:
 - **Older tasks:** a task started before 0.22.0 stays in `~/.crew/<repo>/<task>/`, where
   `<repo>` is the folder name plus six characters (for example
   `~/.crew/my-app-3fa9c1/battery-fix/`). It is continued and cleaned up there; nothing
-  is moved unless you run [`/crew:migrate`](#bringing-an-old-task-up-to-date). A new task
+  is moved unless you run [`/crew:doctor`](#bringing-an-old-task-up-to-date) in its lead. A new task
   also goes there when the repo cannot hold a `.crew` (a read-only
   checkout, a `.crew` that is a link, a repo that is your home folder); the session
   says so.
@@ -423,10 +422,12 @@ A task that was started on an older crew version keeps working where it is. To b
 to the current layout, type this in the lead's terminal of the task:
 
 ```
-/crew:migrate
+/crew:doctor
 ```
 
-What it converts:
+The doctor checks the machine as always and, in a lead's terminal, the task too. When
+everything is current its last line says `PASSED`; otherwise convert or set up what it
+lists and run it again. What it converts in the task:
 
 - **The folder.** A task from before 0.22.0 moves from `~/.crew/<repo>/<task>/` into
   `<repo>/.crew/<task>/`.
@@ -434,6 +435,9 @@ What it converts:
   gave the extra engineers and the second QA, become today's (`lead`, `engineer-ben`,
   `engineer-cara`, `engineer-dan`, `engineer-emma`, `qa-tess`): in the task's files, in
   the names of its files and in the plugin's role records.
+- **Links.** A link inside the task folder is copied as the same link: its target is
+  never read or copied, and a relative link keeps its exact text. A task folder that is
+  itself a link is not the plugin's to move.
 - **Sessions on old rules.** Every engineer and QA is closed and opened again, so it
   reads the current rules and works in the new folder.
 
@@ -453,7 +457,7 @@ What to know:
   compares every file with the original, sets the original aside and puts the converted
   folder in its place. The original is removed last, once the sessions' records point at
   the new folder. If the script is interrupted or cannot finish, it says so and the lead
-  spawns nobody; running `/crew:migrate` again finishes the run or puts the task back as
+  spawns nobody; running `/crew:doctor` again finishes the run or puts the task back as
   it was. `/crew:cleanup <task>` also removes what an unfinished run left next to the
   task, except a task the run had set aside and not yet replaced: that one it names and
   leaves alone.
@@ -929,7 +933,6 @@ crew/
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/report/SKILL.md            the report command
-  skills/migrate/SKILL.md           the migrate command
   skills/adopt/SKILL.md             the adopt command
   hooks/role-hook.test.js
 ```

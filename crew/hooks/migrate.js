@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// /crew:migrate: brings a task from an older crew version to the current layout. It moves the task
+// The conversion /crew:doctor runs: brings a task from an older crew version to the current layout. It moves the task
 // folder from the old home (~/.crew/<repo>/<task>/, before 0.22.0) into <repo>/.crew/<task>/, and
 // converts the lead's old role name (before 0.20.0) and the numbered teammate names (0.19.0) in the
 // task's files and role records. The lead runs it once its teammates are paused and stopped.

@@ -134,10 +134,11 @@ function older(version, min) {
 }
 
 // The text the hook puts in front of the doctor skill. It never writes anything.
-function note(sessionId, env) {
+// The machine's checks, one line each, with what to do about them.
+function machine(sessionId, env) {
   const info = inspect(env);
   const todo = missing(info);
-  const lines = ['CREW DOCTOR: what team mode (/crew <task>) needs on this machine.', `Settings file: ${info.file}`];
+  const lines = ['CREW DOCTOR: what team mode (/crew <task>) needs on this machine, and for a lead whether its task is in the current layout.', `Settings file: ${info.file}`];
 
   if (info.bad) {
     lines.push('Settings file: FOR THE USER: it is not valid JSON, so it was not read and nothing can be added to it.');
@@ -188,11 +189,11 @@ function note(sessionId, env) {
 
   if (info.bad) {
     lines.push(`Change nothing. Tell the user to repair the file, or to add this by hand: ${BY_HAND}`);
-    return lines.join('\n');
+    return lines;
   }
   if (!todo.length) {
     lines.push('Nothing to set up in the settings file. Change nothing.');
-    return lines.join('\n');
+    return lines;
   }
   // Changing settings needs the user's confirmation, and only the lead may ask the user.
   const { readState } = require('./role-hook.js');
@@ -203,7 +204,7 @@ function note(sessionId, env) {
         `confirmation a settings change needs. Change nothing. Tell the user to run /crew:doctor in the ` +
         `lead's terminal, or in a terminal that holds no role.`
     );
-    return lines.join('\n');
+    return lines;
   }
   if (/^[A-Za-z0-9 _.,:@+=\/-]+$/.test(__filename)) {
     lines.push(
@@ -215,6 +216,23 @@ function note(sessionId, env) {
   } else {
     lines.push(`Nothing has been changed. The plugin's path has unusual characters, so no command is offered: tell the user to add this by hand: ${BY_HAND}`);
   }
+  return lines;
+}
+
+// /crew:doctor: the machine, then for a lead its task, then whether everything is current.
+function note(sessionId, env) {
+  const lines = machine(sessionId, env);
+  const marked = lines.some((line) => /: (TO SET UP|FOR THE USER):/.test(line));
+  const task = require('./role-hook.js').taskPart(sessionId, env);
+  if (task) lines.push(...task.lines);
+  const left = [marked && 'the machine', task && !task.current && `task ${task.task}`].filter(Boolean);
+  lines.push(
+    left.length
+      ? `NOT PASSED: ${left.join(' and ')} ${left.length > 1 ? 'are' : 'is'} not current yet. When the changes above are made, the user runs /crew:doctor again.`
+      : task
+        ? `PASSED: this machine and task ${task.task} are current.`
+        : 'PASSED: this machine is current.'
+  );
   return lines.join('\n');
 }
 

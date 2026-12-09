@@ -353,7 +353,7 @@ is stale.
 
 ## Pause
 
-`/crew:migrate`, typed in the lead's terminal, brings a task from an older crew version
+`/crew:doctor`, typed in the lead's terminal, brings a task from an older crew version
 to the current layout. Before the task files are converted, every engineer and QA is
 paused and closed; afterwards the lead spawns them again, or the user reopens them.
 
