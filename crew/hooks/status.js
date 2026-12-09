@@ -6,7 +6,7 @@
 //
 // usage: node status.js --watch <task folder>   a board, redrawn every 2 seconds
 //        node status.js --line                  one line for the lead's status bar (its JSON on stdin)
-// role-hook.js also takes note() from here, for /crew:status and /crew:brief.
+// role-hook.js also takes note() from here, for /crew:status.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -363,10 +363,11 @@ function pmNote(input, argText, env) {
   ].join('\n');
 }
 
-// The text the hook puts in front of /crew:status and /crew:brief: where the task stands, in the board's
-// words, and the files to read. Nothing a task file says goes in unchecked, and nothing is written.
-function note(kind, sessionId, argText, env) {
-  const head = `CREW ${kind.toUpperCase()}`;
+// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
+// words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
+function note(sessionId, argText, env) {
+  const kind = 'status';
+  const head = 'CREW STATUS';
   const state = readState(sessionId, env);
   if (!state) {
     return `${head}: this session holds no crew role, so it has no task. Report nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.`;
@@ -394,6 +395,7 @@ function note(kind, sessionId, argText, env) {
     `${head} for task ${state.task}. This session holds the lead role${teamed ? ', as the lead of a team' : ''}.`,
     `Task folder: ${state.dir}`,
     `Stage: ${st.stage}`,
+    ...(names.includes('plan.md') ? ['Report page:', require('./report.js').page(state, sessionId, env)] : []),
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
       return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;

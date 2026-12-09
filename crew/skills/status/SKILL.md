@@ -1,61 +1,43 @@
 ---
 name: status
-description: The lead lists the plan's work items of this session's crew task, each done, in progress or pending. Reads only; asks no teammate.
+description: Where this session's crew task stands - the report page (live address or report.html) and a three-line summary from the lead - goal, done, blocking. Reads only; asks no teammate.
 disable-model-invocation: true
 ---
 
-Report where the plan of this session's crew task stands. $ARGUMENTS
+Say where this session's crew task stands. $ARGUMENTS
 
-The user wants the whole plan, item by item, each completed or pending. It is given in
-the lead's terminal. It only reads: you write no file, send no notice, start no step
-and approve nothing. No teammate is asked; `/crew:standup` is the command for that.
+The plugin's hook has already done the reading the page needs. A note above this text,
+starting `CREW STATUS`, names the task, its folder and its stage, where each engineer and
+QA stands, the open plan changes and the files to read. Under `Report page:` it gives
+either the live report's address with its `ssh -L` line, or the `report.html` it just
+wrote with its `scp` line. Work only from that note. If the note is missing, the
+plugin's hook did not run: tell the user and stop.
 
-A note above this text, starting `CREW STATUS`, names the task, its folder, its stage,
-where each engineer and QA stands, the open plan changes and the files to read. Work
-only from that note. If the note is missing, the plugin's hook did not run: tell the
-user and stop.
+You write no file, send no notice, start no step and approve nothing. No teammate is
+asked; `/crew:standup` is the command for that.
 
 1. If the note says to report nothing (this session is not the lead, holds no role, or
-   another task was named): tell the user what it says and stop. If it says there is no
-   `plan.md` yet: say that in one line and stop.
-2. Read `plan.md` and every other file the note lists, as they are now. If `plan.md`
-   names a file next to it as holding the plan, read that too. What you remember does
-   not count.
-3. List the plan's work items in the plan's order, with the plan's own numbers. If the
-   plan does not number them, number them in order. If the plan has parts, group the
-   items under each part, with its engineer.
-4. Mark each item with one of these words:
-   - `done`: a file shows it. Its steps in the checklist are ticked, or the checklist
-     of its engineer carries `## Implementation done`. An item that is QA's to do is
-     `done` only when `qa-report.md` starts with `Verdict: pass`.
-   - `in progress`: some of its steps are ticked, or it holds the next unticked step
-     of an engineer the note calls working. Add who, and the step count from the note.
-     An item that an open plan change reworks, or that a failed run sent back to its
-     engineer, is `in progress` too, whatever its old ticks say.
-   - `pending`: everything else. Add the engineer or `QA` when the plan does not make
-     it obvious. With `Verdict: fail` or `Verdict: blocked` in `qa-report.md`, QA's
-     item is `pending`, with `(run failed)` or `(run blocked)`.
-   - `unclear`: the files do not let you tell which steps belong to the item. Never
-     guess `done`.
-5. Under the items, list the open plan changes in the note's words. Then one closing
-   line: `<n> of <m> done`, and where QA stands in the note's words.
-6. If the task waits for the user (a question only they can answer, a blocked run),
-   say so in one last line. A failed run goes back to its engineer, not to the user. A review that is yours to give
-   is listed as yours. Do none of it because of this command.
+   another task was named), tell the user what it says and stop. If it says there is no
+   `plan.md` yet, say that in one line and stop.
+2. Give the lines under `Report page:` first, unchanged. The page holds the whole plan,
+   change by change, so do not list the items here.
+3. Read `plan.md` up to its first `## Change` heading, as it is now. What you remember
+   does not count.
+4. Then three lines:
+   - **Goal**: one or two sentences from the plan: what the task is for.
+   - **Done**: the stage, and how many plan changes are done out of how many. A change
+     is done only when the note does not list it as open. QA's part is done only when
+     `qa-report.md` starts with `Verdict: pass`. Never guess done.
+   - **Blocking**: whoever the note says waits for whom, with the open change if there
+     is one. Put anything only the user can answer first. If nothing waits, say so.
 
-The report has this form:
+The answer has this form:
 
 ```
-crew duo20 · building
+report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
+The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.
 
- 1  Lockfile            done
- 2  Pin root folder     done
- 3  CI uses npm ci      in progress (alex, step 3/8)
- 4  Docs                pending
- 5  Local check         pending
- 6  CI green            pending (QA)
-
-change 1  retry flag    steps approved
-
-2 of 6 done · QA: cases approved
+Goal: Slate as a supported device in cardinal and west device.
+Done: building · 14 of 29 changes done · QA: cases approved
+Blocking: engineer-alex waits for your answer on change 26; QA waits for engineer-alex.
 ```

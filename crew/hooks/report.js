@@ -3,7 +3,7 @@
 // it reads the task's .md files once and writes <task folder>/report.html. Nothing else is written.
 //
 // usage: node report.js <task folder>
-// role-hook.js also takes note() from here, for /crew:report.
+// status.js takes page() from here, for /crew:status.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -296,19 +296,16 @@ function liveAddress(dir) {
   }
 }
 
-// /crew:report: role-hook.js passes this on as the lead's note.
-function note(sessionId, env) {
-  const { readState } = require('./role-hook.js');
-  const state = readState(sessionId, env);
-  if (!state || state.role !== 'lead') return "This session is not a crew lead: /crew:report runs in the lead's terminal. Tell the user and stop.";
-  if (!fs.existsSync(path.join(state.dir, 'plan.md'))) return `The task folder ${state.dir} has no plan.md yet, so there is no report. Tell the user in one line and stop.`;
+// The report page for /crew:status, for a lead whose plan.md exists: the live address while the board
+// serves it, otherwise report.html written now with the line that copies it.
+function page(state, sessionId, env) {
   const live = liveAddress(state.dir);
-  if (live) return `The board serves the report live; it reloads by itself. Pass these lines on to the user unchanged, and do nothing else:\n${live}\nOpen http://localhost:<port> on the Mac once the ssh -L line runs there.`;
+  if (live) return `${live}\nThe board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.`;
   const { own } = require('./status.js');
-  return `The report is written. Pass these lines on to the user unchanged, and do nothing else:\n${write(state.dir, rowsFor(() => own(state, sessionId, env)))}`;
+  return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 
-module.exports = { sections, changeOf, place, markdown, report, version, serve, address, note };
+module.exports = { sections, changeOf, place, markdown, report, version, serve, address, page };
 
 if (require.main === module) {
   const dir = process.argv[2];

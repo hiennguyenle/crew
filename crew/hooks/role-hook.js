@@ -85,7 +85,7 @@ function layoffLines(dir) {
   }
   return off;
 }
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'brief', 'migrate', 'layoff', 'rehire', 'adopt', 'pm'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'migrate', 'layoff', 'rehire', 'adopt', 'pm'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -621,11 +621,9 @@ function onPrompt(input, env) {
   // /crew:pm is no role either: a session of its own, started from agents/pm.md, gets where the task stands and the files to read.
   const pm = /^\/crew:pm(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (pm) return output('UserPromptSubmit', require('./status.js').pmNote(input, pm[1], env));
-  // /crew:status and /crew:brief are no roles: they get a note with where the task stands. Nothing is written.
-  const where = /^\/crew:(status|brief)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (where) return output('UserPromptSubmit', require('./status.js').note(where[1], input.session_id, where[2], env));
-  // /crew:report is no role: the hook writes report.html for the lead's task and the note says where it is.
-  if (/^\/crew:report(?=\s|$)/.test(String(input.prompt))) return output('UserPromptSubmit', require('./report.js').note(input.session_id, env));
+  // /crew:status is no role: it gets the report page and a note with where the task stands.
+  const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
   // /crew:layoff and /crew:rehire are no roles: each gets a note with the seat, the notice and the line to write.
   const seatCmd = /^\/crew:(layoff|rehire)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (seatCmd) return output('UserPromptSubmit', (seatCmd[1] === 'layoff' ? layoffNote : rehireNote)(input.session_id, seatCmd[2], env));
