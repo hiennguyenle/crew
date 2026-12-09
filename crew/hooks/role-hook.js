@@ -835,8 +835,13 @@ function onSessionStart(input, env) {
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}\n` +
         `The role text follows. Before acting, read the crew rules at ` +
-        `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder, and check that your ` +
-        `line in sessions.md still names this session (name, short id and session id); rewrite it if not.`;
+        `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder` +
+        // A reopened session gets a new short id, and the guard checks notices against the short id in sessions.md.
+        (input.source === 'resume'
+          ? `.\nREOPENED: this session's short id has changed, so the address in sessions.md is stale and notices to it are refused. ` +
+            `Before anything else, read your session name and short id from the session list, rewrite your line in sessions.md now (Joining, step 3)` +
+            (role === 'lead' ? '.' : `, then send the lead the \`joined\` notice (Joining, step 4).`)
+          : `, and check that your line in sessions.md still names this session (name, short id and session id); rewrite it if not.`);
   const text = [header, skill.trim()].filter(Boolean).join('\n\n');
   // Claude Code caps injected hook text at 10,000 characters. Past that, the role text is pointed at, not cut.
   return output(
