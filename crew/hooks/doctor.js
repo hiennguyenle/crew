@@ -115,15 +115,15 @@ function terminalLine(info) {
   }
   if (mode !== 'auto') return null;
   if (info.inTmux) return 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.';
-  if (info.cmux && info.tmux) return 'Terminal: FOR THE USER: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the lead\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
+  if (info.cmux && info.tmux) return 'Terminal: ADVICE: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the lead\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
   if (info.iterm) {
     return info.it2
       ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`
-      : 'Terminal: FOR THE USER: iTerm2 without the it2 CLI, so teammates run inside the lead\'s terminal. For panes: install the it2 CLI and enable the Python API (iTerm2 > Settings > General > Magic), or run tmux first and claude inside it.';
+      : 'Terminal: ADVICE: iTerm2 without the it2 CLI, so teammates run inside the lead\'s terminal. For panes: install the it2 CLI and enable the Python API (iTerm2 > Settings > General > Magic), or run tmux first and claude inside it.';
   }
   return info.tmux
-    ? 'Terminal: FOR THE USER: this session is not inside tmux, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.'
-    : 'Terminal: FOR THE USER: tmux is not installed, and this is not iTerm2, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
+    ? 'Terminal: ADVICE: this session is not inside tmux, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: run tmux first, then claude inside it.'
+    : 'Terminal: ADVICE: tmux is not installed, and this is not iTerm2, so teammates run inside the lead\'s terminal (it works, without panes). For a pane per role: install tmux with the system\'s package manager (macOS: brew install tmux), run tmux, then claude inside it.';
 }
 
 function older(version, min) {
@@ -151,7 +151,7 @@ function machine(sessionId, env) {
     );
   } else if (info.flagInFile) {
     lines.push(
-      `Agent teams switch (${FLAG}=1): set in the settings file, but not on in this session: it started without it, ` +
+      `Agent teams switch: FOR THE USER: set in the settings file, but not on in this session: it started without it, ` +
         `or a project's settings or the shell switch it off. ${RESTART}`
     );
   } else if (!info.bad) {

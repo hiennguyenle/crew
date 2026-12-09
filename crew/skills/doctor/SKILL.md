@@ -25,8 +25,10 @@ not run: tell the user and stop.
    - what is fine;
    - what the doctor can set up (the lines marked `TO SET UP`);
    - the task, if the note has a `Task` line: `current`, `TO CONVERT`, or `FOR THE USER`;
-   - what only the user can do (the lines marked `FOR THE USER`, such as installing
-     tmux or starting `claude` inside tmux).
+   - what only the user can do (the lines marked `FOR THE USER`, such as starting
+     Claude Code again after the switch was added);
+   - advice (the lines marked `ADVICE`, such as running `claude` inside tmux for a
+     pane per role): team mode works without it, and it does not stop `PASSED`.
 
    Say what each missing thing costs: without the switch `/crew <task>` refuses, and
    without panes the engineer and QA run inside the lead's terminal. If the last line
