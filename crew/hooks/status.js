@@ -383,7 +383,8 @@ if (require.main === module) {
     let quiet = 0;
     // The live report page (report.js), served from this process: it stops when the board ends.
     let url = '';
-    const key = require('node:crypto').randomBytes(16).toString('hex');
+    // CREW_REPORT=file: the board serves on 127.0.0.1 only, for the ssh -L line.
+    const key = process.env.CREW_REPORT === 'file' ? null : require('node:crypto').randomBytes(16).toString('hex');
     const info = path.join(dir, 'idle', 'report.json');
     if (!once) {
       const report = require('./report.js');
@@ -422,8 +423,8 @@ if (require.main === module) {
     draw();
     if (!once) setInterval(draw, 2000);
   } else if (mode === '--serve' && dir) {
-    // The live page with no board, started by /crew:status: it ends after 30 minutes without a request (an
-    // open page asks every 5 s), or when the task folder is gone.
+    // The live page with no board, started by /crew:status: it ends after 30 minutes without a request that
+    // carried the key (an open page asks every 5 s), or when the task folder is gone.
     const report = require('./report.js');
     const key = require('node:crypto').randomBytes(16).toString('hex');
     const info = path.join(dir, 'idle', 'report.json');
@@ -436,12 +437,19 @@ if (require.main === module) {
     for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
     const idleMs = Number(process.env.CREW_REPORT_IDLE_MS) || 30 * 60 * 1000;
     report
-      .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key })
-      .then(({ server, port }) => {
-        server.on('request', () => (last = Date.now()));
+      .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key, onHit: () => (last = Date.now()) })
+      .then(({ port }) => {
         report.record(dir, port, key);
+        // Ends too when its record is gone or another server's: nobody is given its link any more.
+        const mine = () => {
+          try {
+            return JSON.parse(fs.readFileSync(info, 'utf8')).pid === process.pid;
+          } catch {
+            return false;
+          }
+        };
         setInterval(() => {
-          if (!fs.existsSync(dir) || Date.now() - last > idleMs) process.exit(0);
+          if (!fs.existsSync(dir) || Date.now() - last > idleMs || !mine()) process.exit(0);
         }, Math.min(60000, idleMs));
       })
       .catch(() => process.exit(1));

@@ -900,12 +900,12 @@ task file changed, and only then reloads, keeping where you scrolled and which s
 you opened.
 
 The server listens on the network, so it is guarded by the key in the link (`?k=…`, 32
-random hex characters). A request without it gets nothing. The first load sets a cookie,
-so the reloads need no key. The key is new each time a server starts, and it is kept in
-`idle/report.json`, which only you can read. Anyone you give the whole link to can read
-the task's files while the server runs. To keep the page off the network, set
-`CREW_REPORT=file` in your environment: then `/crew:status` writes `report.html` and gives
-the `scp` line instead.
+random hex characters). A request without it gets nothing, and the page's reloads keep
+the key from the link; no cookie is set. The key is new each time a server starts, and
+it is kept in `idle/report.json`, which only you can read. Anyone you give the whole link
+to can read the task's files while the server runs. To keep the page off the network,
+set `CREW_REPORT=file` in your environment: the board then serves only on `127.0.0.1`,
+for an `ssh -L` tunnel, and `/crew:status` writes `report.html` and gives the `scp` line.
 
 The page has the board, the plan up to its first change, then one block per
 `## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
