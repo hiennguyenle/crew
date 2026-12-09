@@ -6173,7 +6173,9 @@ test('0.37.0: /crew:onboard typed in a session outside a running team hands over
   runs(id);
   try {
     const note = typed();
-    assert.match(note, /^CREW ONBOARD, from outside the team\. Task om-out runs as a team, and its lead is running now \(session /);
+    assert.match(note, /^CREW ONBOARD, from outside the team\. Task om-out runs as a team, and its lead is running now\. /);
+    // The lead's session id is not in the note: the name is the address, and the fallback asks the user.
+    assert.ok(!note.includes(id), note);
     // Claude Code's record has no name here: the note asks for the lead's session id.
     assert.match(note, /cannot be told apart by its name here, so ask the user, with the question tool, for the lead's session id \(in the lead's terminal: \/usage, Status tab\)/);
     assert.ok(note.includes(`node '${path.join(__dirname, 'onboard.js')}' --dir '${dir}' --session <that id>`), note);
@@ -6221,7 +6223,7 @@ test('0.37.1: the outside session is given the lead\'s current name, and falls b
     // Renamed by the user: the record's name is what the note gives.
     runsNamed(id, 'my-lead');
     const note = typed();
-    assert.match(note, /its lead is running now \(session [^,]+, named "my-lead" in the session list\)/);
+    assert.match(note, /its lead is running now, named "my-lead" in the session list\./);
     assert.match(note, /^3\. Send the lead one plain message \(it is no crew notice\), to the session the session list shows as "my-lead", by its name and short id\. If the list shows no session of that name, or more than one, ask the user, with the question tool, for the lead's session id/m);
     fs.rmSync(ben);
     // Another running session with the same name: the name tells nothing apart.
