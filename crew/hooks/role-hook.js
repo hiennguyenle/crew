@@ -771,7 +771,7 @@ function seatLine(sessionId, env) {
     `\nPANES: this session runs inside tmux, so you can keep the engineer and QA in panes next to you (Panes, in the rules). Run only these, as written:\n` +
     `${cmd(`open --session ${sessionId} --role <engineer|qa> [--resume <session id>]`)}\n` +
     `${cmd(`peek --session ${sessionId} --role <engineer|qa>`)}\n` +
-    `${cmd(`type --session ${sessionId} --role <engineer|qa> --text '<one line>'`)}`
+    `${cmd(`type --session ${sessionId} --role <engineer|qa> --text '<one line, no single quote>'`)}`
   );
 }
 

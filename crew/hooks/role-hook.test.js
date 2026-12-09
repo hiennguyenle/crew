@@ -6081,7 +6081,7 @@ test('0.36.0: a three-terminal lead inside tmux is given the pane commands; else
   const lead = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'seat-lead', cwd: trepo, prompt: '/crew:lead seatdemo' }, inTmux)).additionalContext;
   assert.match(lead, /^PANES: this session runs inside tmux/m);
   assert.ok(lead.includes(`node '${seat}' open --session seat-lead --role <engineer|qa> [--resume <session id>]`), lead);
-  assert.ok(lead.includes(`node '${seat}' type --session seat-lead --role <engineer|qa> --text '<one line>'`));
+  assert.ok(lead.includes(`node '${seat}' type --session seat-lead --role <engineer|qa> --text '<one line, no single quote>'`));
   const restored = JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: 'seat-lead', cwd: trepo }, inTmux)).hookSpecificOutput.additionalContext;
   assert.match(restored, /^PANES: /m);
   const eng = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'seat-eng', cwd: trepo, prompt: '/crew:engineer seatdemo' }, inTmux)).additionalContext;

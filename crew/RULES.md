@@ -453,10 +453,11 @@ same sessions go on.
   marked `(before crew)`, then the open work. The rest of "The new teammates" holds.
 - Work starts only once the user approves the start, as for any task: a session that
   was building before crew finishes the edit in hand and then waits.
-- Inside tmux the lead can bring the old sessions next to it (Panes in three
-  terminals): it asks the user for each one's session id (`/usage`, Status tab, in that
-  terminal), the user closes those terminals, and the lead opens each with
-  `--resume <session id>` and types its role command.
+- The one exception to "no terminals to close": inside tmux the lead can bring the old
+  sessions next to it (Panes in three terminals). It asks the user for each one's
+  session id (`/usage`, Status tab, in that terminal), the user closes those terminals,
+  and the lead opens each with `--resume <session id>`. A session that had joined
+  rejoins by itself when reopened; one that had not gets its role command typed.
 
 ## Panes in three terminals
 
@@ -469,7 +470,9 @@ written there:
   role command there (`/crew:<role> <task>`), and it joins as in "Joining".
 - `peek` shows the last lines of the pane: whether the role works, is stuck, or waits.
 - `type` types one line and Enter: the role command, or a short nudge such as
-  "read the task folder and carry on". Crew notices still go by the message tool.
+  "read the task folder and carry on". It types only into an empty input line, and
+  never a text that reads as an answer to a choice (a number, yes or no). Crew notices
+  still go by the message tool.
 - A pane that asks the user something (a permission prompt, a choice, a yes/no) is the
   user's. `type` refuses it; tell the user which pane asks what. Never try to answer it
   another way.
