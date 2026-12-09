@@ -898,6 +898,7 @@ terminal for its link.
   | In progress | steps review / steps rejected | steps written, not approved |
   | In progress | building | steps approved, not done; the ticked steps show |
   | In progress | QA testing | done, QA has not passed it |
+  | In progress | QA failed / QA blocked | a part whose QA run failed or was blocked |
   | Done | done | done and passed by QA, or `QA: not needed` |
 
 - **Blocked.** A card whose engineer waits for your answer has a red edge and says so;
