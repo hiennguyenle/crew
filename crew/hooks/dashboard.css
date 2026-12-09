@@ -54,3 +54,5 @@ button.needs{background:var(--t-red);color:var(--red);border:1px solid var(--red
 details{border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:6px 0}summary{cursor:pointer;color:var(--blue)}
 li.box{list-style:none;margin-left:-1.2em}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.paused{margin:10px 20px 0;padding:10px 14px;border-radius:8px;background:var(--t-amber);color:var(--amber);border:1px solid var(--amber);font-weight:600}
+body.is-paused .dot.working,body.is-paused .dot.running{animation:none}

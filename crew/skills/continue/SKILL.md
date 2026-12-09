@@ -1,6 +1,6 @@
 ---
 name: continue
-description: Bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the lead of one, and spawns the engineer and QA the task still needs, who carry on from the task files.
+description: End a pause (/crew:pause) in the lead's terminal, or bring a stored task back in one terminal - lists this repo's unfinished tasks, makes this session the lead of one, and spawns the engineer and QA the task still needs, who carry on from the task files.
 argument-hint: [task]
 disable-model-invocation: true
 ---
@@ -10,6 +10,13 @@ Continue a crew task. $ARGUMENTS
 A note from the plugin stands above this text. It starts with `CREW CONTINUE`, or with
 `Task folder:` and has a block starting `CREW CONTINUE for task`. Work only from that
 note. If it is missing, the plugin's hook did not run: tell the user and stop.
+
+## The note starts with `CREW CONTINUE: the pause of task`
+
+You already lead that task, and its pause (`/crew:pause`) is over. Take no other role and
+spawn nobody for this. Send each teammate the carry-on notice the note gives, unchanged,
+by the address it gives, tell the user in one line that the task goes on, and carry on
+with your own next step.
 
 ## The note has no block starting `CREW TEAM MODE`
 

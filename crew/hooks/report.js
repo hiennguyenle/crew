@@ -328,6 +328,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     built: `${clockOf(now)}`,
     done: cards.filter((c) => c.column === 'done').length,
     total: cards.length,
+    paused: require('./pause.js').pausedIn(dir) ? require('./pause.js').since(dir) || 'now' : '',
     needs: team.filter((m) => m.you).length,
     needsCard,
     team: team.map(({ waits, ...m }) => m),
@@ -349,6 +350,7 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 <header><h1 id="task"></h1><span class="stage" id="stage"></span>
 <div class="bar"><div class="track"><div class="fill" id="fill"></div></div><small id="count"></small></div>
 <div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button><span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
+<div class="paused" id="paused" hidden></div>
 <div class="team" id="team"></div>
 <main class="board">
 <section class="col" data-col="backlog"><h2>Backlog <span class="n"></span></h2><div class="cards"></div></section>

@@ -53,6 +53,9 @@
     needs.hidden = !data.needs;
     needs.textContent = '⚠ ' + data.needs + ' need' + (data.needs === 1 ? 's' : '') + ' you';
     $('notes-btn').hidden = !data.notes;
+    $('paused').hidden = !data.paused;
+    $('paused').textContent = '⏸ Paused since ' + data.paused + '. Every engineer and QA waits; /crew:continue in the lead\u2019s terminal goes on.';
+    document.body.classList.toggle('is-paused', Boolean(data.paused));
     $('team').innerHTML = data.team.map(function (m) {
       return '<div class="mate' + (m.you ? ' you' : '') + '"><div class="top"><span class="dot ' + esc(m.dot) + '"></span>' + esc(m.name) +
         '<span class="st">' + esc(m.label) + '</span></div><div class="now" title="' + esc(m.now) + '">' + esc(m.now || ' ') + '</div></div>';

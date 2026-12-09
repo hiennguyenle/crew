@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1502,7 +1502,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1543,7 +1543,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1773,7 +1773,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1992,7 +1992,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2212,7 +2212,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2694,7 +2694,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3112,7 +3112,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4280,7 +4280,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4859,7 +4859,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5077,7 +5077,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 // 0.28.1, after the final review.
@@ -6150,7 +6150,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.40.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6379,4 +6379,82 @@ test('0.39.0 review: a question blocks the engineer\'s card in Backlog too; a QA
   assert.equal(b.needs, 2);
   assert.equal(b.needsCard, 'change-5');
   assert.ok(b.notes.includes('Notes before work'), 'ben owns no part: its own section is a note');
+});
+
+// --- 0.40.0: /crew:pause holds the task until /crew:continue ---
+test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook holds lead and teammates until /crew:continue', () => {
+  const PZ = '11111111-aaaa-4bbb-8ccc-000000000040';
+  ctx(tprompt('/crew pz1', PZ));
+  const dir = stateOf(PZ).dir;
+  fs.writeFileSync(path.join(dir, 'plan.md'), `${APPROVED}## Part 1: x\nEngineer: engineer-alex\n`);
+  const teams = path.join(tenv.CLAUDE_CONFIG_DIR, 'teams', `session-${PZ.slice(0, 8)}`);
+  fs.mkdirSync(teams, { recursive: true });
+  fs.writeFileSync(path.join(teams, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }, { name: 'qa-quinn' }] }));
+  const me = { session_id: PZ };
+  const inProc = (name) => ({ session_id: PZ, agent_id: `a${name}-0123456789abcdef`, agent_type: name });
+  const bash = (who) => pre('Bash', who, { command: 'make flash' });
+  const write = (who, file) => pre('Write', who, { file_path: file, content: 'x' });
+  // Not paused: nothing is held.
+  assert.equal(bash(inProc('engineer-alex')), '');
+
+  const note = ctx(tprompt('/crew:pause', PZ)).additionalContext;
+  assert.match(note, /^CREW PAUSE: task pz1 is paused, since \d{4}-\d\d-\d\d \d\d:\d\d/);
+  assert.ok(fs.existsSync(path.join(dir, 'paused.md')));
+  assert.match(note, /engineer-alex: address "engineer-alex"\.\n\[crew\] task=pz1 from=lead to=engineer\nfile: .*standup-engineer\.md\nask: pause: /);
+  assert.match(note, /qa-quinn: address "qa-quinn"\.\n\[crew\] task=pz1 from=lead to=qa\n/);
+  assert.match(ctx(tprompt('/crew:pause', PZ)).additionalContext, /is paused already/);
+
+  // The lead: no spawn, only pause and carry-on notices; plain messages to others are its own business.
+  denied(pre('Agent', me, { name: 'engineer-ben', subagent_type: 'crew:engineer', prompt: 'x' }), /Task pz1 is paused/);
+  const pauseMsg = `[crew] task=pz1 from=lead to=engineer\nfile: ${path.join(dir, 'standup-engineer.md')}\nask: pause: stop`;
+  assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'engineer-alex', message: pauseMsg } }, tenv), '');
+  denied(tsend(me, 'engineer-alex', `[crew] task=pz1 from=lead to=engineer\nfile: ${path.join(dir, 'plan.md')}\nask: do your next step`), /only the pause and carry-on notices/);
+  denied(tsend(me, 'engineer-alex', 'hey, try the flash again'), /only the pause and carry-on notices/);
+  assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'some-other-session', message: 'hi' } }, tenv), '');
+  // Teammates, in-process and in their own pane: no shell, no edits outside the task folder; the standup file is fine.
+  for (const who of [inProc('engineer-alex'), inProc('qa-quinn'), mateSplit('engineer')]) {
+    denied(bash(who), /Run nothing now: a job that already runs goes on by itself/);
+    denied(write(who, path.join(trepo, 'src.c')), /Edit nothing but the task files now/);
+    assert.equal(write(who, path.join(dir, 'standup-engineer.md')), '');
+  }
+  // A session with no role is not held.
+  assert.equal(bash({ session_id: 'nobody-0000' }), '');
+  // The board and the dashboard say so.
+  assert.match(prog.status(dir).stage, /^paused \(/);
+  assert.ok(rep().board(dir).paused);
+
+  // /crew:continue in this terminal: the pause ends, the carry-on notices, nobody spawned or taken over.
+  const on = ctx(tprompt('/crew:continue', PZ)).additionalContext;
+  assert.match(on, /^CREW CONTINUE: the pause of task pz1 is over/);
+  assert.match(on, /engineer-alex: address "engineer-alex"\.\n\[crew\] task=pz1 from=lead to=engineer\nfile: .*standup-engineer\.md\nask: carry on: /);
+  assert.ok(!fs.existsSync(path.join(dir, 'paused.md')));
+  assert.equal(bash(inProc('engineer-alex')), '');
+  assert.equal(rep().board(dir).paused, '');
+  // Only the lead pauses.
+  assert.match(ctx(tprompt('/crew:pause', 'nobody-0001')).additionalContext, /holds no crew role/);
+});
+
+test('0.40.0: /crew:pause is a command, Bash comes to the hook, and the docs say how to pause', () => {
+  assert.ok(readPlugin('skills', 'pause', 'SKILL.md').includes('CREW PAUSE'));
+  assert.ok(readPlugin('skills', 'continue', 'SKILL.md').includes('CREW CONTINUE: the pause of task'));
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
+  assert.ok(hooks.PreToolUse.some((h) => h.matcher.split('|').includes('Bash')));
+  assert.match(readPlugin('..', 'README.md'), /^## Pausing a task$/m);
+  assert.match(readPlugin('RULES.md'), /`\/crew:pause`/);
+});
+
+test('0.40.0: in three terminals /crew:pause addresses the roles by their sessions.md lines, and their own sessions are held', () => {
+  task('pz3', { 'plan.md': APPROVED, 'sessions.md': 'lead: pz3-lead [aaaaaa]\nengineer: pz3-engineer [bbbbbb]\nqa: $(rm -rf ~)\n' });
+  const L = '33333339-aaaa-4bbb-8ccc-000000000401';
+  const E = '33333339-aaaa-4bbb-8ccc-000000000402';
+  fs.writeFileSync(statePath(L, tenv), JSON.stringify({ role: 'lead', task: 'pz3', cwd: rrepo, dir: rdir('pz3') }));
+  fs.writeFileSync(statePath(E, tenv), JSON.stringify({ role: 'engineer', task: 'pz3', cwd: rrepo, dir: rdir('pz3') }));
+  const note = require('./pause.js').pauseNote(L, '', tenv);
+  assert.match(note, /engineer: address "pz3-engineer \[bbbbbb\]"\.\n\[crew\] task=pz3 from=lead to=engineer\n/);
+  assert.ok(!note.includes('rm -rf'), 'a line that is no session name gets no notice');
+  const g = (tool, input) => require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: tool, session_id: E, cwd: rrepo, tool_input: input }, tenv);
+  denied(g('Bash', { command: 'ls' }), /Task pz3 is paused/);
+  assert.match(require('./pause.js').pauseNote(E, '', tenv), /Only the lead pauses a task/);
+  require('./pause.js').lift(rdir('pz3'));
+  assert.equal(g('Bash', { command: 'ls' }), '');
 });
