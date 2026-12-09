@@ -9,7 +9,7 @@ Say where this session's crew task stands. $ARGUMENTS
 The plugin's hook has already done the reading the page needs. A note above this text,
 starting `CREW STATUS`, names the task, its folder and its stage, where each engineer and
 QA stands, the open plan changes and the files to read. Under `Report page:` it gives
-either a link to the live report (`report http://<host>:<port>/?k=<key>`; an older
+either a link to the live report (`report http://localhost:<port>/?k=<key>`; an older
 board gives `localhost` with an `ssh -L` line), or the `report.html` it just wrote with
 its `scp` line. The link opens in the browser as it is: give it whole, key included. Work only from that note. If the note is missing, the
 plugin's hook did not run: tell the user and stop.
@@ -35,8 +35,8 @@ asked; `/crew:standup` is the command for that.
 The answer has this form:
 
 ```
-report http://builder-105:8765/?k=3f9c1a0b7d2e4f6a8b9c0d1e2f3a4b5c
-Open the link in the browser on any machine that reaches this one; the page reloads by itself when a task file changes.
+report http://localhost:8765/?k=3f9c1a0b7d2e4f6a8b9c0d1e2f3a4b5c
+Open the link in the browser; the page reloads by itself when a task file changes. From another machine, forward the port first (ssh -L 8765:127.0.0.1:8765 builder-105; an editor's port forwarding, like VS Code Remote's, does it by itself).
 
 Goal: Slate as a supported device in cardinal and west device.
 Done: building · 14 of 29 changes done · QA: cases approved

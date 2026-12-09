@@ -776,7 +776,7 @@ Type this in the lead's terminal at any time:
 You get the report page first, then three lines from the lead:
 
 ```
-report http://builder-105:8765/?k=3f9c1a…
+report http://localhost:8765/?k=3f9c1a…
 
 Goal: close the roadmap item "run npm install, commit the lockfile, CI green".
 Done: building · 2 of 4 changes done · QA: cases approved
@@ -886,11 +886,13 @@ script, no network. It is a snapshot; run the command again for newer state.
 **Live, a link to click.** `/crew:status` gives a link to the live page, like this:
 
 ```
-report http://builder-105:8765/?k=3f9c1a…
+report http://localhost:8765/?k=3f9c1a…
 ```
 
-Open it in the browser on your Mac, or on any machine that reaches the one running the
-task; there is no tunnel to set up. The board pane serves the page while it runs, on port
+Open it in the browser. When the task runs on another machine, forward the port first:
+`ssh -L 8765:127.0.0.1:8765 builder-105` on your Mac (`/crew:status` prints that line
+with the right port), or let your editor's port forwarding do it, like VS Code Remote's.
+The board pane serves the page while it runs, on port
 8765 or the next free one up to 8784. If no board runs, `/crew:status` starts the server
 in the background (`node <plugin folder>/hooks/status.js --serve <task folder>`), and it
 stops after 30 minutes with no page open. Type `/crew:status` again for a new link.
@@ -899,13 +901,12 @@ Each load is built from the files as they are. Every 5 seconds the page asks whe
 task file changed, and only then reloads, keeping where you scrolled and which sections
 you opened.
 
-The server listens on the network, so it is guarded by the key in the link (`?k=…`, 32
-random hex characters). A request without it gets nothing, and the page's reloads keep
-the key from the link; no cookie is set. The key is new each time a server starts, and
-it is kept in `idle/report.json`, which only you can read. Anyone you give the whole link
-to can read the task's files while the server runs. To keep the page off the network,
-set `CREW_REPORT=file` in your environment: the board then serves only on `127.0.0.1`,
-for an `ssh -L` tunnel, and `/crew:status` writes `report.html` and gives the `scp` line.
+The server listens only on `127.0.0.1`, and it is also guarded by the key in the link
+(`?k=…`, 32 random hex characters), because anyone logged in on that machine can reach
+its ports. A request without the key gets nothing, and the page's reloads keep the key
+from the link. The key is new each time a server starts, and it is kept in
+`idle/report.json`, which only you can read. To have `/crew:status` start no server, set
+`CREW_REPORT=file`: `/crew:status` then writes `report.html` and gives the `scp` line.
 
 The page has the board, the plan up to its first change, then one block per
 `## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
