@@ -1238,13 +1238,13 @@ test('with everything in place doctor says so', () => {
 test('doctor says what the terminal gives: tmux, iTerm2, or neither', () => {
   const set = { env: ON, teammateMode: 'auto' };
   const plain = dnote(denv(set, ON, ['git', 'tmux'])).additionalContext;
-  assert.match(plain, /FOR THE USER: .*not inside tmux/);
+  assert.match(plain, /ADVICE: .*not inside tmux/);
   assert.match(plain, /run tmux first/);
   const none = dnote(denv(set, ON, ['git'])).additionalContext;
-  assert.match(none, /FOR THE USER: .*tmux is not installed/);
+  assert.match(none, /ADVICE: .*tmux is not installed/);
   const iterm = dnote(denv(set, { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git', 'it2'])).additionalContext;
   assert.match(iterm, /Python API/);
-  assert.match(dnote(denv(set, { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git'])).additionalContext, /FOR THE USER: .*it2/);
+  assert.match(dnote(denv(set, { ...ON, TERM_PROGRAM: 'iTerm.app' }, ['git'])).additionalContext, /ADVICE: .*it2/);
   // The plugin author's own machine: another terminal, tmux installed, teammateMode "tmux".
   const sep = dnote(denv({ env: ON, teammateMode: 'tmux' }, { ...ON, TERM_PROGRAM: 'ghostty' }, ['git', 'tmux'])).additionalContext;
   assert.match(sep, /separate tmux session/);
@@ -1628,7 +1628,7 @@ test('in cmux the doctor says how the split comes: by itself with teammateMode "
   const tmuxMode = dnote(denv({ ...on, teammateMode: 'tmux' }, cmux, ['tmux'])).additionalContext;
   assert.match(tmuxMode, /Terminal: ok\. This is cmux.*opens a split/);
   const auto = dnote(denv({ ...on, teammateMode: 'auto' }, cmux, ['tmux'])).additionalContext;
-  assert.match(auto, /Terminal: FOR THE USER: this is cmux.*change the key to "tmux"/);
+  assert.match(auto, /Terminal: ADVICE: this is cmux.*change the key to "tmux"/);
   assert.match(auto, /Nothing to set up in the settings file/, 'a mode the user has is never overwritten');
 });
 
@@ -6034,4 +6034,18 @@ test('0.34.0: the doctor passes only when the machine and the lead\'s task are c
   assert.equal(old.at(-1), 'NOT PASSED: task doc-cur is not current yet. When the changes above are made, the user runs /crew:doctor again.');
   const bare = denv({});
   assert.match(dnote(bare).additionalContext.split('\n').at(-1), /^NOT PASSED: the machine is not current yet\./);
+});
+
+test('0.34.0: the doctor does not pass a session without the switch, and passes a machine that works without panes', () => {
+  // Right after --fix, in the same session: the file has the switch, the session does not.
+  const fixed = denv({ env: ON, teammateMode: 'auto' }, { TMUX: '/tmp/t,1,0' }, ['git', 'tmux', 'claude']);
+  const after = dnote(fixed).additionalContext;
+  assert.match(after, /^Agent teams switch: FOR THE USER: set in the settings file, but not on in this session/m);
+  assert.match(after.split('\n').at(-1), /^NOT PASSED: the machine/);
+  // Not inside tmux, "auto": teammates run in the lead's terminal. It works: advice, not a blocker.
+  for (const [extra, tools] of [[{}, ['git', 'tmux', 'claude']], [{}, ['git', 'claude']], [{ TERM_PROGRAM: 'iTerm.app' }, ['git', 'claude']], [{ CMUX_SURFACE_ID: 's1', CMUX_WORKSPACE_ID: 'w1' }, ['git', 'tmux', 'claude']]]) {
+    const note = dnote(denv({ env: ON, teammateMode: 'auto' }, { ...ON, ...extra }, tools)).additionalContext;
+    assert.match(note, /^Terminal: ADVICE: /m, note);
+    assert.equal(note.split('\n').at(-1), 'PASSED: this machine is current.', note);
+  }
 });
