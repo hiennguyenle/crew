@@ -212,8 +212,8 @@ function block(task, dir, sessionId, env, taken = false) {
         return passed ? `${name}: on the team. The task has passed: stop it (TaskStop with task_id "${name}").` : `${name}: on the team. Do not spawn it again.`;
       }
       if (passed) return `${name}: not on the team.`;
-      // Closed on purpose (/crew:layoff): only the user brings it back.
-      if (off.includes(name)) return `${name}: laid off. Do not spawn it: the user brings it back with /crew:rehire ${name}.`;
+      // Closed on purpose (layoffs.md): only the user brings it back.
+      if (off.includes(name)) return `${name}: laid off. Do not spawn it: the user brings it back with the line "${name}: back" in ${path.join(dir, 'layoffs.md')}.`;
       // An engineer beyond the first whose parts and changes are done is not brought back for nothing: it is an Opus session.
       if (nameRole(name) !== 'engineer' || name === TEAM_NAME.engineer || !approved) return `${name}: not on the team.`;
       return busy.includes(name)
