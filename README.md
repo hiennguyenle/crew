@@ -520,6 +520,21 @@ What to know:
 - If the lead says it cannot make a team, close it, start Claude Code again, resume
   the session and type the command again. It keeps its memory.
 
+**Keeping the old sessions instead.** To keep the session that built, and the one that
+tested, with everything they know, skip `/crew:adopt` and run the task in three
+terminals. Type one command in each existing session:
+
+```
+/crew:lead sdk-release        # in the session that leads
+/crew:engineer sdk-release    # in the session that built
+/crew:qa sdk-release          # in the session that tested or used the product
+```
+
+Each session joins and keeps its memory. Nobody writes a handover file, and no terminal
+is closed. The lead writes `plan.md` with `## Before crew`, and each first checklist
+starts with that session's own earlier work, marked `(before crew)`. You approve the
+start as usual. The cost: three terminals and no panes.
+
 ## Cleaning up a task
 
 When a task is finished and you no longer need its plan, checklists and report:

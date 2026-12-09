@@ -79,7 +79,8 @@ plan it and hand it on, even when the user asks you directly ("build it", "flash
   Uncommitted at start: <output of git status --short, or "clean">
   ```
 
-  Record the base lines before any role changes a file. After the user approves,
+  Record the base lines before any role changes a file. If you led the task before
+  crew, add `## Before crew` (Adopt, in the rules). After the user approves,
   change the first line to `Start: approved by the user` and notify the engineer and QA.
 - On a team you size it and say who takes each change:
   "More than one engineer or QA", in the rules.
