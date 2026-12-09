@@ -956,7 +956,6 @@ crew/
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
-  skills/report/SKILL.md            the report command
   skills/onboard/SKILL.md           the onboard command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
   hooks/role-hook.test.js
