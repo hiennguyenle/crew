@@ -453,6 +453,28 @@ same sessions go on.
   marked `(before crew)`, then the open work. The rest of "The new teammates" holds.
 - Work starts only once the user approves the start, as for any task: a session that
   was building before crew finishes the edit in hand and then waits.
+- Inside tmux the lead can bring the old sessions next to it (Panes in three
+  terminals): it asks the user for each one's session id (`/usage`, Status tab, in that
+  terminal), the user closes those terminals, and the lead opens each with
+  `--resume <session id>` and types its role command.
+
+## Panes in three terminals
+
+A lead in three terminals that runs inside tmux can keep the engineer and QA in panes
+next to its own, and its note gives the commands (`seat.js`). It runs them only as
+written there:
+
+- `open` starts a role's session in a new pane: `--resume <session id>` reopens an
+  existing session with its memory; without it a new session starts. Then `type` its
+  role command there (`/crew:<role> <task>`), and it joins as in "Joining".
+- `peek` shows the last lines of the pane: whether the role works, is stuck, or waits.
+- `type` types one line and Enter: the role command, or a short nudge such as
+  "read the task folder and carry on". Crew notices still go by the message tool.
+- A pane that asks the user something (a permission prompt, a choice, a yes/no) is the
+  user's. `type` refuses it; tell the user which pane asks what. Never try to answer it
+  another way.
+- Before `--resume`, the user closes the terminal where that session runs: one session
+  never runs in two places.
 
 ## Reviews
 

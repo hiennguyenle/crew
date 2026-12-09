@@ -756,9 +756,23 @@ function onPrompt(input, env) {
           (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
           (resumed ? `\n${require('./continue.js').block(cmd.task, dir, input.session_id, env, !held)}` : '') +
           panesLine(cmd.task, env)
-        : folderNote(dir, input.session_id) + extra,
+        : folderNote(dir, input.session_id) + extra + (cmd.role === 'lead' ? seatLine(input.session_id, env) : ''),
     },
   });
+}
+
+// A three-terminal lead inside tmux can open, watch and nudge the engineer and QA in panes (seat.js).
+function seatLine(sessionId, env) {
+  if (!env.TMUX) return '';
+  const script = path.join(__dirname, 'seat.js');
+  if (/[\x00-\x1f\x7f']/.test(script)) return '';
+  const cmd = (rest) => `node '${script}' ${rest}`;
+  return (
+    `\nPANES: this session runs inside tmux, so you can keep the engineer and QA in panes next to you (Panes, in the rules). Run only these, as written:\n` +
+    `${cmd(`open --session ${sessionId} --role <engineer|qa> [--resume <session id>]`)}\n` +
+    `${cmd(`peek --session ${sessionId} --role <engineer|qa>`)}\n` +
+    `${cmd(`type --session ${sessionId} --role <engineer|qa> --text '<one line>'`)}`
+  );
 }
 
 const approvedIn = (dir) => {
@@ -833,7 +847,7 @@ function onSessionStart(input, env) {
               : '')) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
-      : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}\n` +
+      : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}${role === 'lead' ? seatLine(input.session_id, env) : ''}\n` +
         `The role text follows. Before acting, read the crew rules at ` +
         `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder` +
         // A reopened session gets a new short id, and the guard checks notices against the short id in sessions.md.
