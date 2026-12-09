@@ -59,7 +59,7 @@ function markdown(text) {
   let list = false;
   let para = [];
   const flush = () => {
-    if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+    if (para.length) out.push(`<p>${para.map(inline).join(' ')}</p>`);
     para = [];
     if (list) out.push('</ul>');
     list = false;
@@ -91,7 +91,7 @@ function markdown(text) {
     const item = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
     if (item) {
       if (para.length) {
-        out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+        out.push(`<p>${para.map(inline).join(' ')}</p>`);
         para = [];
       }
       if (!list) out.push('<ul>');
@@ -106,6 +106,11 @@ function markdown(text) {
     }
     if (!line.trim()) {
       flush();
+      continue;
+    }
+    // An indented line under a list item is that item wrapped.
+    if (list && /^\s/.test(line) && out[out.length - 1].endsWith('</li>')) {
+      out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ` ${inline(line.trim())}</li>`);
       continue;
     }
     if (list) flush();
@@ -176,7 +181,7 @@ function report(dir, { rows = null, now = Date.now() } = {}) {
   if (rows && rows.length) {
     out.push('<h2>Board</h2>\n<table class="board"><tr><th>Teammate</th><th>State</th><th>Work</th><th>Now</th><th>Waits for</th></tr>');
     for (const r of rows)
-      out.push(`<tr><td>${esc(r.name)}</td><td>${esc(r.job ? 'running' : r.state)}</td><td>${esc(r.progress || r.work || '')}</td><td>${esc(r.now || '')}</td><td>${esc(r.waits || '')}</td></tr>`);
+      out.push(`<tr><td>${esc(r.name)}</td><td>${esc(r.job ? 'running' : r.state || '')}</td><td>${esc(r.progress || r.work || '')}</td><td>${esc(r.now || '')}</td><td>${esc(r.waits || '')}</td></tr>`);
     out.push('</table>');
   }
   if (blocks.length) {
@@ -202,4 +207,40 @@ function report(dir, { rows = null, now = Date.now() } = {}) {
   return out.join('\n');
 }
 
-module.exports = { sections, changeOf, place, markdown, report };
+// Writes the page and says where it is and how to copy it to the user's machine.
+function write(dir, rows) {
+  const file = path.join(dir, 'report.html');
+  fs.writeFileSync(file, report(dir, { rows }));
+  return `Wrote ${file}\nCopy it to your Mac: scp ${os.hostname()}:${file} .`;
+}
+
+// The board's rows, as --watch draws them; no team or records leaves the page without a board.
+function rowsFor(fn) {
+  try {
+    return fn().rows;
+  } catch {
+    return null;
+  }
+}
+
+// /crew:report: role-hook.js passes this on as the lead's note.
+function note(sessionId, env) {
+  const { readState } = require('./role-hook.js');
+  const state = readState(sessionId, env);
+  if (!state || state.role !== 'lead') return "This session is not a crew lead: /crew:report runs in the lead's terminal. Tell the user and stop.";
+  if (!fs.existsSync(path.join(state.dir, 'plan.md'))) return `The task folder ${state.dir} has no plan.md yet, so there is no report. Tell the user in one line and stop.`;
+  const { own } = require('./status.js');
+  return `The report is written. Pass these lines on to the user unchanged, and do nothing else:\n${write(state.dir, rowsFor(() => own(state, sessionId, env)))}`;
+}
+
+module.exports = { sections, changeOf, place, markdown, report, note };
+
+if (require.main === module) {
+  const dir = process.argv[2];
+  if (!dir || !fs.existsSync(path.join(dir, 'plan.md'))) {
+    process.stderr.write('usage: node report.js <task folder>   (the folder holds plan.md)\n');
+    process.exit(1);
+  }
+  const { current, leadOf } = require('./status.js');
+  process.stdout.write(`${write(path.resolve(dir), rowsFor(() => current(dir, leadOf(dir, process.env), process.env)))}\n`);
+}
