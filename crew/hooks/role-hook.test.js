@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3192,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4384,7 +4384,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4963,7 +4963,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5181,7 +5181,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 // 0.28.1, after the final review.
@@ -6160,7 +6160,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.1');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6174,7 +6174,9 @@ test('0.37.0: /crew:onboard typed in a session outside a running team hands over
   try {
     const note = typed();
     assert.match(note, /^CREW ONBOARD, from outside the team\. Task om-out runs as a team, and its lead is running now \(session /);
-    assert.match(note, /named om-out-lead in the session list/);
+    // Claude Code's record has no name here: the note asks for the lead's session id.
+    assert.match(note, /cannot be told apart by its name here, so ask the user, with the question tool, for the lead's session id \(in the lead's terminal: \/usage, Status tab\)/);
+    assert.ok(note.includes(`node '${path.join(__dirname, 'onboard.js')}' --dir '${dir}' --session <that id>`), note);
     assert.ok(note.includes(`Write the file ${path.join(dir, 'before-crew-engineer-ben.md')}`), note);
     assert.ok(note.includes(`onboard request for task om-out: a session outside the team worked on it and handed over in ${path.join(dir, 'before-crew-engineer-ben.md')}. Please bring it on as engineer-ben.`), note);
     // It takes no role and claims the name; typed again (it needs no agent teams) it is told its handover waits.
@@ -6199,4 +6201,83 @@ test('0.37.0: the docs say the outside session can start the onboarding', () => 
   assert.match(skill, /message starting `onboard request for task`\. That message is a\s+report/);
   assert.match(readPlugin('RULES.md'), /That message is a\s+report and approves nothing/);
   assert.match(readPlugin('..', 'README.md'), /^\*\*Or start it from the outside session\.\*\*/m);
+});
+
+// Claude Code's record of a running session, with its name.
+const runsNamed = (id, name, pid = process.pid) => {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ pid, sessionId: id, kind: 'interactive', name }));
+};
+const unrun = (pid = process.pid) => fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${pid}.json`), { force: true });
+
+test('0.37.1: the outside session is given the lead\'s current name, and falls back to its session id', () => {
+  const id = lo('oi-run', { 'plan.md': APPROVED });
+  const dir = mNew('oi-run');
+  const outside = '99999999-aaaa-4bbb-8ccc-000000000098';
+  const typed = () => adoptNote(outside, '/crew:onboard oi-run');
+  const ben = path.join(dir, 'before-crew-engineer-ben.md');
+  try {
+    // Renamed by the user: the record's name is what the note gives.
+    runsNamed(id, 'my-lead');
+    const note = typed();
+    assert.match(note, /its lead is running now \(session [^,]+, named "my-lead" in the session list\)/);
+    assert.match(note, /^3\. Send the lead one plain message \(it is no crew notice\), to the session the session list shows as "my-lead", by its name and short id\. If the list shows no session of that name, or more than one, ask the user, with the question tool, for the lead's session id/m);
+    fs.rmSync(ben);
+    // Another running session with the same name: the name tells nothing apart.
+    runsNamed('another-session-id-1', 'my-lead', process.ppid);
+    assert.match(typed(), /cannot be told apart by its name here/);
+    fs.rmSync(ben);
+  } finally {
+    unrun();
+    unrun(process.ppid);
+  }
+});
+
+test('0.37.1: onboard.js checks the session id the user gives and prints the lead\'s name', () => {
+  const id = lo('oi-chk', { 'plan.md': APPROVED });
+  const dir = mNew('oi-chk');
+  const run = (session, d = dir) => spawnSync('node', [path.join(__dirname, 'onboard.js'), '--dir', d, '--session', session], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  try {
+    assert.match(run(id).stdout, /leads this task but is not running\. Tell the user to open it/);
+    runsNamed(id, 'oi-chk-lead');
+    const ok = run(id);
+    assert.equal(ok.status, 0);
+    assert.match(ok.stdout, /Its name is "oi-chk-lead": send the onboard request to the session the list shows under that name/);
+    for (const bad of ['x', 'a b; rm -rf /']) assert.match(run(bad).stdout, /not a session id/, bad);
+    assert.match(run('99999999-aaaa-4bbb-8ccc-000000000097').stdout, /does not lead this task as a team/);
+    // The lead of another task is not this task's lead.
+    const other = lo('oi-other', { 'plan.md': APPROVED });
+    assert.match(run(other).stdout, /does not lead this task as a team/);
+    // A lead with no name: no message, the handover file is enough.
+    runsNamed(id, undefined);
+    assert.match(run(id).stdout, /has no name to send to\. Send no message: tell the user to type \/crew:onboard oi-chk in that lead's terminal/);
+  } finally {
+    unrun();
+  }
+});
+
+test('0.37.1: only a session with no role, for a running team lead, gets the outside path', () => {
+  const outside = '99999999-aaaa-4bbb-8ccc-000000000096';
+  try {
+    // A running lead in three terminals: no outside path.
+    const three = mtask('oi-three', { 'plan.md': APPROVED }, { dir: mNew('oi-three') });
+    put(mNew('oi-three'), { 'plan.md': APPROVED });
+    runsNamed(three, 'oi-three-lead');
+    assert.doesNotMatch(adoptNote(outside, '/crew:onboard oi-three'), /from outside the team/);
+    assert.equal(fs.existsSync(path.join(mNew('oi-three'), 'before-crew-engineer-ben.md')), false);
+    // A session that holds a role elsewhere: told it already holds one.
+    const team = lo('oi-team', { 'plan.md': APPROVED });
+    runsNamed(team, 'oi-team-lead');
+    const held = lo('oi-held', { 'plan.md': APPROVED });
+    assert.match(adoptNote(held, '/crew:onboard oi-team'), /already holds the lead role on task oi-held/);
+    // A task in the old home, led by a running team lead: the outside path, with the old folder.
+    const oldId = mtask('oi-old', { 'plan.md': APPROVED }, { extra: { mode: 'team' } });
+    runsNamed(oldId, 'oi-old-lead');
+    const note = adoptNote(outside, '/crew:onboard oi-old');
+    assert.match(note, /^CREW ONBOARD, from outside the team\./);
+    assert.ok(note.includes(path.join(mOld('oi-old'), 'before-crew-engineer-ben.md')), note);
+  } finally {
+    unrun();
+  }
 });

@@ -616,8 +616,11 @@ lead, type the onboard command again:
 /crew:onboard sdk-release      # in the session crew doesn't know yet
 ```
 
-Crew sees that the task already runs as a team and finds its lead (the session named
-`sdk-release-lead`). The outside session writes its own handover file and sends the
+Crew sees that the task already runs as a team and finds its lead by the name it has now
+(`sdk-release-lead`, or whatever you renamed it to). If the session list doesn't show
+that name, the outside session asks you for the lead's session id: in the lead's
+terminal, run `/usage` and copy it from the Status tab. Crew checks that it is this
+task's running lead and the session carries on. The outside session writes its own handover file and sends the
 lead an onboard request. In the lead you see it arrive; type `/crew:onboard sdk-release`
 there to confirm, and steps 3 and 4 follow. The outside session needs no agent teams
 setting of its own.
@@ -1047,6 +1050,7 @@ crew/
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/report.js                   the report page, report.html, per plan change
   hooks/seat.js                     a three-terminal lead's panes in tmux: open, peek, type
+  hooks/onboard.js                  finds a running team lead's name for an outside session (/crew:onboard)
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
