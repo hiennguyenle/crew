@@ -5,6 +5,7 @@
 // It changes nothing, and costs no model turn.
 //
 // usage: node status.js --watch <task folder>   a board, redrawn every 2 seconds
+//        node status.js --serve <task folder>   the live report page only, until 30 minutes pass with no request
 //        node status.js --line                  one line for the lead's status bar (its JSON on stdin)
 // role-hook.js also takes note() from here, for /crew:status.
 
@@ -12,7 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { statePath, readState, staffed, nameRole, fileKey, laidOff, idleFile } = require('./role-hook.js');
+const { statePath, readState, staffed, nameRole, fileKey, laidOff } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 const { activity } = require('./activity.js');
 
@@ -382,15 +383,16 @@ if (require.main === module) {
     let quiet = 0;
     // The live report page (report.js), served from this process: it stops when the board ends.
     let url = '';
+    const key = require('node:crypto').randomBytes(16).toString('hex');
     const info = path.join(dir, 'idle', 'report.json');
     if (!once) {
       const report = require('./report.js');
       report
-        .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows })
+        .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key })
         .then(({ port }) => {
-          // idleFile removes a link in the way, so nothing is written through it.
-          fs.writeFileSync(idleFile(dir, 'report.json'), JSON.stringify({ port, pid: process.pid }));
-          url = report.address(port);
+          // record goes through idleFile, which removes a link in the way, so nothing is written through it.
+          report.record(dir, port, key);
+          url = report.address(port, key);
         })
         .catch(() => {});
       process.on('exit', () => {
@@ -419,6 +421,30 @@ if (require.main === module) {
     };
     draw();
     if (!once) setInterval(draw, 2000);
+  } else if (mode === '--serve' && dir) {
+    // The live page with no board, started by /crew:status: it ends after 30 minutes without a request (an
+    // open page asks every 5 s), or when the task folder is gone.
+    const report = require('./report.js');
+    const key = require('node:crypto').randomBytes(16).toString('hex');
+    const info = path.join(dir, 'idle', 'report.json');
+    let last = Date.now();
+    process.on('exit', () => {
+      try {
+        if (JSON.parse(fs.readFileSync(info, 'utf8')).pid === process.pid) fs.unlinkSync(info);
+      } catch {}
+    });
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
+    const idleMs = Number(process.env.CREW_REPORT_IDLE_MS) || 30 * 60 * 1000;
+    report
+      .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key })
+      .then(({ server, port }) => {
+        server.on('request', () => (last = Date.now()));
+        report.record(dir, port, key);
+        setInterval(() => {
+          if (!fs.existsSync(dir) || Date.now() - last > idleMs) process.exit(0);
+        }, Math.min(60000, idleMs));
+      })
+      .catch(() => process.exit(1));
   }
 }
 

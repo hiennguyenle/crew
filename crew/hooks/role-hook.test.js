@@ -11,6 +11,8 @@ const env = {
   CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-roles-')),
   // Task folders live outside every repo; the tests point that home at a temp folder.
   CREW_HOME: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-home-'))),
+  // /crew:status writes report.html instead of starting a report server; the 0.38.0 test turns it back on.
+  CREW_REPORT: 'file',
 };
 const stateOf = (id) => JSON.parse(fs.readFileSync(statePath(id, env)));
 const ups = (prompt, id = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: '/repo', prompt });
@@ -1287,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1502,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1543,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1773,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1992,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2212,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2745,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3194,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4384,7 +4386,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4963,7 +4965,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5181,7 +5183,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 // 0.28.1, after the final review.
@@ -5887,9 +5889,67 @@ test('0.32.0: /crew:status names a live server; a dead pid falls back to the fil
   fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: process.pid }));
   assert.match(rnote('/crew:status', id), /http:\/\/localhost:8799 · ssh -L 8799:127\.0\.0\.1:8799 /);
   assert.ok(!fs.existsSync(path.join(rdir('live3'), 'report.html')));
+  // A dead pid: /crew:status starts a server of its own and gives its link (0.38.0).
   fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: 999999 }));
-  assert.match(rnote('/crew:status', id), /scp/);
-  assert.ok(fs.existsSync(path.join(rdir('live3'), 'report.html')));
+  const note = rnote('/crew:status', id, { ...tenv, CREW_REPORT: '' });
+  let pid;
+  try {
+    pid = JSON.parse(fs.readFileSync(info, 'utf8')).pid;
+    assert.notEqual(pid, 999999);
+    assert.match(note, new RegExp(`report http://${os.hostname().replace(/\./g, '\\.')}:\\d+/\\?k=[0-9a-f]{32}\\n`));
+    assert.match(note, /stops after 30 minutes with no page open/);
+    assert.ok(!fs.existsSync(path.join(rdir('live3'), 'report.html')));
+  } finally {
+    if (pid) process.kill(pid, 'SIGTERM');
+  }
+});
+
+// --- 0.38.0: a link to open directly, with a key ---
+const getWith = (url, headers = {}) =>
+  new Promise((resolve, reject) => http.get(url, { headers }, (res) => { let body = ''; res.on('data', (d) => (body += d)); res.on('end', () => resolve({ status: res.statusCode, body, cookie: res.headers['set-cookie'] })); }).on('error', reject));
+
+test('0.38.0: a keyed server answers only the key, from the link or the cookie it sets, under any host name', async () => {
+  task('key1', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const key = 'a'.repeat(32);
+  const { server, port } = await rep().serve(rdir('key1'), { port: 8800, last: 8819, key });
+  try {
+    assert.equal(server.address().address, '0.0.0.0');
+    assert.equal((await getWith(`http://127.0.0.1:${port}/`)).status, 403);
+    assert.equal((await getWith(`http://127.0.0.1:${port}/version?k=${'b'.repeat(32)}`)).status, 403);
+    assert.equal((await getWith(`http://127.0.0.1:${port}/?k=short`)).status, 403);
+    const first = await getWith(`http://127.0.0.1:${port}/?k=${key}`, { Host: `builder-03:${port}` });
+    assert.equal(first.status, 200);
+    const cookie = first.cookie[0].split(';')[0];
+    assert.equal(cookie, `crew${port}=${key}`);
+    assert.match(first.cookie[0], /HttpOnly; SameSite=Strict/);
+    assert.equal((await getWith(`http://127.0.0.1:${port}/version`, { Cookie: `x=1; ${cookie}` })).status, 200);
+    assert.equal((await getWith(`http://127.0.0.1:${port}/version`, { Cookie: `crew${port}=${'c'.repeat(32)}` })).status, 403);
+  } finally {
+    server.close();
+  }
+  assert.equal(rep().address(8765, key), `report http://${os.hostname()}:8765/?k=${key}`);
+  assert.match(rep().address(8765), /ssh -L 8765:127\.0\.0\.1:8765 /);
+});
+
+test('0.38.0: --serve records a key only the user can read, and ends with no request for the idle time', async () => {
+  task('key2', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const info = path.join(rdir('key2'), 'idle', 'report.json');
+  const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', rdir('key2')], { env: { ...process.env, ...env, CREW_REPORT_IDLE_MS: '1500' }, stdio: 'ignore' });
+  const gone = new Promise((r) => child.on('exit', r));
+  try {
+    const until = Date.now() + 5000;
+    while (!fs.existsSync(info) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const { port, pid, key } = JSON.parse(fs.readFileSync(info, 'utf8'));
+    assert.equal(pid, child.pid);
+    assert.match(key, /^[0-9a-f]{32}$/);
+    assert.equal(fs.statSync(info).mode & 0o777, 0o600);
+    assert.equal((await getWith(`http://127.0.0.1:${port}/version?k=${key}`)).status, 200);
+    await Promise.race([gone, new Promise((_, no) => setTimeout(() => no(new Error('still serving')), 6000))]);
+  } finally {
+    child.kill('SIGTERM');
+    await gone;
+  }
+  assert.ok(!fs.existsSync(info));
 });
 
 test('0.32.0: the board shows the report address as its second line', () => {
@@ -5907,9 +5967,11 @@ test('0.32.0: --watch serves the report and clears its file when stopped', async
   try {
     const until = Date.now() + 5000;
     while (!fs.existsSync(info) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-    const { port, pid } = JSON.parse(fs.readFileSync(info, 'utf8'));
+    const { port, pid, key } = JSON.parse(fs.readFileSync(info, 'utf8'));
     assert.equal(pid, child.pid);
-    assert.equal((await getUrl(`http://127.0.0.1:${port}/version`)).status, 200);
+    // The board serves the keyed page too (0.38.0).
+    assert.equal((await getUrl(`http://127.0.0.1:${port}/version`)).status, 403);
+    assert.equal((await getUrl(`http://127.0.0.1:${port}/version?k=${key}`)).status, 200);
   } finally {
     const gone = new Promise((r) => child.on('exit', r));
     child.kill('SIGTERM');
@@ -6160,7 +6222,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.37.2');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {

@@ -256,21 +256,36 @@ function rowsFor(fn) {
   }
 }
 
-const address = (port) => `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
+// With a key: a link to open from any machine that reaches this one. Without (an older board): localhost and the tunnel.
+const address = (port, key) =>
+  key ? `report http://${os.hostname()}:${port}/?k=${key}` : `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
 
-// The live page on 127.0.0.1, built anew on each request; the first free port from `port` to `last`.
-function serve(dir, { port = 8765, last = 8784, rows = () => null } = {}) {
+const same = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+// The live page, built anew on each request; the first free port from `port` to `last`. With a key it listens
+// on the network and answers only a request carrying the key (the link's ?k=, then the cookie it sets);
+// without one, only 127.0.0.1 under this machine's own names.
+function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null } = {}) {
   const server = http.createServer((req, res) => {
-    const send = (code, type, body) => {
-      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    const send = (code, type, body, head = {}) => {
+      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...head });
       res.end(body);
     };
     try {
-      // Only this machine's own names: a page that rebinds its name to 127.0.0.1 (through an ssh -L tunnel too) gets nothing.
-      const own = [`localhost:${server.address().port}`, `127.0.0.1:${server.address().port}`];
-      if (!own.includes(String(req.headers.host).toLowerCase())) return send(403, 'text/plain', 'forbidden');
-      const url = (req.url || '').split('?')[0];
-      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
+      const [url, query = ''] = (req.url || '').split('?');
+      const head = {};
+      if (key) {
+        const cookie = `crew${server.address().port}`;
+        const given = new URLSearchParams(query).get('k');
+        const kept = (String(req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${cookie}=([^;]*)`)) || [])[1];
+        if (same(given, key)) head['Set-Cookie'] = `${cookie}=${key}; HttpOnly; SameSite=Strict; Path=/`;
+        else if (!same(kept, key)) return send(403, 'text/plain', 'forbidden: open the link /crew:status gives');
+      } else {
+        // Only this machine's own names: a page that rebinds its name to 127.0.0.1 (through an ssh -L tunnel too) gets nothing.
+        const own = [`localhost:${server.address().port}`, `127.0.0.1:${server.address().port}`];
+        if (!own.includes(String(req.headers.host).toLowerCase())) return send(403, 'text/plain', 'forbidden');
+      }
+      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }), head);
       else if (url === '/version') send(200, 'text/plain', version(dir));
       else send(404, 'text/plain', 'not found');
     } catch {
@@ -280,7 +295,7 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null } = {}) {
   return new Promise((resolve, reject) => {
     // One listening handler: a callback per listen() would also fire, with its own port, on a later try's success.
     let tried = port;
-    const attempt = (p) => server.listen(p, '127.0.0.1');
+    const attempt = (p) => server.listen(p, key ? '0.0.0.0' : '127.0.0.1');
     const failed = (err) => (err.code === 'EADDRINUSE' && tried < last ? attempt(++tried) : reject(err));
     server.on('error', failed);
     server.once('listening', () => {
@@ -292,28 +307,56 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null } = {}) {
   });
 }
 
-// A board serving the live page wrote its port here; a dead pid means it is gone.
+// A process serving the live page (the board, or status.js --serve) wrote its port here; a dead pid means it is gone.
 function liveAddress(dir) {
   try {
-    const { port, pid } = JSON.parse(fs.readFileSync(path.join(dir, 'idle', 'report.json'), 'utf8'));
+    const { port, pid, key } = JSON.parse(fs.readFileSync(path.join(dir, 'idle', 'report.json'), 'utf8'));
     if (!Number.isInteger(port) || !Number.isInteger(pid)) return null;
     process.kill(pid, 0);
-    return address(port);
+    return address(port, typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : null);
   } catch {
     return null;
   }
 }
 
-// The report page for /crew:status, for a lead whose plan.md exists: the live address while the board
-// serves it, otherwise report.html written now with the line that copies it.
+// What the serving process writes: the key is the page's password, so the file is the user's alone.
+function record(dir, port, key) {
+  const file = require('./role-hook.js').idleFile(dir, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ port, pid: process.pid, key }), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+}
+
+// No process serves the page: start status.js --serve in the background, and wait up to 5 s for its address.
+function start(dir) {
+  try {
+    const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', dir], { detached: true, stdio: 'ignore' });
+    child.unref();
+    const until = Date.now() + 5000;
+    while (Date.now() < until) {
+      const live = liveAddress(dir);
+      if (live) return live;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  } catch {}
+  return null;
+}
+
+const OPEN = 'Open the link in the browser on any machine that reaches this one; the page reloads by itself when a task file changes.';
+
+// The report page for /crew:status, for a lead whose plan.md exists: the live link, from the board or from a
+// server started now (it stops after 30 minutes with no page open); report.html when none can serve or
+// CREW_REPORT=file says so.
 function page(state, sessionId, env) {
   const live = liveAddress(state.dir);
-  if (live) return `${live}\nThe board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.`;
+  if (live) return `${live}\n${live.includes(' ssh -L ') ? 'The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.' : OPEN}`;
+  // CREW_REPORT=file: the user keeps the page off the network; report.html only.
+  const started = (env || {}).CREW_REPORT === 'file' ? null : start(state.dir);
+  if (started) return `${started}\n${OPEN} It stops after 30 minutes with no page open; /crew:status starts it again.`;
   const { own } = require('./status.js');
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 
-module.exports = { sections, changeOf, place, markdown, report, version, serve, address, page };
+module.exports = { sections, changeOf, place, markdown, report, version, serve, address, record, page };
 
 if (require.main === module) {
   const dir = process.argv[2];
