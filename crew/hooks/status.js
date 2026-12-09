@@ -237,7 +237,7 @@ const ago = (ms) => {
 };
 
 // The board: one row per teammate, then the open plan changes. color: mark the rows that wait for the lead or the user.
-function board(st, now = Date.now(), color = false) {
+function board(st, now = Date.now(), color = false, url = '') {
   const stateCell = (r) =>
     r.job
       ? `⏳ running ${ago(now - r.job.since)}`
@@ -251,7 +251,7 @@ function board(st, now = Date.now(), color = false) {
   const text = table.map((cells) => cells.map((cell, i) => (i < cells.length - 1 ? cell.padEnd(width(i)) : cell)).join('').trimEnd());
   const rows = text.slice(0, st.rows.length).map((line, i) => (color && HOLDS_UP.includes(st.rows[i].waits) ? `\x1b[33m${line}\x1b[0m` : line));
   const changes = text.slice(st.rows.length);
-  return [`crew ${st.task} · ${st.stage}  ${clock(now, true)}`, '', ...rows, ...(changes.length ? ['', ...changes] : [])].join('\n');
+  return [`crew ${st.task} · ${st.stage}  ${clock(now, true)}`, ...(url ? [url] : []), '', ...rows, ...(changes.length ? ['', ...changes] : [])].join('\n');
 }
 
 // The status-bar line: the same, short. An idle teammate shows the clock time it stopped: the bar is not redrawn every second.
@@ -422,11 +422,31 @@ if (require.main === module) {
   } else if (mode === '--watch' && dir) {
     let open = false;
     let quiet = 0;
+    // The live report page (report.js), served from this process: it stops when the board ends.
+    let url = '';
+    const info = path.join(dir, 'idle', 'report.json');
+    if (!once) {
+      const report = require('./report.js');
+      report
+        .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows })
+        .then(({ port }) => {
+          fs.mkdirSync(path.dirname(info), { recursive: true });
+          fs.writeFileSync(info, JSON.stringify({ port, pid: process.pid }));
+          url = report.address(port);
+        })
+        .catch(() => {});
+      process.on('exit', () => {
+        try {
+          if (JSON.parse(fs.readFileSync(info, 'utf8')).pid === process.pid) fs.unlinkSync(info);
+        } catch {}
+      });
+      for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
+    }
     const draw = () => {
       if (!fs.existsSync(dir)) process.exit(0);
       try {
         const st = current(dir, leadOf(dir, process.env), process.env);
-        const text = board(st, Date.now(), Boolean(process.stdout.isTTY));
+        const text = board(st, Date.now(), Boolean(process.stdout.isTTY), url);
         process.stdout.write(once ? `${text}\n` : frame(text, process.stdout.rows, process.stdout.columns));
         // Its pane must not keep the teammates' tmux server alive after the last of them was closed.
         // Three draws in a row with nobody open: one sample can catch the team file half-written.

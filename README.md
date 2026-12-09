@@ -849,8 +849,22 @@ node <plugin folder>/hooks/report.js <task folder>
 ```
 
 It writes `report.html` in the task folder and prints how to copy it to your machine
-(`scp <host>:<task folder>/report.html .`). The page needs nothing but a browser: no
+(`scp <host>:<task folder>/report.html .`). That file needs nothing but a browser: no
 script, no network. It is a snapshot; run the command again for newer state.
+
+**Live, on localhost.** While the board pane runs, it also serves the report on
+`127.0.0.1`, port 8765 or the next free one up to 8784. The board's second line, and
+`/crew:report` while it runs, give the address and the tunnel:
+
+```
+report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
+```
+
+Run the `ssh -L` line on your Mac and open `http://localhost:8765`. Each load is built
+from the files as they are; every 5 seconds the page asks whether a task file changed,
+and only then reloads, keeping where you scrolled and which sections you opened. The
+server stops with the board. It has no login: anyone logged in on the machine that runs
+the task can open it too.
 
 The page has the board, the plan up to its first change, then one block per
 `## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
