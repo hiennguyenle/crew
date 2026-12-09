@@ -235,7 +235,15 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 // Writes the page and says where it is and how to copy it to the user's machine.
 function write(dir, rows) {
   const file = path.join(dir, 'report.html');
-  fs.writeFileSync(file, report(dir, { rows }));
+  // A new file renamed over the old name: a link there (it may have come with a clone) is replaced, never written through.
+  const tmp = path.join(dir, `.report-${process.pid}-${Date.now()}.html`);
+  fs.writeFileSync(tmp, report(dir, { rows }), { flag: 'wx' });
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
   return `Wrote ${file}\nCopy it to your Mac: scp ${os.hostname()}:${file} .`;
 }
 
