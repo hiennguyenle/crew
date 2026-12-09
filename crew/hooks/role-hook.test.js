@@ -876,7 +876,7 @@ test('nothing is restored into a teammate, even one that carries the lead\'s ses
 
 test('a crew command typed in a teammate\'s pane stores nothing and points at the lead\'s pane', () => {
   const who = mateSplit('engineer');
-  for (const p of ['/crew:engineer tango', '/crew tango', '/crew:cleanup tango', '/crew:standup', '/crew:doctor', '/crew:status', '/crew:brief']) {
+  for (const p of ['/crew:engineer tango', '/crew tango', '/crew:cleanup tango', '/crew:standup', '/crew:doctor', '/crew:status']) {
     const out = ctx(tprompt(p, who.session_id, tenv, { agent_type: who.agent_type }));
     assert.match(out.additionalContext, /engineer teammate/, p);
     assert.match(out.additionalContext, /lead's pane/, p);
@@ -3403,7 +3403,7 @@ test('0.22.1: the README says what was seen live in manual and accept-edits mode
 
 // --- 0.23.0: /crew:status and /crew:brief: the lead reports the plan's items and the goal; read-only ---
 
-const ASKS = ['status', 'brief'];
+const ASKS = ['status'];
 const asked = (cmd, id, e = env, rest = '') =>
   JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: `/crew:${cmd}${rest}` }, e)).hookSpecificOutput.additionalContext;
 // A lead's record on a stored task, with or without a team.
@@ -3463,8 +3463,6 @@ test('0.23.0: the note gives a team lead the stage, each teammate\'s progress an
   // A part's title is text of plan.md that no code checks: the lead reads it there.
   assert.doesNotMatch(note, /slugify|clamp/);
   assert.equal(lines.at(-1), 'Report from the files as they are now, not from memory. Write no file, send no notice, start no step and approve nothing.');
-  // The two notes differ only in their first word.
-  assert.equal(asked('brief', SB_TEAM).replace('CREW BRIEF', 'CREW STATUS'), note);
 });
 
 test('0.23.0: the note for three terminals names roles, without a state', () => {
@@ -3544,7 +3542,7 @@ test('0.23.0: a task folder that is gone is said to be gone, not "in planning"',
 test('0.23.0: without a plan the note says the task is in planning', () => {
   task('sb-empty', { 'impl-checklist.md': STEPS });
   leadOn('sb-empty-lead', 'sb-empty');
-  const note = asked('brief', 'sb-empty-lead');
+  const note = asked('status', 'sb-empty-lead');
   assert.match(note, /^Stage: planning$/m);
   assert.match(note, /^No plan\.md yet: the task is in planning\. Say that in one line and stop\.$/m);
   assert.doesNotMatch(note, /Files to read:/);
@@ -3558,46 +3556,24 @@ test('0.23.0: "/crew status" is a command name, not a task', () => {
   }
 });
 
-test('0.23.0: the status skill marks an item done only when a file shows it', () => {
+test('0.33.0: the status skill passes the report page on and sums up in three lines', () => {
   const text = readPlugin('skills', 'status', 'SKILL.md');
   assert.match(text, /^name: status$/m);
   assert.match(text, /^disable-model-invocation: true$/m);
   assert.match(text, /CREW STATUS/);
-  for (const word of ['`done`', '`in progress`', '`pending`', '`unclear`']) assert.ok(text.includes(word), word);
+  assert.match(text, /Report page:/);
+  for (const word of ['Goal', 'Done', 'Blocking']) assert.ok(text.includes(`**${word}**`), word);
+  assert.match(text, /`Verdict: pass`/);
   assert.match(text, /never\s+guess/i);
-  assert.match(text, /a file\s+shows it/);
-  // A failed or blocked run, or an open change, is not done (the anti-goal of the design).
-  assert.match(text, /`Verdict: pass`/);
-  assert.match(text, /`Verdict: fail`\s+or\s+`Verdict: blocked`/);
-  assert.match(text, /open\s+plan\s+change/);
-  // The sample uses words the note really carries.
-  assert.doesNotMatch(text, /steps approved, not done|cases approved, not run/);
   assert.match(text, /write\s+no\s+file/i);
   assert.match(text, /send\s+no\s+notice/i);
   assert.match(text, /hook\s+did\s+not\s+run/);
 });
 
-test('0.23.0: the brief skill gives the goal, what done looks like and where the task stands', () => {
-  const text = readPlugin('skills', 'brief', 'SKILL.md');
-  assert.match(text, /^name: brief$/m);
-  assert.match(text, /^disable-model-invocation: true$/m);
-  assert.match(text, /CREW BRIEF/);
-  for (const word of ['Goal', 'Done when', 'Where it stands']) assert.ok(text.includes(word), word);
-  assert.match(text, /do\s+not\s+invent/i);
-  assert.match(text, /`Verdict: pass`/);
-  assert.match(text, /write\s+no\s+file/i);
-  assert.match(text, /send\s+no\s+notice/i);
-  assert.match(text, /hook\s+did\s+not\s+run/);
-});
-
-test('0.23.0: the README lists both commands and says how they differ from the standup and the board', () => {
+test('0.33.0: the README lists one status command, with the page and the summary', () => {
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^\| `\/crew:status` \|/m);
-  assert.match(readme, /^\| `\/crew:brief` \|/m);
-  assert.match(readme, /interrupts?\s+nobody/i);
   assert.match(readme, /skills\/status\/SKILL\.md/);
-  assert.match(readme, /skills\/brief\/SKILL\.md/);
-  assert.match(readme, /`Verdict: pass`\s+is\s+in\s+`qa-report\.md`/);
   assert.match(readme, /status-bar\s+line\s+shows\s+the\s+stage\s+only/);
 });
 
@@ -6281,15 +6257,18 @@ test('0.31.0: report CLI writes report.html and prints the scp line; no plan.md 
   assert.equal(cli(undefined).status, 1);
 });
 
-test('0.31.0: /crew:report in the lead writes the report; elsewhere it says not a crew lead', () => {
+test('0.33.0: /crew:status gives the report page first, then the summary note', () => {
   task('rep4', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
   const id = '33333339-aaaa-4bbb-8ccc-000000000031';
   fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: 'rep4', mode: 'team', cwd: rrepo, dir: rdir('rep4') }));
-  const note = rnote('/crew:report', id);
-  assert.match(note, /^The report is written/);
-  assert.match(note, /scp .+report\.html/);
+  const note = rnote('/crew:status', id);
+  assert.match(note, /^CREW STATUS for task rep4/);
+  assert.match(note, /^Report page:\nWrote .+report\.html\nCopy it to your Mac: scp /m);
   assert.ok(fs.existsSync(path.join(rdir('rep4'), 'report.html')));
-  assert.match(rnote('/crew:report', '33333339-aaaa-4bbb-8ccc-000000000032'), /not a crew lead/);
+  const other = '33333339-aaaa-4bbb-8ccc-000000000032';
+  assert.doesNotMatch(rnote('/crew:status', other), /Report page/);
+  for (const gone of ['/crew:brief', '/crew:report']) assert.equal(JSON.parse(rprompt(gone, id) || '{}').hookSpecificOutput, undefined, gone);
+  for (const gone of ['brief', 'report']) assert.equal(fs.existsSync(path.join(__dirname, '..', 'skills', gone)), false, gone);
 });
 
 // --- 0.32.0: the live report ---
@@ -6329,17 +6308,17 @@ test('0.32.0: serve answers /, /version and 404, and takes the next free port', 
   }
 });
 
-test('0.32.0: /crew:report names a live server; a dead pid falls back to the file', () => {
+test('0.32.0: /crew:status names a live server; a dead pid falls back to the file', () => {
   task('live3', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
   const id = '33333339-aaaa-4bbb-8ccc-000000000033';
   fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: 'live3', mode: 'team', cwd: rrepo, dir: rdir('live3') }));
   fs.mkdirSync(path.join(rdir('live3'), 'idle'), { recursive: true });
   const info = path.join(rdir('live3'), 'idle', 'report.json');
   fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: process.pid }));
-  assert.match(rnote('/crew:report', id), /http:\/\/localhost:8799 · ssh -L 8799:127\.0\.0\.1:8799 /);
+  assert.match(rnote('/crew:status', id), /http:\/\/localhost:8799 · ssh -L 8799:127\.0\.0\.1:8799 /);
   assert.ok(!fs.existsSync(path.join(rdir('live3'), 'report.html')));
   fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: 999999 }));
-  assert.match(rnote('/crew:report', id), /scp/);
+  assert.match(rnote('/crew:status', id), /scp/);
   assert.ok(fs.existsSync(path.join(rdir('live3'), 'report.html')));
 });
 

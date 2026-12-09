@@ -18,10 +18,8 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: the plan item by item, each done, in progress or pending. Reads the task files only. | any |
-| `/crew:report` | none | In the lead's terminal: writes `report.html` in the task folder, one page with the plan, each change with its steps, reviews, QA results and questions, and the board. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:pm <task>` | none | In a terminal of its own, started with `claude --agent crew:pm`: the plan as a table, with what is done, working, pending and blocking. Reads only; costs the lead nothing. | Haiku 5.5 |
-| `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
 | `/crew:adopt <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
@@ -50,7 +48,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [When something stalls](#when-something-stalls)
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
-- [Status and brief: ask the lead](#status-and-brief-ask-the-lead)
+- [Status: ask the lead](#status-ask-the-lead)
 - [The PM: reports on a cheap model](#the-pm-reports-on-a-cheap-model)
 - [See the progress](#see-the-progress)
 - [The report page](#the-report-page)
@@ -212,7 +210,7 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
-- `/crew:standup`, `/crew:status`, `/crew:report`, `/crew:brief`, `/crew:migrate`, `/crew:layoff`, `/crew:rehire` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:standup`, `/crew:status`, `/crew:migrate` and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
@@ -330,7 +328,7 @@ In the repo's top folder, in a folder git ignores:
   layoffs.md          which seats the lead closed on purpose, and which are back
   handoff-<role>.md   where a laid-off role stopped, for the session that takes its seat
   before-crew-<role>.md  what a session from before crew did and knows (/crew:adopt)
-  report.html         written by /crew:report: the task as one page to read in a browser
+  report.html         written by /crew:status: the task as one page to read in a browser
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
 <repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
@@ -623,7 +621,7 @@ next. If that does not appear, look at the terminal it named.
 | Same, and no dialog | The receiving session is in plan mode | Switch it out of plan mode; role sessions must never be in plan mode |
 | Engineer or QA says "start the lead first" | It was opened before the lead | Open the lead; it finds them in `sessions.md` |
 | Everyone has joined and nobody moves | You have not approved the start | Approve it in the lead's terminal |
-| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:status`](#status-and-brief-ask-the-lead) in the lead's terminal for what the files show, or [`/crew:standup`](#standup-where-the-task-stands) to ask every role |
+| You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:status`](#status-ask-the-lead) in the lead's terminal for what the files show, or [`/crew:standup`](#standup-where-the-task-stands) to ask every role |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
 | A role asks for permission to read `RULES.md` | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo | Allow the plugin's folder for the session |
@@ -694,47 +692,35 @@ What to know:
 - Roles opened with plugin 0.9.0 or earlier do not take part until you reopen them
   (`claude --resume <task>-<role>`).
 
-## Status and brief: ask the lead
+## Status: ask the lead
 
-Type either in the lead's terminal at any time:
+Type this in the lead's terminal at any time:
 
 ```
 /crew:status
-/crew:brief
 ```
 
-- **`/crew:status`** lists the whole plan, item by item, with the plan's own numbers.
-  Each item reads `done`, `in progress`, `pending`, or `unclear` when the files do not
-  let the lead tell. Open plan changes and where QA stands come below the list.
-- **`/crew:brief`** gives the task's goal, what is expected when it is completed, and in
-  short where it stands and what is needed from you.
+You get the report page first, then three lines from the lead:
 
 ```
-crew battery-fix · building
+report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
 
- 1  Lockfile            done
- 2  Pin root folder     done
- 3  CI uses npm ci      in progress (alex, step 3/8)
- 4  Docs                pending
-
-2 of 4 done · QA: cases approved
+Goal: close the roadmap item "run npm install, commit the lockfile, CI green".
+Done: building · 2 of 4 changes done · QA: cases approved
+Blocking: QA waits for engineer-alex.
 ```
 
-What to know:
-
-- **Both only read.** The lead reads the task files and answers. It writes no file,
-  starts no step and approves nothing.
-- **Unlike the standup, this interrupts nobody.** No engineer or QA is asked. You get
-  what the files show, not each role's own words; for those, hold a standup.
-- **Unlike the board, it shows the plan's own items and the goal.** The board shows who
-  is working and how far each checklist is. It costs no model turn; these two commands
-  cost one turn of the lead each.
-- **An item is `done` only when a file shows it:** its steps are ticked, the engineer's
-  checklist carries `## Implementation done`, or `Verdict: pass` is in `qa-report.md`.
-  A failed or blocked run is never `done`.
-  Which step belongs to which plan item is the lead's reading of the two files.
-- Both take no task name: the lead reports on its own task. Typed in the engineer's or
-  QA's terminal, they only tell you to use the lead's terminal.
+- **The page.** While the board runs, the page is the [live report](#the-report-page).
+  Otherwise the plugin writes `report.html` in the task folder and gives you the `scp`
+  line. Either way it costs no model turn. The page holds the plan change by change.
+- **The three lines.** The goal comes from the plan. Done is the stage and how many plan
+  changes are done. Blocking is who waits for whom, with anything only you can answer
+  first. A change is done only when a file shows it, and QA's part only when
+  `Verdict: pass` is in `qa-report.md`.
+- **It interrupts nobody.** No engineer or QA is asked, and the lead writes no file and
+  approves nothing. For each role's own words, hold a standup.
+- **No task name.** The lead reports on its own task. Typed in the engineer's or QA's
+  terminal, it only tells you to use the lead's terminal.
 
 ## The PM: reports on a cheap model
 
@@ -841,7 +827,7 @@ status-bar line shows the stage only; `/crew:status` shows the steps.
 
 ## The report page
 
-The board says who is busy now. The report explains the whole task: type `/crew:report`
+The board says who is busy now. The report explains the whole task: type `/crew:status`
 in the lead's terminal, or run it from any shell:
 
 ```
@@ -854,7 +840,7 @@ script, no network. It is a snapshot; run the command again for newer state.
 
 **Live, on localhost.** While the board pane runs, it also serves the report on
 `127.0.0.1`, port 8765 or the next free one up to 8784. The board's second line, and
-`/crew:report` while it runs, give the address and the tunnel:
+`/crew:status` while it runs, give the address and the tunnel:
 
 ```
 report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
@@ -1015,7 +1001,7 @@ crew/
   hooks/cleanup.js                  lists and deletes a task's stored files
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
-  hooks/status.js                   the progress board, the status-bar line, and the note for status and brief
+  hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/report.js                   the report page, report.html, per plan change
   skills/continue/SKILL.md          the continue command
@@ -1023,7 +1009,6 @@ crew/
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/report/SKILL.md            the report command
-  skills/brief/SKILL.md             the brief command
   skills/migrate/SKILL.md           the migrate command
   skills/layoff/SKILL.md            the layoff command
   skills/rehire/SKILL.md            the rehire command
