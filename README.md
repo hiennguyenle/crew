@@ -20,7 +20,7 @@ Two ways to start a task:
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
-| `/crew:adopt <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
+| `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks that everything is current: this machine for team mode (settings, environment, terminal) and, in the lead's terminal, the task's layout. Converts an old task and adds the settings after you confirm; run it until it says `PASSED`. | any |
 
@@ -246,7 +246,7 @@ stay with you; the doctor tells you when they are missing.
     QA.
   - A task whose lead is running in another terminal is not taken: the command
     stores nothing and names the session that leads it. Close that terminal first.
-    `/crew <task>` and `/crew:adopt <task>` refuse such a task the same way.
+    `/crew <task>` and `/crew:onboard <task>` refuse such a task the same way.
     Typed without a name, the command does not take a task either whose lead's
     team still lists a teammate.
   - Before it spawns, the lead asks you once if another session still holds the
@@ -254,7 +254,7 @@ stay with you; the doctor tells you when they are missing.
     task write over each other. If you say that another session still holds the
     task, this one gives it back and holds none.
   - A task from before crew is not in the list: take it over with
-    `/crew:adopt <task>` in the session that led it.
+    `/crew:onboard <task>` in the session that led it.
   - If an old engineer or QA pane is still open, close it first.
 - **A pane was closed by hand, or a role is stuck:** tell the lead. It stops that
   teammate and spawns it once more.
@@ -320,7 +320,7 @@ In the repo's top folder, in a folder git ignores:
   standup-<role>.md   each role's report from the latest standup
   standup.md          the lead's summary of the latest standup
   layoffs.md          from before 0.33.0: seats closed on purpose; "<name>: back" reopens one
-  before-crew-<role>.md  what a session from before crew did and knows (/crew:adopt)
+  before-crew-<role>.md  what a session from before crew did and knows (/crew:onboard)
   report.html         written by /crew:status: the task as one page to read in a browser
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
@@ -487,7 +487,7 @@ on under crew: one session that leads, others that build and check and report to
 In the session that leads, type:
 
 ```
-/crew:adopt sdk-release
+/crew:onboard sdk-release
 ```
 
 That session becomes the lead of a team and keeps its memory. The other sessions are
@@ -506,7 +506,7 @@ replaced by fresh teammates:
 
 What to know:
 
-- **Old work is taken as it is.** The base commit is the commit at adoption. Earlier
+- **Old work is taken as it is.** The base commit is the commit at onboarding. Earlier
   work is listed in the plan and in the first checklists, marked `(before crew)`, and
   is not reviewed again. QA still tests the whole product.
 - **The old sessions lose their memory**, which is why the file matters. Read it before
@@ -521,7 +521,7 @@ What to know:
   the session and type the command again. It keeps its memory.
 
 **Keeping the old sessions instead.** To keep the session that built, and the one that
-tested, with everything they know, skip `/crew:adopt` and run the task in three
+tested, with everything they know, skip `/crew:onboard` and run the task in three
 terminals. Type one command in each existing session:
 
 ```
@@ -948,7 +948,7 @@ crew/
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/report/SKILL.md            the report command
-  skills/adopt/SKILL.md             the adopt command
+  skills/onboard/SKILL.md           the onboard command
   hooks/role-hook.test.js
 ```
 

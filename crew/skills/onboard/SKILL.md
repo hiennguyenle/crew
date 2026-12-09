@@ -1,5 +1,5 @@
 ---
-name: adopt
+name: onboard
 description: Take over a task that plain sessions already work on - this session becomes the lead of a crew team, the other sessions each leave a file, and fresh teammates start from it.
 argument-hint: <task>
 disable-model-invocation: true
@@ -13,13 +13,13 @@ write down what they know, are closed, and a fresh engineer and a fresh QA take 
 places.
 
 A note from the plugin stands above this text. It starts with `Task folder:` and has
-two blocks, `CREW TEAM MODE` and `CREW ADOPT`. Work from that note. If the
-`CREW ADOPT` block is missing, the plugin's hook did not run, or the note says why
+two blocks, `CREW TEAM MODE` and `CREW ONBOARD`. Work from that note. If the
+`CREW ONBOARD` block is missing, the plugin's hook did not run, or the note says why
 nothing was done (team mode is not available, this session already holds a role, the
 task's start is approved): take no role, tell the user what the note says, and stop.
 
 Read first, at the paths the note gives: the crew rules (`RULES.md`), all of it and its
-"Adopt" section last; the team guidance (`skills/crew/SKILL.md`); your role text
+"Onboard" section last; the team guidance (`skills/crew/SKILL.md`); your role text
 (`skills/lead/SKILL.md`). They hold for you. Until you have spawned the teammates, the
 steps below hold too, also where those texts differ.
 
