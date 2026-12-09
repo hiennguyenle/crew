@@ -18,7 +18,8 @@ const DIALOG = /Do you want to|Would you like to|\(y\/n\)|\[y\/N\]|^\s*❯\s*\d+
 const CHOICE = /^\s*(\d+|y|n|yes|no)\b/i;
 const ESC = /\x1b\[[0-9;?]*[A-Za-z]/g;
 // Claude Code's input line: ">" (or "❯") inside the box, with what is typed after it.
-const INPUT = /^\s*[│|]?\s*[>❯](?: (.*?))?\s*[│|]?\s*$/;
+// After the prompt sign Claude Code draws a no-break space (2.1.340), older ones a plain space.
+const INPUT = /^\s*[│|]?\s*[>❯](?:[ \u00a0](.*?))?\s*[│|]?\s*$/;
 
 const tmux = (args) => execFileSync('tmux', args, { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -56,6 +57,9 @@ function paneOf(dir, role, env) {
     return null;
   }
 }
+
+// The last 15 lines with text: a tall pane leaves blank lines under Claude Code's screen.
+const tail = (raw) => raw.replace(ESC, '').replace(/\s+$/, '').split('\n').slice(-15).join('\n');
 
 // The input line at the bottom of the pane, without what Claude Code shows dimmed (a placeholder), or null.
 function inputLine(raw) {
@@ -102,11 +106,11 @@ function seat(a, env) {
     const asks = `the ${a.role}'s pane asks the user something (a permission prompt or a dialog), or shows no empty input line: tell the user to look at pane ${pane}.`;
     // Typed only into an empty input line with no dialog on screen; Enter only once the line holds exactly the text.
     const before = raw();
-    if (DIALOG.test(before.replace(ESC, '').split('\n').slice(-15).join('\n')) || inputLine(before) !== '') return no(`${asks} Nothing was typed.`);
+    if (DIALOG.test(tail(before)) || inputLine(before) !== '') return no(`${asks} Nothing was typed.`);
     tmux(['send-keys', '-t', pane, '-l', '--', text]);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
     const after = raw();
-    if (DIALOG.test(after.replace(ESC, '').split('\n').slice(-15).join('\n')) || inputLine(after) !== text.trim()) {
+    if (DIALOG.test(tail(after)) || inputLine(after) !== text.trim()) {
       return no(`${asks} The text may stand in its input line, not sent: tell the user.`);
     }
     tmux(['send-keys', '-t', pane, 'Enter']);
@@ -115,7 +119,7 @@ function seat(a, env) {
   return no('the command is open, peek or type. Nothing was done.');
 }
 
-module.exports = { seat, DIALOG };
+module.exports = { seat, DIALOG, inputLine, tail };
 
 if (require.main === module) {
   let out;

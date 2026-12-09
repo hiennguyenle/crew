@@ -132,3 +132,15 @@ test('seat: a draft in the input line is not sent, and a pane id from elsewhere 
     w.done();
   }
 });
+
+test('seat: a real Claude Code screen: the trust dialog at the top of a tall pane is a dialog; the empty input line with its placeholder is empty', () => {
+  const { DIALOG, inputLine, tail } = require('./seat.js');
+  const blank = '\n'.repeat(30);
+  const trust = ` Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel${blank}`;
+  assert.ok(DIALOG.test(tail(trust)));
+  assert.notEqual(inputLine(trust), '');
+  // As captured with -e from Claude Code 2.1.340: the placeholder is dimmed.
+  const empty = `${'─'.repeat(40)}\n\x1b[39m❯ \x1b[2mTry "refactor <filepath>"\x1b[22m\n${'─'.repeat(40)}\n  ⏵⏵ auto mode on (shift+tab to cycle)${blank}`;
+  assert.equal(DIALOG.test(tail(empty)), false);
+  assert.equal(inputLine(empty), '');
+});

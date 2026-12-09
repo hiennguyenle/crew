@@ -853,7 +853,7 @@ function onboardFrom({ task, dir, lead }, env) {
     `ask the user, with the question tool, for the lead's session id (in the lead's terminal: /usage, Status tab). When they give it, run exactly ` +
     `node ${q(script)} --dir ${q(dir)} --session <that id> and do what it prints: it gives the name to send to, or says why not. Then carry on.`;
   return [
-    `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now (session ${lead}${named ? `, named "${named}" in the session list` : ''}). ` +
+    `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now${named ? `, named "${named}" in the session list` : ''}. ` +
       `A running session cannot join a team, so your work comes on as a new teammate, ${name}, that starts from a file you write now. This session takes no crew role.`,
     '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
     `2. ${writeLine({ task, dir, role: 'engineer', key: name })} The file exists with only its title line, which holds the name for you: read it, then write it whole.`,
