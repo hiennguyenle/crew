@@ -6368,3 +6368,33 @@ test('0.32.0: --watch serves the report and clears its file when stopped', async
   }
   assert.ok(!fs.existsSync(info));
 });
+
+test('0.32.0 review: a foreign Host gets 403; a link at idle/report.json is not written through', async () => {
+  task('live6', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const { server, port } = await rep().serve(rdir('live6'), { port: 8790, last: 8799 });
+  const withHost = (host) =>
+    new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: '/version', headers: { Host: host } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject));
+  try {
+    assert.equal(await withHost(`evil.example:${port}`), 403);
+    assert.equal(await withHost(`localhost:${port}`), 200);
+    assert.equal(await withHost(`127.0.0.1:${port}`), 200);
+  } finally {
+    server.close();
+  }
+  task('live7', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-target-')), 'keep.txt');
+  fs.writeFileSync(target, 'keep\n');
+  fs.mkdirSync(path.join(rdir('live7'), 'idle'), { recursive: true });
+  fs.symlinkSync(target, path.join(rdir('live7'), 'idle', 'report.json'));
+  const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--watch', rdir('live7')], { env: { ...process.env, ...env }, stdio: 'ignore' });
+  const info = path.join(rdir('live7'), 'idle', 'report.json');
+  try {
+    const until = Date.now() + 5000;
+    while (fs.lstatSync(info, { throwIfNoEntry: false })?.isSymbolicLink() !== false && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  } finally {
+    const gone = new Promise((r) => child.on('exit', r));
+    child.kill('SIGTERM');
+    await gone;
+  }
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep\n');
+});

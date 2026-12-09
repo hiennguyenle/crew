@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { statePath, readState, staffed, nameRole, fileKey, laidOff, PM_AGENT, safeCwd, taskHomes, taskDir, TASK_RE } = require('./role-hook.js');
+const { statePath, readState, staffed, nameRole, fileKey, laidOff, PM_AGENT, safeCwd, taskHomes, taskDir, TASK_RE, idleFile } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 const { activity } = require('./activity.js');
 
@@ -430,8 +430,8 @@ if (require.main === module) {
       report
         .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows })
         .then(({ port }) => {
-          fs.mkdirSync(path.dirname(info), { recursive: true });
-          fs.writeFileSync(info, JSON.stringify({ port, pid: process.pid }));
+          // idleFile removes a link in the way, so nothing is written through it.
+          fs.writeFileSync(idleFile(dir, 'report.json'), JSON.stringify({ port, pid: process.pid }));
           url = report.address(port);
         })
         .catch(() => {});
