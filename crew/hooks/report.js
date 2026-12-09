@@ -256,9 +256,9 @@ function rowsFor(fn) {
   }
 }
 
-// With a key: a link to open from any machine that reaches this one. Without (an older board): localhost and the tunnel.
+// With a key: the link to open as it is. Without (an older board, CREW_REPORT=file): localhost and the tunnel.
 const address = (port, key) =>
-  key ? `report http://${os.hostname()}:${port}/?k=${key}` : `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
+  key ? `report http://localhost:${port}/?k=${key}` : `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
 
 const same = (a, b) => {
   if (typeof a !== 'string') return false;
@@ -267,8 +267,8 @@ const same = (a, b) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 
-// The live page, built anew on each request; the first free port from `port` to `last`. With a key it listens
-// on the network and answers only a request whose ?k= is the key (the page's reloads and polls keep the link's
+// The live page on 127.0.0.1, built anew on each request; the first free port from `port` to `last`. With a key
+// it answers only a request whose ?k= is the key, under any Host (a forwarded port may have another number) (the page's reloads and polls keep the link's
 // query; no cookie, which a browser would also send to every other port of the host); without one, only
 // 127.0.0.1 under this machine's own names. onHit runs for each request that passed the check.
 function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, onHit = () => {} } = {}) {
@@ -297,7 +297,7 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, o
   return new Promise((resolve, reject) => {
     // One listening handler: a callback per listen() would also fire, with its own port, on a later try's success.
     let tried = port;
-    const attempt = (p) => server.listen(p, key ? '0.0.0.0' : '127.0.0.1');
+    const attempt = (p) => server.listen(p, '127.0.0.1');
     const failed = (err) => (err.code === 'EADDRINUSE' && tried < last ? attempt(++tried) : reject(err));
     server.on('error', failed);
     server.once('listening', () => {
@@ -344,7 +344,9 @@ function start(dir) {
   return null;
 }
 
-const OPEN = 'Open the link in the browser on any machine that reaches this one; the page reloads by itself when a task file changes.';
+const OPEN = (port) =>
+  `Open the link in the browser; the page reloads by itself when a task file changes. From another machine, forward the port first (ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}; an editor's port forwarding, like VS Code Remote's, does it by itself).`;
+const portOf = (link) => (link.match(/:(\d+)\//) || [])[1];
 
 // The report page for /crew:status, for a lead whose plan.md exists: the live link, from the board or from a
 // server started now (it stops after 30 minutes with no page open); report.html when none can serve or
@@ -354,9 +356,9 @@ function page(state, sessionId, env) {
   const file = (env || {}).CREW_REPORT === 'file';
   const live = liveAddress(state.dir);
   if (live && file && !live.includes(' ssh -L ')) return write(state.dir, rowsFor(() => require('./status.js').own(state, sessionId, env)));
-  if (live) return `${live}\n${live.includes(' ssh -L ') ? 'The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.' : OPEN}`;
+  if (live) return `${live}\n${live.includes(' ssh -L ') ? 'The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.' : OPEN(portOf(live))}`;
   const started = file ? null : start(state.dir);
-  if (started) return `${started}\n${OPEN} It stops after 30 minutes with no page open; /crew:status starts it again.`;
+  if (started) return `${started}\n${OPEN(portOf(started))} It stops after 30 minutes with no page open; /crew:status starts it again.`;
   const { own } = require('./status.js');
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
