@@ -1,6 +1,6 @@
 {
   "name": "crew",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Role commands for coordinating Claude Code sessions: lead, engineer, QA.",
   "author": {
     "name": "hiennguyenle",
