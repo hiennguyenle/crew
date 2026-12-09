@@ -6209,3 +6209,58 @@ test('0.30.0 review: a compacted transcript is found by its team record, and an 
   const file = transcriptFile([null, 7, 'text', rec.say(0, 'Fine.')]);
   assert.equal(act().activity(file, NAMES, T0).said, 'Fine.');
 });
+
+// --- 0.31.0: the report ---
+const rep = () => require('./report.js');
+// The block of a change, up to the next one or the part not tied to a change.
+const blockOf = (html, n) => html.slice(html.indexOf(`<section id="change-${n}"`), html.indexOf('</section>', html.indexOf(`<section id="change-${n}"`)));
+
+test('0.31.0: report: every heading once, placed by change, id and position', () => {
+  const headings = [
+    '1. Intent', 'Change 20 (user): looper', 'Goal (user)', 'Change 22 (user): screen',
+    'Steps', 'Change 20 (engineer-2), steps', 'Review 1 by principal-engineer (2026-12-08 10:00, dated)',
+    'Lead review (Change 22): patches C22-0', 'engineer-2, 14:02: F-C22-1 fixed', 'Change 17 stray',
+  ];
+  task('rep1', {
+    'plan.md': `${APPROVED}## 1. Intent\nwhy\n## Change 20 (user): looper\nwrap\n## Goal (user)\ngo\n## Change 22 (user): screen\noff\n`,
+    'impl-checklist.md':
+      '## Steps\n- [x] a\n## Change 20 (engineer-2), steps\n- [x] b\n- [ ] c\n## Review 1 by principal-engineer (2026-12-08 10:00, dated)\nVerdict: approved\n' +
+      '## Lead review (Change 22): patches C22-0\nok\n## engineer-2, 14:02: F-C22-1 fixed\ndone\n## Change 17 stray\nx\n',
+    'layoffs.md': 'engineer-ben: laid off 10:00\n',
+  });
+  const html = rep().report(rdir('rep1'));
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  for (const h of headings) assert.equal(html.split(esc(h)).length - 1, 1, h);
+  const c20 = blockOf(html, 20);
+  const c22 = blockOf(html, 22);
+  assert.match(c20, /Review 1 by principal-engineer[\s\S]*placed by position/);
+  assert.match(c20, /Goal \(user\)/);
+  assert.match(c22, /Lead review \(Change 22\)/);
+  assert.match(c22, /F-C22-1/);
+  const other = html.slice(html.indexOf('id="other"'));
+  for (const s of ['Steps', 'Change 17 stray', 'laid off']) assert.ok(other.includes(s), s);
+  assert.ok(html.indexOf('1. Intent') < html.indexOf('<section id="change-20"'));
+});
+
+test('0.31.0: report: escaped, and a folder with only plan.md', () => {
+  task('rep2', { 'plan.md': `${APPROVED}## Change 1 (user)\n<script>alert(1)</script>\n` });
+  const html = rep().report(rdir('rep2'));
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(!html.includes('<script'));
+  assert.ok(!html.includes('<table class="board"'));
+});
+
+test('0.31.0: report: markdown basics and changeOf', () => {
+  const md = rep().markdown('- [x] a\n- [ ] b\n\n```\n<b>\n```\n**c** `d`');
+  assert.match(md, /type="checkbox" checked/);
+  assert.match(md, /type="checkbox" disabled>/);
+  assert.match(md, /<pre>&lt;b&gt;\n?<\/pre>/);
+  assert.match(md, /<strong>c<\/strong>/);
+  assert.match(md, /<code>d<\/code>/);
+  const { changeOf } = rep();
+  assert.equal(changeOf('Changes 4, 8'), 4);
+  assert.equal(changeOf('Change 7 done'), 7);
+  assert.equal(changeOf('Question 4'), null);
+  assert.equal(changeOf('Lead (2026-12-08, C20.2): ok'), 20);
+});
