@@ -610,8 +610,22 @@ lead, type the onboard command again:
    reads the file first and marks that work `(before crew)` in its checklist. QA tests
    it with the rest.
 
-To keep that session itself, with its memory, it would have to take a seat the team
-already has: run the task in three terminals instead (B or C).
+**Or start it from the outside session.** Type the same command there:
+
+```
+/crew:onboard sdk-release      # in the session crew doesn't know yet
+```
+
+Crew sees that the task already runs as a team and finds its lead (the session named
+`sdk-release-lead`). The outside session writes its own handover file and sends the
+lead an onboard request. In the lead you see it arrive; type `/crew:onboard sdk-release`
+there to confirm, and steps 3 and 4 follow. The outside session needs no agent teams
+setting of its own.
+
+Why not join directly? A running session can't be added to a team: Claude Code only
+puts sessions the lead spawned itself on it. To keep that session itself, with its
+memory, it would have to take a seat the team already has: run the task in three
+terminals instead (B or C).
 
 ### What to know, whichever way
 
