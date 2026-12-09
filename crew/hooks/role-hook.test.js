@@ -4959,8 +4959,8 @@ test('0.26.0: the rules know the adoption', () => {
 test('0.26.0: the README says how to take over a task', () => {
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^\| `\/crew:onboard <task>` \|/m);
-  assert.match(readme, /^## Taking over a task from plain sessions$/m);
-  assert.match(readme, /\(#taking-over-a-task-from-plain-sessions\)/);
+  assert.match(readme, /^## Onboarding a task from plain sessions$/m);
+  assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.36.0');
 });
@@ -6072,7 +6072,7 @@ test('0.35.0: an onboarded task can keep the old sessions, in three terminals, w
   assert.match(rules, /no `before-crew-<role>\.md` files and no terminals to close/);
   assert.match(readPlugin('skills', 'lead', 'SKILL.md'), /led the task before\s+crew, add `## Before crew`/);
   for (const role of ['engineer', 'qa']) assert.match(readPlugin('skills', role, 'SKILL.md'), /Your own work from before crew opens your first checklist/, role);
-  assert.match(readPlugin('..', 'README.md'), /^\*\*Keeping the old sessions instead\.\*\*/m);
+  assert.match(readPlugin('..', 'README.md'), /^### B\. Keep the sessions$/m);
 });
 
 test('0.36.0: a three-terminal lead inside tmux is given the pane commands; elsewhere nobody is', () => {
@@ -6092,6 +6092,6 @@ test('0.36.0: a three-terminal lead inside tmux is given the pane commands; else
   assert.match(rules, /^## Panes in three terminals$/m);
   assert.match(rules, /`type` refuses it; tell the user which pane asks what/);
   assert.match(rules, /lead opens each with\s+`--resume <session id>`/);
-  assert.match(readPlugin('..', 'README.md'), /^\*\*In tmux, the lead brings them next to it\.\*\*/m);
+  assert.match(readPlugin('..', 'README.md'), /^### C\. Keep them, in tmux$/m);
   assert.match(readPlugin('..', 'README.md'), /hooks\/seat\.js/);
 });
