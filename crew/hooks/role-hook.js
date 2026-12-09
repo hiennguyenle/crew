@@ -660,6 +660,14 @@ function onPrompt(input, env) {
         `to start a task, /crew <task> needs another name.`
     );
   }
+  // /crew:onboard in a session with no role, for a task a running team lead holds: this session hands over to it.
+  // It needs no agent teams itself, so this comes before that check.
+  if (cmd.adopt && !held) {
+    const repoHere = repoRoot(safeCwd(input.cwd) || process.cwd());
+    const there = taskDir(repoHere, cmd.task, env, repoHere);
+    const lead = approvedIn(there) && require('./continue.js').busyLead(there, input.session_id, env);
+    if (lead && (readState(lead, env) || {}).mode === 'team') return output('UserPromptSubmit', onboardFrom({ task: cmd.task, dir: there, lead }));
+  }
   // Before anything is stored or created: without agent teams there is no team mode.
   if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task, cmd.adopt));
   const file = statePath(input.session_id, env);
@@ -792,13 +800,47 @@ function seatLine(sessionId, env) {
 }
 
 // /crew:onboard typed by the lead of a running team: an outside session hands over and an extra engineer takes its work.
-function onboardMore({ task, dir }) {
+// The extra engineer an outside session would come on as: { pending } while a handover waits for its plan change
+// (one outside session at a time), { name } for the next free one, or { full, engineers }.
+function nextExtra(dir) {
   const staff = staffed(dir);
   const taken = (name) => staff.includes(name) || isFile(path.join(dir, `impl-checklist-${name}.md`));
   const extras = SEATS.engineer.slice(1);
   const engineers = staff.filter((n) => nameRole(n) === 'engineer');
-  // A handover written for a name no plan change names yet is finished first: one outside session at a time.
   const pending = extras.find((n) => !taken(n) && isFile(path.join(dir, `before-crew-${n}.md`)));
+  if (pending) return { pending };
+  const name = engineers.length >= 5 ? null : extras.find((n) => !taken(n));
+  return name ? { name } : { full: true, engineers };
+}
+
+const fullTeam = (task, engineers) =>
+  `CREW ONBOARD: task ${task} already has five engineers (${engineers.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
+
+// /crew:onboard typed in a session outside a running team: it hands over by itself and asks the team's lead.
+function onboardFrom({ task, dir, lead }) {
+  const next = nextExtra(dir);
+  if (next.full) return fullTeam(task, next.engineers);
+  if (next.pending) {
+    return `CREW ONBOARD: another session's handover for task ${task} is waiting in ${path.join(dir, `before-crew-${next.pending}.md`)}. One session at a time: take no role and write nothing. Tell the user to finish that one in the lead's terminal (/crew:onboard ${task} there), then type this command here again.`;
+  }
+  const { name } = next;
+  const ask =
+    `onboard request for task ${task}: a session outside the team worked on it and handed over in ${path.join(dir, `before-crew-${name}.md`)}. ` +
+    `Please bring it on as ${name}. The user types /crew:onboard ${task} in this terminal for the steps.`;
+  return [
+    `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now (session ${lead}, named ${task}-lead in the session list). ` +
+      `A running session cannot join a team, so your work comes on as a new teammate, ${name}, that starts from a file you write now. This session takes no crew role.`,
+    '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
+    `2. ${writeLine({ task, dir, role: 'engineer', key: name })}`,
+    `3. Send the lead one plain message (it is no crew notice), to the session the session list shows as ${task}-lead, by its name and short id. If the list shows none or more than one, ask the user which. Send exactly:`,
+    ask,
+    `4. Tell the user in one line: the handover is written and the lead is asked; in the lead's terminal they confirm and type /crew:onboard ${task}, and they close this terminal when the lead asks. Then do nothing more.`,
+  ].join('\n');
+}
+
+function onboardMore({ task, dir }) {
+  const next = nextExtra(dir);
+  const pending = next.pending;
   if (pending) {
     return [
       `CREW ONBOARD: ${pending}'s handover is in ${path.join(dir, `before-crew-${pending}.md`)}, and no plan change names ${pending} yet. ` +
@@ -809,10 +851,8 @@ function onboardMore({ task, dir }) {
       `3. For another outside session, the user types /crew:onboard ${task} again after that.`,
     ].join('\n');
   }
-  const name = engineers.length >= 5 ? null : extras.find((n) => !taken(n));
-  if (!name) {
-    return `CREW ONBOARD: task ${task} already has five engineers (${engineers.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
-  }
+  if (next.full) return fullTeam(task, next.engineers);
+  const { name } = next;
   const intro =
     `Your work joins crew task ${task}, which a team already runs. A new teammate, ${name}, will take it over from a file you write now. Please:`;
   return [
@@ -838,16 +878,19 @@ const approvedIn = (dir) => {
 // What /crew:onboard adds to the team note: one request per old session, fixed text. The old sessions hold no
 // crew role and know no crew rules, so each request says by itself what to write and where.
 // The request an old session gets: write what it knows into before-crew-<key>.md, reply, and stop.
+// What a handover file holds: the same for every session that hands over.
+const writeLine = ({ task, dir, role, key }) =>
+  `Write the file ${path.join(dir, `before-crew-${key}.md`)} with the title "# Before crew: ${key} on ${task}" and these sections: ` +
+  `"## Done", "## In progress", "## Pending", "## Waiting on", "## For the next session". In the last one: the repos and folders you work in ` +
+  `and the branch of each; how you build, run, test and release; commands still running; files with unfinished edits; decisions made and why; ` +
+  `what was tried and failed.${role === 'qa' ? ' Also how the application gets the product build it tests.' : ''}`;
+
 function handover({ task, dir, role, key = role, intro }) {
   return [
     `--- request: ${key} ---`,
     intro,
     '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
-    `2. Write the file ${path.join(dir, `before-crew-${key}.md`)} with the title "# Before crew: ${key} on ${task}" and these sections: ` +
-      `"## Done", "## In progress", "## Pending", "## Waiting on", "## For the next session". In the last one: the repos and folders you work in ` +
-      `and the branch of each; how you build, run, test and release; commands still running; files with unfinished edits; decisions made and why; ` +
-      `what was tried and failed.${role === 'qa' ? ' Also how the application gets the product build it tests.' : ''} ` +
-      `If you cannot write that file, put its whole text in your reply.`,
+    `2. ${writeLine({ task, dir, role, key })} If you cannot write that file, put its whole text in your reply.`,
     '3. Reply to the session named in the last line with one line, "handed over: <where you stopped>". Then do nothing more: this session will be closed.',
     'Reply to: ',
     '--- end ---',

@@ -445,7 +445,11 @@ the team. It hands over in `before-crew-<name>.md`, under the name of the next f
 extra engineer (`engineer-ben`, then `engineer-cara`, and so on, at most five
 engineers). The lead records a plan change with that `Engineer:` line, the user closes
 the session's terminal, and the lead spawns the engineer pointed at the file. What this
-section says about old sessions, the file and `(before crew)` holds for it.
+section says about old sessions, the file and `(before crew)` holds for it. The outside
+session can start it too, by typing `/crew:onboard <task>` itself: it takes no role,
+writes the file, and sends the lead one `onboard request` message. That message is a
+report and approves nothing; the user confirms in the lead's terminal by typing the
+command there.
 
 **Keeping the old sessions.** `/crew:onboard` replaces the old sessions. To keep them,
 each with its memory, the task runs in three terminals instead: `/crew:lead <task>` in
