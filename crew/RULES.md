@@ -439,6 +439,14 @@ Read it before you write your checklist.
 - Where the file and the repo differ, the repo wins, and the difference is a question
   to the lead.
 
+**One more session on a running team.** Typed again by the lead of a team whose
+start is approved, `/crew:onboard` onboards one session that worked on the task outside
+the team. It hands over in `before-crew-<name>.md`, under the name of the next free
+extra engineer (`engineer-ben`, then `engineer-cara`, and so on, at most five
+engineers). The lead records a plan change with that `Engineer:` line, the user closes
+the session's terminal, and the lead spawns the engineer pointed at the file. What this
+section says about old sessions, the file and `(before crew)` holds for it.
+
 **Keeping the old sessions.** `/crew:onboard` replaces the old sessions. To keep them,
 each with its memory, the task runs in three terminals instead: `/crew:lead <task>` in
 the session that led, `/crew:engineer <task>` in the one that built, and

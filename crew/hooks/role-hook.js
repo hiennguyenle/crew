@@ -482,11 +482,13 @@ function folderNote(dir, sessionId, team) {
 // The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged.
 // A first seat that has no checklist yet is pointed at what the session before crew left (/crew:onboard).
 // An adopting lead's note is written before that file is, so there the line does not wait for it.
-function spawnRequest({ task, dir, adopt = false }, name) {
+// An extra engineer onboarded onto a running team (/crew:onboard again) is pointed at its own before-crew-<name>.md.
+function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const role = nameRole(name);
-  const before = path.join(dir, `before-crew-${role}.md`);
-  const started = isFile(path.join(dir, role === 'qa' ? 'test-checklist.md' : 'impl-checklist.md'));
-  const pointed = name === TEAM_NAME[role] && !started && (adopt === true || isFile(before));
+  const first = name === TEAM_NAME[role];
+  const before = path.join(dir, `before-crew-${first ? role : name}.md`);
+  const started = isFile(path.join(dir, first ? (role === 'qa' ? 'test-checklist.md' : 'impl-checklist.md') : `impl-checklist-${name}.md`));
+  const pointed = !started && (first ? adopt === true || isFile(before) : role === 'engineer' && (extra || isFile(before)));
   return (
     `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
@@ -669,6 +671,8 @@ function onPrompt(input, env) {
   // An adoption ends with the approval. Before anything is stored or created.
   // Typed again by the lead that holds the task, it stays where it is, wherever the session stands now.
   const kept = cmd.adopt && held && held.task === cmd.task && held.mode === 'team' && fs.existsSync(held.dir) ? held.dir : null;
+  // Typed again by the lead of a running team: one more outside session comes on as an extra engineer.
+  if (kept && approvedIn(kept) && held.role === 'lead') return output('UserPromptSubmit', onboardMore({ task: cmd.task, dir: kept }));
   if (cmd.adopt && approvedIn(kept || taskDir(repo, cmd.task, env, repo))) {
     return output(
       'UserPromptSubmit',
@@ -775,6 +779,30 @@ function seatLine(sessionId, env) {
   );
 }
 
+// /crew:onboard typed by the lead of a running team: an outside session hands over and an extra engineer takes its work.
+function onboardMore({ task, dir }) {
+  const staff = staffed(dir);
+  const taken = (name) => staff.includes(name) || isFile(path.join(dir, `impl-checklist-${name}.md`));
+  const extras = SEATS.engineer.slice(1);
+  // A handover already written for a name not yet planned is picked up again.
+  const name = extras.find((n) => !taken(n) && isFile(path.join(dir, `before-crew-${n}.md`))) || extras.find((n) => !taken(n));
+  if (!name) {
+    return `CREW ONBOARD: task ${task} already has five engineers (${SEATS.engineer.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
+  }
+  const intro =
+    `Your work joins crew task ${task}, which a team already runs. A new teammate, ${name}, will take it over from a file you write now. Please:`;
+  return [
+    `CREW ONBOARD, one more session. Task ${task} is running; a session outside the team worked on it, and its work comes on as ${name}.`,
+    `The steps are in the onboard skill, "One more session on a running team". In short:`,
+    `1. Have the user confirm which session it is, by its name and short id in the session list, with the question tool.`,
+    `2. Send it this request as a plain message (it is no crew notice), unchanged, with your own session name and short id after "Reply to: ". If no reply comes, give the user the same text to paste.`,
+    ...handover({ task, dir, role: 'engineer', key: name, intro }),
+    `3. When it has handed over, record a plan change with "Engineer: ${name}" and a "Files:" line for what it worked on, sharing no file with work another engineer has open ("Wait, or a new engineer", in the rules). The user agrees to it as to any plan change.`,
+    `4. Ask the user to close that session's terminal, and wait for their word: it and ${name} must never work in the same checkout. Then spawn ${name} with its request below, unchanged; its "Before crew:" line points at the file.`,
+    spawnRequest({ task, dir, extra: true }, name),
+  ].join('\n');
+}
+
 const approvedIn = (dir) => {
   try {
     return fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').slice(0, 200).split('\n')[0].trim() === 'Start: approved by the user';
@@ -785,13 +813,13 @@ const approvedIn = (dir) => {
 
 // What /crew:onboard adds to the team note: one request per old session, fixed text. The old sessions hold no
 // crew role and know no crew rules, so each request says by itself what to write and where.
-function adoptBlock({ task, dir }) {
-  const request = (role) => [
-    `--- request: ${role} ---`,
-    `This task moves to the crew plugin as task ${task}. A new session will take over your part from a file you write now. ` +
-      `The lead's session was renamed for this and keeps its short id. Please:`,
+// The request an old session gets: write what it knows into before-crew-<key>.md, reply, and stop.
+function handover({ task, dir, role, key = role, intro }) {
+  return [
+    `--- request: ${key} ---`,
+    intro,
     '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
-    `2. Write the file ${path.join(dir, `before-crew-${role}.md`)} with the title "# Before crew: ${role} on ${task}" and these sections: ` +
+    `2. Write the file ${path.join(dir, `before-crew-${key}.md`)} with the title "# Before crew: ${key} on ${task}" and these sections: ` +
       `"## Done", "## In progress", "## Pending", "## Waiting on", "## For the next session". In the last one: the repos and folders you work in ` +
       `and the branch of each; how you build, run, test and release; commands still running; files with unfinished edits; decisions made and why; ` +
       `what was tried and failed.${role === 'qa' ? ' Also how the application gets the product build it tests.' : ''} ` +
@@ -800,6 +828,13 @@ function adoptBlock({ task, dir }) {
     'Reply to: ',
     '--- end ---',
   ];
+}
+
+function adoptBlock({ task, dir }) {
+  const intro =
+    `This task moves to the crew plugin as task ${task}. A new session will take over your part from a file you write now. ` +
+    `The lead's session was renamed for this and keeps its short id. Please:`;
+  const request = (role) => handover({ task, dir, role, intro });
   return [
     `CREW ONBOARD. Task ${task} is taken over from sessions that worked on it without crew.`,
     `You lead it from now on, as the lead of a team. The guidance for a team lead is in ${pluginFile('skills', 'crew', 'SKILL.md')}: read it after the rules; it holds for you. ` +
