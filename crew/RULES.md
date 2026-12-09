@@ -353,14 +353,27 @@ is stale.
 
 ## Pause
 
-`/crew:doctor`, typed in the lead's terminal, brings a task from an older crew version
-to the current layout. Before the task files are converted, every engineer and QA is
-paused and closed; afterwards the lead spawns them again, or the user reopens them.
+A task is paused two ways:
+
+- **`/crew:pause`**, typed in the lead's terminal: the user wants everything to stop for
+  a while. The plugin writes `paused.md` in the task folder. Until `/crew:continue` in
+  that terminal, the plugin holds everyone: the lead spawns nobody and sends only pause
+  and carry-on notices, and an engineer or QA runs no shell command and edits nothing
+  outside the task folder. A job that already runs finishes by itself. The lead starts
+  no step, writes no plan change and approves nothing; it answers the user and reads.
+  `/crew:continue` in that terminal removes `paused.md` and the lead sends every role
+  `ask: carry on: ...`. `/crew:continue` in another session, which takes the task over,
+  removes it too; the roles it spawns start from their standup files.
+- **`/crew:doctor`**, typed in the lead's terminal, brings a task from an older crew
+  version to the current layout. Before the task files are converted, every engineer and
+  QA is paused and closed; afterwards the lead spawns them again, or the user reopens
+  them.
 
 The lead sends each role one notice with `file: <that role's standup file>` and
 `ask: pause: ...`. When it arrives and passes the checks of every notice:
 
-1. Finish the edit in hand. Start no new step. Revert nothing.
+1. Finish the edit in hand. Start no new step. Revert nothing. A job that already runs
+   (a build, a flash, a soak) is left to finish.
 2. Tick the steps that are done in your checklist, and nothing that is not.
 3. Write the file the notice names, in the standup form ("Standup"). Under
    `## In progress` say exactly where you stopped and which files hold unfinished
@@ -368,7 +381,8 @@ The lead sends each role one notice with `file: <that role's standup file>` and
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: paused: <one line: where you stopped>`.
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
-   says `ask: carry on`. When your session is opened again, or a new one is opened in
+   says `ask: carry on`; then read that file and your checklist again and carry on where
+   you stopped. When your session is opened again, or a new one is opened in
    your place, the pause is over: read the rules and the task folder again, and carry on
    from your checklist and that file.
 

@@ -19,7 +19,8 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
-| `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
+| `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
+| `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks that everything is current: this machine for team mode (settings, environment, terminal) and, in the lead's terminal, the task's layout. Converts an old task and adds the settings after you confirm; run it until it says `PASSED`. | any |
@@ -46,6 +47,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Status: ask the lead](#status-ask-the-lead)
 - [See the progress](#see-the-progress)
 - [The dashboard](#the-dashboard)
+- [Pausing a task](#pausing-a-task)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -956,6 +958,30 @@ from the link. The key is new each time a server starts, and it is kept in
 `CREW_REPORT=file`: `/crew:status` then writes `report.html` and gives the `scp` line.
 
 
+## Pausing a task
+
+Type `/crew:pause` in the lead's terminal when everything should stop for a while: you
+step away, you want to rethink the plan, or the machine is needed for something else.
+
+1. The plugin writes `paused.md` in the task folder, and the lead sends every engineer
+   and QA a pause notice.
+2. Each one finishes the edit in hand, ticks only what is done, writes its standup file
+   saying exactly where it stopped, and replies `paused`. A job it already started (a
+   build, a flash, a soak) runs to its end; its result waits in the session.
+3. The lead tells you who is paused and where each one stopped.
+
+While the task is paused the plugin holds everyone, whatever they are asked: the lead
+spawns nobody and sends no notice but pause and carry on; an engineer or QA runs no
+shell command and edits nothing outside the task folder. The lead still answers you and
+reads files. The sessions stay open and keep their memory; idle, they cost nothing. The
+dashboard, the board and the status-bar line show `paused`.
+
+Type `/crew:continue` in the same lead's terminal to go on: the plugin removes
+`paused.md`, the lead sends everyone `carry on`, and each picks up from its standup file
+and checklist. If the lead's session is gone, `/crew:continue` in a new session takes the
+task over as usual and ends the pause; the teammates it spawns start from their standup
+files.
+
 ## Asking for more after the start
 
 The lead plans and never does the work, also when you ask it directly. Whatever
@@ -1043,6 +1069,9 @@ Checked by the plugin's hook, in code:
   the lead carries a one-line reminder that it plans and hands the work on.
 - The engineer's and QA's sessions cannot open a question dialog to you. Only the
   lead's can.
+- While a task is paused (`/crew:pause`): the lead cannot spawn an engineer or QA or
+  send any notice but pause and carry on, and an engineer or QA cannot run a shell
+  command or edit a file outside the task folder.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:
@@ -1098,6 +1127,7 @@ crew/
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
+  hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
   hooks/dashboard.css               its look, light and dark

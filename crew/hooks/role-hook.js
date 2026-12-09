@@ -85,7 +85,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -625,10 +625,23 @@ function onPrompt(input, env) {
   // /crew:status is no role: it gets the report page and a note with where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
+  // /crew:pause holds the lead's task: the lead sends the pause notices, the hook holds everyone (pause.js).
+  const halt = /^\/crew:pause(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (halt) return output('UserPromptSubmit', require('./pause.js').pauseNote(input.session_id, halt[1], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  // Typed by the lead that holds a paused task: the pause ends, and this session goes on leading.
+  if (again && held && held.role === 'lead' && [held.task, ''].includes(again[1].trim()) && require('./pause.js').pausedIn(held.dir)) {
+    return output('UserPromptSubmit', require('./pause.js').resumeNote(held, input.session_id, env));
+  }
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
+  // Another session takes a paused task over: the pause ends with it, and the teammates it spawns start from their standup files.
+  if (resumed && resumed.task) {
+    try {
+      require('./pause.js').lift(taskDir(safeCwd(input.cwd) || process.cwd(), resumed.task, env));
+    } catch {}
+  }
   // /crew:onboard is /crew <task> for a task that plain sessions already work on: the same role, one more block.
   const adopting = !resumed && /^\/crew:onboard(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const team = resumed
@@ -1552,6 +1565,9 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
+      // A paused task holds everyone first (pause.js); Bash comes to this hook only for that.
+      const held = require('./pause.js').guard(input, env);
+      if (held || input.tool_name === 'Bash') return held;
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
       if (WRITE_TOOLS.includes(input.tool_name)) return onWrite(input, env);
       return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);
@@ -1562,7 +1578,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';

@@ -224,7 +224,9 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
     const waits = state === 'working' ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : job ? '' : named || others;
     return { name, role, state, since, work, progress, waits, job, now: doing };
   });
-  return { task: path.basename(dir), stage: word, rows, changes: st.changes };
+  // A paused task says so first, whatever stage it stopped in (pause.js).
+  const paused = require('./pause.js').pausedIn(dir);
+  return { task: path.basename(dir), stage: paused ? `paused (${word})` : word, rows, changes: st.changes };
 }
 
 const two = (n) => String(n).padStart(2, '0');
