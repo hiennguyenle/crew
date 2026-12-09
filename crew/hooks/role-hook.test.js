@@ -3724,7 +3724,8 @@ test('0.24.0: migrate refuses while anyone is on the team, for another lead with
 
   const linked = mtask('mg-haslink');
   fs.symlinkSync('/etc/hosts', path.join(mOld('mg-haslink'), 'hosts.md'));
-  assert.equal(look(linked, env).refuse, "the task folder holds a link (1): a link is not the plugin's to move");
+  // 0.34.0: a link inside the folder is copied as a link; only a folder that is a link is refused.
+  assert.equal(look(linked, env).refuse, undefined);
 
   const gone = mtask('mg-gone');
   fs.rmSync(mOld('mg-gone'), { recursive: true });
@@ -4253,15 +4254,9 @@ test('0.24.0: the note in three terminals asks each joined role', () => {
   assert.match(note, /sessions from before 0\.20\.0 cannot reply/);
 });
 
-test('0.24.0: a task in the current layout is told so, and a task that cannot be read is not migrated', () => {
+test('0.24.0: a task in the current layout is told so', () => {
   const id = mtask('mg-fine', NEW_FILES, { dir: mNew('mg-fine') });
   assert.equal(mnote(id), 'CREW MIGRATE for task mg-fine: this task is in the current layout. Nothing to migrate. Tell the user in one line.');
-  const linked = mtask('mg-note-link');
-  fs.symlinkSync('/etc/hosts', path.join(mOld('mg-note-link'), 'hosts.md'));
-  assert.equal(
-    mnote(linked),
-    "CREW MIGRATE: nothing can be migrated now: the task folder holds a link (1): a link is not the plugin's to move. Change nothing. Tell the user."
-  );
 });
 
 test('0.24.0: the command prints what it would do, and with --apply does it and says whom to spawn', () => {
@@ -6003,4 +5998,22 @@ test('0.33.0 review: a removed command typed with a space is no task', () => {
     assert.match(out.additionalContext, new RegExp(`"${name}" was a crew command; it was removed in 0\\.33\\.0`), name);
     assert.equal(fs.existsSync(statePath(sid, env)), false, name);
   }
+});
+
+// --- 0.34.0: the doctor takes over migrate; links are copied as links ---
+test('0.34.0: a task with links converts, and each link keeps its text', () => {
+  const id = mtask('mg-links', OLD_FILES);
+  const o = mOld('mg-links');
+  put(path.join(o, 'change18', 'run2', 'captures'), { 'x.txt': 'frame\n' });
+  fs.mkdirSync(path.join(o, 'change18', 'qa', 'S1'), { recursive: true });
+  fs.symlinkSync('../../run2/captures', path.join(o, 'change18', 'qa', 'S1', 'captures'));
+  fs.symlinkSync('/dev/pts/nowhere-23', path.join(o, 'change18', 'host-pty'));
+  assert.equal(migrate().look(id, env).refuse, undefined);
+  const did = migrate().apply(id, env);
+  assert.equal(did.done, true, JSON.stringify(did));
+  const n = mNew('mg-links');
+  assert.equal(fs.readlinkSync(path.join(n, 'change18', 'qa', 'S1', 'captures')), '../../run2/captures');
+  assert.equal(fs.readFileSync(path.join(n, 'change18', 'qa', 'S1', 'captures', 'x.txt'), 'utf8'), 'frame\n');
+  assert.equal(fs.readlinkSync(path.join(n, 'change18', 'host-pty')), '/dev/pts/nowhere-23');
+  noLeftovers('mg-links');
 });
