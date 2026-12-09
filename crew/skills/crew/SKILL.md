@@ -61,7 +61,7 @@ that means for you:
   "Team mode" says). If the user asks for more afterwards, write the plan change and
   spawn only who it names.
 - **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
-  says, once. The board shows them who is working or idle and how far the task is,
+  says, once. The dashboard shows them who is working or idle and how far the task is,
   without asking anyone. It is for the user; you still read the task files yourself.
 - **Addresses.** You are `team-lead`. The others are `engineer-alex` and `qa-quinn`,
   and the names the plan gives. Notices go to exactly those names and keep the form

@@ -18,7 +18,7 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: a link to the live report page, to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -45,7 +45,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [Status: ask the lead](#status-ask-the-lead)
 - [See the progress](#see-the-progress)
-- [The report page](#the-report-page)
+- [The dashboard](#the-dashboard)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -773,7 +773,7 @@ Type this in the lead's terminal at any time:
 /crew:status
 ```
 
-You get the report page first, then three lines from the lead:
+You get the dashboard's link first, then three lines from the lead:
 
 ```
 report http://localhost:8765/?k=3f9c1a…
@@ -783,7 +783,7 @@ Done: building · 2 of 4 changes done · QA: cases approved
 Blocking: QA waits for engineer-alex.
 ```
 
-- **The page.** A link to the [live report](#the-report-page): click it and it opens in
+- **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
   your browser. If no board serves it, `/crew:status` starts the server in the
   background. It costs no model turn. The page holds the plan change by change.
 - **The three lines.** The goal comes from the plan. Done is the stage and how many plan
@@ -797,12 +797,23 @@ Blocking: QA waits for engineer-alex.
 
 ## See the progress
 
-Two views show where a task stands. Neither asks a teammate anything, and neither costs
-a model turn: both are read from the task files and from Claude Code's own record of the
+Three views show where a task stands. None asks a teammate anything, and none costs a
+model turn: all are read from the task files and from Claude Code's own record of the
 team.
 
-**The board.** In team mode, after the first teammate is spawned, the plugin opens one
-more pane next to the engineer and QA. It redraws every 2 seconds:
+- **The dashboard** in your browser: a kanban of the task's parts and changes, and the
+  team at work. `/crew:status` gives its link. See [The dashboard](#the-dashboard).
+- **The board** in a terminal, by hand (below).
+- **The line in the status bar** (below).
+
+**The board.** Since 0.39.0 the plugin no longer opens it in a pane: the dashboard took
+its place. Run it by hand in any terminal on the machine, and it redraws every 2 seconds:
+
+```bash
+node <plugin folder>/hooks/status.js --watch <task folder>
+```
+
+It looks like this:
 
 ```
 crew battery-fix · building  14:02:31
@@ -832,15 +843,7 @@ qa-quinn        ○ idle 1m          parts 1, 2       cases approved · Ready on
 
 When the task has passed, the lead closes every engineer and QA before its closing
 report, so a finished task holds no memory on the machine. The board then shows them as
-`closed` and ends by itself. If you ask for more, the lead spawns only who that change
-needs, and the board comes back with them.
-
-Closing the board's pane stops nothing. The lead tells you the command that opens it
-again; it works in any terminal on the machine:
-
-```bash
-node <plugin folder>/hooks/status.js --watch <task folder>
-```
+`closed` and ends by itself. Closing the board stops nothing.
 
 **The line in the status bar.** The same, in one line, for the lead's own session:
 
@@ -870,18 +873,65 @@ inside the lead's terminal, there is no working or idle. With three terminals th
 status-bar line shows the stage only; `/crew:status` shows the steps.
 
 
-## The report page
+## The dashboard
 
-The board says who is busy now. The report explains the whole task: type `/crew:status`
-in the lead's terminal, or run it from any shell:
+The dashboard shows the whole task at a glance, live: type `/crew:status` in the lead's
+terminal for its link.
+
+```
+ support-slate-device · CHANGE OPEN   ▓▓▓░░░░░ 9 of 32 done        ⚠ 1 needs you  Plan  ◐
+ engineer-alex ○ idle 4m     engineer-ben ● working   qa-quinn ⏳ running 3m
+ ┌ Backlog ─────────┐ ┌ In progress ──────────────────┐ ┌ Done ──────────────┐
+ │ Change 31        │ │ Change 29        ⛔ blocked     │ │ Change 28        ✓ │
+ │ Soak report      │ │ Flash proto1  BUILDING 2/4    │ │ Part 1           ✓ │
+ │ TO PLAN          │ │ engineer-alex waits for you   │ │ + 25 more done     │
+ └──────────────────┘ └───────────────────────────────┘ └────────────────────┘
+```
+
+- **Cards.** Every `## Part N` and `## Change N` of the plan is a card (a plan with no
+  parts has one card, "The plan", for its first build). The column comes from the task
+  files:
+
+  | Column | Pill | When |
+  |---|---|---|
+  | Backlog | to plan | no steps yet |
+  | In progress | steps review / steps rejected | steps written, not approved |
+  | In progress | building | steps approved, not done; the ticked steps show |
+  | In progress | QA testing | done, QA has not passed it |
+  | Done | done | done and passed by QA, or `QA: not needed` |
+
+- **Blocked.** A card whose engineer waits for your answer has a red edge and says so;
+  one that waits for the lead's review, an amber edge. A card in QA testing is blocked
+  when QA waits for your answer. Blocked cards come first in their column, and
+  "⚠ needs you" in the header opens the first one that waits for you.
+- **Team.** One tile per teammate: a green pulsing dot while it works, violet while a job
+  it started runs, grey while idle, with what it does now. A tile that waits for you is
+  red.
+- **A card, opened.** A click opens it over the board: its details (engineer, QA, files,
+  steps ticked), its text from the plan, and every section of the task files about it,
+  folded (the steps, the reviews, QA's cases and results, questions and answers). Esc
+  or a click outside closes it. A link ending in `#change-33` opens that card.
+- **Plan** opens the plan's text before its first part or change, and **Notes** the
+  sections that belong to no card. ◐ switches light and dark; it starts from your
+  system's setting.
+- **Live.** Every 4 seconds the page asks the server for the board and redraws only what
+  changed: a card that moves slides to its new column, the progress bar grows. An open
+  card stays open, where you scrolled it.
+
+A section of a task file belongs to the change its heading names (`Change 20`), or
+whose id it carries (`C22-0`, `F-C22-1`); a section with neither goes with the section
+before it in its file and says "placed by position". An engineer's own sections tied
+to no change go to its first part. Every section of every file is on the page once.
+
+**A snapshot.** With `CREW_REPORT=file`, or from any shell:
 
 ```
 node <plugin folder>/hooks/report.js <task folder>
 ```
 
 It writes `report.html` in the task folder and prints how to copy it to your machine
-(`scp <host>:<task folder>/report.html .`). That file needs nothing but a browser: no
-script, no network. It is a snapshot; run the command again for newer state.
+(`scp <host>:<task folder>/report.html .`). It is the same dashboard, frozen: it needs
+nothing but a browser, and asks no server. Run the command again for newer state.
 
 **Live, a link to click.** `/crew:status` gives a link to the live page, like this:
 
@@ -892,14 +942,10 @@ report http://localhost:8765/?k=3f9c1a…
 Open it in the browser. When the task runs on another machine, forward the port first:
 `ssh -L 8765:127.0.0.1:8765 builder-105` on your Mac (`/crew:status` prints that line
 with the right port), or let your editor's port forwarding do it, like VS Code Remote's.
-The board pane serves the page while it runs, on port
-8765 or the next free one up to 8784. If no board runs, `/crew:status` starts the server
-in the background (`node <plugin folder>/hooks/status.js --serve <task folder>`), and it
-stops after 30 minutes with no page open. Type `/crew:status` again for a new link.
-
-Each load is built from the files as they are. Every 5 seconds the page asks whether a
-task file changed, and only then reloads, keeping where you scrolled and which sections
-you opened.
+`/crew:status` starts the server in the background
+(`node <plugin folder>/hooks/status.js --serve <task folder>`), on port 8765 or the next
+free one up to 8784, and it stops after 30 minutes with no page open. Type
+`/crew:status` again for a new link. A board you run by hand serves the page too.
 
 The server listens only on `127.0.0.1`, and it is also guarded by the key in the link
 (`?k=…`, 32 random hex characters), because anyone logged in on that machine can reach
@@ -908,14 +954,6 @@ from the link. The key is new each time a server starts, and it is kept in
 `idle/report.json`, which only you can read. To have `/crew:status` start no server, set
 `CREW_REPORT=file`: `/crew:status` then writes `report.html` and gives the `scp` line.
 
-The page has the board, the plan up to its first change, then one block per
-`## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
-and every section of the other task files that belongs to it, folded (the engineers'
-steps, the reviews and rulings, QA's cases and report, questions and answers,
-handoffs). A section belongs to the change its heading names (`Change 20`), or whose id
-it carries (`C22-0`, `F-C22-1`); a section with neither goes with the section before it
-in its file and says "placed by position". Everything else, the standups among it, is
-under "Not tied to a change". Every section of every file is on the page once.
 
 ## Asking for more after the start
 
@@ -1059,7 +1097,9 @@ crew/
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
-  hooks/report.js                   the report page, report.html, per plan change
+  hooks/report.js                   the dashboard: its data, the page, report.html
+  hooks/dashboard.client.js         the dashboard's script in the browser
+  hooks/dashboard.css               its look, light and dark
   hooks/seat.js                     a three-terminal lead's panes in tmux: open, peek, type
   hooks/onboard.js                  finds a running team lead's name for an outside session (/crew:onboard)
   skills/continue/SKILL.md          the continue command

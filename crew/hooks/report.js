@@ -156,80 +156,196 @@ function version(dir) {
   }
 }
 
-// The served page only: every 5 s it asks /version; on a change it reloads with its scroll and open sections kept.
-const POLL = `(function(){var K='crew-report',V=VERSION;
-try{var s=JSON.parse(sessionStorage.getItem(K)||'null');if(s){sessionStorage.removeItem(K);document.querySelectorAll('details[data-key]').forEach(function(d){if(s.open.indexOf(d.dataset.key)>=0)d.open=true});window.scrollTo(0,s.y)}}catch(e){}
-setInterval(function(){fetch('/version'+location.search,{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){if(v&&v!==V){var o=[];document.querySelectorAll('details[data-key][open]').forEach(function(d){o.push(d.dataset.key)});sessionStorage.setItem(K,JSON.stringify({y:window.scrollY,open:o}));location.reload()}}).catch(function(){})},5000)})();`;
-
-const CSS = `body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:1100px;margin:2em auto;padding:0 1em;color:#222}
-h1{margin-bottom:.2em}.meta{color:#666}h2{border-bottom:1px solid #ddd;padding-bottom:.2em;margin-top:2em}
-section{margin-bottom:2em}.state{font-weight:normal;color:#555;font-size:.8em}
-details{border:1px solid #e3e3e3;border-radius:6px;margin:.4em 0;padding:.3em .8em}summary{cursor:pointer;color:#245}
-pre{background:#f6f6f6;padding:.6em;overflow-x:auto;white-space:pre-wrap}code{background:#f2f2f2;padding:0 .2em}
-table.board{border-collapse:collapse}table.board td,table.board th{border:1px solid #ddd;padding:.2em .6em;text-align:left;vertical-align:top}
-li.box{list-style:none;margin-left:-1.2em}nav li{margin:.1em 0}`;
-
 const ticks = (items) => {
   const all = items.map((s) => s.body).join('\n');
   return { ticked: (all.match(/^\s*[-*] \[[xX]\]/gm) || []).length, open: (all.match(/^\s*[-*] \[ \]/gm) || []).length };
 };
 
-function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
+const ASSET = (name) => fs.readFileSync(path.join(__dirname, name), 'utf8');
+
+// A card's title: the heading after "Change N" / "Part N", unless that is only a parenthesis
+// like "(user, 2026-12-09)"; then the first body line that is not an Engineer:, QA: or Files: line.
+function titleOf(rest, body) {
+  const head = rest.replace(/^[:\s—-]+/, '').trim();
+  if (head && !/^\([^)]*\)$/.test(head)) return head.replace(/^\([^)]*\)\s*[:—-]?\s*/, '') || head;
+  const line = body.split('\n').map((l) => l.replace(/^[\s#>*-]+/, '').trim()).find((l) => l && !/^(Engineer|QA|Files|Start|Base commit):/i.test(l));
+  const t = (line || '').replace(/\*\*/g, '').replace(/`/g, '');
+  return t.length > 90 ? `${t.slice(0, 89)}…` : t || '(no text)';
+}
+
+const clockOf = (ms) => new Date(ms).toTimeString().slice(0, 5);
+const agoOf = (ms) => {
+  const m = Math.floor(ms / 60_000);
+  return m < 1 ? '<1m' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+};
+
+// The board as data: what the page draws and /data answers. rows: the board's rows (status.js),
+// null without a team.
+function board(dir, { rows = null, now = Date.now() } = {}) {
   const plan = fs.existsSync(path.join(dir, 'plan.md')) ? fs.readFileSync(path.join(dir, 'plan.md'), 'utf8') : '';
-  const planParts = sections(plan);
-  const numbers = planParts.map((s) => /^Change (\d+)\b/.exec(s.heading)).filter(Boolean).map((m) => Number(m[1]));
-  const { byChange, other } = place(taskFiles(dir), numbers);
-  let st = { changes: [] };
+  let st = { changes: [], parts: [], engineers: [], result: null };
   try {
     st = stage(dir);
   } catch {}
-  const open = new Map(st.changes.map((c) => [c.n, c]));
+  let word = '';
+  try {
+    word = require('./status.js').status(dir).stage;
+  } catch {}
+  const { staffed, nameRole, fileKey, TEAM_NAME } = require('./role-hook.js');
+  const planParts = sections(plan);
+  const numbers = planParts.map((s) => /^Change (\d+)\b/.exec(s.heading)).filter(Boolean).map((m) => Number(m[1]));
+  const { byChange, other } = place(taskFiles(dir), numbers);
 
-  // The plan's sections before its first change, then each change with the plan sections after it.
+  // The plan's text before its first part or change, then each part and change with the plan sections after it.
   const intro = [];
   const blocks = [];
   for (const s of planParts) {
-    const m = /^Change (\d+)\b/.exec(s.heading);
-    if (m) blocks.push({ n: Number(m[1]), head: s, extra: [] });
+    const m = /^(Change|Part) (\d+)\b(.*)$/.exec(s.heading);
+    if (m) blocks.push({ kind: m[1].toLowerCase(), n: Number(m[2]), rest: m[3], head: s, extra: [] });
     else if (blocks.length) blocks[blocks.length - 1].extra.push(s);
     else intro.push(s);
   }
-  // A plan that repeats a change number: its first block takes the files' sections.
-  const seen = new Set();
-  const stateOf = (n) => (open.has(n) ? `${open.get(n).state}${open.get(n).engineer ? `, ${open.get(n).engineer}` : ''}` : 'done');
+  const listOf = (name) => (fileKey(name) === nameRole(name) ? 'impl-checklist.md' : `impl-checklist-${name}.md`);
+  const engineerList = (name) => (st.engineers.find((e) => e.name === name) || {}).list || null;
+  const open = new Map(st.changes.map((c) => [c.n, c]));
+  const field = (body, key) => (new RegExp(`^${key}:[ \\t]*(.+)$`, 'm').exec(body) || [])[1] || '';
+  // The Engineer:, QA: and Files: lines show as the card's details; the rest of the text, line by line.
+  const planText = (body) => markdown(body.split('\n').filter((l) => !/^(Engineer|QA|Files):/.test(l)).map((l) => (/^\s*$|^\s*([-*]|\d+\.|#|\||```)/.test(l) ? l : `${l}\n`)).join('\n'));
 
-  const out = [];
-  const name = path.basename(dir);
-  out.push(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${esc(name)}: crew report</title><style>${CSS}</style></head><body>`);
-  out.push(`<h1>${esc(name)}</h1>\n<p class="meta">Built ${esc(new Date(now).toISOString().replace('T', ' ').slice(0, 16))} UTC · ${esc(plan.split('\n')[0] || 'no plan.md')}</p>`);
-  if (rows && rows.length) {
-    out.push('<h2>Board</h2>\n<table class="board"><tr><th>Teammate</th><th>State</th><th>Work</th><th>Now</th><th>Waits for</th></tr>');
-    for (const r of rows)
-      out.push(`<tr><td>${esc(r.name)}</td><td>${esc(r.job ? 'running' : r.state || '')}</td><td>${esc(r.progress || r.work || '')}</td><td>${esc(r.now || '')}</td><td>${esc(r.waits || '')}</td></tr>`);
-    out.push('</table>');
+  // Sections tied to no change: an engineer's own checklist goes to that engineer's first part.
+  const partOf = new Map();
+  const notes = [];
+  for (const item of other) {
+    const owner = staffed(dir).find((name) => nameRole(name) === 'engineer' && listOf(name) === item.file);
+    if (owner) (partOf.get(owner) || partOf.set(owner, []).get(owner)).push(item);
+    else notes.push(item);
   }
-  if (blocks.length) {
-    out.push('<nav><h2>Changes</h2><ul>');
-    for (const b of blocks) out.push(`<li><a href="#change-${b.n}">Change ${b.n}</a> · ${esc(stateOf(b.n))}</li>`);
-    out.push('<li><a href="#other">Not tied to a change</a></li></ul></nav>');
+
+  const cards = [];
+  const seen = new Set();
+  const PILL = {
+    'no steps yet': ['plan', 'to plan', 'backlog'],
+    'steps not reviewed': ['review', 'steps review', 'progress'],
+    'steps rejected': ['rejected', 'steps rejected', 'progress'],
+    'steps approved': ['building', 'building', 'progress'],
+    'done, QA not passed': ['qa', 'QA testing', 'progress'],
+  };
+  const partState = (list) =>
+    !list
+      ? PILL['no steps yet']
+      : list.verdict === 'rejected'
+        ? PILL['steps rejected']
+        : list.verdict !== 'approved'
+          ? PILL['steps not reviewed']
+          : !list.done
+            ? PILL['steps approved']
+            : st.result
+              ? ['done', 'done', 'done']
+              : PILL['done, QA not passed'];
+  const claimed = new Set();
+  const plainParts = !blocks.some((b) => b.kind === 'part');
+  const addPart = (b, n, title, body, engineer, qa, extra) => {
+    const list = engineerList(engineer);
+    const [cls, text, column] = partState(list);
+    const items = claimed.has(engineer) ? [] : partOf.get(engineer) || [];
+    claimed.add(engineer);
+    cards.push({
+      id: `part-${n}`, kind: 'part', n, rank: n, label: b ? `Part ${n}` : 'The plan', title,
+      column, pill: [cls, text], engineer, qa, files: field(body, 'Files'),
+      ticked: list ? list.ticked : 0, boxes: list ? list.boxes : 0,
+      plan: planText(body) + extra.map((s) => `<h4>${esc(s.heading)}</h4>\n${markdown(s.body)}`).join('\n'),
+      files_html: items.map((s) => fold(s, true)).join('\n'),
+    });
+  };
+  if (plainParts && plan) {
+    // A plan with no parts is one engineer's first build.
+    const goal = (/^#\s+(.+)$/m.exec(plan) || [])[1] || 'The first build';
+    addPart(null, 0, goal, '', TEAM_NAME.engineer, TEAM_NAME.qa, []);
   }
-  out.push('<h2>The plan</h2>');
-  for (const s of intro) out.push(s.heading ? `<h3>${esc(s.heading)}</h3>\n${markdown(s.body)}` : markdown(s.body));
   for (const b of blocks) {
-    const items = seen.has(b.n) ? [] : byChange.get(b.n) || [];
+    const body = b.head.body;
+    if (b.kind === 'part') {
+      const p = st.parts.find((x) => x.n === b.n) || {};
+      addPart(b, b.n, titleOf(b.rest, body), body, p.engineer || TEAM_NAME.engineer, p.qa || TEAM_NAME.qa, b.extra);
+      continue;
+    }
+    if (seen.has(b.n)) continue;
     seen.add(b.n);
+    const items = byChange.get(b.n) || [];
     const t = ticks(items);
-    out.push(`<section id="change-${b.n}">\n<h2>${esc(b.head.heading)}<br><span class="state">${esc(stateOf(b.n))} · boxes ${t.ticked} ticked, ${t.open} open</span></h2>`);
-    out.push(markdown(b.head.body));
-    for (const s of b.extra) out.push(`<h3>${esc(s.heading)}</h3>\n${markdown(s.body)}`);
-    for (const s of items) out.push(fold(s, live));
-    out.push('</section>');
+    const c = open.get(b.n);
+    const [cls, text, column] = c ? PILL[c.state] || ['review', c.state, 'progress'] : ['done', 'done', 'done'];
+    const qa = field(body, 'QA');
+    cards.push({
+      id: `change-${b.n}`, kind: 'change', n: b.n, rank: 1000 + b.n, label: `Change ${b.n}`, title: titleOf(b.rest, body),
+      column, pill: [cls, text], engineer: (c && c.engineer) || field(body, 'Engineer').split(/[\s,(]/)[0] || '',
+      qa: /^not needed/i.test(qa) ? 'not needed' : qa.split(/[\s,(]/)[0] || '', files: field(body, 'Files'),
+      ticked: t.ticked, boxes: t.ticked + t.open,
+      plan: planText(body) + b.extra.map((s) => `<h4>${esc(s.heading)}</h4>\n${markdown(s.body)}`).join('\n'),
+      files_html: items.map((s) => fold(s, true)).join('\n'),
+    });
   }
-  out.push('<h2 id="other">Not tied to a change</h2>');
-  for (const s of other) out.push(fold(s, live));
-  if (live) out.push(`<script>${POLL.replace('VERSION', JSON.stringify(version(dir)))}</script>`);
-  out.push('</body></html>\n');
-  return out.join('\n');
+  // Done: the newest first.
+  for (const c of cards) if (c.column === 'done') c.rank = -c.rank;
+
+  // Who waits: the card each engineer works on now (its first open one) carries it; QA's question, its cards in testing.
+  const team = (rows || []).map((r) => {
+    const dot = r.job ? 'running' : r.state === 'working' ? 'working' : r.state === 'idle' ? 'idle' : 'other';
+    const label = r.job
+      ? `running ${agoOf(now - r.job.since)}`
+      : r.state === 'idle'
+        ? `idle${r.since == null ? '' : ` ${agoOf(now - r.since)}`}`
+        : r.state || '';
+    const nowText = [r.progress, r.now, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ');
+    return { name: r.name, role: r.role, dot, label, now: nowText, you: r.waits === 'an answer', waits: r.waits || '' };
+  });
+  const active = (c) => c.column === 'progress';
+  for (const m of team) {
+    if (m.waits !== 'an answer' && m.waits !== "the lead's review") continue;
+    const blocked = { kind: m.waits === 'an answer' ? 'you' : 'lead', why: m.waits === 'an answer' ? `${m.name} waits for your answer` : `${m.name} waits for the lead's review` };
+    const mine = m.role === 'qa' ? cards.filter((c) => active(c) && c.pill[0] === 'qa') : cards.filter((c) => active(c) && c.engineer === m.name).slice(0, 1);
+    for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
+  }
+  const needsCard = (cards.filter((c) => c.blocked && c.blocked.kind === 'you').sort((a, b) => a.rank - b.rank)[0] || {}).id || null;
+
+  return {
+    task: path.basename(dir),
+    stage: word || (plan ? '' : 'no plan'),
+    built: `${clockOf(now)}`,
+    done: cards.filter((c) => c.column === 'done').length,
+    total: cards.length,
+    needs: team.filter((m) => m.you).length,
+    needsCard,
+    team: team.map(({ waits, ...m }) => m),
+    cards,
+    plan: intro.map((s) => (s.heading ? `<h4>${esc(s.heading)}</h4>\n${markdown(s.body)}` : markdown(s.body))).join('\n'),
+    notes: notes.map((s) => fold(s, true)).join('\n'),
+  };
+}
+
+// The page: the dashboard with its data in it. live: it asks /data again and redraws in place.
+function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
+  const data = board(dir, { rows, now });
+  // In a <script>, "<" as <: no file text can end the script.
+  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(data.task)}: crew</title>
+<script>try{var t=localStorage.getItem('crew-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>${ASSET('dashboard.css')}</style></head><body>
+<header><h1 id="task"></h1><span class="stage" id="stage"></span>
+<div class="bar"><div class="track"><div class="fill" id="fill"></div></div><small id="count"></small></div>
+<div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button><span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
+<div class="team" id="team"></div>
+<main class="board">
+<section class="col" data-col="backlog"><h2>Backlog <span class="n"></span></h2><div class="cards"></div></section>
+<section class="col" data-col="progress"><h2>In progress <span class="n"></span></h2><div class="cards"></div></section>
+<section class="col" data-col="done"><h2>Done <span class="n"></span></h2><div class="cards"></div></section>
+</main>
+<div class="scrim" id="scrim"><div class="dialog" id="dialog" role="dialog" aria-modal="true"><div class="hd"><button class="x" title="Close">×</button><div id="d-head"></div></div><div class="bd" id="d-body"></div></div></div>
+<script>window.CREW_DATA=${json};window.CREW_LIVE=${live ? 'true' : 'false'};</script>
+<script>${ASSET('dashboard.client.js')}</script>
+</body></html>
+`;
 }
 
 // Writes the page and says where it is and how to copy it to the user's machine.
@@ -288,6 +404,7 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, o
       }
       onHit();
       if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
+      else if (url === '/data') send(200, 'application/json; charset=utf-8', JSON.stringify(board(dir, { rows: rowsFor(() => ({ rows: rows() })) })));
       else if (url === '/version') send(200, 'text/plain', version(dir));
       else send(404, 'text/plain', 'not found');
     } catch {
@@ -363,7 +480,7 @@ function page(state, sessionId, env) {
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 
-module.exports = { sections, changeOf, place, markdown, report, version, serve, address, record, page };
+module.exports = { sections, changeOf, place, markdown, board, titleOf, report, version, serve, address, record, page };
 
 if (require.main === module) {
   const dir = process.argv[2];
