@@ -957,3 +957,7 @@ To release a change: bump `version` in `crew/.claude-plugin/plugin.json`, commit
 push, and run the two update commands from [Install](#install) on each machine.
 
 How the design was reached and what was tested live is in `docs/`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

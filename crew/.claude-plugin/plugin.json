@@ -6,5 +6,14 @@
     "name": "hiennguyenle",
     "url": "https://github.com/hiennguyenle"
   },
-  "repository": "https://github.com/hiennguyenle/workflow"
+  "repository": "https://github.com/hiennguyenle/workflow",
+  "license": "MIT",
+  "keywords": [
+    "multi-agent",
+    "team",
+    "lead",
+    "engineer",
+    "qa",
+    "workflow"
+  ]
 }
