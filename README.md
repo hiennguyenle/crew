@@ -65,20 +65,20 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 Inside Claude Code:
 
 ```
-/plugin marketplace add hiennguyenle/workflow
+/plugin marketplace add hiennguyenle/crew
 /plugin install crew@hien-tools
 ```
 
 Or from a shell:
 
 ```bash
-claude plugin marketplace add hiennguyenle/workflow
+claude plugin marketplace add hiennguyenle/crew
 claude plugin install crew@hien-tools
 ```
 
 Then restart open sessions. The repository is private, so the machine needs git access
 to it (for example `gh auth login`, or an SSH key and
-`git@github.com:hiennguyenle/workflow.git` as the marketplace source).
+`git@github.com:hiennguyenle/crew.git` as the marketplace source).
 
 To update later:
 
