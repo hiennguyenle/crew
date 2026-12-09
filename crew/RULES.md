@@ -60,8 +60,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `qa-report.md` | qa | what was run and the result |
 | `questions-<role>.md` | engineer, qa; the lead answers | questions to the lead (see "Questions") |
 | `standup-<role>.md`, `standup.md` | every role; the lead | the latest standup (see "Standup") |
-| `layoffs.md` | lead | which seats are closed on purpose, one line per event (see "Layoff") |
-| `handoff-<role>.md` | engineer, qa | where a laid-off role stopped, for the session that takes its seat (see "Layoff") |
+| `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
 | `before-crew-<role>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Adopt") |
 
 Files hold the content. Messages between sessions only point at files (the reply of an
@@ -228,7 +227,6 @@ task folder and do the step that is now yours. If nothing is yours, do nothing.
 
 The three standup notices are the exception: they hand out no step (see "Standup").
 The `pause` notice of a migration hands out none either: it stops the work (see "Pause").
-So does the `layoff` notice (see "Layoff").
 
 A `joined` notice asks for no work. The lead checks that the sender's line is in
 `sessions.md` and tells the user in one line who joined, under which name, short id
@@ -378,39 +376,10 @@ A `paused` notice is never answered.
 
 ## Layoff
 
-`/crew:layoff <name>`, typed in the lead's terminal, closes one engineer or QA on
-purpose: to free the machine, because the task no longer needs the seat, or because the
-session works badly. The seat's unfinished steps wait for it. `/crew:rehire <name>`
-brings it back.
-
-The lead sends the role one notice with `file: <its handoff file>` and
-`ask: layoff: ...`. The handoff file is `handoff-engineer.md` or `handoff-qa.md`; on a
-team another teammate's carries its name (`handoff-engineer-ben.md`). When the notice
-arrives and passes the checks of every notice:
-
-1. Finish the edit in hand. Start no new step. Revert nothing.
-2. Tick the steps that are done in your checklist, and nothing that is not.
-3. Write the file the notice names, in the standup form ("Standup") with the title
-   `# Handoff: <role> on <task>` and one more section at the end,
-   `## For the next session`: what a new session in your place must know and the
-   checklist does not say (what you tried and what failed, commands still running,
-   which files hold unfinished changes).
-4. Reply to the lead with one notice: `file:` the same file, and
-   `ask: handed over: <one line: where you stopped>`.
-5. Do nothing more, whatever arrives, until you are stopped or a `rehired` notice
-   arrives (below).
-
-A `handed over` notice is never answered.
-
-The lead then writes one line in `layoffs.md` in the task folder,
-`<name>: laid off <date and time>`, and closes the session: `TaskStop` on a team; in
-three terminals the user closes the terminal. Only the lead writes that file, one line
-per event, and no line in it is ever changed. `/crew:rehire` adds
-`<name>: back <date and time>`. The last line for a name decides. A seat closed
-without a new handoff while an older one is in the folder gets
-`<name>: laid off without handoff <date and time>`, and nobody goes by the old file.
-
-While a seat is laid off:
+Before 0.33.0 a seat could be closed on purpose. Such a task has `layoffs.md` in its
+folder, one line per event: `<name>: laid off <date and time>` or `<name>: back <date and
+time>`. The last line for a name decides. Nothing writes that file any more, but it is
+still read. While a seat is laid off:
 
 - Nobody spawns it or opens it again by itself. The plugin refuses the spawn.
 - Its steps are nobody else's. The lead does not do them and hands them to no one;
@@ -420,13 +389,10 @@ While a seat is laid off:
 - A role that needs the seat tells the lead and carries on with what does not depend on
   it.
 
-The session that takes the seat again is told where the handoff is: on a team by a
-`Handoff:` line in its spawn message, in three terminals by a notice with
-`ask: rehired: ...` that points at the file. It reads that file before its checklist.
-A session that comes in any other way does not go by an old handoff. An engineer or QA
-that is opened in three terminals while its role is laid off joins, then does no step
-until the `rehired` notice arrives. If the user has not typed `/crew:rehire <role>` in
-the lead's terminal yet, it tells them once that this brings the role back.
+The seat comes back when the user adds `<name>: back <date and time>` to `layoffs.md`, or
+the lead adds it on the user's word. Then it is spawned like any missing role. An
+engineer or QA opened in three terminals while its role is laid off does no step, and
+tells the user once that this line brings the role back.
 
 ## Adopt
 
@@ -618,7 +584,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
   must not hold the machine's memory. Before the pass a teammate is stopped only to be
-  replaced (a dead or stuck one, above), for a migration (Pause) or a layoff (Layoff): a failed run can still come back to an engineer. What the user asks for after the
+  replaced (a dead or stuck one, above) or for a migration (Pause): a failed run can still come back to an engineer. What the user asks for after the
   pass is a plan change, and the lead then spawns only who the change names: its
   engineer, and `qa-quinn` unless the change says `QA: not needed`.
 - **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission

@@ -164,7 +164,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
   const rows = staffed(dir).map((name) => {
     const role = nameRole(name);
     const member = members && members.find((m) => m.name === name);
-    // Closed on purpose (/crew:layoff), also in three terminals, where the other rows carry no state.
+    // Closed on purpose (layoffs.md), also in three terminals, where the other rows carry no state.
     const away = off.includes(name) && !st.passed ? 'laid off' : null;
     const state = !members
       ? away
