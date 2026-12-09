@@ -444,4 +444,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, status, board, line, frame, note, pmNote };
+module.exports = { leadOf, team, livePanes, transcripts, activities, status, current, own, board, line, frame, note, pmNote };

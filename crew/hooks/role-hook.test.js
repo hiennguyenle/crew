@@ -1287,7 +1287,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1500,7 +1500,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1541,7 +1541,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1771,7 +1771,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1990,7 +1990,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2210,7 +2210,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2743,7 +2743,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3192,7 +3192,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4411,7 +4411,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.match(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4943,7 +4943,7 @@ test('0.25.0: the README says how to lay off and rehire', () => {
   assert.match(readme, /^## Laying off and rehiring$/m);
   assert.match(readme, /\(#laying-off-and-rehiring\)/);
   for (const part of ['skills/layoff/SKILL.md', 'skills/rehire/SKILL.md', 'layoffs.md', 'handoff-<role>.md']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- 0.25.0, after the final review ---
@@ -5268,7 +5268,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Taking over a task from plain sessions$/m);
   assert.match(readme, /\(#taking-over-a-task-from-plain-sessions\)/);
   for (const part of ['skills/adopt/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5627,7 +5627,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.30.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.31.0');
 });
 
 // 0.28.1, after the final review.
@@ -6258,9 +6258,36 @@ test('0.31.0: report: markdown basics and changeOf', () => {
   assert.match(md, /<pre>&lt;b&gt;\n?<\/pre>/);
   assert.match(md, /<strong>c<\/strong>/);
   assert.match(md, /<code>d<\/code>/);
+  // A list item wrapped onto an indented line stays one item; a wrapped paragraph is one paragraph.
+  assert.match(rep().markdown('- one\n  two\n- three'), /<li>one two<\/li>\n<li>three<\/li>/);
+  assert.match(rep().markdown('a\nb'), /<p>a b<\/p>/);
   const { changeOf } = rep();
   assert.equal(changeOf('Changes 4, 8'), 4);
   assert.equal(changeOf('Change 7 done'), 7);
   assert.equal(changeOf('Question 4'), null);
   assert.equal(changeOf('Lead (2026-12-08, C20.2): ok'), 20);
+});
+
+test('0.31.0: report CLI writes report.html and prints the scp line; no plan.md is an error', () => {
+  task('rep3', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-rep-home-'));
+  const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'report.js'), dir], { encoding: 'utf8', env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: home } });
+  const r = cli(rdir('rep3'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(fs.readFileSync(path.join(rdir('rep3'), 'report.html'), 'utf8').startsWith('<!DOCTYPE html>'));
+  assert.match(r.stdout, /^Copy it to your Mac: scp .+:.+report\.html \.$/m);
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-rep-none-'));
+  assert.equal(cli(empty).status, 1);
+  assert.equal(cli(undefined).status, 1);
+});
+
+test('0.31.0: /crew:report in the lead writes the report; elsewhere it says not a crew lead', () => {
+  task('rep4', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const id = '33333339-aaaa-4bbb-8ccc-000000000031';
+  fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: 'rep4', mode: 'team', cwd: rrepo, dir: rdir('rep4') }));
+  const note = rnote('/crew:report', id);
+  assert.match(note, /^The report is written/);
+  assert.match(note, /scp .+report\.html/);
+  assert.ok(fs.existsSync(path.join(rdir('rep4'), 'report.html')));
+  assert.match(rnote('/crew:report', '33333339-aaaa-4bbb-8ccc-000000000032'), /not a crew lead/);
 });

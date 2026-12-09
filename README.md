@@ -19,6 +19,7 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the plan item by item, each done, in progress or pending. Reads the task files only. | any |
+| `/crew:report` | none | In the lead's terminal: writes `report.html` in the task folder, one page with the plan, each change with its steps, reviews, QA results and questions, and the board. Reads the task files only. | any |
 | `/crew:pm <task>` | none | In a terminal of its own, started with `claude --agent crew:pm`: the plan as a table, with what is done, working, pending and blocking. Reads only; costs the lead nothing. | Haiku 5.5 |
 | `/crew:brief` | none | In the lead's terminal: the task's goal, what is expected when it is completed, and in short where it stands. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
@@ -52,6 +53,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Status and brief: ask the lead](#status-and-brief-ask-the-lead)
 - [The PM: reports on a cheap model](#the-pm-reports-on-a-cheap-model)
 - [See the progress](#see-the-progress)
+- [The report page](#the-report-page)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -210,7 +212,7 @@ stay with you; the doctor tells you when they are missing.
 
 - No `sessions.md` and no joining. The roles address each other by team name:
   `team-lead` (the lead), `engineer-alex`, `qa-quinn`.
-- `/crew:standup`, `/crew:status`, `/crew:brief`, `/crew:migrate`, `/crew:layoff`, `/crew:rehire` and `/crew:cleanup` are typed in the lead's pane.
+- `/crew:standup`, `/crew:status`, `/crew:report`, `/crew:brief`, `/crew:migrate`, `/crew:layoff`, `/crew:rehire` and `/crew:cleanup` are typed in the lead's pane.
 - `/crew:continue` is typed in a session that holds no role, or in the team lead's own.
 - A session keeps the way it started. A role command in a team lead's session is
   refused, and so is `/crew <task>` in a session that took a role command.
@@ -328,6 +330,7 @@ In the repo's top folder, in a folder git ignores:
   layoffs.md          which seats the lead closed on purpose, and which are back
   handoff-<role>.md   where a laid-off role stopped, for the session that takes its seat
   before-crew-<role>.md  what a session from before crew did and knows (/crew:adopt)
+  report.html         written by /crew:report: the task as one page to read in a browser
   idle/               written by the plugin for the progress board: when each
                       teammate last stopped, and which tmux server they run in
 <repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
@@ -835,6 +838,29 @@ What the views do not show: a teammate that waits for a permission reads as `wor
 inside the lead's terminal, there is no working or idle. With three terminals the
 status-bar line shows the stage only; `/crew:status` shows the steps.
 
+
+## The report page
+
+The board says who is busy now. The report explains the whole task: type `/crew:report`
+in the lead's terminal, or run it from any shell:
+
+```
+node <plugin folder>/hooks/report.js <task folder>
+```
+
+It writes `report.html` in the task folder and prints how to copy it to your machine
+(`scp <host>:<task folder>/report.html .`). The page needs nothing but a browser: no
+script, no network. It is a snapshot; run the command again for newer state.
+
+The page has the board, the plan up to its first change, then one block per
+`## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
+and every section of the other task files that belongs to it, folded (the engineers'
+steps, the reviews and rulings, QA's cases and report, questions and answers,
+handoffs). A section belongs to the change its heading names (`Change 20`), or whose id
+it carries (`C22-0`, `F-C22-1`); a section with neither goes with the section before it
+in its file and says "placed by position". Everything else, the standups among it, is
+under "Not tied to a change". Every section of every file is on the page once.
+
 ## Asking for more after the start
 
 The lead plans and never does the work, also when you ask it directly. Whatever
@@ -977,10 +1003,12 @@ crew/
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status and brief
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
+  hooks/report.js                   the report page, report.html, per plan change
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
+  skills/report/SKILL.md            the report command
   skills/brief/SKILL.md             the brief command
   skills/migrate/SKILL.md           the migrate command
   skills/layoff/SKILL.md            the layoff command
