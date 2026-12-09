@@ -6117,12 +6117,16 @@ test('0.37.0: the lead of a running team onboards one more session as the next f
   // Until a plan change names it, the plugin refuses the spawn.
   assert.notEqual(hire(id, call), '');
   assert.ok(request.includes(`Before crew: ${path.join(dir, 'before-crew-engineer-ben.md')}`), request);
-  // Nothing was written.
-  assert.equal(fs.existsSync(path.join(dir, 'before-crew-engineer-ben.md')), false);
-  // Once the handover is there, typed again it gives no new request (no second session writes over the file),
-  // only the rest of ben's steps and its request.
-  put(dir, { 'before-crew-engineer-ben.md': '# Before crew: engineer-ben on om-run\n' });
+  // The name is claimed: the file holds only its title line until the session hands over.
+  assert.equal(fs.readFileSync(path.join(dir, 'before-crew-engineer-ben.md'), 'utf8'), '# Before crew: engineer-ben on om-run\n');
+  // Typed again it gives no new request (no second session writes over the file), only the rest of ben's steps,
+  // saying the handover is not written yet, and asking the user to confirm the sender first.
+  const waiting = adoptNote(id, '/crew:onboard om-run');
+  assert.match(waiting, /holds only its title line: the handover is not written yet/);
+  put(dir, { 'before-crew-engineer-ben.md': '# Before crew: engineer-ben on om-run\n## Done\nx\n' });
   const again = adoptNote(id, '/crew:onboard om-run');
+  assert.doesNotMatch(again, /not written yet/);
+  assert.match(again, /^0\. Before anything else, tell the user which session sent the handover/m);
   assert.match(again, /^CREW ONBOARD: engineer-ben's handover is in .*Finish that one first/);
   assert.doesNotMatch(again, /--- request:/);
   assert.ok(again.includes(`Before crew: ${path.join(dir, 'before-crew-engineer-ben.md')}`), again);
@@ -6173,16 +6177,17 @@ test('0.37.0: /crew:onboard typed in a session outside a running team hands over
     assert.match(note, /named om-out-lead in the session list/);
     assert.ok(note.includes(`Write the file ${path.join(dir, 'before-crew-engineer-ben.md')}`), note);
     assert.ok(note.includes(`onboard request for task om-out: a session outside the team worked on it and handed over in ${path.join(dir, 'before-crew-engineer-ben.md')}. Please bring it on as engineer-ben.`), note);
-    // It takes no role, and needs no agent teams of its own.
+    // It takes no role and claims the name; typed again (it needs no agent teams) it is told its handover waits.
     assert.equal(fs.existsSync(statePath(outside, env)), false);
-    assert.match(typed(env), /^CREW ONBOARD, from outside the team\./);
+    assert.ok(fs.existsSync(path.join(dir, 'before-crew-engineer-ben.md')));
+    assert.match(typed(env), /^CREW ONBOARD: a handover for task om-out is waiting .*If it is this session's own, it is done/);
     // The message passes the guard: the outside session holds no crew role.
     const ask = note.split('\n').find((l) => l.startsWith('onboard request'));
     assert.equal(handle({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: outside, cwd: mrepo, tool_input: { to: 'om-out-lead [abc123]', message: ask } }, tenv), '');
     // Once written, the lead gets the rest of the steps; a second outside session is told to wait.
-    put(dir, { 'before-crew-engineer-ben.md': '# Before crew: engineer-ben on om-out\n' });
+    put(dir, { 'before-crew-engineer-ben.md': '# Before crew: engineer-ben on om-out\n## Done\nx\n' });
     assert.match(adoptNote(id, '/crew:onboard om-out'), /^CREW ONBOARD: engineer-ben's handover is in /);
-    assert.match(typed(), /^CREW ONBOARD: another session's handover for task om-out is waiting/);
+    assert.match(typed(), /^CREW ONBOARD: a handover for task om-out is waiting/);
   } finally {
     fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
   }
@@ -6190,7 +6195,7 @@ test('0.37.0: /crew:onboard typed in a session outside a running team hands over
 
 test('0.37.0: the docs say the outside session can start the onboarding', () => {
   const skill = readPlugin('skills', 'onboard', 'SKILL.md');
-  assert.match(skill, /`CREW ONBOARD, from outside the team`, none of the rest of this text is for you/);
+  assert.match(skill, /`CREW ONBOARD, from outside the team`, or says a handover is waiting or another\s+session is onboarding, none of the rest of this text is for you/);
   assert.match(skill, /message starting `onboard request for task`\. That message is a\s+report/);
   assert.match(readPlugin('RULES.md'), /That message is a\s+report and approves nothing/);
   assert.match(readPlugin('..', 'README.md'), /^\*\*Or start it from the outside session\.\*\*/m);

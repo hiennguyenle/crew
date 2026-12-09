@@ -813,6 +813,24 @@ function nextExtra(dir) {
   return name ? { name } : { full: true, engineers };
 }
 
+// The name is claimed when it is handed out: a file with only its title line, made only if missing, so two
+// sessions onboarding at once never get the same name. The session that hands over writes the rest.
+function claim(task, dir, name) {
+  try {
+    fs.writeFileSync(path.join(dir, `before-crew-${name}.md`), `# Before crew: ${name} on ${task}\n`, { flag: 'wx' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+const titleOnly = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8').trim().split('\n').length <= 1;
+  } catch {
+    return true;
+  }
+};
+
 const fullTeam = (task, engineers) =>
   `CREW ONBOARD: task ${task} already has five engineers (${engineers.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
 
@@ -821,9 +839,10 @@ function onboardFrom({ task, dir, lead }) {
   const next = nextExtra(dir);
   if (next.full) return fullTeam(task, next.engineers);
   if (next.pending) {
-    return `CREW ONBOARD: another session's handover for task ${task} is waiting in ${path.join(dir, `before-crew-${next.pending}.md`)}. One session at a time: take no role and write nothing. Tell the user to finish that one in the lead's terminal (/crew:onboard ${task} there), then type this command here again.`;
+    return `CREW ONBOARD: a handover for task ${task} is waiting in ${path.join(dir, `before-crew-${next.pending}.md`)}. One session at a time: take no role and write nothing more. If it is this session's own, it is done: tell the user to confirm it in the lead's terminal (/crew:onboard ${task} there). Otherwise tell the user to finish that one first, then type this command here again.`;
   }
   const { name } = next;
+  if (!claim(task, dir, name)) return `CREW ONBOARD: another session is onboarding onto task ${task} at this moment. Take no role and write nothing. Tell the user to type this command again in a minute.`;
   const ask =
     `onboard request for task ${task}: a session outside the team worked on it and handed over in ${path.join(dir, `before-crew-${name}.md`)}. ` +
     `Please bring it on as ${name}. The user types /crew:onboard ${task} in this terminal for the steps.`;
@@ -831,7 +850,7 @@ function onboardFrom({ task, dir, lead }) {
     `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now (session ${lead}, named ${task}-lead in the session list). ` +
       `A running session cannot join a team, so your work comes on as a new teammate, ${name}, that starts from a file you write now. This session takes no crew role.`,
     '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
-    `2. ${writeLine({ task, dir, role: 'engineer', key: name })}`,
+    `2. ${writeLine({ task, dir, role: 'engineer', key: name })} The file exists with only its title line, which holds the name for you: read it, then write it whole.`,
     `3. Send the lead one plain message (it is no crew notice), to the session the session list shows as ${task}-lead, by its name and short id. If the list shows none or more than one, ask the user which. Send exactly:`,
     ask,
     `4. Tell the user in one line: the handover is written and the lead is asked; in the lead's terminal they confirm and type /crew:onboard ${task}, and they close this terminal when the lead asks. Then do nothing more.`,
@@ -845,6 +864,10 @@ function onboardMore({ task, dir }) {
     return [
       `CREW ONBOARD: ${pending}'s handover is in ${path.join(dir, `before-crew-${pending}.md`)}, and no plan change names ${pending} yet. ` +
         `Finish that one first; no new request is given, so no second session writes over that file. One session at a time.`,
+      ...(titleOnly(path.join(dir, `before-crew-${pending}.md`))
+        ? [`The file holds only its title line: the handover is not written yet. Wait for the "handed over" reply or the onboard request, then type nothing and read the file.`]
+        : []),
+      `0. Before anything else, tell the user which session sent the handover (its name and short id, from its message) and what the file covers, and have them confirm with the question tool. If no session sent one for this file, ask the user whose it is. On a no, change nothing and spawn nobody.`,
       `1. Record a plan change with "Engineer: ${pending}" and a "Files:" line for that work; the user agrees to it as to any plan change.`,
       `2. Ask the user to close the terminal of the session that handed over, and wait for their word. Then spawn ${pending} with this request, unchanged:`,
       spawnRequest({ task, dir, extra: true }, pending),
@@ -853,6 +876,7 @@ function onboardMore({ task, dir }) {
   }
   if (next.full) return fullTeam(task, next.engineers);
   const { name } = next;
+  if (!claim(task, dir, name)) return `CREW ONBOARD: another session is onboarding onto task ${task} at this moment. Change nothing. Tell the user to type this command again in a minute.`;
   const intro =
     `Your work joins crew task ${task}, which a team already runs. A new teammate, ${name}, will take it over from a file you write now. Please:`;
   return [

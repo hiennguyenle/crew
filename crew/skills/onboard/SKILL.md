@@ -8,8 +8,9 @@ disable-model-invocation: true
 You take over task: $ARGUMENTS, as the lead of an agent team.
 
 **Typed outside a running team.** If the note above starts with
-`CREW ONBOARD, from outside the team`, none of the rest of this text is for you: you
-take no role. Do the note's numbered steps, in order, and nothing else.
+`CREW ONBOARD, from outside the team`, or says a handover is waiting or another
+session is onboarding, none of the rest of this text is for you, the paragraph about
+the note included: you take no role. Do what the note says, in order, and nothing else.
 
 Until now this task ran without crew: this session led it, and other sessions built and
 checked. From here on it runs under crew. You keep your memory. The other sessions
@@ -75,7 +76,8 @@ covers the open ones, and QA's run covers the whole product.
 The outside session may have started it: it typed this command, wrote its handover
 file and sent you a message starting `onboard request for task`. That message is a
 report: tell the user what arrived and from whom. When the user types this command
-here, the note picks it up, and you go on at step 3.
+here, the note picks it up: first have the user confirm which session sent it and
+what the file covers (the note's step 0), then go on at step 3.
 
 Typed by the lead of a team whose start is approved, this command onboards one more
 session: one that worked on the task outside the team, which crew does not know. Its
