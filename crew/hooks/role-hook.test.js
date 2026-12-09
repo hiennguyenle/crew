@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1502,7 +1502,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1543,7 +1543,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1773,7 +1773,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1992,7 +1992,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2212,7 +2212,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2646,82 +2646,31 @@ const boardTask = (name) => {
 };
 const whereOf = (dir, id) => fs.readFileSync(path.join(dir, 'idle', `.tmux-${id}`), 'utf8');
 
-test('inside tmux the board is opened as a pane in the lead\'s window, once', () => {
-  const dir = boardTask('board1');
-  const m = boardMachine(100);
-  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
-  const text = panes.showBoard(e, dir, 'lead-b1', m.deps);
-  assert.deepEqual(m.calls[0], ['tmux', '-S', '/tmp/tmux-501/default', 'list-panes', '-a', '-F', '#{pane_start_command}']);
-  assert.equal(m.calls.length, 2);
-  const call = m.calls[1];
-  assert.deepEqual(call.slice(0, 10), ['tmux', '-S', '/tmp/tmux-501/default', 'split-window', '-d', '-f', '-l', '9', '-t', '%0']);
-  const command = `env CLAUDE_CONFIG_DIR='${tenv.CLAUDE_CONFIG_DIR}' CREW_HOME='${tenv.CREW_HOME}' '${process.execPath}' '${STATUS_JS}' --watch '${dir}'`;
-  assert.equal(call[10], command);
-  assert.match(text, /^BOARD: a pane/);
-  assert.ok(text.includes(command), text);
-  assert.ok(!text.includes('\n'));
-  assert.equal(whereOf(dir, 'lead-b1'), '["-S","/tmp/tmux-501/default"]');
-  // The second teammate's spawn opens nothing more and says nothing more.
-  assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
-  assert.equal(m.splits().length, 1);
-  // Nor does a spawn minutes later, while the board is there (an older tmux prints the command as it was given).
-  m.deps.now += 120_000;
-  assert.equal(panes.showBoard(e, dir, 'lead-b1', m.deps), '');
-  m.deps.now += 120_000;
-  assert.equal(panes.showBoard(e, dir, 'lead-b1', { ...m.deps, exec: (cmd, args) => (args.includes('list-panes') ? m.open.join('\n') : m.deps.exec(cmd, args)) }), '');
-  assert.equal(m.splits().length, 1);
-  // The board ended (everyone was closed) or the user closed its pane: the next spawn brings one back.
-  m.open.length = 0;
-  m.deps.now += 120_000;
-  assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
-  assert.equal(m.splits().length, 2);
-  // Another task's board in the same window is not this task's.
-  m.open.length = 0;
-  m.deps.now += 120_000;
-  m.open.push(`'node' 'status.js' --watch '${dir}-other'`);
-  assert.match(panes.showBoard(e, dir, 'lead-b1', m.deps), /^BOARD: a pane/);
-  // The command it runs is one the board really accepts.
-  assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew board1 · steps/);
+test('0.39.0: no board pane is opened, inside tmux or outside; the server is written down, and the lead is told the dashboard once', () => {
+  for (const [id, e, pid, where] of [
+    ['lead-n1', { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' }, 100, '["-S","/tmp/tmux-501/default"]'],
+    ['lead-n2', tenv, 100, '["-L","claude-swarm-100"]'],
+  ]) {
+    const dir = boardTask(`nb-${id}`);
+    const m = boardMachine(pid);
+    const text = panes.showBoard(e, dir, id, m.deps);
+    assert.match(text, /^BOARD: the task's live dashboard .*\/crew:status in this terminal gives its link\.$/);
+    assert.deepEqual(m.splits(), []);
+    assert.ok(!m.calls.some((c) => c.includes('list-panes')));
+    assert.equal(whereOf(dir, id), where);
+    assert.equal(panes.showBoard(e, dir, id, m.deps), '');
+    // A resumed lead is another process with another server: it is written down, and nothing is said again.
+    const resumed = boardMachine(555);
+    assert.equal(panes.showBoard(tenv, dir, id, resumed.deps), '');
+    assert.equal(whereOf(dir, id), '["-L","claude-swarm-555"]');
+  }
 });
 
-test('outside tmux the board goes into the teammates\' own tmux server, and again after the lead was resumed', () => {
-  const dir = boardTask('board2');
-  const first = boardMachine(100);
-  assert.match(panes.showBoard(tenv, dir, 'lead-b2', first.deps), /^BOARD: a pane/);
-  assert.deepEqual(first.splits()[0].slice(0, 8), ['tmux', '-L', 'claude-swarm-100', 'split-window', '-d', '-f', '-l', '9']);
-  assert.ok(!first.splits()[0].includes('-t'));
-  assert.equal(panes.showBoard(tenv, dir, 'lead-b2', first.deps), '');
-  assert.equal(first.splits().length, 1);
-  // A resumed lead is another process: its teammates get a new server, which has no board yet.
-  const resumed = boardMachine(555);
-  resumed.deps.now += 3_600_000;
-  assert.match(panes.showBoard(tenv, dir, 'lead-b2', resumed.deps), /^BOARD: a pane/);
-  assert.equal(resumed.splits()[0][2], 'claude-swarm-555');
-  assert.equal(whereOf(dir, 'lead-b2'), '["-L","claude-swarm-555"]');
-});
-
-test('with no tmux server to put it in, the lead is given the command for the user, once', () => {
-  const dir = boardTask('board3');
-  const none = boardMachine(100, { server: false });
-  const text = panes.showBoard(tenv, dir, 'lead-b3', none.deps);
-  assert.match(text, /^BOARD: /);
-  assert.doesNotMatch(text, /^BOARD: a pane/);
-  assert.ok(text.includes(`--watch '${dir}'`));
-  assert.deepEqual(none.splits(), []);
-  assert.equal(whereOf(dir, 'lead-b3'), '[]');
-  assert.equal(panes.showBoard(tenv, dir, 'lead-b3', none.deps), '');
-  // The server came up late: the next spawn finds it and opens the board.
-  const late = boardMachine(100);
-  assert.match(panes.showBoard(tenv, dir, 'lead-b3', late.deps), /^BOARD: a pane/);
-  assert.equal(late.splits().length, 1);
-});
-
-test('a board pane that tmux refuses leaves the command for the user, and the server is still written down', () => {
+test('the server is written down, and a task folder that is gone gets nothing', () => {
   const dir = boardTask('board4');
   const m = boardMachine(100, { refuse: true });
   const text = panes.showBoard(tenv, dir, 'lead-b4', m.deps);
   assert.match(text, /^BOARD: /);
-  assert.doesNotMatch(text, /^BOARD: a pane/);
   assert.equal(whereOf(dir, 'lead-b4'), '["-L","claude-swarm-100"]');
   // A task folder that is gone gets no board and no folder.
   const gone = path.join(dir, 'nowhere');
@@ -2734,7 +2683,7 @@ test('the hook hands the lead the board line after it spawned a teammate', () =>
     handle({ hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: trepo, session_id: TP, tool_input: { name, subagent_type: `crew:${nameRole(name)}` } }, { ...tenv, TMUX: 'x' });
   const note = ctx(spawned('engineer-alex')).additionalContext;
   assert.match(note, /^BOARD: /);
-  assert.ok(note.includes(`--watch '${tdir()}'`), note);
+  assert.ok(note.includes('/crew:status in this terminal gives its link'), note);
   assert.equal(spawned('qa-quinn'), '');
   assert.equal(whereOf(tdir(), TP), '[]');
 });
@@ -2745,7 +2694,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -2812,24 +2761,6 @@ test('the rules, the lead\'s team text and the README carry the closing rule', (
   assert.match(readme, /`closed`/);
 });
 
-test('the engineer and QA are spawned at the same moment, and still only one board opens', () => {
-  const dir = boardTask('board5');
-  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
-  // Neither hook sees the other's pane yet: here the server never shows it.
-  const m = boardMachine(100);
-  const blind = { ...m.deps, exec: (cmd, args) => (args.includes('list-panes') ? '' : m.deps.exec(cmd, args)) };
-  assert.match(panes.showBoard(e, dir, 'lead-b5', blind), /^BOARD: a pane/);
-  assert.equal(panes.showBoard(e, dir, 'lead-b5', blind), '');
-  // Also when the two are seconds apart (the first spawn waits for the tmux server), on either side of a mark.
-  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 4_000 }), '');
-  assert.equal(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 9_000 }), '');
-  assert.equal(m.splits().length, 1);
-  // Seen live: the team was closed and QA respawned within a minute. A board that is gone comes back then,
-  // and the old marks are cleared away.
-  assert.match(panes.showBoard(e, dir, 'lead-b5', { ...blind, now: NOW + 25_000 }), /^BOARD: a pane/);
-  assert.equal(fs.readdirSync(path.join(dir, 'idle')).filter((n) => n.startsWith('.board-')).length, 1);
-});
-
 // --- seen in the live run of 0.21.0 ---
 
 test('while a plan change answers a blocked or failed run, the stage is the change, not the old verdict', () => {
@@ -2874,19 +2805,6 @@ test('one unreadable sample of the team file does not end the board', () => {
   const got = JSON.parse(live.stdout);
   assert.deepEqual([got.ended, got.draws], [null, 5], got.out);
   assert.doesNotMatch(got.out, /the board ends/);
-});
-
-test('the board pane is as tall as the team, and a frame never scrolls the first line away', () => {
-  task('board7', { 'plan.md': `${APPROVED}${DUO}## Part 3: c\nEngineer: engineer-cara\n## Part 4: d\nEngineer: engineer-dan\n## Part 5: e\nEngineer: engineer-emma\n` });
-  const m = boardMachine(100);
-  panes.showBoard({ ...tenv, TMUX: '/tmp/s,1,0', TMUX_PANE: '%0' }, rdir('board7'), 'lead-b7', m.deps);
-  const split = m.splits()[0];
-  assert.equal(split[split.indexOf('-l') + 1], '13');
-  const text = ['one', 'two', 'three', 'four'].join('\n');
-  // No newline after the last line: a pane exactly as tall as the board keeps its first line.
-  assert.equal(prog.frame(text, 10), '\x1b[Hone\x1b[K\ntwo\x1b[K\nthree\x1b[K\nfour\x1b[K\x1b[J');
-  assert.equal(prog.frame(text, 3), '\x1b[Hone\x1b[K\ntwo\x1b[K\nthree\x1b[K\x1b[J');
-  assert.equal(prog.frame(text, undefined), prog.frame(text, 10));
 });
 
 test('after a compaction or a resume the lead of a passed task is told to spawn nobody', () => {
@@ -3194,7 +3112,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -3291,30 +3209,6 @@ test('a task name with a folder in both places: the session is told which one it
   // A name in one place only: nothing is said.
   assert.doesNotMatch(ctx(startIn('m1-young', r, '/crew:engineer younger')).additionalContext, /TWO FOLDERS/);
   assert.doesNotMatch(ctx(startIn('m1-clean2', r, '/crew:cleanup younger')).additionalContext, /^Also: /m);
-});
-
-test('the board command survives a $, a backtick, quotes and a space in the path, and carries the lead\'s environment', () => {
-  const odd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew $HOME `id` it\'s "q"-')));
-  const dir = path.join(odd, '.crew', 'oddtask');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'plan.md'), APPROVED);
-  const m = boardMachine(100);
-  const e = { ...tenv, TMUX: '/tmp/tmux-501/default,4242,0', TMUX_PANE: '%0' };
-  const text = panes.showBoard(e, dir, 'lead-odd', m.deps);
-  const command = m.splits()[0].at(-1);
-  assert.ok(text.includes(command), text);
-  // The shell hands status.js exactly this folder.
-  assert.match(execFileSync('/bin/sh', ['-c', `${command} --once`], { encoding: 'utf8' }), /^crew oddtask · steps/);
-  // A board that is open is found again, however tmux quotes its command.
-  m.deps.now += 120_000;
-  assert.equal(panes.showBoard(e, dir, 'lead-odd', m.deps), '');
-  assert.equal(m.splits().length, 1);
-  // The pane gets the tmux server's environment, not the lead's: what the board reads by travels in the command.
-  assert.ok(command.startsWith(`env CLAUDE_CONFIG_DIR='${tenv.CLAUDE_CONFIG_DIR}' CREW_HOME='${tenv.CREW_HOME}' '${process.execPath}' `), command);
-  const plain = boardMachine(100);
-  const bare = { TMUX: e.TMUX, TMUX_PANE: '%0' };
-  panes.showBoard(bare, boardTask('board-plain'), 'lead-plain', plain.deps);
-  assert.ok(plain.splits()[0].at(-1).startsWith(`'${process.execPath}' `), plain.splits()[0].at(-1));
 });
 
 test('a folder that came with the repo is asked about also when it has task files but no plan.md', () => {
@@ -4386,7 +4280,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4965,7 +4859,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5183,7 +5077,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 // 0.28.1, after the final review.
@@ -5776,27 +5670,38 @@ test('0.31.0: report: every heading once, placed by change, id and position', ()
       '## Lead review (Change 22): patches C22-0\nok\n## engineer-2, 14:02: F-C22-1 fixed\ndone\n## Change 17 stray\nx\n',
     'layoffs.md': 'engineer-ben: laid off 10:00\n',
   });
-  const html = rep().report(rdir('rep1'));
+  // 0.39.0: the page is a board; each heading is in one place of its data.
+  const b = rep().board(rdir('rep1'));
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  for (const h of headings) assert.equal(html.split(esc(h)).length - 1, 1, h);
-  const c20 = blockOf(html, 20);
-  const c22 = blockOf(html, 22);
+  const card = (id) => b.cards.find((c) => c.id === id);
+  const text = (c) => `${c.title}\n${c.plan}\n${c.files_html}`;
+  // A folded section names its heading in its key too: count the text, not the attributes.
+  const all = [b.plan, b.notes, ...b.cards.map(text)].join('\n').replace(/ data-key="[^"]*"/g, '');
+  for (const h of headings.filter((h) => !h.startsWith('Change 2'))) assert.equal(all.split(esc(h)).length - 1, 1, h);
+  const c20 = text(card('change-20'));
+  const c22 = text(card('change-22'));
   assert.match(c20, /Review 1 by principal-engineer[\s\S]*placed by position/);
   assert.match(c20, /Goal \(user\)/);
   assert.match(c22, /Lead review \(Change 22\)/);
   assert.match(c22, /F-C22-1/);
-  const other = html.slice(html.indexOf('id="other"'));
-  for (const s of ['Steps', 'Change 17 stray', 'laid off']) assert.ok(other.includes(s), s);
-  assert.ok(html.indexOf('1. Intent') < html.indexOf('<section id="change-20"'));
+  // The engineer's own sections tied to no change go to the first build; the rest are notes.
+  for (const s of ['Steps', 'Change 17 stray']) assert.ok(text(card('part-0')).includes(s), s);
+  assert.ok(b.notes.includes('laid off'));
+  assert.ok(b.plan.includes('1. Intent'));
+  assert.equal(card('change-20').title, 'looper');
+  assert.deepEqual(b.cards.map((c) => c.id), ['part-0', 'change-20', 'change-22']);
 });
 
 test('0.31.0: report: escaped, and a folder with only plan.md', () => {
   task('rep2', { 'plan.md': `${APPROVED}## Change 1 (user)\n<script>alert(1)</script>\n` });
   const html = rep().report(rdir('rep2'));
   assert.ok(html.startsWith('<!DOCTYPE html>'));
-  assert.ok(html.includes('&lt;script&gt;'));
-  assert.ok(!html.includes('<script'));
-  assert.ok(!html.includes('<table class="board"'));
+  // The file's text reaches the page only as data, escaped, and can never end a script (0.39.0).
+  assert.ok(!html.includes('<script>alert'));
+  assert.ok(!html.toLowerCase().includes('</script>alert'));
+  const card = rep().board(rdir('rep2')).cards.find((c) => c.id === 'change-1');
+  assert.ok(card.plan.includes('&lt;script&gt;'), card.plan);
+  assert.deepEqual(rep().board(rdir('rep2')).team, []);
 });
 
 test('0.31.0: report: markdown basics and changeOf', () => {
@@ -5853,9 +5758,10 @@ test('0.32.0: version changes with a file; the live page has the script, the sna
   const v1 = rep().version(rdir('live1'));
   fs.appendFileSync(path.join(rdir('live1'), 'plan.md'), 'more\n');
   assert.notEqual(rep().version(rdir('live1')), v1);
+  // 0.39.0: the live page asks /data with its own query; the snapshot draws the same board and asks nothing.
   const live = rep().report(rdir('live1'), { live: true });
-  assert.ok(live.includes('<script>') && live.includes('/version') && live.includes('data-key="'));
-  assert.ok(!rep().report(rdir('live1')).includes('<script'));
+  assert.ok(live.includes('window.CREW_LIVE=true') && live.includes("fetch('/data' + location.search") && live.includes('data-key=\\"'));
+  assert.ok(rep().report(rdir('live1')).includes('window.CREW_LIVE=false'));
 });
 
 test('0.32.0: serve answers /, /version and 404, and takes the next free port', async () => {
@@ -5930,9 +5836,13 @@ test('0.38.0: a keyed server answers only the key in the query, under any host n
     assert.equal(first.status, 200);
     assert.equal(first.cookie, undefined);
     // The page polls with the link's own query.
-    assert.ok(first.body.includes("fetch('/version'+location.search"));
+    assert.ok(first.body.includes("fetch('/data' + location.search"));
+    const data = await getWith(`http://127.0.0.1:${port}/data?k=${key}`);
+    assert.equal(data.status, 200);
+    assert.equal(JSON.parse(data.body).task, 'key1');
+    assert.equal((await getWith(`http://127.0.0.1:${port}/data`)).status, 403);
     assert.equal((await getWith(`http://127.0.0.1:${port}/version?k=${key}`)).status, 200);
-    assert.equal(hits, 2);
+    assert.equal(hits, 3);
   } finally {
     server.close();
   }
@@ -6235,7 +6145,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.38.1');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.39.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6361,4 +6271,72 @@ test('0.37.1: only a session with no role, for a running team lead, gets the out
   } finally {
     unrun();
   }
+});
+
+// --- 0.39.0: the dashboard ---
+test('0.39.0: dashboard: parts and changes are cards in Backlog, In progress or Done, with the pill of their state', () => {
+  task('dash1', {
+    'plan.md':
+      `${APPROVED}# Slate\n## Part 1: Device list\nEngineer: engineer-alex\nFiles: a.py\nAdd it.\n## Part 2: Board config\nEngineer: engineer-2\nB.\n` +
+      '## Change 3 (user, 2026-12-09)\nEngineer: engineer-alex\nFiles: f.sh\nFlash proto1 and verify boot.\n' +
+      '## Change 4 (user, 2026-12-09)\nEngineer: engineer-2\nOverlay.\n## Change 5 (user): soak report\nEngineer: engineer-2\nx\n## Change 6 (user)\nEngineer: engineer-alex\nQA: not needed\nTiny.\n',
+    'impl-checklist.md': 'Verdict: approved\n- [x] a\n- [x] b\n## Implementation done\n## Change 3 (engineer-alex), steps\n- [x] one\n- [ ] two\n## Review 1 by lead (Change 3)\nVerdict: approved\n## Change 6 (engineer-alex), steps\n- [x] t\n## Change 6 done\n',
+    'impl-checklist-engineer-2.md': '- [ ] c\n## Change 4 (engineer-2), steps\n- [x] o\n## Change 4 done\n',
+    'qa-report.md': 'Verdict: pass\n',
+  });
+  const now = Date.now();
+  const rows = [
+    { name: 'engineer-alex', role: 'engineer', state: 'idle', since: now - 240000, progress: 'change 3', now: 'flashing', waits: 'an answer' },
+    { name: 'engineer-2', role: 'engineer', state: 'working', progress: '', now: 'overlay', waits: '' },
+    { name: 'qa-quinn', role: 'qa', state: 'idle', since: now, job: { since: now - 180000 }, progress: 'ran: pass', now: 'soak', waits: '' },
+  ];
+  const b = rep().board(rdir('dash1'), { rows, now });
+  const card = (id) => b.cards.find((c) => c.id === id);
+  const at = (id) => [card(id).column, card(id).pill[1]];
+  assert.deepEqual(at('part-1'), ['done', 'done']);
+  assert.deepEqual(at('part-2'), ['progress', 'steps review']);
+  assert.deepEqual(at('change-3'), ['progress', 'building']);
+  assert.deepEqual(at('change-4'), ['progress', 'QA testing']);
+  assert.deepEqual(at('change-5'), ['backlog', 'to plan']);
+  assert.deepEqual(at('change-6'), ['done', 'done']);
+  // Titles: the heading's words, else the first plain line of the text.
+  assert.equal(card('part-1').title, 'Device list');
+  assert.equal(card('change-3').title, 'Flash proto1 and verify boot.');
+  assert.equal(card('change-5').title, 'soak report');
+  // Details from the plan's lines; the text without them.
+  assert.equal(card('change-3').files, 'f.sh');
+  assert.equal(card('change-6').qa, 'not needed');
+  assert.ok(!card('change-3').plan.includes('Engineer:'));
+  assert.deepEqual([card('change-3').ticked, card('change-3').boxes], [1, 2]);
+  // Blocked: the card its engineer works on, and the count of who waits for the user.
+  assert.deepEqual(card('change-3').blocked, { kind: 'you', why: 'engineer-alex waits for your answer' });
+  assert.equal(card('change-4').blocked, undefined);
+  assert.equal(b.needs, 1);
+  assert.equal(b.needsCard, 'change-3');
+  assert.deepEqual([b.done, b.total], [2, 6]);
+  // Done: the newest first.
+  assert.ok(card('change-6').rank < card('part-1').rank);
+  // The team strip.
+  assert.deepEqual(b.team.map((m) => [m.name, m.dot, m.label, m.you]), [
+    ['engineer-alex', 'idle', 'idle 4m', true],
+    ['engineer-2', 'working', 'working', false],
+    ['qa-quinn', 'running', 'running 3m', false],
+  ]);
+  // The lead's review blocks too, in amber; a QA question blocks the cards in testing.
+  const lead = rep().board(rdir('dash1'), { rows: [{ ...rows[0], waits: "the lead's review" }, rows[1], { ...rows[2], waits: 'an answer' }], now });
+  assert.equal(lead.cards.find((c) => c.id === 'change-3').blocked.kind, 'lead');
+  assert.equal(lead.cards.find((c) => c.id === 'change-4').blocked.why, 'qa-quinn waits for your answer');
+});
+
+test('0.39.0: dashboard: a plan with no parts has one card for its first build; the snapshot carries its data', () => {
+  task('dash2', { 'plan.md': `${APPROVED}# Hello file\n## Goal\nhi\n## Change 1 (user)\nmore\n` });
+  const b = rep().board(rdir('dash2'));
+  assert.deepEqual(b.cards.map((c) => [c.id, c.label, c.title, c.column]), [
+    ['part-0', 'The plan', 'Hello file', 'backlog'],
+    ['change-1', 'Change 1', 'more', 'backlog'],
+  ]);
+  assert.ok(b.plan.includes('Goal'));
+  const html = rep().report(rdir('dash2'));
+  assert.ok(html.includes('window.CREW_DATA={"task":"dash2"'));
+  assert.ok(html.includes('dashboard') || html.includes('class="board"'));
 });

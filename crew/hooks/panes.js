@@ -91,12 +91,12 @@ function show(env, deps = {}) {
   );
 }
 
-// After a spawn: the progress board (status.js) as one more pane where the teammates' panes are, unless
-// that tmux server shows one for the task already. Which server it is gets written into the task
-// folder, where the board and the status-bar line read it.
+// After a spawn: which tmux server holds the teammates is written into the task folder, where the
+// dashboard and the status-bar line read their panes. No board pane is opened any more (0.39.0): the
+// first time, the lead is told to give the user the dashboard's command.
 function showBoard(env, dir, sessionId, deps = {}) {
   if (!fs.existsSync(dir)) return '';
-  const { exec = run, pid = process.ppid, now = Date.now() } = deps;
+  const { exec = run, pid = process.ppid } = deps;
   const found = env.TMUX ? null : swarm(exec, pid);
   const where = env.TMUX && env.TMUX_PANE ? ['-S', env.TMUX.split(',')[0]] : found ? ['-L', found.socket] : [];
   // idleFile: the idle folder is made here, and never written through a link that came with the repo.
@@ -105,48 +105,10 @@ function showBoard(env, dir, sessionId, deps = {}) {
   try {
     before = fs.readFileSync(file, 'utf8');
   } catch {}
-  if (before !== JSON.stringify(where)) {
-    fs.writeFileSync(file, JSON.stringify(where));
-  }
-  // Single quotes: a $, a backtick or a quote in a path reaches status.js as it is, in tmux's shell and in the user's.
-  const sh = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
-  const watch = `--watch ${sh(dir)}`;
-  // The pane gets the tmux server's environment, not the lead's: what the board finds its files by travels along.
-  const vars = ['CLAUDE_CONFIG_DIR', 'CREW_HOME'].filter((key) => env[key]).map((key) => `${key}=${sh(env[key])}`);
-  const command = [...(vars.length ? ['env', ...vars] : []), sh(process.execPath), sh(path.join(__dirname, 'status.js')), watch].join(' ');
-  if (where.length) {
-    // The engineer and QA are spawned at the same moment, and neither hook sees the other's pane yet:
-    // only the one that takes the mark of these ten seconds opens the board.
-    const idle = path.dirname(file);
-    const mark = Math.floor(now / 10_000);
-    const marks = fs.readdirSync(idle).filter((name) => name.startsWith('.board-'));
-    for (const name of marks) if (Number(name.slice('.board-'.length)) < mark - 1) fs.rmSync(path.join(idle, name), { force: true });
-    if (marks.includes(`.board-${mark - 1}`)) return '';
-    try {
-      fs.writeFileSync(path.join(idle, `.board-${mark}`), '', { flag: 'wx' });
-    } catch {
-      return '';
-    }
-    try {
-      // A board that is there is left alone. One that ended (it does when everyone was closed) comes back.
-      // tmux prints a pane's command quoted and escaped, or as it was given, depending on its version.
-      // shortcut: two task folders whose paths differ only in quotes or backslashes count as one board, and a
-      // path with a control character is never matched; store the pane id in idle/.tmux-* if that ever bites.
-      const bare = (text) => text.replace(/[\\"']/g, '');
-      if (exec('tmux', [...where, 'list-panes', '-a', '-F', '#{pane_start_command}']).split('\n').some((line) => bare(line).endsWith(bare(watch)))) return '';
-      // Tall enough for the header, a row per teammate and a few plan changes.
-      const tall = String(Math.max(9, require('./role-hook.js').staffed(dir).length + 6));
-      exec('tmux', [...where, 'split-window', '-d', '-f', '-l', tall, ...(env.TMUX ? ['-t', env.TMUX_PANE] : []), command]);
-      return (
-        `BOARD: a pane with the progress board is open next to the engineer and QA: who is working or idle, and ` +
-        `how far the task is. Tell the user in one line. Closing it stops nothing, and this opens it again in ` +
-        `any terminal on this machine: ${command}`
-      );
-    } catch {}
-  }
+  if (before !== JSON.stringify(where)) fs.writeFileSync(file, JSON.stringify(where));
   return before === null
-    ? `BOARD: a progress board shows who is working or idle and how far the task is. Tell the user now, in one ` +
-        `line, the command that shows it, typed in another terminal on this machine: ${command}`
+    ? `BOARD: the task's live dashboard (a kanban of its parts and changes, and who is working on what) opens in ` +
+        `the browser. Tell the user now, in one line: /crew:status in this terminal gives its link.`
     : '';
 }
 
