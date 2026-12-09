@@ -83,9 +83,9 @@ function layoffLines(dir) {
   }
   return off;
 }
-// Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
-const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'migrate', 'adopt'];
+// Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
+const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'adopt'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -611,9 +611,6 @@ function onPrompt(input, env) {
   // /crew:status is no role: it gets the report page and a note with where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
-  // /crew:migrate is no role: it gets a note saying what is old about the task, whom to pause and what to run.
-  const old = /^\/crew:migrate(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (old) return output('UserPromptSubmit', migrateNote(input.session_id, old[1], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
@@ -637,7 +634,7 @@ function onPrompt(input, env) {
   if (team && !resumed && REMOVED.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
-      `"${cmd.task}" was a crew command; it was removed in 0.33.0, and it is no task name either. Do not take the role and do not act on the ` +
+      `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'migrate' ? '0.34.0 (/crew:doctor converts an old task now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
         `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
     );
   }
@@ -706,7 +703,7 @@ function onPrompt(input, env) {
   if (cmd.role === 'lead' && inRepo(repo, env) && !twin && dir.startsWith(crewHome(env) + path.sep)) {
     extra +=
       `\nOLD PLACE: this task's files are where crew kept them before 0.22.0, not in the repo's .crew. Tell the user once: ` +
-      `/crew:migrate, typed here, moves them into the repo.`;
+      `/crew:doctor, typed here, moves them into the repo.`;
   }
   // Three terminals: a role that was laid off and is opened again waits.
   if (!team) extra += waitLine(cmd.role, dir);
@@ -922,33 +919,24 @@ function foreignOwner(to, own, ownDir, env) {
   return null;
 }
 
-// The text the hook puts in front of the migrate skill: what is old about the lead's task, the pause
-// notice for each teammate, and the command that converts it. It changes nothing.
-function migrateNote(sessionId, argText, env) {
+// The task part of /crew:doctor for a lead: whether its task is current, and if not what is old, the pause
+// notice for each teammate and the command that converts it. Null for a session that is no lead. It changes nothing.
+function taskPart(sessionId, env) {
   const state = readState(sessionId, env);
-  if (!state) {
-    return "CREW MIGRATE: this session holds no crew role, so it has no task. Change nothing. Tell the user to type /crew:migrate in the lead's terminal of the task.";
-  }
-  if (state.role !== 'lead') {
-    return (
-      `CREW MIGRATE: this session holds the ${state.role} role on task ${state.task}. Only the lead migrates a task. ` +
-      `Change nothing and send nothing. Tell the user to type /crew:migrate in the lead's terminal.`
-    );
-  }
-  const arg = String(argText || '').trim();
-  if (arg && arg !== state.task) {
-    return (
-      `CREW MIGRATE: this session holds the lead role on task ${state.task} and migrates only that task. Change nothing. ` +
-      `Tell the user to type /crew:migrate in the lead's terminal of the task they mean.`
-    );
-  }
+  if (!state || state.role !== 'lead') return null;
   const migrate = require('./migrate.js');
   const found = migrate.look(sessionId, env, false);
-  if (found.refuse) return `CREW MIGRATE: nothing can be migrated now: ${found.refuse}. Change nothing. Tell the user.`;
+  if (found.refuse) return { task: state.task, current: false, lines: [`Task ${state.task}: FOR THE USER: it cannot be converted now: ${found.refuse}.`] };
   if (found.nothing) {
-    return found.stays === migrate.IN_REPO
-      ? `CREW MIGRATE for task ${state.task}: this task is in the current layout. Nothing to migrate. Tell the user in one line.`
-      : `CREW MIGRATE for task ${state.task}: nothing to migrate. Its folder stays where it is (${found.stays}), and its files carry no old name. Tell the user in one line.`;
+    return {
+      task: state.task,
+      current: true,
+      lines: [
+        found.stays === migrate.IN_REPO
+          ? `Task ${state.task}: current.`
+          : `Task ${state.task}: current. Its folder stays where it is (${found.stays}), and its files carry no old name.`,
+      ],
+    };
   }
   const team = state.mode === 'team';
   const pause = (role, name = role) => [
@@ -957,7 +945,7 @@ function migrateNote(sessionId, argText, env) {
     'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
       'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait',
   ];
-  const lines = [`CREW MIGRATE for task ${state.task}. This session holds the lead role${team ? ', as the lead of a team' : ''}.`, ...migrate.describe(found)];
+  const lines = [`Task ${state.task}: TO CONVERT. This session holds the lead role${team ? ', as the lead of a team' : ''}.`, ...migrate.describe(found)];
   if (team) {
     const members = teamMembers(sessionId, env).filter((name) => typeof name === 'string' && name !== 'team-lead');
     if (!members.length) lines.push('Nobody is on the team: there is nobody to pause.');
@@ -987,7 +975,7 @@ function migrateNote(sessionId, argText, env) {
       `node '${script.replace(/'/g, `'\\''`)}' --session ${sessionId} --apply`
     );
   }
-  return lines.join('\n');
+  return { task: state.task, current: false, lines };
 }
 
 const isFile = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile());
@@ -1421,7 +1409,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';
