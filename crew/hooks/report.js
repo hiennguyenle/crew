@@ -8,6 +8,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const http = require('node:http');
 const { stage } = require('./continue.js');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -134,8 +136,30 @@ function taskFiles(dir) {
     .map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), 'utf8') }));
 }
 
-const fold = (s, extra = '') =>
-  `<details${extra}><summary>${esc(s.file)}${s.heading ? ` · ${esc(s.heading)}` : ''}${s.byPosition ? ' <em>(placed by position)</em>' : ''}</summary>\n${markdown(s.body)}\n</details>`;
+const fold = (s, live = false) =>
+  `<details${live ? ` data-key="${esc(`${s.file}·${s.heading}`)}"` : ''}><summary>${esc(s.file)}${s.heading ? ` · ${esc(s.heading)}` : ''}${s.byPosition ? ' <em>(placed by position)</em>' : ''}</summary>\n${markdown(s.body)}\n</details>`;
+
+// What the task files look like now: a page built from other files reloads.
+function version(dir) {
+  try {
+    const parts = fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith('.md'))
+      .sort()
+      .map((name) => {
+        const st = fs.statSync(path.join(dir, name));
+        return `${name}:${st.size}:${st.mtimeMs}`;
+      });
+    return crypto.createHash('sha1').update(parts.join('\n')).digest('hex');
+  } catch {
+    return '';
+  }
+}
+
+// The served page only: every 5 s it asks /version; on a change it reloads with its scroll and open sections kept.
+const POLL = `(function(){var K='crew-report',V=VERSION;
+try{var s=JSON.parse(sessionStorage.getItem(K)||'null');if(s){sessionStorage.removeItem(K);document.querySelectorAll('details[data-key]').forEach(function(d){if(s.open.indexOf(d.dataset.key)>=0)d.open=true});window.scrollTo(0,s.y)}}catch(e){}
+setInterval(function(){fetch('/version',{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){if(v&&v!==V){var o=[];document.querySelectorAll('details[data-key][open]').forEach(function(d){o.push(d.dataset.key)});sessionStorage.setItem(K,JSON.stringify({y:window.scrollY,open:o}));location.reload()}}).catch(function(){})},5000)})();`;
 
 const CSS = `body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:1100px;margin:2em auto;padding:0 1em;color:#222}
 h1{margin-bottom:.2em}.meta{color:#666}h2{border-bottom:1px solid #ddd;padding-bottom:.2em;margin-top:2em}
@@ -150,7 +174,7 @@ const ticks = (items) => {
   return { ticked: (all.match(/^\s*[-*] \[[xX]\]/gm) || []).length, open: (all.match(/^\s*[-*] \[ \]/gm) || []).length };
 };
 
-function report(dir, { rows = null, now = Date.now() } = {}) {
+function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
   const plan = fs.existsSync(path.join(dir, 'plan.md')) ? fs.readFileSync(path.join(dir, 'plan.md'), 'utf8') : '';
   const planParts = sections(plan);
   const numbers = planParts.map((s) => /^Change (\d+)\b/.exec(s.heading)).filter(Boolean).map((m) => Number(m[1]));
@@ -198,11 +222,12 @@ function report(dir, { rows = null, now = Date.now() } = {}) {
     out.push(`<section id="change-${b.n}">\n<h2>${esc(b.head.heading)}<br><span class="state">${esc(stateOf(b.n))} · boxes ${t.ticked} ticked, ${t.open} open</span></h2>`);
     out.push(markdown(b.head.body));
     for (const s of b.extra) out.push(`<h3>${esc(s.heading)}</h3>\n${markdown(s.body)}`);
-    for (const s of items) out.push(fold(s));
+    for (const s of items) out.push(fold(s, live));
     out.push('</section>');
   }
   out.push('<h2 id="other">Not tied to a change</h2>');
-  for (const s of other) out.push(fold(s));
+  for (const s of other) out.push(fold(s, live));
+  if (live) out.push(`<script>${POLL.replace('VERSION', JSON.stringify(version(dir)))}</script>`);
   out.push('</body></html>\n');
   return out.join('\n');
 }
@@ -223,17 +248,64 @@ function rowsFor(fn) {
   }
 }
 
+const address = (port) => `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
+
+// The live page on 127.0.0.1, built anew on each request; the first free port from `port` to `last`.
+function serve(dir, { port = 8765, last = 8784, rows = () => null } = {}) {
+  const server = http.createServer((req, res) => {
+    const send = (code, type, body) => {
+      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      res.end(body);
+    };
+    try {
+      const url = (req.url || '').split('?')[0];
+      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
+      else if (url === '/version') send(200, 'text/plain', version(dir));
+      else send(404, 'text/plain', 'not found');
+    } catch {
+      send(500, 'text/plain', 'the report could not be built');
+    }
+  });
+  return new Promise((resolve, reject) => {
+    // One listening handler: a callback per listen() would also fire, with its own port, on a later try's success.
+    let tried = port;
+    const attempt = (p) => server.listen(p, '127.0.0.1');
+    const failed = (err) => (err.code === 'EADDRINUSE' && tried < last ? attempt(++tried) : reject(err));
+    server.on('error', failed);
+    server.once('listening', () => {
+      server.off('error', failed);
+      server.on('error', () => {});
+      resolve({ server, port: server.address().port });
+    });
+    attempt(port);
+  });
+}
+
+// A board serving the live page wrote its port here; a dead pid means it is gone.
+function liveAddress(dir) {
+  try {
+    const { port, pid } = JSON.parse(fs.readFileSync(path.join(dir, 'idle', 'report.json'), 'utf8'));
+    if (!Number.isInteger(port) || !Number.isInteger(pid)) return null;
+    process.kill(pid, 0);
+    return address(port);
+  } catch {
+    return null;
+  }
+}
+
 // /crew:report: role-hook.js passes this on as the lead's note.
 function note(sessionId, env) {
   const { readState } = require('./role-hook.js');
   const state = readState(sessionId, env);
   if (!state || state.role !== 'lead') return "This session is not a crew lead: /crew:report runs in the lead's terminal. Tell the user and stop.";
   if (!fs.existsSync(path.join(state.dir, 'plan.md'))) return `The task folder ${state.dir} has no plan.md yet, so there is no report. Tell the user in one line and stop.`;
+  const live = liveAddress(state.dir);
+  if (live) return `The board serves the report live; it reloads by itself. Pass these lines on to the user unchanged, and do nothing else:\n${live}\nOpen http://localhost:<port> on the Mac once the ssh -L line runs there.`;
   const { own } = require('./status.js');
   return `The report is written. Pass these lines on to the user unchanged, and do nothing else:\n${write(state.dir, rowsFor(() => own(state, sessionId, env)))}`;
 }
 
-module.exports = { sections, changeOf, place, markdown, report, note };
+module.exports = { sections, changeOf, place, markdown, report, version, serve, address, note };
 
 if (require.main === module) {
   const dir = process.argv[2];

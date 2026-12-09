@@ -6291,3 +6291,54 @@ test('0.31.0: /crew:report in the lead writes the report; elsewhere it says not 
   assert.ok(fs.existsSync(path.join(rdir('rep4'), 'report.html')));
   assert.match(rnote('/crew:report', '33333339-aaaa-4bbb-8ccc-000000000032'), /not a crew lead/);
 });
+
+// --- 0.32.0: the live report ---
+const http = require('node:http');
+const getUrl = (url) =>
+  new Promise((resolve, reject) => http.get(url, (res) => { let body = ''; res.on('data', (d) => (body += d)); res.on('end', () => resolve({ status: res.statusCode, body })); }).on('error', reject));
+
+test('0.32.0: version changes with a file; the live page has the script, the snapshot none', () => {
+  task('live1', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n`, 'impl-checklist.md': '## Change 1 steps\n- [ ] a\n' });
+  const v1 = rep().version(rdir('live1'));
+  fs.appendFileSync(path.join(rdir('live1'), 'plan.md'), 'more\n');
+  assert.notEqual(rep().version(rdir('live1')), v1);
+  const live = rep().report(rdir('live1'), { live: true });
+  assert.ok(live.includes('<script>') && live.includes('/version') && live.includes('data-key="'));
+  assert.ok(!rep().report(rdir('live1')).includes('<script'));
+});
+
+test('0.32.0: serve answers /, /version and 404, and takes the next free port', async () => {
+  task('live2', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const held = http.createServer();
+  await new Promise((r) => held.listen(0, '127.0.0.1', r));
+  const taken = held.address().port;
+  let server;
+  try {
+    const got = await rep().serve(rdir('live2'), { port: taken, last: taken + 5 });
+    server = got.server;
+    const { port } = got;
+    assert.notEqual(port, taken);
+    const home = await getUrl(`http://127.0.0.1:${port}/`);
+    assert.equal(home.status, 200);
+    assert.ok(home.body.startsWith('<!DOCTYPE html>'));
+    assert.deepEqual(await getUrl(`http://127.0.0.1:${port}/version`), { status: 200, body: rep().version(rdir('live2')) });
+    assert.equal((await getUrl(`http://127.0.0.1:${port}/x`)).status, 404);
+  } finally {
+    if (server) server.close();
+    held.close();
+  }
+});
+
+test('0.32.0: /crew:report names a live server; a dead pid falls back to the file', () => {
+  task('live3', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
+  const id = '33333339-aaaa-4bbb-8ccc-000000000033';
+  fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: 'live3', mode: 'team', cwd: rrepo, dir: rdir('live3') }));
+  fs.mkdirSync(path.join(rdir('live3'), 'idle'), { recursive: true });
+  const info = path.join(rdir('live3'), 'idle', 'report.json');
+  fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: process.pid }));
+  assert.match(rnote('/crew:report', id), /http:\/\/localhost:8799 · ssh -L 8799:127\.0\.0\.1:8799 /);
+  assert.ok(!fs.existsSync(path.join(rdir('live3'), 'report.html')));
+  fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: 999999 }));
+  assert.match(rnote('/crew:report', id), /scp/);
+  assert.ok(fs.existsSync(path.join(rdir('live3'), 'report.html')));
+});
