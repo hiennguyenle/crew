@@ -61,15 +61,6 @@ const linked = (dir) => {
   }
 };
 
-function links(dir) {
-  let n = 0;
-  for (const e of list(dir)) {
-    if (e.isSymbolicLink()) n++;
-    else if (e.isDirectory()) n += links(path.join(dir, e.name));
-  }
-  return n;
-}
-
 // The renames and the new text of the files directly in a task folder. Reads only.
 function changes(dir) {
   const all = list(dir);
@@ -217,8 +208,6 @@ function look(sessionId, env, paused = true) {
   if (theirs.length) {
     return { refuse: `another session holds the lead role on this task and its team lists ${and(theirs.map(shown))}: the user closes that terminal and its panes first` };
   }
-  const n = links(at.O);
-  if (n) return { refuse: `the task folder holds a link (${n}): a link is not the plugin's to move` };
   let found = { renames: [], kept: [], pairs: [], writes: [], replaced: [], unnamed: 0 };
   try {
     if (exists(at.O)) found = changes(at.O);
@@ -296,7 +285,9 @@ function verify(O, S, todo) {
       } catch {
         wrong();
       }
-      if (e.isDirectory() && is.isDirectory()) walk(src, dst, false);
+      if (e.isSymbolicLink()) {
+        if (!is.isSymbolicLink() || fs.readlinkSync(src) !== fs.readlinkSync(dst)) wrong();
+      } else if (e.isDirectory() && is.isDirectory()) walk(src, dst, false);
       else if (!e.isFile() || !is.isFile()) wrong();
       else if (!(top && text.has(e.name) ? Buffer.from(text.get(e.name)) : fs.readFileSync(src)).equals(fs.readFileSync(dst))) wrong();
     }
@@ -310,7 +301,8 @@ function stage(at) {
   if (O !== T) crewIgnore(path.dirname(T));
   const todo = changes(O);
   // idle/ holds the marks of sessions that are closed by now; the lead's own is written again at the next spawn.
-  fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, filter: (src) => src !== path.join(O, 'idle') });
+  // A link inside is copied as the same link, its target never read: a relative one keeps its exact text.
+  fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, filter: (src) => src !== path.join(O, 'idle') });
   fs.writeFileSync(path.join(S, MARK), `${O}\n`);
   for (const w of todo.writes) fs.writeFileSync(path.join(S, w.file), w.text);
   for (const r of todo.renames) fs.renameSync(path.join(S, r.from), path.join(S, r.to));
