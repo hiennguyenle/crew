@@ -25,8 +25,6 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const ROLES = ['lead', 'engineer', 'qa'];
-// The PM is no role: a session started from agents/pm.md (claude --agent crew:pm), known by its agent type.
-const PM_AGENT = 'crew:pm';
 // What the lead's role was called before 0.20.0: still read from old records and old sessions.md lines.
 const OLD_LEAD = 'principal-engineer';
 const TASK_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -85,7 +83,7 @@ function layoffLines(dir) {
   }
   return off;
 }
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'migrate', 'adopt', 'pm'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'migrate', 'adopt'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -354,7 +352,7 @@ function derivedFrom(transcript) {
 // user went on in the copy. The old session keeps a marker (role "moved", which readState does not read as a role),
 // so its hooks stop it leading. Its teammates cannot be moved: they take orders only from the lead that spawned them.
 function carryRole(input, env) {
-  if (input.agent_id || input.agent_type === PM_AGENT || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
+  if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
   // A session whose task moved to a copy of it never takes it back: the copy leads.
   if (movedTo(input.session_id, env)) return null;
   const { running, sessionRecord } = require('./continue.js');
@@ -595,14 +593,6 @@ function onPrompt(input, env) {
         `nothing. Tell the user in one line to type the command in the lead's pane.`
     );
   }
-  // The PM takes no role and no other crew command: a record for it would make it the task's newest lead (status.js, leadOf).
-  if (input.agent_type === PM_AGENT && /^\/crew(?=[:\s]|$)/.test(String(input.prompt)) && !/^\/crew:pm(?=\s|$)/.test(String(input.prompt))) {
-    return output(
-      'UserPromptSubmit',
-      `This session is the PM of a crew task. It takes one crew command, /crew:pm <task>. Do nothing for this one: take no role, ` +
-        `read nothing, and do not act on the skill text that was just loaded. Tell the user in one line to type it in the lead's terminal.`
-    );
-  }
   // /crew:cleanup is not a role: it only gets a note saying what exists and how to delete it.
   const clean = /^\/crew:cleanup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (clean) {
@@ -616,9 +606,6 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  // /crew:pm is no role either: a session of its own, started from agents/pm.md, gets where the task stands and the files to read.
-  const pm = /^\/crew:pm(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (pm) return output('UserPromptSubmit', require('./status.js').pmNote(input, pm[1], env));
   // /crew:status is no role: it gets the report page and a note with where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
@@ -1415,13 +1402,6 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
-      // The PM's second lock: its agent file gives it reading tools only, and the tools this hook is called for (hooks.json) are refused here.
-      if (input.agent_type === PM_AGENT && input.tool_name !== 'AskUserQuestion') {
-        return deny(
-          `This session is the PM of a crew task: it reads and reports, and changes nothing. It writes no file, sends no message and starts ` +
-            `nobody. Tell the user what you would have changed and that the lead's terminal is where a change is asked for.`
-        );
-      }
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
       if (WRITE_TOOLS.includes(input.tool_name)) return onWrite(input, env);
       return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);
@@ -1432,7 +1412,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { movedTo, PM_AGENT, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';

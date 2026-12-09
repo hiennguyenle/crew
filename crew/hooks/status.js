@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { statePath, readState, staffed, nameRole, fileKey, laidOff, PM_AGENT, safeCwd, taskHomes, taskDir, TASK_RE, idleFile } = require('./role-hook.js');
+const { statePath, readState, staffed, nameRole, fileKey, laidOff, idleFile } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 const { activity } = require('./activity.js');
 
@@ -307,62 +307,6 @@ const filesOf = (dir, more = () => []) =>
     ...staffed(dir).flatMap(more),
   ].filter((name) => read(dir, name) !== null);
 
-const tasksIn = (home) => {
-  try {
-    return fs.readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory() && TASK_RE.test(e.name)).map((e) => e.name);
-  } catch {
-    return [];
-  }
-};
-
-// The text the hook puts in front of /crew:pm. The PM is a session of its own, started from agents/pm.md, so the
-// report costs the lead nothing. It holds no role record: the task is the one the command names, in this repo.
-function pmNote(input, argText, env) {
-  const head = 'CREW PM';
-  if (input.agent_type !== PM_AGENT) {
-    return (
-      `${head}: this session is not the PM. Report nothing and read nothing for this command. Tell the user: the PM runs in a ` +
-      `terminal of its own, on a cheap model with reading tools only. In the task's repo they start it with  claude --agent ${PM_AGENT}  ` +
-      `and type /crew:pm <task> there.`
-    );
-  }
-  const cwd = safeCwd(input.cwd) || process.cwd();
-  const task = String(argText || '').trim();
-  const dir = TASK_RE.test(task) ? taskDir(cwd, task, env) : null;
-  // A real folder only: a link may point anywhere (a role command refuses one too), and a file is no task.
-  if (!dir || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
-    const known = [...new Set(taskHomes(cwd, env).flatMap(tasksIn))].sort();
-    return (
-      `${head}: ${dir ? `there is no task ${task} for this repo` : 'the command names no task'}. Report nothing. ` +
-      (known.length
-        ? `Tell the user to type /crew:pm <task> with one of: ${known.join(', ')}.`
-        : `No crew task is stored for the repo this session stands in (${cwd}). Tell the user to start the PM in the task's repo.`)
-    );
-  }
-  const lead = leadOf(dir, env);
-  const st = lead ? current(dir, lead, env) : status(dir);
-  const names = filesOf(dir, (name) => [`questions-${fileKey(name)}.md`]);
-  return [
-    `${head} for task ${task}. This session is the PM: it reads and reports, and changes nothing.`,
-    `Task folder: ${dir}`,
-    `Stage: ${st.stage}`,
-    ...st.rows.map((r) => {
-      const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
-      // No part title here: it is free text from plan.md, and the PM reads the plan itself.
-      return `${r.name}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
-    }),
-    ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
-    ...(names.includes('plan.md')
-      ? [
-          `How an item is marked: steps 3 and 4 of ${path.join(__dirname, '..', 'skills', 'status', 'SKILL.md')}. Read that file once; "the note" in it is this note.`,
-          'Files to read:',
-          ...names.map((name) => path.join(dir, name)),
-        ]
-      : ['No plan.md yet: the task is in planning. Say that in one line and stop.']),
-    'Report from the files as they are now, not from memory. Write no file, send no message, start no step and approve nothing.',
-  ].join('\n');
-}
-
 // The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
 // words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
 function note(sessionId, argText, env) {
@@ -466,4 +410,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, status, current, own, board, line, frame, note, pmNote };
+module.exports = { leadOf, team, livePanes, transcripts, activities, status, current, own, board, line, frame, note };

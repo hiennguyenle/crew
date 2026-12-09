@@ -19,12 +19,9 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
-| `/crew:pm <task>` | none | In a terminal of its own, started with `claude --agent crew:pm`: the plan as a table, with what is done, working, pending and blocking. Reads only; costs the lead nothing. | Haiku 5.5 |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:migrate` | none | In the lead's terminal: brings a task from an older crew version to the current layout. Pauses the engineer and QA, converts the task files after you confirm, and brings them back. | any |
 | `/crew:adopt <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
-| `/crew:layoff <name>` | none | In the lead's terminal: closes one engineer or QA on purpose. It writes a handoff, the lead stops it, and its steps wait for the seat. | any |
-| `/crew:rehire <name>` | none | In the lead's terminal: brings a laid-off engineer or QA back. A new session reads the handoff and carries on. | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks what team mode needs on this machine (settings, environment, terminal) and adds the settings after you confirm. | any |
 
@@ -42,14 +39,12 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
 - [Taking over a task from plain sessions](#taking-over-a-task-from-plain-sessions)
-- [Laying off and rehiring](#laying-off-and-rehiring)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
 - [Status: ask the lead](#status-ask-the-lead)
-- [The PM: reports on a cheap model](#the-pm-reports-on-a-cheap-model)
 - [See the progress](#see-the-progress)
 - [The report page](#the-report-page)
 - [Asking for more after the start](#asking-for-more-after-the-start)
@@ -325,8 +320,7 @@ In the repo's top folder, in a folder git ignores:
   questions-<role>.md the engineer's and QA's questions, with the lead's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the lead's summary of the latest standup
-  layoffs.md          which seats the lead closed on purpose, and which are back
-  handoff-<role>.md   where a laid-off role stopped, for the session that takes its seat
+  layoffs.md          from before 0.33.0: seats closed on purpose; "<name>: back" reopens one
   before-crew-<role>.md  what a session from before crew did and knows (/crew:adopt)
   report.html         written by /crew:status: the task as one page to read in a browser
   idle/               written by the plugin for the progress board: when each
@@ -522,52 +516,6 @@ What to know:
 - If the lead says it cannot make a team, close it, start Claude Code again, resume
   the session and type the command again. It keeps its memory.
 
-## Laying off and rehiring
-
-Each engineer and QA is a Claude Code session of its own. To close one on purpose, type
-this in the lead's terminal:
-
-```
-/crew:layoff engineer-ben
-```
-
-Use it to free the machine while a role has nothing to do, when the task no longer
-needs a seat, or when a session works badly and a fresh one should take over. The names
-are the ones the plan gives (`engineer-alex`, `qa-quinn`, ...); in three terminals they
-are `engineer` and `qa`. With no name the lead lists the seats and asks.
-
-What happens:
-
-1. The lead asks that teammate for a handoff. It finishes the edit in hand, ticks what
-   is done, writes `handoff-<role>.md` (where it stopped, what is unfinished, what a new
-   session must know) and replies.
-2. The lead writes `engineer-ben: laid off <time>` in `layoffs.md` in the task folder
-   and stops the session. In three terminals it asks you to close that terminal.
-3. The lead tells you where the teammate stopped and which steps now wait for the seat.
-
-While the seat is laid off:
-
-- **Nothing brings it back by itself.** The lead does not spawn it, `/crew:continue` and
-  `/crew:migrate` leave it out, and the plugin refuses the spawn. The board and
-  `/crew:status` show `laid off`.
-- **Its steps wait.** Nobody else does them, the lead included. When the task reaches
-  one of them, the lead tells you it waits for that seat. To give the work to someone
-  else, ask the lead for a plan change.
-- **A teammate that does not answer** the handoff notice (stuck, or waiting in a dialog)
-  is closed without one when you tell the lead to go on. Its checklist then shows only
-  what it had ticked.
-
-To bring it back:
-
-```
-/crew:rehire engineer-ben
-```
-
-The lead writes `engineer-ben: back <time>` and spawns a new session for the seat. It
-reads the handoff first and carries on from its checklist; it has no memory of the
-session before it. In three terminals the lead gives you the role command to type in a
-new terminal. A role you open again without `/crew:rehire` joins and waits.
-
 ## Cleaning up a task
 
 When a task is finished and you no longer need its plan, checklists and report:
@@ -721,34 +669,6 @@ Blocking: QA waits for engineer-alex.
   approves nothing. For each role's own words, hold a standup.
 - **No task name.** The lead reports on its own task. Typed in the engineer's or QA's
   terminal, it only tells you to use the lead's terminal.
-
-## The PM: reports on a cheap model
-
-`/crew:status` and `/crew:brief` run in the lead, on the lead's model, and every report
-stays in the lead's context. The PM gives the same kind of report from a session of its
-own, on Haiku, so the lead, the engineer and QA pay nothing for it.
-
-Open another terminal (or tmux pane) in the task's repo and start it:
-
-```
-claude --agent crew:pm        # then type: /crew:pm battery-fix
-```
-
-It prints the goal, the plan item by item with owner and state, and four lines: done,
-working, pending, blocking. Afterwards you can ask it more ("what blocks QA?"); it reads
-the task files again each time.
-
-What to know:
-
-- **It only reads.** Its agent file gives it the reading tools only, and the plugin
-  refuses it file edits, messages and spawning. Ask the lead for changes.
-- **It is not a role.** It holds no step and gets no notice, and nothing it says
-  approves anything. Where its report and a task file differ, the file wins.
-- **It sees files, not heads.** Work that is done but not ticked in a checklist reads
-  as not done.
-- **The model is set at the start, not enforced.** The agent file starts it on Haiku;
-  `/model` in that session can still switch it.
-- Typed in any other session, `/crew:pm` only tells you how to start the PM.
 
 ## See the progress
 
@@ -1010,11 +930,7 @@ crew/
   skills/status/SKILL.md            the status command
   skills/report/SKILL.md            the report command
   skills/migrate/SKILL.md           the migrate command
-  skills/layoff/SKILL.md            the layoff command
-  skills/rehire/SKILL.md            the rehire command
   skills/adopt/SKILL.md             the adopt command
-  skills/pm/SKILL.md                the PM's report
-  agents/pm.md                      the PM's session: Haiku, reading tools only
   hooks/role-hook.test.js
 ```
 
