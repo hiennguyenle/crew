@@ -7,6 +7,10 @@
   var last = '';
   var allDone = false;
   var openId = null;
+  var lastHead = '';
+  var lastCards = '';
+  var misses = 0;
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -44,7 +48,7 @@
     $('stage').textContent = data.stage;
     $('count').textContent = data.done + ' of ' + data.total + ' done';
     $('fill').style.width = (data.total ? (100 * data.done) / data.total : 0) + '%';
-    $('built').textContent = (live ? 'live · ' : 'snapshot · ') + data.built;
+    $('built').textContent = (live ? (misses >= 3 ? 'server gone · ' : 'live · ') : 'snapshot · ') + data.built;
     var needs = $('needs');
     needs.hidden = !data.needs;
     needs.textContent = '⚠ ' + data.needs + ' need' + (data.needs === 1 ? 's' : '') + ' you';
@@ -54,6 +58,16 @@
         '<span class="st">' + esc(m.label) + '</span></div><div class="now" title="' + esc(m.now) + '">' + esc(m.now || ' ') + '</div></div>';
     }).join('');
 
+    // The cards only when they changed: the clock and the idle times change every minute.
+    var cardsNow = JSON.stringify(data.cards) + allDone;
+    if (cardsNow !== lastCards) {
+      lastCards = cardsNow;
+      drawCards();
+    }
+    if (openId) show(openId, true);
+  }
+
+  function drawCards() {
     // FLIP: where each card was, so the ones that moved slide from there.
     var before = {};
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (e) {
@@ -70,7 +84,7 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (e) {
       var was = before[e.id];
-      if (!was || !e.animate) return;
+      if (!was || !e.animate || still) return;
       var now = e.getBoundingClientRect();
       var dx = was.rect.left - now.left;
       var dy = was.rect.top - now.top;
@@ -78,7 +92,6 @@
       var col = e.closest('.col').dataset.col;
       if (was.col !== col && col === 'done') e.classList.add('flash');
     });
-    if (openId) show(openId, true);
   }
 
   function findCard(id) {
@@ -95,7 +108,7 @@
     if (id === 'plan') {
       title = 'The plan';
       body = data.plan || '<p>No plan text before its first part or change.</p>';
-    } else if (id === 'notes') {
+    } else if (id === 'notes' && data.notes) {
       title = 'Not tied to a card';
       body = data.notes;
     } else if (c) {
@@ -117,7 +130,8 @@
     var keep = again ? { top: dlg.scrollTop, open: [] } : null;
     if (keep) Array.prototype.forEach.call(bd.querySelectorAll('details[open]'), function (d) { keep.open.push(d.dataset.key); });
     var head = '<div class="id">' + esc(c ? c.label : '') + '</div><h2>' + esc(title) + '</h2>' + pills;
-    if (again && $('d-head').innerHTML === head && bd.dataset.src === body) return;
+    if (again && lastHead === head && bd.dataset.src === body) return;
+    lastHead = head;
     $('d-head').innerHTML = head;
     bd.innerHTML = body;
     bd.dataset.src = body;
@@ -142,7 +156,11 @@
     if (!t) return;
     if (t.dataset.id) show(t.dataset.id);
     else if (t.dataset.more) { allDone = true; draw(); }
-    else if (t.id === 'needs' && data.needsCard) show(data.needsCard);
+    else if (t.id === 'needs') {
+      if (data.needsCard) show(data.needsCard);
+      // No card of its own (QA with nothing in testing, say): the teammate's red tile says it.
+      else $('team').scrollIntoView({ behavior: 'smooth' });
+    }
     else if (t.id === 'plan-btn') show('plan');
     else if (t.id === 'notes-btn') show('notes');
     else if (t.id === 'theme') {
@@ -156,19 +174,27 @@
 
   draw();
   last = JSON.stringify(data);
-  var first = decodeURIComponent(location.hash.slice(1));
+  var first = '';
+  try {
+    first = decodeURIComponent(location.hash.slice(1));
+  } catch (err) {}
   if (first) show(first);
   if (live) {
     setInterval(function () {
       fetch('/data' + location.search, { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.text() : null; })
         .then(function (text) {
-          if (!text || text === last) return;
+          if (!text) throw new Error('no data');
+          if (misses) { misses = 0; draw(); }
+          if (text === last) return;
           last = text;
           data = JSON.parse(text);
           draw();
         })
-        .catch(function () {});
+        .catch(function () {
+          // After three misses the page says the server is gone; /crew:status starts it again.
+          if (++misses === 3) draw();
+        });
     }, 4000);
   }
 })();

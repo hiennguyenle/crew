@@ -5677,7 +5677,8 @@ test('0.31.0: report: every heading once, placed by change, id and position', ()
   const text = (c) => `${c.title}\n${c.plan}\n${c.files_html}`;
   // A folded section names its heading in its key too: count the text, not the attributes.
   const all = [b.plan, b.notes, ...b.cards.map(text)].join('\n').replace(/ data-key="[^"]*"/g, '');
-  for (const h of headings.filter((h) => !h.startsWith('Change 2'))) assert.equal(all.split(esc(h)).length - 1, 1, h);
+  // The plan's change headings are the cards' own; every file section is in one place.
+  for (const h of headings.filter((h) => !/^Change 2\d \(user\)/.test(h))) assert.equal(all.split(esc(h)).length - 1, 1, h);
   const c20 = text(card('change-20'));
   const c22 = text(card('change-22'));
   assert.match(c20, /Review 1 by principal-engineer[\s\S]*placed by position/);
@@ -5698,7 +5699,11 @@ test('0.31.0: report: escaped, and a folder with only plan.md', () => {
   assert.ok(html.startsWith('<!DOCTYPE html>'));
   // The file's text reaches the page only as data, escaped, and can never end a script (0.39.0).
   assert.ok(!html.includes('<script>alert'));
-  assert.ok(!html.toLowerCase().includes('</script>alert'));
+  task('rep2b', { 'plan.md': `${APPROVED}## Change 1 (user): </script><img src=x onerror=alert(1)>\u2028end\n` });
+  const tricky = rep().report(rdir('rep2b'));
+  assert.equal(tricky.split('</script>').length - 1, 3, 'only the page\'s own three scripts end');
+  assert.ok(!tricky.includes('\u2028'));
+  assert.equal(rep().board(rdir('rep2b')).cards.find((c) => c.id === 'change-1').title.startsWith('</script>'), true);
   const card = rep().board(rdir('rep2')).cards.find((c) => c.id === 'change-1');
   assert.ok(card.plan.includes('&lt;script&gt;'), card.plan);
   assert.deepEqual(rep().board(rdir('rep2')).team, []);
@@ -6339,4 +6344,39 @@ test('0.39.0: dashboard: a plan with no parts has one card for its first build; 
   const html = rep().report(rdir('dash2'));
   assert.ok(html.includes('window.CREW_DATA={"task":"dash2"'));
   assert.ok(html.includes('dashboard') || html.includes('class="board"'));
+});
+
+test('0.39.0 review: a done part stays done after a later review is rejected; a failed QA run keeps it in progress', () => {
+  task('dash3', {
+    'plan.md': `${APPROVED}# Build\n## Change 5 (user)\nEngineer: engineer-alex\nMore.\n`,
+    'impl-checklist.md': 'Verdict: approved\n- [x] a\n## Implementation done\n## Change 5 (engineer-alex), steps\n- [ ] b\n## Review 2 by lead (Change 5)\nVerdict: rejected\n',
+    'qa-report.md': 'Verdict: pass\n',
+  });
+  const card = (id) => rep().board(rdir('dash3')).cards.find((c) => c.id === id);
+  assert.deepEqual([card('part-0').column, card('part-0').pill[1]], ['done', 'done']);
+  assert.equal(card('change-5').pill[1], 'steps rejected');
+  fs.writeFileSync(path.join(rdir('dash3'), 'qa-report.md'), 'Verdict: fail\n');
+  assert.deepEqual([card('part-0').column, card('part-0').pill[1]], ['progress', 'QA failed']);
+});
+
+test('0.39.0 review: a question blocks the engineer\'s card in Backlog too; a QA blocks only its own cards; untied sections stay on the page', () => {
+  task('dash4', {
+    'plan.md': `${APPROVED}# Build\n## Change 5 (user)\nEngineer: engineer-alex\nNext.\n## Change 6 (user)\nEngineer: engineer-ben\nQA: qa-tess\nB.\n## Change 7 (user)\nEngineer: engineer-ben\nC.\n`,
+    'impl-checklist.md': 'Verdict: approved\n- [x] a\n## Implementation done\n',
+    'impl-checklist-engineer-ben.md': '## Notes before work\nben thinks\n## Change 6 (engineer-ben), steps\n- [x] x\n## Change 6 done\n## Change 7 (engineer-ben), steps\n- [x] y\n## Change 7 done\n',
+    'qa-report.md': 'Verdict: pass\n',
+  });
+  const rows = [
+    { name: 'engineer-alex', role: 'engineer', state: 'idle', since: null, progress: '', now: '', waits: 'an answer' },
+    { name: 'qa-tess', role: 'qa', state: 'idle', since: null, progress: '', now: '', waits: 'an answer' },
+  ];
+  const b = rep().board(rdir('dash4'), { rows });
+  const card = (id) => b.cards.find((c) => c.id === id);
+  assert.equal(card('change-5').column, 'backlog');
+  assert.equal(card('change-5').blocked.why, 'engineer-alex waits for your answer');
+  assert.equal(card('change-6').blocked.why, 'qa-tess waits for your answer');
+  assert.equal(card('change-7').blocked, undefined, 'qa-quinn\'s card is not qa-tess\'s');
+  assert.equal(b.needs, 2);
+  assert.equal(b.needsCard, 'change-5');
+  assert.ok(b.notes.includes('Notes before work'), 'ben owns no part: its own section is a note');
 });

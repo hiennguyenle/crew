@@ -200,7 +200,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
   const intro = [];
   const blocks = [];
   for (const s of planParts) {
-    const m = /^(Change|Part) (\d+)\b(.*)$/.exec(s.heading);
+    const m = /^(Change|Part) (\d+)\b([^\n]*)$/.exec(s.heading);
     if (m) blocks.push({ kind: m[1].toLowerCase(), n: Number(m[2]), rest: m[3], head: s, extra: [] });
     else if (blocks.length) blocks[blocks.length - 1].extra.push(s);
     else intro.push(s);
@@ -215,8 +215,9 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
   // Sections tied to no change: an engineer's own checklist goes to that engineer's first part.
   const partOf = new Map();
   const notes = [];
+  const team0 = staffed(dir);
   for (const item of other) {
-    const owner = staffed(dir).find((name) => nameRole(name) === 'engineer' && listOf(name) === item.file);
+    const owner = team0.find((name) => nameRole(name) === 'engineer' && listOf(name) === item.file);
     if (owner) (partOf.get(owner) || partOf.set(owner, []).get(owner)).push(item);
     else notes.push(item);
   }
@@ -230,18 +231,21 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     'steps approved': ['building', 'building', 'progress'],
     'done, QA not passed': ['qa', 'QA testing', 'progress'],
   };
+  // Done first: the checklist's last Verdict: line may be a later change's review.
   const partState = (list) =>
     !list
       ? PILL['no steps yet']
-      : list.verdict === 'rejected'
-        ? PILL['steps rejected']
-        : list.verdict !== 'approved'
-          ? PILL['steps not reviewed']
-          : !list.done
-            ? PILL['steps approved']
-            : st.result
-              ? ['done', 'done', 'done']
-              : PILL['done, QA not passed'];
+      : list.done
+        ? st.result === 'pass'
+          ? ['done', 'done', 'done']
+          : st.result
+            ? ['rejected', st.result === 'fail' ? 'QA failed' : 'QA blocked', 'progress']
+            : PILL['done, QA not passed']
+        : list.verdict === 'rejected'
+          ? PILL['steps rejected']
+          : list.verdict !== 'approved'
+            ? PILL['steps not reviewed']
+            : PILL['steps approved'];
   const claimed = new Set();
   const plainParts = !blocks.some((b) => b.kind === 'part');
   const addPart = (b, n, title, body, engineer, qa, extra) => {
@@ -265,6 +269,8 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
   for (const b of blocks) {
     const body = b.head.body;
     if (b.kind === 'part') {
+      if (seen.has(`part-${b.n}`)) continue;
+      seen.add(`part-${b.n}`);
       const p = st.parts.find((x) => x.n === b.n) || {};
       addPart(b, b.n, titleOf(b.rest, body), body, p.engineer || TEAM_NAME.engineer, p.qa || TEAM_NAME.qa, b.extra);
       continue;
@@ -285,6 +291,8 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
       files_html: items.map((s) => fold(s, true)).join('\n'),
     });
   }
+  // An engineer's own sections that no part took are notes: every section is on the page once.
+  for (const [owner, items] of partOf) if (!claimed.has(owner)) notes.push(...items);
   // Done: the newest first.
   for (const c of cards) if (c.column === 'done') c.rank = -c.rank;
 
@@ -299,11 +307,17 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     const nowText = [r.progress, r.now, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ');
     return { name: r.name, role: r.role, dot, label, now: nowText, you: r.waits === 'an answer', waits: r.waits || '' };
   });
-  const active = (c) => c.column === 'progress';
+  // An engineer's wait goes on its first unfinished card (Backlog too), not one that only waits for QA;
+  // a QA's, on the cards in testing that are its own.
   for (const m of team) {
     if (m.waits !== 'an answer' && m.waits !== "the lead's review") continue;
     const blocked = { kind: m.waits === 'an answer' ? 'you' : 'lead', why: m.waits === 'an answer' ? `${m.name} waits for your answer` : `${m.name} waits for the lead's review` };
-    const mine = m.role === 'qa' ? cards.filter((c) => active(c) && c.pill[0] === 'qa') : cards.filter((c) => active(c) && c.engineer === m.name).slice(0, 1);
+    const open = cards.filter((c) => c.column !== 'done');
+    const theirs = open.filter((c) => c.engineer === m.name);
+    const mine =
+      m.role === 'qa'
+        ? open.filter((c) => c.pill[0] === 'qa' && (c.qa === m.name || (!/^qa-/.test(c.qa || '') && m.name === TEAM_NAME.qa)))
+        : [theirs.find((c) => c.pill[0] !== 'qa') || theirs[0]].filter(Boolean);
     for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
   }
   const needsCard = (cards.filter((c) => c.blocked && c.blocked.kind === 'you').sort((a, b) => a.rank - b.rank)[0] || {}).id || null;
