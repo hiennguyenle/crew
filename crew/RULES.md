@@ -439,6 +439,21 @@ Read it before you write your checklist.
 - Where the file and the repo differ, the repo wins, and the difference is a question
   to the lead.
 
+**Keeping the old sessions.** `/crew:adopt` replaces the old sessions. To keep them,
+each with its memory, the task runs in three terminals instead: `/crew:lead <task>` in
+the session that led, `/crew:engineer <task>` in the one that built, and
+`/crew:qa <task>` in the one that tested or used the product. Each joins as in
+"Joining". There are no `before-crew-<role>.md` files and no terminals to close: the
+same sessions go on.
+
+- The plan is as above: `Start: not approved`, the base lines, `## Before crew` from
+  the lead's memory, and `## Repos` where it applies. The lead may ask the engineer and
+  QA, by notice, what they did before crew.
+- Each first checklist starts with what that session did before crew, ticked and
+  marked `(before crew)`, then the open work. The rest of "The new teammates" holds.
+- Work starts only once the user approves the start, as for any task: a session that
+  was building before crew finishes the edit in hand and then waits.
+
 ## Reviews
 
 A review verdict is appended to the reviewed file in exactly this form:
