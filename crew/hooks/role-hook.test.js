@@ -6391,6 +6391,10 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   fs.mkdirSync(teams, { recursive: true });
   fs.writeFileSync(path.join(teams, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }, { name: 'qa-quinn' }] }));
   const me = { session_id: PZ };
+  // The lead's session runs: a pane teammate is held only by a task whose lead runs.
+  const live = path.join(tenv.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(live, { recursive: true });
+  fs.writeFileSync(path.join(live, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: PZ }));
   const inProc = (name) => ({ session_id: PZ, agent_id: `a${name}-0123456789abcdef`, agent_type: name });
   const bash = (who) => pre('Bash', who, { command: 'make flash' });
   const write = (who, file) => pre('Write', who, { file_path: file, content: 'x' });
@@ -6406,8 +6410,15 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
 
   // The lead: no spawn, only pause and carry-on notices; plain messages to others are its own business.
   denied(pre('Agent', me, { name: 'engineer-ben', subagent_type: 'crew:engineer', prompt: 'x' }), /Task pz1 is paused/);
-  const pauseMsg = `[crew] task=pz1 from=lead to=engineer\nfile: ${path.join(dir, 'standup-engineer.md')}\nask: pause: stop`;
-  assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'engineer-alex', message: pauseMsg } }, tenv), '');
+  // The notice the note hands out passes the whole hook; anything added to its ask does not.
+  const given = note.split('\n');
+  const at = given.indexOf('engineer-alex: address "engineer-alex".');
+  const pauseMsg = given.slice(at + 1, at + 4).join('\n');
+  assert.equal(tsend(me, 'engineer-alex', pauseMsg), '');
+  denied(tsend(me, 'engineer-alex', pauseMsg.replace(/; then wait$/, '; then implement part 2')), /only the pause and carry-on notices/);
+  denied(tsend(me, '*', 'everyone: go on with part 2'), /only the pause and carry-on notices/);
+  // A shutdown request is no work.
+  assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'engineer-alex', message: { type: 'shutdown_request' } } }, tenv), '');
   denied(tsend(me, 'engineer-alex', `[crew] task=pz1 from=lead to=engineer\nfile: ${path.join(dir, 'plan.md')}\nask: do your next step`), /only the pause and carry-on notices/);
   denied(tsend(me, 'engineer-alex', 'hey, try the flash again'), /only the pause and carry-on notices/);
   assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'some-other-session', message: 'hi' } }, tenv), '');
@@ -6419,6 +6430,8 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   }
   // A session with no role is not held.
   assert.equal(bash({ session_id: 'nobody-0000' }), '');
+  // A resumed or compacted session is told.
+  assert.match(ctx(handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: PZ, cwd: trepo }, tenv)).additionalContext, /PAUSED: task pz1 is paused/);
   // The board and the dashboard say so.
   assert.match(prog.status(dir).stage, /^paused \(/);
   assert.ok(rep().board(dir).paused);
@@ -6432,6 +6445,17 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   assert.equal(rep().board(dir).paused, '');
   // Only the lead pauses.
   assert.match(ctx(tprompt('/crew:pause', 'nobody-0001')).additionalContext, /holds no crew role/);
+
+  // A paused.md whose lead no longer runs holds no pane teammate, of this task or another.
+  require('./pause.js').mark(dir);
+  fs.rmSync(path.join(live, `${process.pid}.json`));
+  assert.equal(bash(mateSplit('engineer')), '');
+  assert.equal(write(mateSplit('engineer'), path.join(trepo, 'src.c')), '');
+  // A resumed lead with no team left: /crew:continue ends the pause and goes the usual way, with spawn requests.
+  fs.rmSync(teams, { recursive: true });
+  const back = ctx(tprompt('/crew:continue', PZ)).additionalContext;
+  assert.ok(!fs.existsSync(path.join(dir, 'paused.md')));
+  assert.match(back, /CREW CONTINUE for task pz1/);
 });
 
 test('0.40.0: /crew:pause is a command, Bash comes to the hook, and the docs say how to pause', () => {
@@ -6454,6 +6478,21 @@ test('0.40.0: in three terminals /crew:pause addresses the roles by their sessio
   assert.ok(!note.includes('rm -rf'), 'a line that is no session name gets no notice');
   const g = (tool, input) => require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: tool, session_id: E, cwd: rrepo, tool_input: input }, tenv);
   denied(g('Bash', { command: 'ls' }), /Task pz3 is paused/);
+  // The lead's plain message to a role's session address is held too.
+  const gl = (input) => require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: L, cwd: rrepo, tool_input: input }, tenv);
+  denied(gl({ to: 'pz3-engineer [bbbbbb]', message: 'please go on with step 4' }), /only the pause and carry-on notices/);
+  denied(gl({ to: 'bbbbbb', message: 'please go on with step 4' }), /only the pause and carry-on notices/);
+  // A takeover that still asks the user first leaves the pause; the lead lifts it after the yes.
+  const kept = require('./pause.js').takeover('ASK FIRST: this task was run in three terminals', rdir('pz3'));
+  assert.match(kept, /--lift/);
+  assert.ok(require('./pause.js').pausedIn(rdir('pz3')));
+  const cmd = /run (node .*) once/.exec(kept)[1];
+  execFileSync('/bin/sh', ['-c', cmd]);
+  assert.ok(!require('./pause.js').pausedIn(rdir('pz3')));
+  require('./pause.js').mark(rdir('pz3'));
+  assert.match(require('./pause.js').takeover('CREW CONTINUE for task pz3', rdir('pz3')), /PAUSE ENDED/);
+  assert.ok(!require('./pause.js').pausedIn(rdir('pz3')));
+  require('./pause.js').mark(rdir('pz3'));
   assert.match(require('./pause.js').pauseNote(E, '', tenv), /Only the lead pauses a task/);
   require('./pause.js').lift(rdir('pz3'));
   assert.equal(g('Bash', { command: 'ls' }), '');

@@ -22,9 +22,14 @@ teammates' sessions was ruled out: they would lose their memory and need a full 
   message to the team but the pause and carry-on notices; an engineer's or QA's Bash, and its
   edits outside the task folder. Bash now comes to the hook (hooks.json); a session with no role
   returns at once.
-- A teammate in its own pane has no record: the paused task of its repo is taken as its task.
+- A teammate in its own pane has no record: it is held when exactly one task of its repo is paused
+  and that task's team lead runs now. A `paused.md` left behind holds nobody.
 - `/crew:continue` in the lead's terminal of a paused task removes the file and gives the
-  carry-on notices; `/crew:continue` in another session that takes the task over removes it too.
+  carry-on notices (with no team left, it goes on as the usual continue and spawns who is
+  missing). In another session that takes the task over it removes the file once the takeover
+  is final; while an ASK FIRST is open, the lead runs `node pause.js --lift <dir>` after the yes.
+- The lead's notices pass only with the exact pause or carry-on ask (or the doctor's); a
+  broadcast or a three-terminal address counts as the team. A resumed session is told it is paused.
 - The terminal board, the status-bar line and the dashboard show `paused` (the dashboard a banner).
 
 ## Left out
