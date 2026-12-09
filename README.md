@@ -18,7 +18,7 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: a link to the live report page, to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -776,16 +776,16 @@ Type this in the lead's terminal at any time:
 You get the report page first, then three lines from the lead:
 
 ```
-report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
+report http://builder-105:8765/?k=3f9c1a…
 
 Goal: close the roadmap item "run npm install, commit the lockfile, CI green".
 Done: building · 2 of 4 changes done · QA: cases approved
 Blocking: QA waits for engineer-alex.
 ```
 
-- **The page.** While the board runs, the page is the [live report](#the-report-page).
-  Otherwise the plugin writes `report.html` in the task folder and gives you the `scp`
-  line. Either way it costs no model turn. The page holds the plan change by change.
+- **The page.** A link to the [live report](#the-report-page): click it and it opens in
+  your browser. If no board serves it, `/crew:status` starts the server in the
+  background. It costs no model turn. The page holds the plan change by change.
 - **The three lines.** The goal comes from the plan. Done is the stage and how many plan
   changes are done. Blocking is who waits for whom, with anything only you can answer
   first. A change is done only when a file shows it, and QA's part only when
@@ -883,19 +883,29 @@ It writes `report.html` in the task folder and prints how to copy it to your mac
 (`scp <host>:<task folder>/report.html .`). That file needs nothing but a browser: no
 script, no network. It is a snapshot; run the command again for newer state.
 
-**Live, on localhost.** While the board pane runs, it also serves the report on
-`127.0.0.1`, port 8765 or the next free one up to 8784. The board's second line, and
-`/crew:status` while it runs, give the address and the tunnel:
+**Live, a link to click.** `/crew:status` gives a link to the live page, like this:
 
 ```
-report http://localhost:8765 · ssh -L 8765:127.0.0.1:8765 builder-105
+report http://builder-105:8765/?k=3f9c1a…
 ```
 
-Run the `ssh -L` line on your Mac and open `http://localhost:8765`. Each load is built
-from the files as they are; every 5 seconds the page asks whether a task file changed,
-and only then reloads, keeping where you scrolled and which sections you opened. The
-server stops with the board. It has no login: anyone logged in on the machine that runs
-the task can open it too.
+Open it in the browser on your Mac, or on any machine that reaches the one running the
+task; there is no tunnel to set up. The board pane serves the page while it runs, on port
+8765 or the next free one up to 8784. If no board runs, `/crew:status` starts the server
+in the background (`node <plugin folder>/hooks/status.js --serve <task folder>`), and it
+stops after 30 minutes with no page open. Type `/crew:status` again for a new link.
+
+Each load is built from the files as they are. Every 5 seconds the page asks whether a
+task file changed, and only then reloads, keeping where you scrolled and which sections
+you opened.
+
+The server listens on the network, so it is guarded by the key in the link (`?k=…`, 32
+random hex characters). A request without it gets nothing. The first load sets a cookie,
+so the reloads need no key. The key is new each time a server starts, and it is kept in
+`idle/report.json`, which only you can read. Anyone you give the whole link to can read
+the task's files while the server runs. To keep the page off the network, set
+`CREW_REPORT=file` in your environment: then `/crew:status` writes `report.html` and gives
+the `scp` line instead.
 
 The page has the board, the plan up to its first change, then one block per
 `## Change N` of the plan: its text, its state and engineer, how many boxes are ticked,
