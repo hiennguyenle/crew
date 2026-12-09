@@ -230,7 +230,7 @@ function block(task, dir, sessionId, env, taken = false) {
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
-        (adoptOpen(dir, (readState(sessionId, env) || {}).adopt) ? " First the user's word that the old terminals are closed (ADOPTED TASK, above)." : '') +
+        (adoptOpen(dir, (readState(sessionId, env) || {}).adopt) ? " First the user's word that the old terminals are closed (ONBOARDED TASK, above)." : '') +
         (numbered
           ? ` Another teammate is spawned as the team note says (its name, also in the prompt line "Name on the team: <name>"); ` +
             `of the other engineers, only those marked "work open".`
@@ -425,7 +425,7 @@ function resolve(cwd, argText, sessionId, held, env) {
       note:
         `CREW CONTINUE: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} Show the user this ` +
         `list; a new task is started with /crew <task>, a stored one continued with /crew:continue <task>, and ` +
-          `one that ran without crew is taken over with /crew:adopt <task>.\n${listing(tasks)}`,
+          `one that ran without crew is taken over with /crew:onboard <task>.\n${listing(tasks)}`,
     };
   }
   const pending = tasks.filter((t) => !t.passed);
@@ -446,7 +446,7 @@ function resolve(cwd, argText, sessionId, held, env) {
             : `that session may still be open, with its engineer and QA panes. If that session is closed, they type ` +
               `/crew:continue ${pending[0].task} here: with the name, the command takes the task and asks first. `) +
           `If they meant another task, show them this list: a task that ` +
-          `ran without crew is not in it and is taken over with /crew:adopt <task>.\n${listing(tasks)}`,
+          `ran without crew is not in it and is taken over with /crew:onboard <task>.\n${listing(tasks)}`,
       };
     }
     return { task: pending[0].task, dir: pending[0].dir };

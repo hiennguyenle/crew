@@ -84,8 +84,8 @@ function layoffLines(dir) {
   return off;
 }
 // Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
-const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'adopt'];
+const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate', 'adopt'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -316,7 +316,7 @@ function readState(sessionId, env) {
   // `made`: this session's role command created the task folder, so the folder did not come with a repo.
   // `ask`: its role command carried the question about a folder that came with the repo (repeated after a compaction).
   const made = { ...(state.made === true ? { made: true } : {}), ...(state.ask === true ? { ask: true } : {}) };
-  // `adopt`: this lead took the task over from sessions that worked without crew (/crew:adopt).
+  // `adopt`: this lead took the task over from sessions that worked without crew (/crew:onboard).
   const adopt = state.adopt === true ? { adopt: true } : {};
   return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...adopt, ...made } : { role, task, cwd, dir, ...made };
 }
@@ -480,7 +480,7 @@ function folderNote(dir, sessionId, team) {
 // What a team lead needs beyond the folder: where the texts are, and both spawn
 // requests ready-made, so no name, type or path is built by hand.
 // The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged.
-// A first seat that has no checklist yet is pointed at what the session before crew left (/crew:adopt).
+// A first seat that has no checklist yet is pointed at what the session before crew left (/crew:onboard).
 // An adopting lead's note is written before that file is, so there the line does not wait for it.
 function spawnRequest({ task, dir, adopt = false }, name) {
   const role = nameRole(name);
@@ -508,7 +508,7 @@ const adoptOpen = (dir, adopt) =>
   !isFile(path.join(dir, 'test-checklist.md'));
 
 function teamBlock(seat) {
-  return teamRequests(seat) + (adoptOpen(seat.dir, seat.adopt) ? "\nADOPTED TASK: spawn nobody until the user has said that the old sessions' terminals are closed." : '');
+  return teamRequests(seat) + (adoptOpen(seat.dir, seat.adopt) ? "\nONBOARDED TASK: spawn nobody until the user has said that the old sessions' terminals are closed." : '');
 }
 
 function teamRequests({ task, dir, adopt = false }) {
@@ -566,11 +566,11 @@ const teamsOff = (task, adopt = false) =>
     ? `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
       `(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1). Nothing was stored. Do not take the role, do not act on ` +
       `the skill text that was just loaded, and do not use ordinary subagents instead. Tell the user the way on. ` +
-      `For /crew:adopt ${task}: type /crew:doctor, which checks this machine and adds the settings after the user ` +
+      `For /crew:onboard ${task}: type /crew:doctor, which checks this machine and adds the settings after the user ` +
       `confirms (by hand: "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" } and "teammateMode": "auto" in ` +
       `~/.claude/settings.json). Then close this session, start Claude Code again, inside tmux for a pane per role, ` +
-      `resume this session (it keeps its memory) and type /crew:adopt ${task} again. No new session and no /clear: ` +
-      `the memory of this session is what an adoption keeps.`
+      `resume this session (it keeps its memory) and type /crew:onboard ${task} again. No new session and no /clear: ` +
+      `the memory of this session is what onboarding keeps.`
     : teamsOffPlain(task);
 const teamsOffPlain = (task) =>
   `CREW TEAM MODE is not available: agent teams are switched off in this session ` +
@@ -615,8 +615,8 @@ function onPrompt(input, env) {
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
-  // /crew:adopt is /crew <task> for a task that plain sessions already work on: the same role, one more block.
-  const adopting = !resumed && /^\/crew:adopt(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  // /crew:onboard is /crew <task> for a task that plain sessions already work on: the same role, one more block.
+  const adopting = !resumed && /^\/crew:onboard(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   const team = resumed
     ? { task: resumed.task }
     : adopting
@@ -629,12 +629,12 @@ function onPrompt(input, env) {
     const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
     return held && held.role === 'lead' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
   }
-  if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:adopt <task>' : '/crew <task>') : NO_TASK);
+  if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:onboard <task>' : '/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && !resumed && REMOVED.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
-      `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'migrate' ? '0.34.0 (/crew:doctor converts an old task now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
+      `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'migrate' ? '0.34.0 (/crew:doctor converts an old task now)' : cmd.task === 'adopt' ? '0.35.0 (it is /crew:onboard now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
         `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
     );
   }
@@ -660,7 +660,7 @@ function onPrompt(input, env) {
         `one role on one task, so that tasks cannot mix, and keeps the way it started: three terminals or a team. ` +
         `Do not take the new role and do not act ` +
         `on the role text that was just loaded. Tell the user to open a new terminal for ` +
-        `${cmd.adopt ? `/crew:adopt ${cmd.task}` : team ? `/crew ${cmd.task}` : `/crew:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
+        `${cmd.adopt ? `/crew:onboard ${cmd.task}` : team ? `/crew ${cmd.task}` : `/crew:${cmd.role} ${cmd.task}`}, or to run /clear here first and then that command. ` +
         `Until then this session stays ${held.role} on ${held.task}.`
     );
   }
@@ -672,7 +672,7 @@ function onPrompt(input, env) {
   if (cmd.adopt && approvedIn(kept || taskDir(repo, cmd.task, env, repo))) {
     return output(
       'UserPromptSubmit',
-      `CREW ADOPT: the start of task ${cmd.task} is approved, so there is nothing to adopt. Change nothing. ` +
+      `CREW ONBOARD: the start of task ${cmd.task} is approved, so there is nothing to onboard. Change nothing. ` +
         `A session that does not lead it yet takes it over with /crew:continue ${cmd.task}.`
     );
   }
@@ -769,7 +769,7 @@ const approvedIn = (dir) => {
   }
 };
 
-// What /crew:adopt adds to the team note: one request per old session, fixed text. The old sessions hold no
+// What /crew:onboard adds to the team note: one request per old session, fixed text. The old sessions hold no
 // crew role and know no crew rules, so each request says by itself what to write and where.
 function adoptBlock({ task, dir }) {
   const request = (role) => [
@@ -787,9 +787,9 @@ function adoptBlock({ task, dir }) {
     '--- end ---',
   ];
   return [
-    `CREW ADOPT. Task ${task} is taken over from sessions that worked on it without crew.`,
+    `CREW ONBOARD. Task ${task} is taken over from sessions that worked on it without crew.`,
     `You lead it from now on, as the lead of a team. The guidance for a team lead is in ${pluginFile('skills', 'crew', 'SKILL.md')}: read it after the rules; it holds for you. ` +
-      `Until the teammates are spawned the steps of the adopt skill hold too, also where the rules' "Team mode" differs.`,
+      `Until the teammates are spawned the steps of the onboard skill hold too, also where the rules' "Team mode" differs.`,
     `One request per old session: "engineer" for the one that built the product, "qa" for the one that tested or used it. Send it as a plain message ` +
       `(it is no crew notice), unchanged, with your own session name and short id from the session list after "Reply to: ". ` +
       `If no reply comes, give the user the same text to paste into that terminal.`,
@@ -826,10 +826,10 @@ function onSessionStart(input, env) {
           ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
             `on the team and spawn only a role that is missing.` +
-            (adoptOpen(dir, state.adopt) ? " First the user's word that the old terminals are closed (ADOPTED TASK, above)." : '') +
+            (adoptOpen(dir, state.adopt) ? " First the user's word that the old terminals are closed (ONBOARDED TASK, above)." : '') +
             (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back by adding "<name>: back" to ${path.join(dir, 'layoffs.md')}).` : '') +
             (state.adopt && !approvedIn(dir)
-              ? ` ADOPT: this task is being adopted and its start is not approved. If you no longer have the request texts for the old sessions, tell the user to type /crew:adopt ${task} again.`
+              ? ` ONBOARD: this task is being onboarded and its start is not approved. If you no longer have the request texts for the old sessions, tell the user to type /crew:onboard ${task} again.`
               : '')) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`

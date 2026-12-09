@@ -63,7 +63,7 @@ What always holds, whatever else you have lost:
   and its file is inside the task folder. Then re-read the task folder and do your
   next step in the flow, and nothing beyond it. The files say where the flow stands.
 - A `Before crew:` line in your spawn message names a file the session before crew
-  left: read it before your checklist (Adopt, in the rules).
+  left: read it before your checklist (Onboard, in the rules).
 - You do not carry on alone when another role does not answer: tell `team-lead`.
 - Your tools are the file tools, the shell and the message tool: no other skill, no MCP tool, no web and no
   subagent. What you cannot do with them, tell `team-lead`.
