@@ -258,6 +258,9 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null } = {}) {
       res.end(body);
     };
     try {
+      // Only this machine's own names: a page that rebinds its name to 127.0.0.1 (through an ssh -L tunnel too) gets nothing.
+      const own = [`localhost:${server.address().port}`, `127.0.0.1:${server.address().port}`];
+      if (!own.includes(String(req.headers.host).toLowerCase())) return send(403, 'text/plain', 'forbidden');
       const url = (req.url || '').split('?')[0];
       if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
       else if (url === '/version') send(200, 'text/plain', version(dir));
