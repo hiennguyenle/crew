@@ -533,7 +533,15 @@ terminals. Type one command in each existing session:
 Each session joins and keeps its memory. Nobody writes a handover file, and no terminal
 is closed. The lead writes `plan.md` with `## Before crew`, and each first checklist
 starts with that session's own earlier work, marked `(before crew)`. You approve the
-start as usual. The cost: three terminals and no panes.
+start as usual.
+
+**In tmux, the lead brings them next to it.** Start the lead inside tmux
+(`tmux new -As crew`, then `claude`, or `claude --resume <id>`). It asks you for the
+engineer's and QA's session ids (`/usage`, Status tab, in each old terminal). You close
+those terminals, and the lead reopens each session in a pane beside it, with its memory,
+and types its role command. From then on the lead can read those panes and type a
+short nudge into them. It never answers a permission prompt or a question in a pane:
+it tells you which pane asks what.
 
 ## Cleaning up a task
 
@@ -943,19 +951,21 @@ crew/
   hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/report.js                   the report page, report.html, per plan change
+  hooks/seat.js                     a three-terminal lead's panes in tmux: open, peek, type
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/report/SKILL.md            the report command
   skills/onboard/SKILL.md           the onboard command
+  hooks/seat.test.js                tests for seat.js, against a real tmux server
   hooks/role-hook.test.js
 ```
 
 Run the tests:
 
 ```bash
-node --test crew/hooks/role-hook.test.js
+node --test crew/hooks/role-hook.test.js crew/hooks/seat.test.js
 ```
 
 Try a change without installing anything:
