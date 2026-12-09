@@ -72,6 +72,13 @@ function check(dir, sessionId, env) {
       text: `CREW ONBOARD: session ${sessionId} leads task ${state.task}, and it has no name to send to. Send no message: tell the user to type /crew:onboard ${state.task} in that lead's terminal; the handover file is all it needs.`,
     };
   }
+  // A name another running session shares addresses neither for sure: the handover file is all the lead needs.
+  if (runningRecords(env).some((s) => s.name === name && s.sessionId !== sessionId)) {
+    return {
+      ok: true,
+      text: `CREW ONBOARD: session ${sessionId} leads task ${state.task}, but another running session has its name, "${name}", so a message could reach the wrong one. Send no message: tell the user to type /crew:onboard ${state.task} in the terminal where they read that session id; the handover file is all the lead needs.`,
+    };
+  }
   return {
     ok: true,
     text: `CREW ONBOARD: session ${sessionId} leads task ${state.task}. Its name is "${name}": send the onboard request to the session the list shows under that name, by its name and short id, and carry on with your steps.`,
