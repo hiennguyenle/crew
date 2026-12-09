@@ -20,7 +20,7 @@ Two ways to start a task:
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: the report page (live while the board runs, or `report.html`), then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:continue [task]` | Main session and team lead | Brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
-| `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. | any |
+| `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
 | `/crew:doctor` | none | Checks that everything is current: this machine for team mode (settings, environment, terminal) and, in the lead's terminal, the task's layout. Converts an old task and adds the settings after you confirm; run it until it says `PASSED`. | any |
 
@@ -37,7 +37,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Where the task files are](#where-the-task-files-are)
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
-- [Taking over a task from plain sessions](#taking-over-a-task-from-plain-sessions)
+- [Onboarding a task from plain sessions](#onboarding-a-task-from-plain-sessions)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
 - [When something stalls](#when-something-stalls)
@@ -480,69 +480,122 @@ What to know:
 - The lead of a task in the old place is told about this command when it takes the
   task up, and passes that on once.
 
-## Taking over a task from plain sessions
+## Onboarding a task from plain sessions
 
-A task that already runs in plain Claude Code sessions, set up before crew, can carry
-on under crew: one session that leads, others that build and check and report to it.
-In the session that leads, type:
+**The use case.** You have been working on a task in plain Claude Code sessions: one
+session that steers, another that writes the code, maybe a third that tests. Now you
+want crew's flow for the rest of it (an approved plan, checklists, reviews, a QA verdict)
+without starting over. `/crew:onboard` and the role commands bring a running task
+under crew. The session that steered becomes the lead, and it keeps its memory.
+
+### Pick a way
+
+| You want | Way | Terminals |
+|---|---|---|
+| One terminal; the old builder and tester hand over in a file and fresh teammates take over | [A. Fresh teammates](#a-fresh-teammates) | one, with panes (team mode) |
+| The old builder and tester keep working, with everything they know | [B. Keep the sessions](#b-keep-the-sessions) | three, as they are |
+| As B, and the lead can see and nudge them | [C. Keep them, in tmux](#c-keep-them-in-tmux) | one tmux window |
+
+Pick A when the old sessions are tired: they've been compacted many times, or they
+drifted. Pick B or C when what they remember is worth keeping, such as a tricky build,
+a half-finished change, or a test setup only they know.
+
+### A. Fresh teammates
+
+In the session that steered, type:
 
 ```
 /crew:onboard sdk-release
 ```
 
-That session becomes the lead of a team and keeps its memory. The other sessions are
-replaced by fresh teammates:
-
 1. The lead names the session that built (it becomes the engineer) and the one that
    tested or used the product (QA), and asks you to confirm.
 2. It sends each a request. Each finishes the edit in hand, writes
    `before-crew-<role>.md` in the task folder (what is done, what is open, how it
-   builds and releases, what a new session must know) and replies. A session that does
-   not reply gets the same text pasted by you.
+   builds and releases, what a new session must know) and replies. If a session doesn't
+   reply, you paste the same text into it.
 3. The lead writes `plan.md` from its memory and those files, with a section
    `## Before crew` for what was already done. You approve the start, as for any task.
 4. You close the old terminals and tell the lead. It spawns a fresh engineer and a
    fresh QA, each pointed at its file.
 
-What to know:
+The old sessions' memory survives only in those files: read them before you close a
+terminal if the work is delicate. If the lead says it can't make a team, close it,
+start Claude Code again, resume the session, and type the command again. It keeps its
+memory.
 
-- **Old work is taken as it is.** The base commit is the commit at onboarding. Earlier
-  work is listed in the plan and in the first checklists, marked `(before crew)`, and
-  is not reviewed again. QA still tests the whole product.
-- **The old sessions lose their memory**, which is why the file matters. Read it before
-  you close a terminal if the work is delicate.
-- **More than one repo.** When the tests live in another repo than the product (an
-  application built on an SDK, for example), the plan lists it under `## Repos`, with
-  how the tests get the product build. If that needs a commit, a tag or a publish, the
-  lead asks you who does it.
-- **An engineer that depends on another engineer** does not exist in crew. A session
-  that consumes what another builds becomes QA, or its work goes into a task of its own.
-- If the lead says it cannot make a team, close it, start Claude Code again, resume
-  the session and type the command again. It keeps its memory.
+### B. Keep the sessions
 
-**Keeping the old sessions instead.** To keep the session that built, and the one that
-tested, with everything they know, skip `/crew:onboard` and run the task in three
-terminals. Type one command in each existing session:
+Don't use `/crew:onboard`. Type one role command in each existing session:
 
 ```
-/crew:lead sdk-release        # in the session that leads
+/crew:lead sdk-release        # in the session that steered
 /crew:engineer sdk-release    # in the session that built
 /crew:qa sdk-release          # in the session that tested or used the product
 ```
 
-Each session joins and keeps its memory. Nobody writes a handover file, and no terminal
-is closed. The lead writes `plan.md` with `## Before crew`, and each first checklist
-starts with that session's own earlier work, marked `(before crew)`. You approve the
-start as usual.
+1. Each session joins (its line goes into `sessions.md`) and keeps its memory. Nobody
+   writes a handover file, and no terminal is closed.
+2. The lead writes `plan.md` with `## Before crew`. It may ask the engineer and QA, by
+   notice, what they did.
+3. You approve the start. Until then, a session that was building finishes the edit in
+   hand and waits.
+4. Each first checklist starts with that session's own earlier work, ticked and marked
+   `(before crew)`, then the open work.
 
-**In tmux, the lead brings them next to it.** Start the lead inside tmux
-(`tmux new -As crew`, then `claude`, or `claude --resume <id>`). It asks you for the
-engineer's and QA's session ids (`/usage`, Status tab, in each old terminal). You close
-those terminals, and the lead reopens each session in a pane beside it, with its memory,
-and types its role command. From then on the lead can read those panes and type a
-short nudge into them. It never answers a permission prompt or a question in a pane:
-it tells you which pane asks what.
+From then on it's an ordinary three-terminal task.
 
+### C. Keep them, in tmux
+
+The same as B, except that the lead brings the old sessions into panes beside its own.
+You work in one window, and the lead can see whether they are working, stuck, or
+waiting for you.
+
+1. **Put the lead in tmux.** In the steering session, run `/usage` and copy the session
+   id from its Status tab. Quit that session, then run:
+
+   ```
+   tmux new -As crew
+   claude --resume <lead session id>
+   ```
+
+   It comes back with its memory. Type `/crew:lead sdk-release`. Its note now has a
+   `PANES:` block.
+2. **Collect the others' ids.** In the builder's terminal and the tester's terminal,
+   run `/usage` and copy each session id. Tell the lead which is which, for example:
+   "engineer is 0f1e2d3c-…, QA is 9a8b7c6d-…".
+3. **Close those terminals.** Quit Claude Code in both. A session must never run in two
+   places.
+4. **The lead reopens them.** It opens each session in a pane to the right of its own,
+   with `--resume <id>`, so each keeps its memory. A session that had already joined
+   rejoins by itself. For one that hadn't, the lead types its role command into the pane.
+5. Plan, approval and checklists then go as in B.
+
+What the lead can do with the panes:
+
+- **Watch:** it reads a pane's last lines to see what the role is doing.
+- **Nudge:** it types one short line, such as "read the task folder and carry on", but
+  only into an empty input line. Crew notices still go by message, as always.
+- **Never answer for you.** A permission prompt, a choice or a yes/no in a pane is
+  yours. The lead won't type into it, and tells you which pane is asking what. To
+  answer, move to that pane (`Ctrl-b` then an arrow key, or a click if tmux mouse mode
+  is on) and answer there. If
+  you start typing in a pane yourself, the lead won't type over your draft.
+
+The lead must run inside tmux for this. If its note has no `PANES:` block, it isn't
+in tmux.
+
+### What to know, whichever way
+
+- **Old work is taken as it is.** The base commit is the commit at onboarding. Earlier
+  work is listed in the plan and in the first checklists, marked `(before crew)`, and
+  is not reviewed again. QA still tests the whole product.
+- **More than one repo.** When the tests live in a different repo from the product (an
+  application built on an SDK, for example), the plan lists that repo under `## Repos`,
+  with how the tests get the product build. If that needs a commit, a tag or a publish,
+  the lead asks you who does it.
+- **An engineer that depends on another engineer** doesn't exist in crew. A session
+  that consumes what another builds becomes QA, or its work goes into a task of its own.
 ## Cleaning up a task
 
 When a task is finished and you no longer need its plan, checklists and report:
