@@ -159,7 +159,7 @@ function version(dir) {
 // The served page only: every 5 s it asks /version; on a change it reloads with its scroll and open sections kept.
 const POLL = `(function(){var K='crew-report',V=VERSION;
 try{var s=JSON.parse(sessionStorage.getItem(K)||'null');if(s){sessionStorage.removeItem(K);document.querySelectorAll('details[data-key]').forEach(function(d){if(s.open.indexOf(d.dataset.key)>=0)d.open=true});window.scrollTo(0,s.y)}}catch(e){}
-setInterval(function(){fetch('/version',{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){if(v&&v!==V){var o=[];document.querySelectorAll('details[data-key][open]').forEach(function(d){o.push(d.dataset.key)});sessionStorage.setItem(K,JSON.stringify({y:window.scrollY,open:o}));location.reload()}}).catch(function(){})},5000)})();`;
+setInterval(function(){fetch('/version'+location.search,{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){if(v&&v!==V){var o=[];document.querySelectorAll('details[data-key][open]').forEach(function(d){o.push(d.dataset.key)});sessionStorage.setItem(K,JSON.stringify({y:window.scrollY,open:o}));location.reload()}}).catch(function(){})},5000)})();`;
 
 const CSS = `body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:1100px;margin:2em auto;padding:0 1em;color:#222}
 h1{margin-bottom:.2em}.meta{color:#666}h2{border-bottom:1px solid #ddd;padding-bottom:.2em;margin-top:2em}
@@ -260,32 +260,34 @@ function rowsFor(fn) {
 const address = (port, key) =>
   key ? `report http://${os.hostname()}:${port}/?k=${key}` : `report http://localhost:${port} · ssh -L ${port}:127.0.0.1:${port} ${os.hostname()}`;
 
-const same = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const same = (a, b) => {
+  if (typeof a !== 'string') return false;
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 
 // The live page, built anew on each request; the first free port from `port` to `last`. With a key it listens
-// on the network and answers only a request carrying the key (the link's ?k=, then the cookie it sets);
-// without one, only 127.0.0.1 under this machine's own names.
-function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null } = {}) {
+// on the network and answers only a request whose ?k= is the key (the page's reloads and polls keep the link's
+// query; no cookie, which a browser would also send to every other port of the host); without one, only
+// 127.0.0.1 under this machine's own names. onHit runs for each request that passed the check.
+function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, onHit = () => {} } = {}) {
   const server = http.createServer((req, res) => {
-    const send = (code, type, body, head = {}) => {
-      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...head });
+    const send = (code, type, body) => {
+      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
       res.end(body);
     };
     try {
       const [url, query = ''] = (req.url || '').split('?');
-      const head = {};
       if (key) {
-        const cookie = `crew${server.address().port}`;
-        const given = new URLSearchParams(query).get('k');
-        const kept = (String(req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${cookie}=([^;]*)`)) || [])[1];
-        if (same(given, key)) head['Set-Cookie'] = `${cookie}=${key}; HttpOnly; SameSite=Strict; Path=/`;
-        else if (!same(kept, key)) return send(403, 'text/plain', 'forbidden: open the link /crew:status gives');
+        if (!same(new URLSearchParams(query).get('k'), key)) return send(403, 'text/plain', 'forbidden: open the link /crew:status gives');
       } else {
         // Only this machine's own names: a page that rebinds its name to 127.0.0.1 (through an ssh -L tunnel too) gets nothing.
         const own = [`localhost:${server.address().port}`, `127.0.0.1:${server.address().port}`];
         if (!own.includes(String(req.headers.host).toLowerCase())) return send(403, 'text/plain', 'forbidden');
       }
-      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }), head);
+      onHit();
+      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
       else if (url === '/version') send(200, 'text/plain', version(dir));
       else send(404, 'text/plain', 'not found');
     } catch {
@@ -322,16 +324,17 @@ function liveAddress(dir) {
 // What the serving process writes: the key is the page's password, so the file is the user's alone.
 function record(dir, port, key) {
   const file = require('./role-hook.js').idleFile(dir, 'report.json');
-  fs.writeFileSync(file, JSON.stringify({ port, pid: process.pid, key }), { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  // Made new each time, so an older file's wider mode never holds the key.
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, JSON.stringify({ port, pid: process.pid, key }), { mode: 0o600, flag: 'wx' });
 }
 
-// No process serves the page: start status.js --serve in the background, and wait up to 5 s for its address.
+// No process serves the page: start status.js --serve in the background, and wait up to 3 s for its address.
 function start(dir) {
   try {
     const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', dir], { detached: true, stdio: 'ignore' });
     child.unref();
-    const until = Date.now() + 5000;
+    const until = Date.now() + 3000;
     while (Date.now() < until) {
       const live = liveAddress(dir);
       if (live) return live;
@@ -347,10 +350,12 @@ const OPEN = 'Open the link in the browser on any machine that reaches this one;
 // server started now (it stops after 30 minutes with no page open); report.html when none can serve or
 // CREW_REPORT=file says so.
 function page(state, sessionId, env) {
+  // CREW_REPORT=file: the user keeps the page off the network; a keyed link is never given.
+  const file = (env || {}).CREW_REPORT === 'file';
   const live = liveAddress(state.dir);
+  if (live && file && !live.includes(' ssh -L ')) return write(state.dir, rowsFor(() => require('./status.js').own(state, sessionId, env)));
   if (live) return `${live}\n${live.includes(' ssh -L ') ? 'The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.' : OPEN}`;
-  // CREW_REPORT=file: the user keeps the page off the network; report.html only.
-  const started = (env || {}).CREW_REPORT === 'file' ? null : start(state.dir);
+  const started = file ? null : start(state.dir);
   if (started) return `${started}\n${OPEN} It stops after 30 minutes with no page open; /crew:status starts it again.`;
   const { own } = require('./status.js');
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));

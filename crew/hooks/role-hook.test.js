@@ -5895,35 +5895,44 @@ test('0.32.0: /crew:status names a live server; a dead pid falls back to the fil
   let pid;
   try {
     pid = JSON.parse(fs.readFileSync(info, 'utf8')).pid;
-    assert.notEqual(pid, 999999);
+    assert.notEqual(pid, 999999, note);
     assert.match(note, new RegExp(`report http://${os.hostname().replace(/\./g, '\\.')}:\\d+/\\?k=[0-9a-f]{32}\\n`));
     assert.match(note, /stops after 30 minutes with no page open/);
     assert.ok(!fs.existsSync(path.join(rdir('live3'), 'report.html')));
   } finally {
-    if (pid) process.kill(pid, 'SIGTERM');
+    try {
+      if (pid && pid !== 999999) process.kill(pid, 'SIGTERM');
+    } catch {}
   }
+  // CREW_REPORT=file never gives a keyed link, even while a server gives one: report.html instead.
+  fs.writeFileSync(info, JSON.stringify({ port: 8799, pid: process.pid, key: 'd'.repeat(32) }));
+  assert.match(rnote('/crew:status', id), /scp/);
 });
 
 // --- 0.38.0: a link to open directly, with a key ---
 const getWith = (url, headers = {}) =>
   new Promise((resolve, reject) => http.get(url, { headers }, (res) => { let body = ''; res.on('data', (d) => (body += d)); res.on('end', () => resolve({ status: res.statusCode, body, cookie: res.headers['set-cookie'] })); }).on('error', reject));
 
-test('0.38.0: a keyed server answers only the key, from the link or the cookie it sets, under any host name', async () => {
+test('0.38.0: a keyed server answers only the key in the query, under any host name, and sets no cookie', async () => {
   task('key1', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
   const key = 'a'.repeat(32);
-  const { server, port } = await rep().serve(rdir('key1'), { port: 8800, last: 8819, key });
+  let hits = 0;
+  const { server, port } = await rep().serve(rdir('key1'), { port: 8800, last: 8819, key, onHit: () => hits++ });
   try {
     assert.equal(server.address().address, '0.0.0.0');
     assert.equal((await getWith(`http://127.0.0.1:${port}/`)).status, 403);
     assert.equal((await getWith(`http://127.0.0.1:${port}/version?k=${'b'.repeat(32)}`)).status, 403);
     assert.equal((await getWith(`http://127.0.0.1:${port}/?k=short`)).status, 403);
+    // A key of other bytes but as many characters: 403, not a crash.
+    assert.equal((await getWith(`http://127.0.0.1:${port}/?k=%C3%A9${'a'.repeat(31)}`)).status, 403);
+    assert.equal(hits, 0, 'a refused request keeps no server alive');
     const first = await getWith(`http://127.0.0.1:${port}/?k=${key}`, { Host: `builder-03:${port}` });
     assert.equal(first.status, 200);
-    const cookie = first.cookie[0].split(';')[0];
-    assert.equal(cookie, `crew${port}=${key}`);
-    assert.match(first.cookie[0], /HttpOnly; SameSite=Strict/);
-    assert.equal((await getWith(`http://127.0.0.1:${port}/version`, { Cookie: `x=1; ${cookie}` })).status, 200);
-    assert.equal((await getWith(`http://127.0.0.1:${port}/version`, { Cookie: `crew${port}=${'c'.repeat(32)}` })).status, 403);
+    assert.equal(first.cookie, undefined);
+    // The page polls with the link's own query.
+    assert.ok(first.body.includes("fetch('/version'+location.search"));
+    assert.equal((await getWith(`http://127.0.0.1:${port}/version?k=${key}`)).status, 200);
+    assert.equal(hits, 2);
   } finally {
     server.close();
   }
@@ -5934,11 +5943,15 @@ test('0.38.0: a keyed server answers only the key, from the link or the cookie i
 test('0.38.0: --serve records a key only the user can read, and ends with no request for the idle time', async () => {
   task('key2', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
   const info = path.join(rdir('key2'), 'idle', 'report.json');
+  // An older, wider file: the key never goes into it.
+  fs.mkdirSync(path.dirname(info), { recursive: true });
+  fs.writeFileSync(info, '{}', { mode: 0o644 });
   const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', rdir('key2')], { env: { ...process.env, ...env, CREW_REPORT_IDLE_MS: '1500' }, stdio: 'ignore' });
   const gone = new Promise((r) => child.on('exit', r));
+  const pidIn = () => { try { return JSON.parse(fs.readFileSync(info, 'utf8')).pid; } catch { return null; } };
   try {
     const until = Date.now() + 5000;
-    while (!fs.existsSync(info) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    while (pidIn() !== child.pid && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
     const { port, pid, key } = JSON.parse(fs.readFileSync(info, 'utf8'));
     assert.equal(pid, child.pid);
     assert.match(key, /^[0-9a-f]{32}$/);
@@ -5963,7 +5976,7 @@ test('0.32.0: the board shows the report address as its second line', () => {
 test('0.32.0: --watch serves the report and clears its file when stopped', async () => {
   task('live5', { 'plan.md': `${APPROVED}## Change 1 (user)\nx\n` });
   const info = path.join(rdir('live5'), 'idle', 'report.json');
-  const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--watch', rdir('live5')], { env: { ...process.env, ...env }, stdio: 'ignore' });
+  const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--watch', rdir('live5')], { env: { ...process.env, ...env, CREW_REPORT: '' }, stdio: 'ignore' });
   try {
     const until = Date.now() + 5000;
     while (!fs.existsSync(info) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
