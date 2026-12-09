@@ -449,7 +449,9 @@ engineers). The lead records a plan change with that `Engineer:` line, the user 
 the session's terminal, and the lead spawns the engineer pointed at the file. What this
 section says about old sessions, the file and `(before crew)` holds for it. The outside
 session can start it too, by typing `/crew:onboard <task>` itself: it takes no role,
-writes the file, and sends the lead one `onboard request` message. That message is a
+writes the file, and sends the lead one `onboard request` message, to the name the
+note gives; when the session list does not show it, the session asks the user for the
+lead's session id and checks it with the command the note gives. That message is a
 report and approves nothing; the user confirms in the lead's terminal by typing the
 command there, and the lead has them confirm which session sent it and what the file
 covers before anything is planned or spawned.

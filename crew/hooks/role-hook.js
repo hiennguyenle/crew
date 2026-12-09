@@ -666,7 +666,7 @@ function onPrompt(input, env) {
     const repoHere = repoRoot(safeCwd(input.cwd) || process.cwd());
     const there = taskDir(repoHere, cmd.task, env, repoHere);
     const lead = approvedIn(there) && require('./continue.js').busyLead(there, input.session_id, env);
-    if (lead && (readState(lead, env) || {}).mode === 'team') return output('UserPromptSubmit', onboardFrom({ task: cmd.task, dir: there, lead }));
+    if (lead && (readState(lead, env) || {}).mode === 'team') return output('UserPromptSubmit', onboardFrom({ task: cmd.task, dir: there, lead }, env));
   }
   // Before anything is stored or created: without agent teams there is no team mode.
   if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task, cmd.adopt));
@@ -835,7 +835,7 @@ const fullTeam = (task, engineers) =>
   `CREW ONBOARD: task ${task} already has five engineers (${engineers.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
 
 // /crew:onboard typed in a session outside a running team: it hands over by itself and asks the team's lead.
-function onboardFrom({ task, dir, lead }) {
+function onboardFrom({ task, dir, lead }, env) {
   const next = nextExtra(dir);
   if (next.full) return fullTeam(task, next.engineers);
   if (next.pending) {
@@ -846,12 +846,20 @@ function onboardFrom({ task, dir, lead }) {
   const ask =
     `onboard request for task ${task}: a session outside the team worked on it and handed over in ${path.join(dir, `before-crew-${name}.md`)}. ` +
     `Please bring it on as ${name}. The user types /crew:onboard ${task} in this terminal for the steps.`;
+  const named = require('./onboard.js').leadName(lead, env);
+  const script = path.join(__dirname, 'onboard.js');
+  const q = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+  const byId =
+    `ask the user, with the question tool, for the lead's session id (in the lead's terminal: /usage, Status tab). When they give it, run exactly ` +
+    `node ${q(script)} --dir ${q(dir)} --session <that id> and do what it prints: it gives the name to send to, or says why not. Then carry on.`;
   return [
-    `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now (session ${lead}, named ${task}-lead in the session list). ` +
+    `CREW ONBOARD, from outside the team. Task ${task} runs as a team, and its lead is running now (session ${lead}${named ? `, named "${named}" in the session list` : ''}). ` +
       `A running session cannot join a team, so your work comes on as a new teammate, ${name}, that starts from a file you write now. This session takes no crew role.`,
     '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
     `2. ${writeLine({ task, dir, role: 'engineer', key: name })} The file exists with only its title line, which holds the name for you: read it, then write it whole.`,
-    `3. Send the lead one plain message (it is no crew notice), to the session the session list shows as ${task}-lead, by its name and short id. If the list shows none or more than one, ask the user which. Send exactly:`,
+    named
+      ? `3. Send the lead one plain message (it is no crew notice), to the session the session list shows as "${named}", by its name and short id. If the list shows no session of that name, or more than one, ${byId} Send exactly:`
+      : `3. The lead's session cannot be told apart by its name here, so ${byId} Send the lead one plain message (it is no crew notice), exactly:`,
     ask,
     `4. Tell the user in one line: the handover is written and the lead is asked; in the lead's terminal they confirm and type /crew:onboard ${task}, and they close this terminal when the lead asks. Then do nothing more.`,
   ].join('\n');
