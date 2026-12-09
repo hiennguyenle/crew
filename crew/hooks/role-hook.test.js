@@ -4951,7 +4951,7 @@ test('0.26.0: the rules know the adoption', () => {
   // The sentences that adoption is an exception to say so.
   assert.match(rules, /Never pick a target from the\s+session list[^.]*\.\s+\(One exception: "Onboard"\.\)/);
   assert.match(rules, /this section wins,\s+except\s+"Onboard"/);
-  assert.match(rules, /^\| `before-crew-<role>\.md` \| a session from before crew \|/m);
+  assert.match(rules, /^\| `before-crew-<role>\.md`, `before-crew-<name>\.md` \| a session from before crew \|/m);
   for (const file of [['skills', 'engineer', 'SKILL.md'], ['skills', 'qa', 'SKILL.md'], ['agents', 'engineer.md'], ['agents', 'qa.md']]) {
     assert.match(readPlugin(...file), /`Before crew:`/, file.join('/'));
   }
@@ -6119,12 +6119,22 @@ test('0.37.0: the lead of a running team onboards one more session as the next f
   assert.ok(request.includes(`Before crew: ${path.join(dir, 'before-crew-engineer-ben.md')}`), request);
   // Nothing was written.
   assert.equal(fs.existsSync(path.join(dir, 'before-crew-engineer-ben.md')), false);
-  // Once the handover is there, the name is picked up again, and the team note's request points at it too.
+  // Once the handover is there, typed again it gives no new request (no second session writes over the file),
+  // only the rest of ben's steps and its request.
   put(dir, { 'before-crew-engineer-ben.md': '# Before crew: engineer-ben on om-run\n' });
-  assert.match(adoptNote(id, '/crew:onboard om-run'), /comes on as engineer-ben\./);
+  const again = adoptNote(id, '/crew:onboard om-run');
+  assert.match(again, /^CREW ONBOARD: engineer-ben's handover is in .*Finish that one first/);
+  assert.doesNotMatch(again, /--- request:/);
+  assert.ok(again.includes(`Before crew: ${path.join(dir, 'before-crew-engineer-ben.md')}`), again);
+  // Not planned yet: the team note has no hold for it.
+  assert.doesNotMatch(teamBlockOf({ task: 'om-run', dir }), /ONBOARDED engineer-ben/);
   fs.appendFileSync(path.join(dir, 'plan.md'), '\n## Change 1 (user, 2026-12-09)\nEngineer: engineer-ben\nQA: not needed (a test)\nFiles: src/b\nx\n');
   assert.ok(spawnRequest({ task: 'om-run', dir }, 'engineer-ben').includes('Before crew: '));
   assert.equal(hire(id, callOf(spawnRequest({ task: 'om-run', dir }, 'engineer-ben'))), '');
+  // After a compaction the team note keeps ben's own request, with the hold and the file.
+  const block = teamBlockOf({ task: 'om-run', dir });
+  assert.match(block, /ONBOARDED engineer-ben: spawn it only after the user has said that the terminal of the session that handed over is closed/);
+  assert.ok(block.includes(spawnRequest({ task: 'om-run', dir }, 'engineer-ben')));
   // Planned and started: the next one is cara, and a started ben is no longer pointed.
   put(dir, { 'impl-checklist-engineer-ben.md': '- [ ] a\n' });
   assert.ok(!spawnRequest({ task: 'om-run', dir }, 'engineer-ben').includes('Before crew: '));
@@ -6132,6 +6142,9 @@ test('0.37.0: the lead of a running team onboards one more session as the next f
   // A full team: five engineers.
   fs.appendFileSync(path.join(dir, 'plan.md'), 'Engineer: engineer-cara\nEngineer: engineer-dan\nEngineer: engineer-emma\n');
   assert.match(adoptNote(id, '/crew:onboard om-run'), /^CREW ONBOARD: task om-run already has five engineers/);
+  // A 0.19.0 plan with numbered names counts the same.
+  const old = lo('om-old', { 'plan.md': `${APPROVED}Engineer: engineer-2\nEngineer: engineer-3\nEngineer: engineer-4\nEngineer: engineer-5\n` });
+  assert.match(adoptNote(old, '/crew:onboard om-old'), /already has five engineers \(engineer-alex, engineer-2, engineer-3, engineer-4, engineer-5\)/);
 });
 
 test('0.37.0: the skill, the rules and the README say how one more session comes onto a running team', () => {

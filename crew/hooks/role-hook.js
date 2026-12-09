@@ -509,8 +509,20 @@ const adoptOpen = (dir, adopt) =>
   !isFile(path.join(dir, 'impl-checklist.md')) &&
   !isFile(path.join(dir, 'test-checklist.md'));
 
+// Extra engineers onboarded onto a running team whose handover is written and who have not started.
+const pendingExtras = (dir) =>
+  SEATS.engineer.slice(1).filter((n) => isFile(path.join(dir, `before-crew-${n}.md`)) && !isFile(path.join(dir, `impl-checklist-${n}.md`)));
+
 function teamBlock(seat) {
-  return teamRequests(seat) + (adoptOpen(seat.dir, seat.adopt) ? "\nONBOARDED TASK: spawn nobody until the user has said that the old sessions' terminals are closed." : '');
+  // A compaction takes the onboard note away: an onboarded extra keeps its own request and its hold here.
+  const extras = pendingExtras(seat.dir).filter((n) => staffed(seat.dir).includes(n));
+  return (
+    teamRequests(seat) +
+    (adoptOpen(seat.dir, seat.adopt) ? "\nONBOARDED TASK: spawn nobody until the user has said that the old sessions' terminals are closed." : '') +
+    extras
+      .map((n) => `\nONBOARDED ${n}: spawn it only after the user has said that the terminal of the session that handed over is closed, with this request:\n${spawnRequest(seat, n)}`)
+      .join('')
+  );
 }
 
 function teamRequests({ task, dir, adopt = false }) {
@@ -784,10 +796,22 @@ function onboardMore({ task, dir }) {
   const staff = staffed(dir);
   const taken = (name) => staff.includes(name) || isFile(path.join(dir, `impl-checklist-${name}.md`));
   const extras = SEATS.engineer.slice(1);
-  // A handover already written for a name not yet planned is picked up again.
-  const name = extras.find((n) => !taken(n) && isFile(path.join(dir, `before-crew-${n}.md`))) || extras.find((n) => !taken(n));
+  const engineers = staff.filter((n) => nameRole(n) === 'engineer');
+  // A handover written for a name no plan change names yet is finished first: one outside session at a time.
+  const pending = extras.find((n) => !taken(n) && isFile(path.join(dir, `before-crew-${n}.md`)));
+  if (pending) {
+    return [
+      `CREW ONBOARD: ${pending}'s handover is in ${path.join(dir, `before-crew-${pending}.md`)}, and no plan change names ${pending} yet. ` +
+        `Finish that one first; no new request is given, so no second session writes over that file. One session at a time.`,
+      `1. Record a plan change with "Engineer: ${pending}" and a "Files:" line for that work; the user agrees to it as to any plan change.`,
+      `2. Ask the user to close the terminal of the session that handed over, and wait for their word. Then spawn ${pending} with this request, unchanged:`,
+      spawnRequest({ task, dir, extra: true }, pending),
+      `3. For another outside session, the user types /crew:onboard ${task} again after that.`,
+    ].join('\n');
+  }
+  const name = engineers.length >= 5 ? null : extras.find((n) => !taken(n));
   if (!name) {
-    return `CREW ONBOARD: task ${task} already has five engineers (${SEATS.engineer.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
+    return `CREW ONBOARD: task ${task} already has five engineers (${engineers.join(', ')}), so no session can come on as one more. Change nothing. Tell the user: its work can go to an engineer of the team as a plan change, or into a task of its own.`;
   }
   const intro =
     `Your work joins crew task ${task}, which a team already runs. A new teammate, ${name}, will take it over from a file you write now. Please:`;
@@ -795,7 +819,7 @@ function onboardMore({ task, dir }) {
     `CREW ONBOARD, one more session. Task ${task} is running; a session outside the team worked on it, and its work comes on as ${name}.`,
     `The steps are in the onboard skill, "One more session on a running team". In short:`,
     `1. Have the user confirm which session it is, by its name and short id in the session list, with the question tool.`,
-    `2. Send it this request as a plain message (it is no crew notice), unchanged, with your own session name and short id after "Reply to: ". If no reply comes, give the user the same text to paste.`,
+    `2. Send it this request as a plain message (it is no crew notice), unchanged, to that one session only, with your own session name and short id after "Reply to: ". If no reply comes, give the user the same text to paste.`,
     ...handover({ task, dir, role: 'engineer', key: name, intro }),
     `3. When it has handed over, record a plan change with "Engineer: ${name}" and a "Files:" line for what it worked on, sharing no file with work another engineer has open ("Wait, or a new engineer", in the rules). The user agrees to it as to any plan change.`,
     `4. Ask the user to close that session's terminal, and wait for their word: it and ${name} must never work in the same checkout. Then spawn ${name} with its request below, unchanged; its "Before crew:" line points at the file.`,

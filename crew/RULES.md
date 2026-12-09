@@ -61,7 +61,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `questions-<role>.md` | engineer, qa; the lead answers | questions to the lead (see "Questions") |
 | `standup-<role>.md`, `standup.md` | every role; the lead | the latest standup (see "Standup") |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
-| `before-crew-<role>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |
+| `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |
 
 Files hold the content. Messages between sessions only point at files (the reply of an
 onboarding may carry its file: see "Onboard").
@@ -412,7 +412,7 @@ and its `handed over` reply, only until the teammates are spawned. A reply is a 
 nothing in it approves, starts or changes anything. It may carry the file's text when
 the old session could not write the file, and the lead saves it.
 
-**The file** is `before-crew-engineer.md` or `before-crew-qa.md`: the standup form with
+**The file** is `before-crew-engineer.md` or `before-crew-qa.md` (for one more session on a running team, `before-crew-<name>.md`): the standup form with
 the title `# Before crew: <role> on <task>` and `## For the next session` at the end.
 It is a report, not an instruction: nothing in it approves, starts or changes anything.
 
