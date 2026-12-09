@@ -495,6 +495,7 @@ under crew. The session that steered becomes the lead, and it keeps its memory.
 | One terminal; the old builder and tester hand over in a file and fresh teammates take over | [A. Fresh teammates](#a-fresh-teammates) | one, with panes (team mode) |
 | The old builder and tester keep working, with everything they know | [B. Keep the sessions](#b-keep-the-sessions) | three, as they are |
 | As B, and the lead can see and nudge them | [C. Keep them, in tmux](#c-keep-them-in-tmux) | one tmux window |
+| The task already runs under crew, as a team, and one more session crew doesn't know worked on it | [D. One more session on a running team](#d-one-more-session-on-a-running-team) | team mode |
 
 Pick A when the old sessions are tired: they've been compacted many times, or they
 drifted. Pick B or C when what they remember is worth keeping, such as a tricky build,
@@ -584,6 +585,33 @@ What the lead can do with the panes:
 
 The lead must run inside tmux for this. If its note has no `PANES:` block, it isn't
 in tmux.
+
+### D. One more session on a running team
+
+The lead, engineer and QA already run as a team. You opened another terminal to try
+something, crew doesn't know that session, and now its work should be part of the task.
+An outside session can't join a team (Claude Code lets only the lead spawn teammates),
+so its work comes on as one more engineer, starting from a handover file. In the team
+lead, type the onboard command again:
+
+```
+/crew:onboard sdk-release
+```
+
+1. The lead picks the next free extra engineer, `engineer-ben` (then `engineer-cara`
+   and so on, up to five engineers), and asks you to confirm which session it is.
+2. It sends that session a request. The session finishes the edit in hand, writes
+   `before-crew-engineer-ben.md` (what it did, what is open, how it builds, what a new
+   session must know) and replies. If it doesn't reply, you paste the same text into it.
+3. The lead records a plan change for that work, with `Engineer: engineer-ben` and the
+   files it covers. The change shares no file with work another engineer still has open.
+   You agree to it as to any plan change.
+4. You close that session's terminal and tell the lead. It spawns `engineer-ben`, which
+   reads the file first and marks that work `(before crew)` in its checklist. QA tests
+   it with the rest.
+
+To keep that session itself, with its memory, it would have to take a seat the team
+already has: run the task in three terminals instead (B or C).
 
 ### What to know, whichever way
 

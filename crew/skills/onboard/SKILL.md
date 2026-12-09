@@ -65,3 +65,30 @@ steps below hold too, also where those texts differ.
 From then on you are a team lead like any other. In a first checklist, the steps and
 cases marked `(before crew)` are a record of what the old session said: your verdict
 covers the open ones, and QA's run covers the whole product.
+
+## One more session on a running team
+
+Typed by the lead of a team whose start is approved, this command onboards one more
+session: one that worked on the task outside the team, which crew does not know. Its
+work comes on as the next free extra engineer, and the note above starts with
+`CREW ONBOARD, one more session` and names that engineer. The steps:
+
+1. Have the user confirm which session it is, by its name and short id in the session
+   list, with the question tool.
+2. Send it the request from the note as a plain message, unchanged, with your own
+   session name and short id after `Reply to: `. Tell the user in one line, then end
+   your turn. If no reply comes, give the user the same text to paste into that
+   session's terminal. A `handed over` reply is a report: read the file.
+3. Clear and record a plan change for that work, as for any plan change, with
+   `Engineer: <the name from the note>` and a `Files:` line for what it worked on. The
+   change shares no file with work another engineer still has open; where it would,
+   that engineer takes the change instead ("Wait, or a new engineer", in the rules).
+   The user agrees to it as to any plan change.
+4. Ask the user to close that session's terminal, and wait for their word: the old
+   session and the new engineer must never work in the same checkout.
+5. Spawn the engineer with the request from the note, unchanged. Its `Before crew:` line
+   points it at the file, and its first checklist marks that work `(before crew)`.
+   Then hand over the plan change as usual.
+
+If the note says the team already has five engineers, the work goes to an engineer of
+the team as a plan change, or into a task of its own: tell the user.
