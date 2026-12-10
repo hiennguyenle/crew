@@ -31,6 +31,7 @@
       '<div class="id">' + esc(c.label) + '</div><div class="title">' + esc(c.title) + '</div>' +
       '<div class="meta"><span class="pill p-' + esc(c.pill[0]) + '">' + esc(c.pill[1]) + '</span>' +
       (c.boxes ? '<span>' + c.ticked + '/' + c.boxes + ' steps</span>' : '') +
+      (c.estimate ? '<span class="est" title="build ' + esc(c.estimate.build) + ', test ' + esc(c.estimate.test) + ', ready ' + esc(c.estimate.ready) + '">⏱ ' + esc(c.estimate.ready.slice(-5)) + '</span>' : '') +
       (c.engineer ? '<span class="who" style="background:' + color(c.engineer) + '" title="' + esc(c.engineer) + '">' + esc(short(c.engineer)) + '</span>' : '') +
       '</div>' +
       (c.boxes && c.column !== 'done' ? '<div class="prog"><i style="width:' + Math.round((100 * c.ticked) / c.boxes) + '%"></i></div>' : '') +
@@ -53,6 +54,8 @@
     needs.hidden = !data.needs;
     needs.textContent = '⚠ ' + data.needs + ' need' + (data.needs === 1 ? 's' : '') + ' you';
     $('notes-btn').hidden = !data.notes;
+    $('estimate').hidden = !data.estimate;
+    if (data.estimate) $('estimate').textContent = '⏱ Estimate: ' + data.estimate.total + ' (made ' + data.estimate.made + ', /crew:estimation makes a new one)';
     $('paused').hidden = !data.paused;
     $('paused').textContent = '⏸ Paused since ' + data.paused + '. Every engineer and QA waits; /crew:continue in the lead\u2019s terminal goes on.';
     document.body.classList.toggle('is-paused', Boolean(data.paused));
@@ -122,7 +125,8 @@
         (c.engineer ? '<b>Engineer</b><span>' + esc(c.engineer) + '</span>' : '') +
         (c.qa ? '<b>QA</b><span>' + esc(c.qa) + '</span>' : '') +
         (c.files ? '<b>Files</b><span>' + esc(c.files) + '</span>' : '') +
-        (c.boxes ? '<b>Progress</b><span>' + c.ticked + ' of ' + c.boxes + ' steps ticked</span>' : '') + '</div>' +
+        (c.boxes ? '<b>Progress</b><span>' + c.ticked + ' of ' + c.boxes + ' steps ticked</span>' : '') +
+        (c.estimate ? '<b>Estimate</b><span>build ' + esc(c.estimate.build) + ', test ' + esc(c.estimate.test) + ', ready around ' + esc(c.estimate.ready) + '</span>' : '') + '</div>' +
         '<h3>From the plan</h3>' + c.plan + (c.files_html ? '<h3>From the task files</h3>' + c.files_html : '');
     } else {
       if (again) hide();

@@ -56,3 +56,5 @@ li.box{list-style:none;margin-left:-1.2em}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .paused{margin:10px 20px 0;padding:10px 14px;border-radius:8px;background:var(--t-amber);color:var(--amber);border:1px solid var(--amber);font-weight:600}
 body.is-paused .dot.working,body.is-paused .dot.running{animation:none}
+.estimate{margin:10px 20px 0;padding:8px 14px;border-radius:8px;background:var(--t-blue);color:var(--blue);border:1px solid var(--blue);font-weight:600}
+.card .est{color:var(--blue);font-weight:600}

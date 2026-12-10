@@ -20,6 +20,7 @@ Two ways to start a task:
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
+| `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
 | `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
@@ -49,6 +50,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [See the progress](#see-the-progress)
 - [The dashboard](#the-dashboard)
 - [Pausing a task](#pausing-a-task)
+- [Estimation: when will it be done?](#estimation-when-will-it-be-done)
 - [Teleporting a task to another host](#teleporting-a-task-to-another-host)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
@@ -987,6 +989,34 @@ and checklist. If the lead's session is gone, `/crew:continue` in a new session 
 task over as usual and ends the pause; the teammates it spawns start from their standup
 files.
 
+## Estimation: when will it be done?
+
+Type `/crew:estimation` in the lead's terminal.
+
+1. The lead reads the plan and the checklists, and asks every engineer and QA for its
+   own estimate: one line per open card (part or change) it has, in hours of its working
+   time, with a low and a high. Each writes `estimate-<role>.md` and replies.
+2. The plugin measures how fast each teammate really ticked its checklist steps so far
+   (from its transcript, in team mode). A guess far from that pace is scaled to it, and
+   the estimate says so.
+3. It lays the cards out in order: an engineer builds its cards one after another, and QA
+   tests a card after its build. It writes `estimate.md` in the task folder.
+4. The lead gives you the total first, with a range and the expected finish time, then
+   every open card: who builds and tests it, the hours of each, and when it is ready.
+
+```
+Total: 6.5h (4h-11h), done around 2026-12-10 18:40
+
+| Card    | Title        | Engineer      | Build | QA       | Test | Ready at         |
+| Part 2  | Parser       | engineer-alex | 2h    | qa-quinn | 1h   | 2026-12-10 15:10 |
+| Part 3  | Export       | engineer-ben  | 3.5h  | qa-quinn | 1.5h | 2026-12-10 17:40 |
+```
+
+The dashboard shows the total above the board and each card's ready time on the card
+(its hours in the card's details). The time counts the team's work only: the lead's
+reviews and your answers come on top. Type it again for a fresh estimate; the old one is
+replaced.
+
 ## Teleporting a task to another host
 
 Type `/crew:teleport <host>` in the lead's terminal to move a running task to another
@@ -1174,6 +1204,7 @@ crew/
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
   hooks/teleport.js                 /crew:teleport: the move to another host over ssh
+  hooks/estimate.js                 /crew:estimation: the measured pace, the schedule, estimate.md
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
   hooks/dashboard.css               its look, light and dark

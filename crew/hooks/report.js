@@ -320,6 +320,9 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
         : [theirs.find((c) => c.pill[0] !== 'qa') || theirs[0]].filter(Boolean);
     for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
   }
+  // The latest /crew:estimation (estimate.md): each open card's hours, and the total.
+  const est = require('./estimate.js').readEstimate(dir);
+  if (est) for (const c of cards) if (c.column !== 'done' && est.cards[c.label]) c.estimate = est.cards[c.label];
   const needsCard = (cards.filter((c) => c.blocked && c.blocked.kind === 'you').sort((a, b) => a.rank - b.rank)[0] || {}).id || null;
 
   return {
@@ -328,6 +331,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     built: `${clockOf(now)}`,
     done: cards.filter((c) => c.column === 'done').length,
     total: cards.length,
+    estimate: est ? { total: est.total, made: est.made } : null,
     paused: require('./pause.js').pausedIn(dir) ? require('./pause.js').since(dir) || 'now' : '',
     needs: team.filter((m) => m.you).length,
     needsCard,
@@ -351,6 +355,7 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 <div class="bar"><div class="track"><div class="fill" id="fill"></div></div><small id="count"></small></div>
 <div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button><span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
 <div class="paused" id="paused" hidden></div>
+<div class="estimate" id="estimate" hidden></div>
 <div class="team" id="team"></div>
 <main class="board">
 <section class="col" data-col="backlog"><h2>Backlog <span class="n"></span></h2><div class="cards"></div></section>
