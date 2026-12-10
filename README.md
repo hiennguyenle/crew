@@ -826,8 +826,11 @@ qa-quinn        ○ idle 1m          parts 1, 2       cases approved · Ready on
 ```
 
 - The first line is the task and its stage: `planning`, `steps` (the engineers write
-  their steps and the lead reviews them), `building`, `testing`, then `passed`, `failed`
-  or `blocked`, and `change open` while a plan change is not finished.
+  their steps and the lead reviews them), `building`, `testing`, then `failed` or
+  `blocked`, `change open` while a plan change is not finished, `QA passed, the lead's
+  check open` once QA passed it, and `done` only when the lead has checked the diff and
+  written `done.md` (its closing report). A task that stays at `passed, not closed` is not done
+  yet: the plugin reminds the lead on every turn until it closes it.
 - `● working` and `○ idle` come from Claude Code's team record. The idle time is how
   long ago the teammate stopped. `gone` means its pane no longer exists, `not spawned`
   that the plan names it and it is not on the team now, `closed` that the task has
