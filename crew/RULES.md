@@ -143,8 +143,9 @@ onboarding may carry its file: see "Onboard").
    left open. Then it reports the same to the user. Only `done.md` marks the task done:
    the dashboard, the board and the status line show `done` from then on, and
    `passed, not closed` before. Until it is written, every turn of the
-   lead carries a reminder from the plugin. A QA run after it (a plan change) reopens
-   the check: `done.md` must be newer than `qa-report.md`. If the diff does not match
+   lead carries a reminder from the plugin. A plan change or a QA run after it reopens
+   the check: `done.md` must be newer than `plan.md` and `qa-report.md`. While the task is
+   paused there is no reminder. If the diff does not match
    the plan, the lead writes a plan change instead and tells the user.
 
 Gates that are never skipped:
