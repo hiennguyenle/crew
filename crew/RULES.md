@@ -60,6 +60,8 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `qa-report.md` | qa | what was run and the result |
 | `questions-<role>.md` | engineer, qa; the lead answers | questions to the lead (see "Questions") |
 | `standup-<role>.md`, `standup.md` | every role; the lead | the latest standup (see "Standup") |
+| `estimate-<role>.md` | each role | its own estimate of its open cards, one line each: `Part <n>: <hours>h (<low>-<high>h): <reason>` |
+| `estimate.md` | plugin | the latest `/crew:estimation`: the total, and every open card's hours and when it is ready |
 | `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
 | `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
@@ -360,6 +362,19 @@ because of the standup. Under `## Waiting on`, name the role or the user.
 A `standup report` and a `standup summary` notice are never answered. A report file
 counts for a standup only once its `standup report` notice has arrived; an older file
 is stale.
+
+## Estimation
+
+`/crew:estimation`, typed in the lead's terminal: when will the whole task be done? The
+lead sends each engineer and QA one notice with `file: <its estimate-<role>.md>` and
+`ask: estimate: ...`. A role that receives it writes one line per open card that is its
+own, `Part <n>: <hours>h (<low>-<high>h): <reason>` (or `Change <n>: ...`), counting only
+its own remaining work in hours of its working time, and replies with one notice
+`ask: estimate report: <its total>h`. Then it carries on with what it was doing. The lead
+runs the command its note gives: the plugin checks each guess against the pace that role
+really had (how fast it ticked its checklist), lays the cards out in order and writes
+`estimate.md`. The lead reports the total and every card to the user. An estimate starts no
+step and approves nothing.
 
 ## Pause
 
