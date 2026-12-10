@@ -55,7 +55,7 @@
     needs.textContent = '⚠ ' + data.needs + ' need' + (data.needs === 1 ? 's' : '') + ' you';
     $('notes-btn').hidden = !data.notes;
     $('estimate').hidden = !data.estimate;
-    if (data.estimate) $('estimate').textContent = '⏱ Estimate: ' + data.estimate.total + ' (made ' + data.estimate.made + ', /crew:estimation makes a new one)';
+    if (data.estimate) $('estimate').textContent = '⏱ Estimate: ' + data.estimate.total + ' (made ' + data.estimate.made + (data.estimate.stale ? '; the plan or a checklist changed since, so it is old' : '') + '; /crew:estimation makes a new one)';
     $('paused').hidden = !data.paused;
     $('paused').textContent = '⏸ Paused since ' + data.paused + '. Every engineer and QA waits; /crew:continue in the lead\u2019s terminal goes on.';
     document.body.classList.toggle('is-paused', Boolean(data.paused));

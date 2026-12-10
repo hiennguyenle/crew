@@ -9,12 +9,14 @@ const path = require('node:path');
 
 const FILE = 'estimate.md';
 const ESTIMATE_ASK =
-  'ask: estimate: for each open card (Part <n> or Change <n>) that is yours, write one line in this file: ' +
-  '"<Part n|Change n>: <hours>h (<low>-<high>h): <one short reason>", counting only your own remaining work ' +
+  'ask: estimate: for each open card (Part <n>, Change <n>, or The plan when the plan has no parts) that is yours, write one line in this file: ' +
+  '"<card>: <hours>h (<low>-<high>h): <one short reason>" (0h when your part of it is done), counting only your own remaining work ' +
   '(an engineer: building, fixing and its own checks; a QA: writing the tests and running them), as hours of ' +
   'your own working time; then reply with one notice "ask: estimate report: <your total>h"';
-const LINE = /^(Part|Change) (\d+):\s*(\d+(?:\.\d+)?)\s*h\b(?:\s*\(\s*(\d+(?:\.\d+)?)\s*h?\s*[-–]\s*(\d+(?:\.\d+)?)\s*h?\s*\))?/gim;
-const GAP_MAX = 3 * 60 * 60 * 1000; // a longer gap between ticks is a break, a pause or a wait: not work
+// "Part 2: 3h (2-5h): why", also as a bullet or in bold, as models write it.
+const LINE = /^[\t >*+-]*\**(Part \d+|Change \d+|The plan)\**\s*:\**\s*(\d+(?:\.\d+)?)\s*h\b(?:\s*\(\s*(\d+(?:\.\d+)?)\s*h?\s*[-–]\s*(\d+(?:\.\d+)?)\s*h?\s*\))?/gim;
+const GAP_MAX = 90 * 60 * 1000; // a longer gap between ticks is a break, a review or a wait: not work
+const BURST = 3 * 60 * 1000; // ticks closer than this were made together, after the same stretch of work
 
 const hook = () => require('./role-hook.js');
 const read = (file) => {
@@ -53,7 +55,16 @@ function ticks(transcript, names) {
 }
 
 // Minutes per step: the median of the gaps between ticks, each shared among the steps it ticked. null under three samples.
-function pace(events) {
+function pace(raw) {
+  // A burst of ticks is one event: the steps it ticked share the gap before it.
+  const events = [];
+  for (const e of raw) {
+    const last = events[events.length - 1];
+    if (last && e.at - last.at < BURST) {
+      last.n += e.n;
+      last.at = e.at;
+    } else events.push({ ...e });
+  }
   const per = [];
   for (let i = 1; i < events.length; i++) {
     const gap = events[i].at - events[i - 1].at;
@@ -65,11 +76,11 @@ function pace(events) {
 }
 
 // Each teammate's checklists, open steps and measured pace. Pace needs the team's transcripts: team mode only.
-function measured(dir, sessionId, env) {
+function measured(dir, sessionId, env, withPace = true) {
   const { staffed, nameRole, fileKey } = hook();
   const state = sessionId && hook().readState(sessionId, env);
   const files = new Map();
-  if (state && state.mode === 'team' && typeof state.cwd === 'string') {
+  if (withPace && state && state.mode === 'team' && typeof state.cwd === 'string') {
     const home = env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude');
     const project = path.join(home, 'projects', state.cwd.replace(/[^A-Za-z0-9]/g, '-'));
     for (const [name, file] of require('./status.js').transcripts(project, `session-${sessionId.slice(0, 8)}`)) files.set(name, file);
@@ -77,7 +88,7 @@ function measured(dir, sessionId, env) {
   const out = {};
   for (const name of staffed(dir)) {
     const role = nameRole(name);
-    const lists = role === 'engineer' ? [fileKey(name) === 'engineer' ? 'impl-checklist.md' : `impl-checklist-${name}.md`] : ['test-checklist.md'];
+    const lists = [role === 'engineer' ? (fileKey(name) === 'engineer' ? 'impl-checklist.md' : `impl-checklist-${name}.md`) : fileKey(name) === 'qa' ? 'test-checklist.md' : `test-checklist-${name}.md`];
     const text = lists.map((f) => read(path.join(dir, f)) || '').join('\n');
     const p = files.has(name) ? pace(ticks(files.get(name), lists)) : null;
     out[name] = { role, open: boxes(text, /^\s*- \[ \]/gm), done: boxes(text, /^\s*- \[[xX]\]/gm), pace: p };
@@ -93,11 +104,12 @@ function guesses(dir) {
     const text = read(path.join(dir, `estimate-${fileKey(name)}.md`));
     if (!text) continue;
     for (const m of text.matchAll(LINE)) {
-      const key = `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${Number(m[2])}`;
-      const h = Number(m[3]);
-      const lo = m[4] ? Number(m[4]) : h;
-      const hi = m[5] ? Number(m[5]) : h;
-      if (!(h > 0 && h < 1000)) continue;
+      const label = m[1].replace(/\s+/g, ' ');
+      const key = /^the plan$/i.test(label) ? 'The plan' : `${label[0].toUpperCase()}${label.slice(1, label.indexOf(' ')).toLowerCase()} ${Number(label.split(' ')[1])}`;
+      const h = Number(m[2]);
+      const lo = m[3] ? Number(m[3]) : h;
+      const hi = m[4] ? Number(m[4]) : h;
+      if (!(h >= 0 && h < 1000)) continue;
       const why = text.slice(m.index + m[0].length).split('\n')[0].replace(/^\s*:?\s*/, '').slice(0, 120);
       (out[key] = out[key] || {})[name] = { h, lo: Math.min(lo, h), hi: Math.max(hi, h), why };
     }
@@ -106,24 +118,30 @@ function guesses(dir) {
 }
 
 const fmt = (h) => (h < 1 ? `${Math.max(5, Math.round((h * 60) / 5) * 5)}m` : `${Math.round(h * 10) / 10}h`);
-const clock = (d) => `${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 5)}`;
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 // The schedule: an engineer builds its cards one after another; a QA tests a card after its build, one at a
 // time. hours: (card, who) => hours. Returns { rows, total } in hours from now.
+// A part is tested only when its engineer has built all its parts ("## Implementation done" covers them all); a change, once built.
 function schedule(cards, hours) {
   const free = {};
-  const rows = [];
-  for (const c of cards) {
+  const partsDone = {};
+  const rows = cards.map((c) => {
     const e = c.engineer;
-    const build = e ? hours(c, e) : 0;
-    const built = (free[e] || 0) + (build || 0);
+    const build = e && c.building ? hours(c, e) : 0;
+    const built = (free[e] || 0) + build;
     if (e) free[e] = built;
+    if (e && c.kind === 'part') partsDone[e] = built;
+    return { card: c, build, built };
+  });
+  for (const r of rows) {
+    const c = r.card;
     const q = c.qaNeeded ? c.qa : '';
-    const test = q ? hours(c, q) : 0;
-    const start = Math.max(built, free[q] || 0);
-    const ready = q ? start + (test || 0) : built;
-    if (q) free[q] = ready;
-    rows.push({ card: c, build, test, ready });
+    r.test = q ? hours(c, q) : 0;
+    const start = Math.max(c.kind === 'part' && c.building ? partsDone[c.engineer] || 0 : r.built, free[q] || 0);
+    r.ready = q ? start + r.test : r.built;
+    if (q) free[q] = r.ready;
   }
   return { rows, total: Math.max(0, ...rows.map((r) => r.ready)) };
 }
@@ -141,7 +159,8 @@ function combine(dir, sessionId, env, now = new Date()) {
     .map((c) => {
       const section = (new RegExp(`^## ${c.label}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(plan) || [])[1] || '';
       const qa = /^qa-/.test(c.qa || '') ? c.qa : firstQa;
-      return { ...c, qa, qaNeeded: Boolean(qa) && !/^QA: not needed/m.test(section) && c.pill[0] !== 'done' };
+      // Built and waiting for QA: nothing left for its engineer.
+      return { ...c, qa, building: c.pill[0] !== 'qa', qaNeeded: Boolean(qa) && !/^QA: not needed/m.test(section) && c.pill[0] !== 'done' };
     });
   const said = guesses(dir);
   const pace = measured(dir, sessionId, env);
@@ -149,9 +168,13 @@ function combine(dir, sessionId, env, now = new Date()) {
   const factor = {};
   const notes = [];
   for (const name of team) {
-    const own = cards.reduce((s, c) => s + ((said[c.label] || {})[name] || { h: 0 }).h, 0);
+    // Only the work the open checklist boxes stand for: its builds (or tests) whose steps are all written down.
+    const mine = cards.filter((c) => (pace[name] && pace[name].role === 'qa' ? c.qaNeeded && c.qa === name : c.engineer === name && c.building));
+    if (mine.some((c) => c.pill[0] === 'plan')) continue; // a card with no steps yet: the boxes do not cover it
+    const own = mine.reduce((s, c) => s + ((said[c.label] || {})[name] || { h: 0 }).h, 0);
     const p = pace[name] && pace[name].pace;
-    if (!p || !own || !pace[name].open) continue;
+    // Under three open steps the boxes say too little about the hours left.
+    if (!p || !own || pace[name].open < 3) continue;
     const byPace = (p.perStep * pace[name].open) / 60;
     if (byPace > own * 1.5 || byPace < own / 1.5) {
       factor[name] = byPace / own;
@@ -189,12 +212,14 @@ function combine(dir, sessionId, env, now = new Date()) {
   ];
   if (!cards.length) lines.push('| - | every card is done | | | | | |');
   const sure = team.filter((n) => pace[n] && pace[n].pace);
+  const hidden = mid.rows.filter((r) => r.card.engineer && !r.card.building && !(said[r.card.label] || {})[r.card.engineer]);
+  for (const r of hidden) missing.delete(`${r.card.engineer} on ${r.card.label}`);
   lines.push(
     '',
     '## Pace measured',
     ...(sure.length
       ? sure.map((n) => `- ${n}: ${Math.round(pace[n].pace.perStep)} min a step (from ${pace[n].pace.samples} ticks), ${pace[n].open} steps open`)
-      : ['- none yet (fewer than four ticked steps per teammate, or three terminals): the guesses stand as they are']),
+      : ['- none yet (too few separate ticks in a teammate\'s checklist, or three terminals): the guesses stand as they are']),
     ...notes.map((n) => `- ${n}`)
   );
   if (missing.size) lines.push('', '## Missing', `- No estimate from: ${[...missing].join(', ')}. Those count as 0h: the total is too low.`);
@@ -210,15 +235,30 @@ function readEstimate(dir) {
   const total = /^Total: (.+)$/m.exec(text);
   const made = /^Made: (.+)$/m.exec(text);
   const cards = {};
-  for (const m of text.matchAll(/^\| ((?:Part|Change) \d+) \|[^|]*\|[^|]*\| ([^|]+) \|[^|]*\| ([^|]+) \| ([^|]+) \|$/gm)) {
+  for (const m of text.matchAll(/^\| ((?:Part|Change) \d+|The plan) \|[^|]*\|[^|]*\| ([^|]+) \|[^|]*\| ([^|]+) \| ([^|]+) \|$/gm)) {
     cards[m[1]] = { build: m[2].trim(), test: m[3].trim(), ready: m[4].trim() };
   }
-  return total ? { total: total[1].slice(0, 120), made: made ? made[1].slice(0, 40) : '', cards } : null;
+  const at = (f) => {
+    try {
+      return fs.statSync(path.join(dir, f)).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  const lists = (() => {
+    try {
+      return fs.readdirSync(dir).filter((f) => /^(plan|impl-checklist.*|test-checklist.*)\.md$/.test(f));
+    } catch {
+      return [];
+    }
+  })();
+  const stale = lists.some((f) => at(f) > at(FILE));
+  return total ? { total: total[1].slice(0, 120), made: made ? made[1].slice(0, 40) : '', cards, stale } : null;
 }
 
 // The note in front of /crew:estimation.
 function estimationNote(sessionId, argText, env) {
-  const { readState, teamMembers, nameRole, fileKey, rosterOf, addressOf } = hook();
+  const { readState, fileKey } = hook();
   const state = readState(sessionId, env);
   const head = 'CREW ESTIMATION';
   if (!state) return `${head}: this session holds no crew role, so there is nothing to estimate. Send nothing. Tell the user to type /crew:estimation in the lead's terminal of the task.`;
@@ -226,24 +266,22 @@ function estimationNote(sessionId, argText, env) {
   const arg = String(argText || '').trim();
   if (arg && arg !== state.task) return `${head}: this session leads task ${state.task} and estimates only that one. Send nothing. Tell the user to type /crew:estimation in the lead's terminal of the task they mean.`;
   if (require('./continue.js').stage(state.dir).closed) return `${head}: task ${state.task} is done (done.md). There is nothing left to estimate; tell the user.`;
-  const who =
-    state.mode === 'team'
-      ? teamMembers(sessionId, env)
-          .filter((n) => typeof n === 'string' && nameRole(n))
-          .map((n) => ({ name: n, role: nameRole(n), to: n }))
-      : ['engineer', 'qa']
-          .map((role) => ({ role, name: role, entry: (rosterOf(state.dir) || { entries: {} }).entries[role] }))
-          .filter((r) => r.entry)
-          .map((r) => ({ name: r.name, role: r.role, to: addressOf(r.entry) }));
-  const pace = measured(state.dir, sessionId, env);
-  const cmd = `node '${__filename.replace(/'/g, `'\\''`)}' combine '${state.dir.replace(/'/g, `'\\''`)}' '${sessionId}'`;
+  // While paused the plugin lets no notice through but pause and carry on: the lead estimates alone.
+  const paused = require('./pause.js').pausedIn(state.dir);
+  const who = paused ? [] : require('./pause.js').recipients(state, sessionId, env);
+  // No transcripts here: the hook has seconds. The command below measures the pace.
+  const pace = measured(state.dir, sessionId, env, false);
+  const q = (t) => `'${String(t).replace(/'/g, `'\\''`)}'`;
+  const cmd = `node ${q(__filename)} combine ${q(state.dir)} ${q(sessionId)}`;
   return [
     `${head} for task ${state.task}: when will the whole task be done? Do it in this order, and start no step and approve nothing for it.`,
     `1. Read plan.md and every checklist: which cards (Part <n>, Change <n>) are open, who has each, how many steps are left.`,
-    `   Measured so far: ${Object.entries(pace).map(([n, p]) => `${n} ${p.done} steps done, ${p.open} open${p.pace ? `, ${Math.round(p.pace.perStep)} min a step` : ''}`).join('; ') || 'nobody is staffed'}.`,
+    `   The checklists now: ${Object.entries(pace).map(([n, p]) => `${n} ${p.done} steps done, ${p.open} open`).join('; ') || 'nobody is staffed'}.`,
     who.length
       ? `2. Ask each teammate for its own estimate. Send each of these one notice, unchanged:`
-      : `2. Nobody is on the team now: write the estimate lines yourself, in the form below, into estimate-<name>.md for each name the plan staffs, and say so in the report.`,
+      : `2. ${paused ? 'The task is paused, so no teammate is asked' : 'Nobody can be asked now'}: write the estimate lines yourself, one per open card in the form ` +
+        `"<card>: <hours>h (<low>-<high>h): <reason>", into estimate-<role or name>.md in the task folder for each name the plan staffs ` +
+        `(estimate-engineer.md for engineer-alex, estimate-qa.md for qa-quinn), from the checklists, and say in the report that you made them.`,
     ...who.flatMap((r) => [`${r.name}: address "${r.to}".`, `[crew] task=${state.task} from=lead to=${r.role}`, `file: ${path.join(state.dir, `estimate-${fileKey(r.name)}.md`)}`, ESTIMATE_ASK]),
     `3. When every one has replied "estimate report" (or after a few minutes; one that does not reply counts as missing), read the files. ` +
       `If a line is clearly off (a card missing, a number that ignores failed runs or open questions), ask that teammate once more, the same way.`,
