@@ -321,7 +321,8 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
   }
   // The latest /crew:estimation (estimate.md): each open card's hours, and the total.
-  const est = require('./estimate.js').readEstimate(dir);
+  // None once the lead closed the task; marked old when the plan or a checklist changed after it.
+  const est = require('./continue.js').stage(dir).closed ? null : require('./estimate.js').readEstimate(dir);
   if (est) for (const c of cards) if (c.column !== 'done' && est.cards[c.label]) c.estimate = est.cards[c.label];
   const needsCard = (cards.filter((c) => c.blocked && c.blocked.kind === 'you').sort((a, b) => a.rank - b.rank)[0] || {}).id || null;
 
@@ -331,7 +332,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     built: `${clockOf(now)}`,
     done: cards.filter((c) => c.column === 'done').length,
     total: cards.length,
-    estimate: est ? { total: est.total, made: est.made } : null,
+    estimate: est ? { total: est.total, made: est.made, stale: est.stale } : null,
     paused: require('./pause.js').pausedIn(dir) ? require('./pause.js').since(dir) || 'now' : '',
     needs: team.filter((m) => m.you).length,
     needsCard,

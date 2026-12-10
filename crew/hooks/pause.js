@@ -209,7 +209,7 @@ function sessionLine(role, dir) {
     : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing but write your standup file if you have not, and wait for the lead's carry-on notice.`;
 }
 
-module.exports = { FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
+module.exports = { recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
 
 // node pause.js --lift <task folder> [session id]: run by a lead whose takeover the user said yes to.
 // The session's record no longer says the question is open.

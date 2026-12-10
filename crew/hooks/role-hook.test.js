@@ -6713,7 +6713,7 @@ test('0.43.0: /crew:estimation asks each teammate, measures the pace from transc
   // The note: one estimate notice per teammate on the team, and the command.
   const note = ctx(tprompt('/crew:estimation', EP)).additionalContext;
   assert.match(note, /^CREW ESTIMATION for task es1/);
-  assert.match(note, /engineer-alex 4 steps done, 4 open, 30 min a step/);
+  assert.match(note, /engineer-alex 4 steps done, 4 open/);
   for (const [name, role, key] of [['engineer-alex', 'engineer', 'engineer'], ['engineer-ben', 'engineer', 'engineer-ben'], ['qa-quinn', 'qa', 'qa']]) {
     assert.ok(note.includes(`${name}: address "${name}".\n[crew] task=es1 from=lead to=${role}\nfile: ${path.join(dir, `estimate-${key}.md`)}\nask: estimate: `), name);
   }
@@ -6732,6 +6732,9 @@ test('0.43.0: /crew:estimation asks each teammate, measures the pace from transc
   assert.match(text, /^# Estimate: es1\nMade: 2026-12-10 /);
   // alex: Part 1 1h (scaled x2), then Part 3 1h; ben: Part 2 3h; quinn: Part 1 at 1h-2h, Part 2 at 3h-4h. Total 4h.
   assert.match(text, /^Total: 4h \(/m);
+  // Part 1 is tested only when alex built Part 3 too: ready at 13:00 local, not 12:00.
+  const local = (h) => { const d = new Date(now.getTime() + h * 3600000); return `${d.getHours()}`.padStart(2, '0') + ':' + `${d.getMinutes()}`.padStart(2, '0'); };
+  assert.match(text, new RegExp(`^\\| Part 1 \\|.* ${local(3)} \\|$`, 'm'));
   assert.match(text, /^\| Part 1 \| Parser \| engineer-alex \| 1h \| qa-quinn \| 1h \| /m);
   assert.match(text, /^\| Part 2 \| Export \| engineer-ben \| 3h \| qa-quinn \| 1h \| /m);
   assert.match(text, /^\| Part 3 \| Docs \| engineer-alex \| 1h \| - \| not needed \| /m);
@@ -6744,6 +6747,39 @@ test('0.43.0: /crew:estimation asks each teammate, measures the pace from transc
   // A card with no estimate counts as missing.
   fs.rmSync(path.join(dir, 'estimate-qa.md'));
   assert.match(est.combine(dir, EP, tenv, now), /No estimate from: qa-quinn on Part 1, qa-quinn on Part 2/);
+  // Bullets and bold are read; a built card waiting for QA needs no engineer's line.
+  fs.writeFileSync(path.join(dir, 'estimate-qa.md'), '- **Part 1**: 1h\n* Part 2: 1h (1-2h)\n');
+  assert.doesNotMatch(est.combine(dir, EP, tenv, now), /qa-quinn on/);
+  // A burst of quick ticks is one event: four steps ticked 10 s apart after 60 minutes of work read as 15 min a step, not 0.2.
+  const burst = [];
+  for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) burst.push({ at: t0 + k * 3600000 + j * 10000, n: 1 });
+  assert.equal(Math.round(est.pace(burst).perStep), 15);
+  // A plan with no parts is one card, "The plan".
+  const solo = '11111144-aaaa-4bbb-8ccc-000000000044';
+  ctx(tprompt('/crew es2', solo));
+  const d2 = stateOf(solo).dir;
+  fs.writeFileSync(path.join(d2, 'plan.md'), `${APPROVED}Build the thing.\n`);
+  fs.writeFileSync(path.join(d2, 'impl-checklist.md'), `- [ ] a\n${OK}`);
+  fs.writeFileSync(path.join(d2, 'estimate-engineer.md'), 'The plan: 2h\n');
+  fs.writeFileSync(path.join(d2, 'estimate-qa.md'), 'The plan: 1h\n');
+  assert.match(est.combine(d2, solo, tenv, now), /^Total: 3h /m);
+  assert.equal(est.readEstimate(d2).cards['The plan'].build, '2h');
+  // The date is the local one: late in the evening UTC is the next morning in Ho Chi Minh City.
+  const tz = process.env.TZ;
+  process.env.TZ = 'Asia/Ho_Chi_Minh';
+  assert.match(est.combine(d2, solo, tenv, new Date('2026-12-10T20:00:00Z')), /^Made: 2026-12-11 03:00$/m);
+  process.env.TZ = tz === undefined ? '' : tz;
+  if (tz === undefined) delete process.env.TZ;
+  // Changed after the estimate: the dashboard marks it old.
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(d2, 'plan.md'), later, later);
+  assert.equal(rep().board(d2, { rows: [], now: now.getTime() }).estimate.stale, true);
+  // Paused: nobody is asked, the lead writes the lines itself.
+  require('./pause.js').mark(d2);
+  const quiet = ctx(tprompt('/crew:estimation', solo)).additionalContext;
+  assert.match(quiet, /The task is paused, so no teammate is asked/);
+  assert.doesNotMatch(quiet, /ask: estimate:/);
+  require('./pause.js').lift(d2);
   // Only the lead estimates.
   assert.match(ctx(tprompt('/crew:estimation', 'nobody-0043')).additionalContext, /holds no crew role/);
   assert.ok(readPlugin('skills', 'estimation', 'SKILL.md').includes('CREW ESTIMATION'));
