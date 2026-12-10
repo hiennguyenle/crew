@@ -188,13 +188,13 @@ function guard(input, env) {
 
 // After /crew:continue in another session: the takeover ends the pause once it is final. With an
 // ASK FIRST still open the lead lifts it after the user's yes, with the command given.
-function takeover(blockText, dir) {
+function takeover(blockText, dir, sessionId = '') {
   if (!pausedIn(dir)) return blockText;
   if (/ASK FIRST/.test(blockText)) {
     const sh = (t) => `'${String(t).replace(/'/g, `'\\''`)}'`;
     return (
       `${blockText}\nPAUSED: this task is paused (${path.join(dir, FILE)}). After the user's yes above, and before any spawn, run ` +
-      `node ${sh(__filename)} --lift ${sh(dir)} once: it ends the pause. On a no, leave it.`
+      `node ${sh(__filename)} --lift ${sh(dir)}${sessionId ? ` ${sh(sessionId)}` : ''} once: it ends the pause. On a no, leave it.`
     );
   }
   lift(dir);
@@ -211,11 +211,20 @@ function sessionLine(role, dir) {
 
 module.exports = { FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
 
-// node pause.js --lift <task folder>: run by a lead whose takeover the user said yes to.
+// node pause.js --lift <task folder> [session id]: run by a lead whose takeover the user said yes to.
+// The session's record no longer says the question is open.
 if (require.main === module) {
-  const [flag, dir] = process.argv.slice(2);
+  const [flag, dir, sessionId] = process.argv.slice(2);
   if (flag === '--lift' && dir && fs.existsSync(path.join(dir, 'plan.md'))) {
     lift(dir);
+    if (sessionId && /^[A-Za-z0-9-]{1,100}$/.test(sessionId)) {
+      try {
+        const file = require('./role-hook.js').statePath(sessionId, process.env);
+        const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+        delete rec.ask;
+        fs.writeFileSync(file, JSON.stringify(rec));
+      } catch {}
+    }
     process.stdout.write(`The pause of task ${path.basename(dir)} is over.\n`);
   } else {
     process.stderr.write('usage: node pause.js --lift <task folder>\n');

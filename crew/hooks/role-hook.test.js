@@ -6559,7 +6559,7 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   exe('fakeshell', 'shift; exec /bin/sh -c "$1"');
   exe('claude', `if [ "$1" = plugin ]; then printf '  ❯ crew@hien-tools\\n    Version: %s\\n' "$(cat "${T}/version")"; else echo "$@" >> "$HOME/claude.log"; fi`);
   // tmux runs the command it is given (with a fake claude), and fails once when asked to.
-  exe('tmux', `case "$1" in new-session) [ -e "$HOME/tmux.fail" ] && { rm "$HOME/tmux.fail"; exit 1; }; echo "$@" > "$HOME/tmux.log"; touch "$HOME/tmux.up"; while [ "$1" != "-y" ]; do shift; done; shift 2; /bin/sh -c "$1";; has-session) [ -e "$HOME/tmux.up" ];; esac`);
+  exe('tmux', `case "$1" in new-session) [ -e "$HOME/tmux.fail" ] && { rm "$HOME/tmux.fail"; exit 1; }; echo "$@" > "$HOME/tmux.log"; touch "$HOME/tmux.up"; while [ "$1" != "-y" ]; do shift; done; shift 2; "$@";; has-session) [ -e "$HOME/tmux.up" ];; esac`);
   fs.writeFileSync(path.join(T, 'version'), JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version);
   const gitEnv = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   const origin = path.join(T, 'origin.git');
@@ -6617,6 +6617,8 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   const once = go('hostb', ['--yes']);
   assert.match(once.stdout, /FAILED: starting claude in tmux on hostb failed[\s\S]*run this again/);
   assert.ok(fs.existsSync(path.join(dir, 'teleported.md')) && fs.existsSync(statePath(L, env)));
+  assert.match(ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: L, cwd: A, prompt: '/crew:continue' }, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' })).additionalContext, /was teleported to hostb:/);
+  assert.ok(require('./pause.js').pausedIn(dir));
   const r = go();
   assert.match(r.stdout, /4\/5 The task folder is there already, whole\./);
   assert.match(r.stdout, /\nTELEPORTED: task tp1 runs on hostb now, in .*b dir's\/repo on branch wip\/tp1\. Attach with: {2}ssh -t hostb tmux attach -t crew-tp1\n$/, r.stdout + r.stderr);
@@ -6636,6 +6638,8 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   assert.match(fs.readFileSync(path.join(B, 'tmux.log'), 'utf8'), /new-session -d -s crew-tp1 -c .*b dir's\/repo /);
   // The command tmux ran there: claude in the repo, team mode on, /crew:continue as its first prompt (the quoting held).
   assert.equal(fs.readFileSync(path.join(B, 'claude.log'), 'utf8'), '/crew:continue tp1\n');
+  // The marker of a whole copy goes once the lead runs: a later trip copies afresh.
+  assert.ok(!fs.existsSync(path.join(there, '.crew', 'tp1', '.teleport-ok')));
   // Here: the role is given up, and /crew:continue says where the task went.
   assert.ok(!fs.existsSync(statePath(L, env)));
   assert.match(fs.readFileSync(path.join(dir, 'teleported.md'), 'utf8'), /^Teleported to hostb:.*b dir's\/repo \d{4}-/);
@@ -6654,6 +6658,13 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   assert.match(onB, /ASK FIRST: this task folder was not made by a crew session on this machine/);
   assert.match(onB, /PAUSED: this task is paused[\s\S]*--lift/);
   assert.ok(require('./pause.js').pausedIn(path.join(there, '.crew', 'tp1')));
+  // Typing /crew:continue again there does not end the pause before the answer; the --lift command does, and clears the question.
+  const again = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'b-lead-0001', cwd: there, prompt: '/crew:continue' }, benv)).additionalContext;
+  assert.match(again, /stays paused\. ASK FIRST[\s\S]*--lift/);
+  assert.ok(require('./pause.js').pausedIn(path.join(there, '.crew', 'tp1')));
+  execFileSync('/bin/sh', ['-c', /run (node .*) once/.exec(again)[1]], { env: { ...process.env, ...benv } });
+  assert.ok(!require('./pause.js').pausedIn(path.join(there, '.crew', 'tp1')));
+  assert.equal(JSON.parse(fs.readFileSync(statePath('b-lead-0001', benv))).ask, undefined);
   assert.ok(require('./teleport.js').sameRemote('git@github.com:o/r.git', 'https://github.com/o/r/'));
   assert.ok(!require('./teleport.js').sameRemote('git@github.com:o/r.git', 'https://github.com/o/other'));
   // A second run finds the lead running there and changes nothing.

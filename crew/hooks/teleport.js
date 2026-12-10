@@ -32,7 +32,8 @@ function run(cmd, args, opts = {}) {
 // first and the usual install places after it. The whole script is one single-quoted word, which every shell keeps.
 function remote(host, script, input) {
   const body =
-    `L=$("\${SHELL:-/bin/sh}" -lc 'printf %s "$PATH"' 2>/dev/null); ` +
+    // shortcut: csh/tcsh refuse -lc, so their users get the ssh PATH only; the MISSING message says where to add one.
+    `L=$("\${SHELL:-/bin/sh}" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null); ` +
     `PATH="\${L:+$L:}$PATH:$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin"; export PATH; ${script}`;
   return run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', host, `sh -c ${sh(body)}`], input === undefined ? {} : { input });
 }
@@ -72,8 +73,9 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
   }
   if (!require('./pause.js').pausedIn(dir)) stop('the task is not paused. Type /crew:teleport again: it pauses the task first.');
   const repo = path.dirname(crew);
+  if (!commonDir(repo)) stop(`${repo} is no git checkout: the task's files are where crew kept them before 0.22.0. Type /crew:doctor in the lead's terminal to move them into the repo first.`);
   // The code that travels is the checkout this command runs in: it must be the task's repo (a worktree of it is fine).
-  if (!commonDir(repo) || commonDir(cwd) !== commonDir(repo)) stop(`this runs in ${cwd}, which is not a checkout of ${repo}, the repo of the task. Run it from ${repo}.`);
+  if (commonDir(cwd) !== commonDir(repo)) stop(`this runs in ${cwd}, which is not a checkout of ${repo}, the repo of the task. Run it from ${repo}.`);
   const url = git(cwd, 'remote', 'get-url', 'origin');
   if (!url.ok || !url.out) stop(`the checkout ${cwd} has no remote "origin", so the code cannot travel by git. Add one (git remote add origin <url>) and run this again.`);
   const branch = `wip/${task}`;
@@ -137,7 +139,7 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
   const there = target.p;
   const state = remote(
     host,
-    `[ -e ${sh(`${there}/.crew/${task}`)} ] && echo THERE; [ -e ${sh(`${there}/.crew/${task}/${COPIED}`)} ] && echo WHOLE; ` +
+    `[ -e ${sh(`${there}/.crew/${task}`)} ] && echo THERE; [ -e ${sh(`${there}/.crew/${task}/${COPIED}`)} ] && [ ! -e ${sh(`${there}/.crew/${task}/${MARK}`)} ] && echo WHOLE; ` +
       `tmux has-session -t ${sh(`=${tm}`)} 2>/dev/null && echo TMUX; ` +
       `git ${target.fresh ? '' : `-C ${sh(there)} `}ls-remote ${target.fresh ? sh(url.out) : 'origin'} HEAD >/dev/null 2>&1 || echo NOREMOTE; echo CHECKED`
   );
@@ -197,7 +199,7 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
   if (copied) say('4/5 The task folder is there already, whole.');
   else {
     say('4/5 Copying the task folder ...');
-    const pack = spawnSync('tar', ['-C', crew, '-cf', '-', '--exclude', `${task}/idle`, '--exclude', `${task}/sessions.md`, '--exclude', `${task}/${MARK}`, task], {
+    const pack = spawnSync('tar', ['-C', crew, '-cf', '-', '--exclude', `${task}/idle`, '--exclude', `${task}/sessions.md`, '--exclude', `${task}/${MARK}`, '--exclude', `${task}/${COPIED}`, task], {
       maxBuffer: 1 << 30,
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
@@ -223,7 +225,9 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
   say(`5/5 Starting the lead on ${host} in tmux ...`);
   const start = remote(
     host,
-    `tmux new-session -d -s ${sh(tm)} -c ${sh(there)} -x 220 -y 50 ${sh(`cd ${sh(there)} && CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 exec claude ${sh(`/crew:continue ${task}`)}`)} && sleep 2 && tmux has-session -t ${sh(`=${tm}`)}`
+    // claude by its full path, as argv: no shell of tmux's parses it (fish and csh would), and no PATH of an older tmux server matters.
+    `C=$(command -v claude) && tmux new-session -d -s ${sh(tm)} -c ${sh(there)} -x 220 -y 50 env CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 "$C" ${sh(`/crew:continue ${task}`)} && ` +
+      `sleep 2 && tmux has-session -t ${sh(`=${tm}`)} && rm -f ${sh(`${there}/.crew/${task}/${COPIED}`)}`
   );
   if (!start.ok) {
     stop(

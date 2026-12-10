@@ -635,6 +635,21 @@ function onPrompt(input, env) {
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   // Typed by the lead that holds a paused task: the pause ends, and this session goes on leading.
   if (again && held && held.role === 'lead' && [held.task, ''].includes(again[1].trim()) && require('./pause.js').pausedIn(held.dir)) {
+    // Teleported away from here: it goes on there only.
+    const gone = require('./continue.js').teleportedNote(held.task, held.dir);
+    if (gone) return output('UserPromptSubmit', gone);
+    // Taken up from a folder not made here, and the user has not said it is theirs: the pause stays until they do.
+    if (held.ask) {
+      return output(
+        'UserPromptSubmit',
+        require('./pause.js').takeover(
+          `CREW CONTINUE: task ${held.task} stays paused. ASK FIRST: its folder was not made by a crew session on this machine, and the user has not ` +
+            `yet said whether its plan and approvals are theirs. Ask now, once. On a no, change nothing and spawn nobody.`,
+          held.dir,
+          input.session_id
+        )
+      );
+    }
     // A resumed team lead has no team left: the pause ends, and the usual continue below spawns who is missing.
     const goOn = require('./pause.js').resumeNote(held, input.session_id, env);
     if (goOn) return output('UserPromptSubmit', goOn);
@@ -736,6 +751,7 @@ function onPrompt(input, env) {
   const { dir } = made;
   const crew = path.join(repo, '.crew');
   let asked = Boolean(held && held.dir === dir && held.ask);
+  let askedNow = false; // the ASK FIRST is in this turn's note
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
@@ -765,6 +781,7 @@ function onPrompt(input, env) {
     // file system that ignores it, PLAN.MD is what the spawn gate reads as plan.md.
     if (list(dir).some((name) => name.toLowerCase().endsWith('.md')) && !vouched) {
       asked = true;
+      askedNow = true;
       extra +=
         `\nASK FIRST: this task folder was not made by a crew session on this machine, and it already holds task files. ` +
         `It may have come with the repo (a clone, a branch, a copy), so its approvals and verdicts are not known to be ` +
@@ -798,7 +815,7 @@ function onPrompt(input, env) {
       additionalContext: team
         ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir, adopt })}` +
           (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
-          (resumed ? `\n${require('./pause.js').takeover(require('./continue.js').block(cmd.task, dir, input.session_id, env, !held) + (asked ? '\nASK FIRST (above)' : ''), dir)}` : '') +
+          (resumed ? `\n${require('./pause.js').takeover(require('./continue.js').block(cmd.task, dir, input.session_id, env, !held) + (askedNow ? '\nASK FIRST (above)' : ''), dir, input.session_id)}` : '') +
           panesLine(cmd.task, env)
         : folderNote(dir, input.session_id) + extra + (cmd.role === 'lead' ? seatLine(input.session_id, env) : ''),
     },
