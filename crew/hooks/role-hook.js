@@ -85,7 +85,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -628,6 +628,9 @@ function onPrompt(input, env) {
   // /crew:pause holds the lead's task: the lead sends the pause notices, the hook holds everyone (pause.js).
   const halt = /^\/crew:pause(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (halt) return output('UserPromptSubmit', require('./pause.js').pauseNote(input.session_id, halt[1], env));
+  // /crew:teleport [host] [path]: the pause, then the lead runs teleport.js, which moves the task to that host.
+  const away = /^\/crew:teleport(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (away) return output('UserPromptSubmit', require('./teleport.js').teleportNote(input.session_id, away[1], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   // Typed by the lead that holds a paused task: the pause ends, and this session goes on leading.

@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1502,7 +1502,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1543,7 +1543,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1773,7 +1773,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1992,7 +1992,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2212,7 +2212,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2694,7 +2694,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3112,7 +3112,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4280,7 +4280,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4859,7 +4859,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5077,7 +5077,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 // 0.28.1, after the final review.
@@ -6150,7 +6150,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.41.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.42.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6544,4 +6544,99 @@ test('0.41.0: a passed task is done only once the lead writes done.md after the 
   assert.doesNotMatch(say('status?'), /CREW CLOSE/);
   assert.match(readPlugin('RULES.md'), /`done\.md`/);
   assert.match(readPlugin('skills', 'lead', 'SKILL.md'), /done\.md/);
+});
+
+// --- 0.42.0: /crew:teleport moves a paused task to another host over ssh ---
+test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out there, copies the folder and starts the lead in tmux', () => {
+  const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tp-')));
+  const shim = path.join(T, 'bin');
+  const B = path.join(T, 'hostb-home');
+  fs.mkdirSync(shim);
+  fs.mkdirSync(B);
+  const exe = (name, body) => fs.writeFileSync(path.join(shim, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  // ssh runs the command here, with host B's home; its login shell runs the script as it is.
+  exe('ssh', `while [ "$1" != "--" ]; do shift; done; shift; host="$1"; shift; echo "$host" >> "${T}/hosts"; exec env SHELL="${shim}/fakeshell" HOME="${B}" /bin/sh -c "$1"`);
+  exe('fakeshell', 'shift; exec /bin/sh -c "$1"');
+  exe('claude', `if [ "$1" = plugin ]; then printf '  ❯ crew@hien-tools\\n    Version: %s\\n' "$(cat "${T}/version")"; else echo "$@" >> "$HOME/claude.log"; fi`);
+  exe('tmux', `case "$1" in new-session) echo "$@" > "$HOME/tmux.log"; touch "$HOME/tmux.up";; has-session) [ -e "$HOME/tmux.up" ];; esac`);
+  fs.writeFileSync(path.join(T, 'version'), JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version);
+  const gitEnv = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const origin = path.join(T, 'origin.git');
+  execFileSync('git', ['init', '-q', '--bare', origin]);
+  const A = path.join(T, 'a', 'repo');
+  execFileSync('git', ['clone', '-q', origin, A], { stdio: 'ignore' });
+  fs.writeFileSync(path.join(A, 'main.c'), 'int main;\n');
+  execFileSync('git', ['-C', A, 'add', '.'], { env: { ...process.env, ...gitEnv } });
+  execFileSync('git', ['-C', A, 'commit', '-qm', 'base'], { env: { ...process.env, ...gitEnv } });
+  execFileSync('git', ['-C', A, 'push', '-q', 'origin', 'HEAD'], { stdio: 'ignore' });
+  fs.writeFileSync(path.join(A, 'main.c'), 'int main() { return 0; }\n'); // the engineer's work, not committed
+  const dir = path.join(A, '.crew', 'tp1');
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(A, '.crew', '.gitignore'), '*\n');
+  fs.writeFileSync(path.join(dir, 'plan.md'), APPROVED);
+  fs.writeFileSync(path.join(dir, 'standup-engineer-alex.md'), '## In progress\nstep 3\n');
+  fs.writeFileSync(path.join(dir, 'sessions.md'), 'engineer: a-session [aaaaaa]\n');
+  fs.writeFileSync(path.join(dir, 'idle', 'engineer-alex'), '1');
+  const old = new Date('2026-12-01T10:00:00Z');
+  fs.utimesSync(path.join(dir, 'plan.md'), old, old);
+  const L = '55555551-aaaa-4bbb-8ccc-000000000420';
+  fs.writeFileSync(statePath(L, env), JSON.stringify({ role: 'lead', task: 'tp1', mode: 'team', cwd: A, dir }));
+  const there = path.join(T, 'b', 'repo');
+  const go = (host = 'hostb') =>
+    spawnSync(process.execPath, [path.join(__dirname, 'teleport.js'), host, dir, L, there], {
+      cwd: A,
+      encoding: 'utf8',
+      env: { ...process.env, ...gitEnv, PATH: `${shim}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR },
+    });
+
+  // Not paused: nothing happens.
+  assert.match(go().stdout, /FAILED: the task is not paused/);
+  require('./pause.js').mark(dir);
+  // A host name that is an ssh option never reaches ssh.
+  assert.match(go('-oProxyCommand=touch /tmp/x').stdout, /FAILED: .*is no ssh host name/);
+  assert.ok(!fs.existsSync(path.join(T, 'hosts')));
+  // crew at another version there: stop before any commit.
+  fs.writeFileSync(path.join(T, 'version'), '0.0.1');
+  assert.match(go().stdout, /FAILED: crew on hostb is 0\.0\.1, here it is/);
+  assert.equal(execFileSync('git', ['-C', A, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'main');
+  fs.writeFileSync(path.join(T, 'version'), JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version);
+
+  const r = go();
+  assert.match(r.stdout, /\nTELEPORTED: task tp1 runs on hostb now, in .*b\/repo on branch wip\/tp1\. Attach with: {2}ssh -t hostb tmux attach -t crew-tp1\n$/, r.stdout + r.stderr);
+  assert.match(r.stdout, /Committing these files[^\n]*\n +M main\.c/);
+  // The code: committed on wip/tp1 here, checked out there.
+  assert.equal(execFileSync('git', ['-C', A, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'wip/tp1');
+  assert.equal(execFileSync('git', ['-C', there, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'wip/tp1');
+  assert.equal(fs.readFileSync(path.join(there, 'main.c'), 'utf8'), 'int main() { return 0; }\n');
+  // The folder: with its file times, without this host's sessions and idle marks, still paused; ignored by git there.
+  const bdir = path.join(there, '.crew', 'tp1');
+  assert.equal(fs.statSync(path.join(bdir, 'plan.md')).mtimeMs, old.getTime());
+  assert.ok(fs.existsSync(path.join(bdir, 'standup-engineer-alex.md')) && fs.existsSync(path.join(bdir, 'paused.md')));
+  assert.ok(!fs.existsSync(path.join(bdir, 'sessions.md')) && !fs.existsSync(path.join(bdir, 'idle')));
+  assert.equal(execFileSync('git', ['-C', there, 'status', '--porcelain'], { encoding: 'utf8' }), '');
+  // The lead there, in tmux, with team mode on and /crew:continue as its first prompt.
+  assert.match(fs.readFileSync(path.join(B, 'tmux.log'), 'utf8'), /new-session -d -s crew-tp1 .*CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude .\/crew:continue tp1/);
+  // Here: the role is given up, and /crew:continue says where the task went.
+  assert.ok(!fs.existsSync(statePath(L, env)));
+  assert.match(fs.readFileSync(path.join(dir, 'teleported.md'), 'utf8'), /^Teleported to hostb:.*b\/repo \d{4}-/);
+  const cont = require('./continue.js');
+  assert.match(cont.listing(cont.tasksOf(A, env)), /Teleported to another host:\n {2}tp1: .*teleported to hostb:/);
+  assert.match(cont.resolve(A, 'tp1', 'someone-new', null, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' }).note, /was teleported to hostb:.*tmux attach -t crew-tp1/);
+  // A second run finds the folder there and changes nothing.
+  assert.match(go().stdout, /FAILED: .*\.crew\/tp1 is there already/);
+});
+
+test('0.42.0: /crew:teleport pauses the task and gives the lead the command, asking for the host when none is given', () => {
+  const TT = '11111111-aaaa-4bbb-8ccc-000000000042';
+  ctx(tprompt('/crew tp2', TT));
+  const withHost = ctx(tprompt('/crew:teleport builder-105', TT)).additionalContext;
+  assert.match(withHost, /^CREW TELEPORT: the user moves task tp2 to another host over ssh\. First the pause: task tp2 is paused/);
+  assert.ok(require('./pause.js').pausedIn(stateOf(TT).dir));
+  assert.match(withHost, /The host is builder-105\.[\s\S]*node '[^']*teleport\.js' 'builder-105' '[^']*tp2' '11111111-aaaa-4bbb-8ccc-000000000042'/);
+  assert.match(ctx(tprompt('/crew:teleport', TT)).additionalContext, /Ask the user with AskUserQuestion for the ssh host name/);
+  assert.match(ctx(tprompt("/crew:teleport -oProxyCommand=x", TT)).additionalContext, /No ssh host was given that is valid/);
+  assert.match(ctx(tprompt("/crew:teleport b105 relative/path", TT)).additionalContext, /is no absolute path on the host/);
+  assert.match(ctx(tprompt('/crew:teleport b105', 'nobody-0042')).additionalContext, /holds no crew role/);
+  assert.ok(readPlugin('skills', 'teleport', 'SKILL.md').includes('CREW TELEPORT'));
+  require('./pause.js').lift(stateOf(TT).dir);
 });

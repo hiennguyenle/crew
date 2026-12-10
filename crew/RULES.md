@@ -60,6 +60,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `qa-report.md` | qa | what was run and the result |
 | `questions-<role>.md` | engineer, qa; the lead answers | questions to the lead (see "Questions") |
 | `standup-<role>.md`, `standup.md` | every role; the lead | the latest standup (see "Standup") |
+| `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
 | `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
 | `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |

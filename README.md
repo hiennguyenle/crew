@@ -20,6 +20,7 @@ Two ways to start a task:
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
+| `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
 | `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -48,6 +49,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [See the progress](#see-the-progress)
 - [The dashboard](#the-dashboard)
 - [Pausing a task](#pausing-a-task)
+- [Teleporting a task to another host](#teleporting-a-task-to-another-host)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -985,6 +987,41 @@ and checklist. If the lead's session is gone, `/crew:continue` in a new session 
 task over as usual and ends the pause; the teammates it spawns start from their standup
 files.
 
+## Teleporting a task to another host
+
+Type `/crew:teleport <host>` in the lead's terminal to move a running task to another
+machine, for example `/crew:teleport builder-105`. `<host>` is what you give `ssh`: a
+name from `~/.ssh/config`, or `user@host`. Without it, the lead asks you.
+
+1. The task is paused first, as with `/crew:pause`: each engineer and QA writes down
+   where it stopped.
+2. The lead runs the plugin's teleport script. In this order, it:
+   - checks the host: `ssh` logs in without a password, and `git`, `node`, `tmux`, `tar`,
+     `claude` and crew at the same version are there. It installs nothing; on a miss it
+     stops and says what to set up (`ssh-copy-id <host>` for the login).
+   - commits everything in the lead's checkout on a new branch `wip/<task>`, listing the
+     files first, and pushes it to `origin`. It never commits on your own branch.
+   - on the host: uses the repo at the same path if it is a checkout of the same remote,
+     else clones it to `~/<repo name>` (or the path you give: `/crew:teleport <host>
+     /path/to/repo`), and checks out `wip/<task>`. A checkout there with uncommitted
+     changes is refused.
+   - copies the task folder `.crew/<task>` there, with its file times, without this
+     machine's session names.
+   - starts `claude "/crew:continue <task>"` in a tmux session `crew-<task>` there.
+3. When it worked, the lead here stops its teammates and gives its role up. The task
+   folder stays here with a `teleported.md`, so `/crew:continue` here says where the task
+   went.
+
+Then attach on the other host: `ssh -t <host> tmux attach -t crew-<task>`. Answer there
+the folder-trust prompt (on a fresh clone) and the lead's one question whether the plan
+is yours. The lead takes the task up, the pause ends, and fresh teammates start from
+their standup files: the sessions' conversation memory does not move.
+
+If a step fails, nothing after it runs, the task stays paused here, and the output says
+how to fix it. Fix it and type `/crew:teleport <host>` again, or `/crew:continue` to go on
+here. What does not travel: files git ignores (`.env`, build output) and jobs still
+running here.
+
 ## Asking for more after the start
 
 The lead plans and never does the work, also when you ask it directly. Whatever
@@ -1131,6 +1168,7 @@ crew/
   hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
+  hooks/teleport.js                 /crew:teleport: the move to another host over ssh
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
   hooks/dashboard.css               its look, light and dark
