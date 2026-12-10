@@ -109,7 +109,10 @@ function stage(dir) {
   const boxes = (text, re) => (text.split(/^## /m)[0].match(re) || []).length;
   const passed = result === 'pass' && !open.length;
   const closed = passed && closedIn(dir);
+  // /crew:teleport moved it to another host: its first line says where.
+  const teleported = ((read(dir, 'teleported.md') || '').split('\n')[0].match(/^Teleported to (\S{1,300}) /) || [])[1] || '';
   return {
+    teleported,
     approved,
     passed,
     // The lead's close: done.md, written after the latest QA report (a later run reopens the check).
@@ -135,6 +138,7 @@ function stage(dir) {
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
       ...(passed ? [closed ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
+      ...(teleported ? [`teleported to ${teleported}`] : []),
     ].join('; '),
   };
 }
@@ -159,9 +163,10 @@ function listing(tasks) {
     lines.push(title, ...items.slice(0, LIST_MAX).map((t) => `  ${t.task}: ${t.text}`));
     if (items.length > LIST_MAX) lines.push(`  and ${items.length - LIST_MAX} more`);
   };
-  group('Not finished:', tasks.filter((t) => !t.passed));
-  group('Passed by QA, not closed by the lead (no done.md):', tasks.filter((t) => t.passed && !t.closed));
-  group('Done (closed by the lead):', tasks.filter((t) => t.closed));
+  group('Not finished:', tasks.filter((t) => !t.passed && !t.teleported));
+  group('Teleported to another host:', tasks.filter((t) => t.teleported));
+  group('Passed by QA, not closed by the lead (no done.md):', tasks.filter((t) => t.passed && !t.closed && !t.teleported));
+  group('Done (closed by the lead):', tasks.filter((t) => t.closed && !t.teleported));
   return lines.join('\n');
 }
 
@@ -424,6 +429,14 @@ function resolve(cwd, argText, sessionId, held, env) {
   const none = 'Take no role, spawn nobody and create nothing.';
   if (arg) {
     const found = TASK_RE.test(arg) && tasks.find((t) => t.task === arg);
+    if (found && found.teleported) {
+      return {
+        note:
+          `CREW CONTINUE: task ${found.task} was teleported to ${found.teleported} and goes on there. ${none} Tell the user: ` +
+          `it is attached with ssh -t <host> tmux attach -t ${require('./teleport.js').tmuxName(found.task)}. To take it back here ` +
+          `instead, they make sure it is stopped there, remove ${path.join(found.dir, 'teleported.md')} and type /crew:continue ${found.task} again.`,
+      };
+    }
     if (found) {
       // A lead that is running is never asked about: nothing is stored, so there is nothing to give back.
       const busy = busyLead(found.dir, sessionId, env);
@@ -446,7 +459,7 @@ function resolve(cwd, argText, sessionId, held, env) {
     };
   }
   // A task QA passed is still waiting until its lead closes it (done.md).
-  const pending = tasks.filter((t) => !t.closed);
+  const pending = tasks.filter((t) => !t.closed && !t.teleported);
   if (pending.length === 1) {
     // No name was typed, so the task is a guess: never one that another session is working on. The team file
     // counts here too; it can outlive its lead, and a wrong yes costs the user one typed task name.
@@ -473,7 +486,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   if (!pending.length) {
     return {
       note:
-        `CREW CONTINUE: no task of this repo is waiting; the lead closed all of them. ${none} Show the user this list; ` +
+        `CREW CONTINUE: no task of this repo is waiting here: each is closed or teleported to another host. ${none} Show the user this list; ` +
         `one of them is taken up again with /crew:continue <task>, and removed with /crew:cleanup <task>.\n${listing(tasks)}`,
     };
   }
