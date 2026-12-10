@@ -1448,7 +1448,7 @@ test('with several pending tasks resume lists them with where each stands, and t
   task('done', { 'plan.md': APPROVED, 'impl-checklist.md': 'Verdict: approved\n## Implementation done\n', 'test-checklist.md': 'Verdict: approved\n', 'qa-report.md': 'Verdict: pass\nall green\n' });
   task('red', { 'plan.md': APPROVED, 'impl-checklist.md': 'Verdict: approved\n\n## Implementation done\n', 'test-checklist.md': 'x\nVerdict: approved\n', 'qa-report.md': 'Verdict: fail\n<script>\n' });
   const note = rnote('/crew:continue', R2);
-  assert.match(note, /^CREW CONTINUE: 4 tasks of this repo are not finished/);
+  assert.match(note, /^CREW CONTINUE: 5 tasks of this repo are not finished/);
   assert.ok(!note.includes('CREW TEAM MODE'));
   for (const line of [
     'alpha: start approved; impl-checklist approved; no test-checklist.md; no qa-report.md',
@@ -2701,14 +2701,14 @@ test('the lead is told what to do with the board line, and the README says how t
 
 const PASSED = { 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': `- [ ] T1\n${OK}`, 'qa-report.md': 'Verdict: pass\n' };
 
-test('a teammate that is off the team on a passed task reads closed, not "not spawned"', () => {
+test('a teammate that is off the team on a passed task reads stopped, not "not spawned"', () => {
   const st = solo('close1', PASSED, { members: [] });
-  assert.deepEqual(st.rows.map((r) => r.state), ['closed', 'closed']);
-  assert.equal(prog.line(st), 'close1 passed, not closed · alex closed · quinn closed');
-  assert.match(prog.board(st, NOW), /^engineer-alex   closed  +done$/m);
+  assert.deepEqual(st.rows.map((r) => r.state), ['stopped', 'stopped']);
+  assert.equal(prog.line(st), 'close1 passed, not closed · alex stopped · quinn stopped');
+  assert.match(prog.board(st, NOW), /^engineer-alex   stopped +done$/m);
   // One that is still open on a passed task shows as it is, and so does one that never came on an open task.
   const open = solo('close1', {}, { members: [{ name: 'qa-quinn', isActive: false, pane: '%3' }] });
-  assert.deepEqual(open.rows.map((r) => r.state), ['closed', 'idle']);
+  assert.deepEqual(open.rows.map((r) => r.state), ['stopped', 'idle']);
   fs.appendFileSync(path.join(rdir('close1'), 'plan.md'), '## Change 1\nwhat\n');
   assert.deepEqual(seen(rdir('close1'), { members: [] }).rows.map((r) => r.state), ['not spawned', 'not spawned']);
 });
@@ -2731,7 +2731,7 @@ test('the board ends by itself once every teammate it saw is closed', () => {
   const got = JSON.parse(live.stdout);
   assert.equal(got.code, 0);
   assert.match(got.out, /qa-quinn +○ idle/);
-  assert.match(got.out, /qa-quinn +closed[^\n]*\n[^]*the board ends/);
+  assert.match(got.out, /qa-quinn +stopped[^\n]*\n[^]*the board ends/);
   assert.ok(fs.existsSync(dir), 'the task folder is untouched');
 });
 
@@ -2758,7 +2758,7 @@ test('the rules, the lead\'s team text and the README carry the closing rule', (
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /\*\*Closing the team\.\*\*[^]*?`TaskStop`/);
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /closes every engineer and QA/);
-  assert.match(readme, /`closed`/);
+  assert.match(readme, /`stopped`/);
 });
 
 // --- seen in the live run of 0.21.0 ---
@@ -6520,6 +6520,24 @@ test('0.41.0: a passed task is done only once the lead writes done.md after the 
   const later = new Date(Date.now() + 5000);
   fs.utimesSync(path.join(rdir('dn1'), 'qa-report.md'), later, later);
   assert.equal(prog.status(rdir('dn1')).stage, 'passed, not closed');
+  // A plan change after the close reopens the check, also one that needs no QA run (it writes no report).
+  fs.writeFileSync(path.join(rdir('dn1'), 'done.md'), 'Done: 2026-12-10 09:00 by the lead\n');
+  fs.utimesSync(path.join(rdir('dn1'), 'done.md'), new Date(Date.now() + 6000), new Date(Date.now() + 6000));
+  assert.equal(prog.status(rdir('dn1')).stage, 'done');
+  const impl = fs.readFileSync(path.join(rdir('dn1'), 'impl-checklist.md'), 'utf8');
+  fs.writeFileSync(path.join(rdir('dn1'), 'plan.md'), `${APPROVED}## Change 1 (user, 2026-12-10)\nQA: not needed\nTake a capture.\n`);
+  fs.writeFileSync(path.join(rdir('dn1'), 'impl-checklist.md'), `${impl}\n## Change 1\n- [x] capture\n\n## Change 1 done\ntaken\n`);
+  const after = new Date(Date.now() + 9000);
+  fs.utimesSync(path.join(rdir('dn1'), 'plan.md'), after, after);
+  assert.equal(prog.status(rdir('dn1')).stage, 'passed, not closed');
+  // A bare /crew:continue still finds a task that QA passed and nobody closed.
+  assert.match(require('./continue.js').listing(require('./continue.js').tasksOf(rrepo, tenv)), /Passed by QA, not closed by the lead[^\n]*\n(  .*\n)*  dn1: /);
+  // In a teammate's turn, and while the task is paused, there is no reminder.
+  assert.equal(handle({ hook_event_name: 'UserPromptSubmit', session_id: L, agent_id: 'aqa-quinn-0123456789abcdef', agent_type: 'qa-quinn', cwd: rrepo, prompt: 'x' }, tenv), '');
+  require('./pause.js').mark(rdir('dn1'));
+  assert.doesNotMatch(say('and now?'), /CREW CLOSE/);
+  require('./pause.js').lift(rdir('dn1'));
+  assert.match(say('<task-notification>done</task-notification>'), /CREW CLOSE/);
   // Before QA passes there is nothing to close.
   task('dn2', { 'plan.md': APPROVED, 'qa-report.md': 'Verdict: fail\n' });
   fs.writeFileSync(statePath(L, tenv), JSON.stringify({ role: 'lead', task: 'dn2', cwd: rrepo, dir: rdir('dn2') }));

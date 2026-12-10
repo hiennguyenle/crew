@@ -984,7 +984,7 @@ function onSessionStart(input, env) {
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         (require('./continue.js').stage(dir).passed
-          ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id).`
+          ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id). If done.md is not in the task folder, close the task ("Close", in the rules).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
             `on the team and spawn only a role that is missing.` +
             (adoptOpen(dir, state.adopt) ? " First the user's word that the old terminals are closed (ONBOARDED TASK, above)." : '') +
@@ -1475,7 +1475,8 @@ function closeNote(state) {
   } catch {
     return '';
   }
-  if (!st.passed || st.closed) return '';
+  // A paused task closes nothing: the pause says to start no step.
+  if (!st.passed || st.closed || require('./pause.js').pausedIn(state.dir)) return '';
   return (
     `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
     `anything else: read qa-report.md and the diff against plan.md. If they match, write ${path.join(state.dir, 'done.md')} ` +

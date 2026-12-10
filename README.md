@@ -827,14 +827,14 @@ qa-quinn        ○ idle 1m          parts 1, 2       cases approved · Ready on
 
 - The first line is the task and its stage: `planning`, `steps` (the engineers write
   their steps and the lead reviews them), `building`, `testing`, then `failed` or
-  `blocked`, `change open` while a plan change is not finished, `QA passed, the lead's
-  check open` once QA passed it, and `done` only when the lead has checked the diff and
+  `blocked`, `change open` while a plan change is not finished, `passed, not closed`
+  once QA passed it, and `done` only when the lead has checked the diff and
   written `done.md` (its closing report). A task that stays at `passed, not closed` is not done
   yet: the plugin reminds the lead on every turn until it closes it.
 - `● working` and `○ idle` come from Claude Code's team record. The idle time is how
   long ago the teammate stopped. `gone` means its pane no longer exists, `not spawned`
-  that the plan names it and it is not on the team now, `closed` that the task has
-  passed and the lead closed it.
+  that the plan names it and it is not on the team now, `stopped` that the task has
+  passed and the lead stopped it.
 - `building 3/5` counts the ticked steps in the engineer's checklist. An engineer with
   several open changes shows their numbers (`changes 4, 8, 13`); each one's state is on
   its row below.
@@ -848,7 +848,7 @@ qa-quinn        ○ idle 1m          parts 1, 2       cases approved · Ready on
 
 When the task has passed, the lead closes every engineer and QA before its closing
 report, so a finished task holds no memory on the machine. The board then shows them as
-`closed` and ends by itself. Closing the board stops nothing.
+`stopped` and ends by itself. Closing the board stops nothing.
 
 **The line in the status bar.** The same, in one line, for the lead's own session:
 

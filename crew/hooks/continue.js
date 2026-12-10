@@ -47,8 +47,9 @@ const verdict = (text) => {
 function closedIn(dir) {
   try {
     const done = fs.statSync(path.join(dir, 'done.md'));
-    const qa = fs.statSync(path.join(dir, 'qa-report.md'));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= qa.mtimeMs;
+    // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
+    const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
+    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest;
   } catch {
     return false;
   }
@@ -107,11 +108,12 @@ function stage(dir) {
   // The steps are the boxes before the checklist's first heading; a change's boxes are not counted.
   const boxes = (text, re) => (text.split(/^## /m)[0].match(re) || []).length;
   const passed = result === 'pass' && !open.length;
+  const closed = passed && closedIn(dir);
   return {
     approved,
     passed,
     // The lead's close: done.md, written after the latest QA report (a later run reopens the check).
-    closed: passed && closedIn(dir),
+    closed,
     busy: engineers.filter((name) => busy.has(name)),
     result: result || null,
     parts,
@@ -132,7 +134,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
-      ...(result === 'pass' && !open.length ? [closedIn(dir) ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
+      ...(passed ? [closed ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
     ].join('; '),
   };
 }
@@ -146,7 +148,7 @@ function tasksOf(cwd, env) {
         .filter((e) => e.isDirectory() && TASK_RE.test(e.name) && !seen.has(e.name) && seen.add(e.name))
         .map((e) => ({ task: e.name, dir: path.join(home, e.name), ...stage(path.join(home, e.name)) }))
     )
-    .sort((a, b) => a.passed - b.passed || a.task.localeCompare(b.task));
+    .sort((a, b) => a.closed - b.closed || a.passed - b.passed || a.task.localeCompare(b.task));
 }
 
 function listing(tasks) {
@@ -158,7 +160,8 @@ function listing(tasks) {
     if (items.length > LIST_MAX) lines.push(`  and ${items.length - LIST_MAX} more`);
   };
   group('Not finished:', tasks.filter((t) => !t.passed));
-  group('Passed by QA:', tasks.filter((t) => t.passed));
+  group('Passed by QA, not closed by the lead (no done.md):', tasks.filter((t) => t.passed && !t.closed));
+  group('Done (closed by the lead):', tasks.filter((t) => t.closed));
   return lines.join('\n');
 }
 
@@ -239,7 +242,7 @@ function block(task, dir, sessionId, env, taken = false) {
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     passed
-      ? `The task has passed: spawn nobody. If the user has not had the closing report, give it. What the user asks ` +
+      ? `The task has passed: spawn nobody. If done.md is not in the task folder, check the diff, write it and give the closing report ("Close", in the rules). What the user asks ` +
         `for from here on is a plan change ("Plan changes" in the rules): only then spawn who the change names.`
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
@@ -442,7 +445,8 @@ function resolve(cwd, argText, sessionId, held, env) {
           `one that ran without crew is taken over with /crew:onboard <task>.\n${listing(tasks)}`,
     };
   }
-  const pending = tasks.filter((t) => !t.passed);
+  // A task QA passed is still waiting until its lead closes it (done.md).
+  const pending = tasks.filter((t) => !t.closed);
   if (pending.length === 1) {
     // No name was typed, so the task is a guess: never one that another session is working on. The team file
     // counts here too; it can outlive its lead, and a wrong yes costs the user one typed task name.
@@ -469,7 +473,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   if (!pending.length) {
     return {
       note:
-        `CREW CONTINUE: no task of this repo is waiting; QA passed all of them. ${none} Show the user this list; ` +
+        `CREW CONTINUE: no task of this repo is waiting; the lead closed all of them. ${none} Show the user this list; ` +
         `one of them is taken up again with /crew:continue <task>, and removed with /crew:cleanup <task>.\n${listing(tasks)}`,
     };
   }
@@ -481,7 +485,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

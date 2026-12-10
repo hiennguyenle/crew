@@ -173,7 +173,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
       ? away
       : !member
         ? st.passed
-          ? 'closed' // the lead stops everyone once the task has passed
+          ? 'stopped' // the lead stops everyone once the task has passed
           : away || 'not spawned'
         : panes && typeof member.pane === 'string' && member.pane.startsWith('%') && !panes.has(member.pane)
           ? 'gone'
@@ -218,7 +218,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
       if (first && seenBy === 'approved') others = unfinished.join(', ');
     }
     const act = activities && activities.get(name);
-    // A teammate laid off, gone or closed may leave a job its transcript never ended: only a live one runs it.
+    // A teammate laid off, gone or stopped may leave a job its transcript never ended: only a live one runs it.
     const job = (act && ['working', 'idle', '?'].includes(state) && act.job) || null;
     const doing = !act ? '' : job ? job.what : state === 'working' ? (act.last && act.last.what) || '' : act.said;
     // Whom its own last words name, when it sits still; else the gates' guess, as before.
@@ -274,7 +274,7 @@ function line(st, now = Date.now()) {
             .replace(/^(change \d+): .*$/, '$1')
             .replace(/^changes (\d+)((?:, \d+)+)$/, (_, first, rest) => `changes ${first} +${rest.split(',').length - 1}`);
       const mark = { working: '●', idle: '○', gone: '✗ gone', 'not spawned': '–', '?': '?' }[r.state];
-      if (r.state === 'closed' || r.state === 'laid off') return `${short(r.name)} ${r.state}`;
+      if (r.state === 'stopped' || r.state === 'laid off') return `${short(r.name)} ${r.state}`;
       if (r.job) return `${short(r.name)} ⏳ ${ago(now - r.job.since)}`;
       return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
     });
