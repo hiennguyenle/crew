@@ -1000,7 +1000,9 @@ name from `~/.ssh/config`, or `user@host`. Without it, the lead asks you.
      `claude` and crew at the same version are there. It installs nothing; on a miss it
      stops and says what to set up (`ssh-copy-id <host>` for the login).
    - commits everything in the lead's checkout on a new branch `wip/<task>`, listing the
-     files first, and pushes it to `origin`. It never commits on your own branch.
+     files, and pushes it to `origin`. It never commits on your own branch. Untracked
+     files go to the remote only after you say yes: the lead shows you the list first.
+     Your checkout stays on `wip/<task>` afterwards.
    - on the host: uses the repo at the same path if it is a checkout of the same remote,
      else clones it to `~/<repo name>` (or the path you give: `/crew:teleport <host>
      /path/to/repo`), and checks out `wip/<task>`. A checkout there with uncommitted
@@ -1018,8 +1020,11 @@ is yours. The lead takes the task up, the pause ends, and fresh teammates start 
 their standup files: the sessions' conversation memory does not move.
 
 If a step fails, nothing after it runs, the task stays paused here, and the output says
-how to fix it. Fix it and type `/crew:teleport <host>` again, or `/crew:continue` to go on
-here. What does not travel: files git ignores (`.env`, build output) and jobs still
+how to fix it. Fix it and type `/crew:teleport <host>` again: it goes on where it stopped.
+Up to the copy you can also type `/crew:continue` to go on here instead. Once the folder is
+copied, this machine lets the task go (`teleported.md`): no role command takes it up here
+again until you remove that file. On the other host the lead keeps the task paused until
+you have answered its question there. What does not travel: files git ignores (`.env`, build output) and jobs still
 running here.
 
 ## Asking for more after the start

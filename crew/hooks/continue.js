@@ -55,6 +55,17 @@ function closedIn(dir) {
   }
 }
 
+// The note for any command that would take up here a task teleported away; '' when it was not.
+function teleportedNote(task, dir) {
+  if (!dir || read(dir, 'teleported.md') === null) return '';
+  const where = (/^Teleported to (.+?) \d{4}-\d\d-\d\d /.exec(read(dir, 'teleported.md').split('\n')[0]) || [])[1] || 'another host';
+  return (
+    `CREW: task ${task} was teleported to ${where} and goes on there. Take no role, spawn nobody and create nothing. Tell the user: ` +
+    `it is attached with ssh -t <host> tmux attach -t ${require('./teleport.js').tmuxName(task)}. To take it back here instead, they stop it ` +
+    `there, remove ${path.join(dir, 'teleported.md')} and type the command again.`
+  );
+}
+
 function stage(dir) {
   const first = (text) => text.split('\n')[0].trim();
   const plan = read(dir, 'plan.md');
@@ -110,7 +121,8 @@ function stage(dir) {
   const passed = result === 'pass' && !open.length;
   const closed = passed && closedIn(dir);
   // /crew:teleport moved it to another host: its first line says where.
-  const teleported = ((read(dir, 'teleported.md') || '').split('\n')[0].match(/^Teleported to (\S{1,300}) /) || [])[1] || '';
+  const mark = read(dir, 'teleported.md');
+  const teleported = mark === null ? '' : (/^Teleported to (.+?) \d{4}-\d\d-\d\d /.exec(mark.split('\n')[0]) || [])[1] || 'another host';
   return {
     teleported,
     approved,
@@ -429,14 +441,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   const none = 'Take no role, spawn nobody and create nothing.';
   if (arg) {
     const found = TASK_RE.test(arg) && tasks.find((t) => t.task === arg);
-    if (found && found.teleported) {
-      return {
-        note:
-          `CREW CONTINUE: task ${found.task} was teleported to ${found.teleported} and goes on there. ${none} Tell the user: ` +
-          `it is attached with ssh -t <host> tmux attach -t ${require('./teleport.js').tmuxName(found.task)}. To take it back here ` +
-          `instead, they make sure it is stopped there, remove ${path.join(found.dir, 'teleported.md')} and type /crew:continue ${found.task} again.`,
-      };
-    }
+    if (found && found.teleported) return { note: teleportedNote(found.task, found.dir) };
     if (found) {
       // A lead that is running is never asked about: nothing is stored, so there is nothing to give back.
       const busy = busyLead(found.dir, sessionId, env);
@@ -498,7 +503,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
