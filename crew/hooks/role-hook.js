@@ -667,6 +667,11 @@ function onPrompt(input, env) {
         `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
     );
   }
+  // A task teleported to another host is taken up there, never here again by accident (continue.js says so too).
+  if (!resumed) {
+    const gone = require('./continue.js').teleportedNote(cmd.task, taskDir(safeCwd(input.cwd) || process.cwd(), cmd.task, env));
+    if (gone) return output('UserPromptSubmit', gone);
+  }
   if (team && !resumed && COMMANDS.includes(cmd.task)) {
     return output(
       'UserPromptSubmit',
@@ -793,7 +798,7 @@ function onPrompt(input, env) {
       additionalContext: team
         ? `${folderNote(dir, input.session_id, true)}${extra}\n${teamBlock({ task: cmd.task, dir, adopt })}` +
           (cmd.adopt ? `\n${adoptBlock({ task: cmd.task, dir })}` : '') +
-          (resumed ? `\n${require('./pause.js').takeover(require('./continue.js').block(cmd.task, dir, input.session_id, env, !held), dir)}` : '') +
+          (resumed ? `\n${require('./pause.js').takeover(require('./continue.js').block(cmd.task, dir, input.session_id, env, !held) + (asked ? '\nASK FIRST (above)' : ''), dir)}` : '') +
           panesLine(cmd.task, env)
         : folderNote(dir, input.session_id) + extra + (cmd.role === 'lead' ? seatLine(input.session_id, env) : ''),
     },

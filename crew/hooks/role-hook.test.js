@@ -6558,7 +6558,8 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   exe('ssh', `while [ "$1" != "--" ]; do shift; done; shift; host="$1"; shift; echo "$host" >> "${T}/hosts"; exec env SHELL="${shim}/fakeshell" HOME="${B}" /bin/sh -c "$1"`);
   exe('fakeshell', 'shift; exec /bin/sh -c "$1"');
   exe('claude', `if [ "$1" = plugin ]; then printf '  ❯ crew@hien-tools\\n    Version: %s\\n' "$(cat "${T}/version")"; else echo "$@" >> "$HOME/claude.log"; fi`);
-  exe('tmux', `case "$1" in new-session) echo "$@" > "$HOME/tmux.log"; touch "$HOME/tmux.up";; has-session) [ -e "$HOME/tmux.up" ];; esac`);
+  // tmux runs the command it is given (with a fake claude), and fails once when asked to.
+  exe('tmux', `case "$1" in new-session) [ -e "$HOME/tmux.fail" ] && { rm "$HOME/tmux.fail"; exit 1; }; echo "$@" > "$HOME/tmux.log"; touch "$HOME/tmux.up"; while [ "$1" != "-y" ]; do shift; done; shift 2; /bin/sh -c "$1";; has-session) [ -e "$HOME/tmux.up" ];; esac`);
   fs.writeFileSync(path.join(T, 'version'), JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version);
   const gitEnv = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   const origin = path.join(T, 'origin.git');
@@ -6581,9 +6582,9 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   fs.utimesSync(path.join(dir, 'plan.md'), old, old);
   const L = '55555551-aaaa-4bbb-8ccc-000000000420';
   fs.writeFileSync(statePath(L, env), JSON.stringify({ role: 'lead', task: 'tp1', mode: 'team', cwd: A, dir }));
-  const there = path.join(T, 'b', 'repo');
-  const go = (host = 'hostb') =>
-    spawnSync(process.execPath, [path.join(__dirname, 'teleport.js'), host, dir, L, there], {
+  const there = path.join(T, "b dir's", 'repo'); // quoting: a space and a quote in the path there
+  const go = (host = 'hostb', more = []) =>
+    spawnSync(process.execPath, [path.join(__dirname, 'teleport.js'), host, dir, L, there, ...more], {
       cwd: A,
       encoding: 'utf8',
       env: { ...process.env, ...gitEnv, PATH: `${shim}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR },
@@ -6601,9 +6602,26 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   assert.equal(execFileSync('git', ['-C', A, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'main');
   fs.writeFileSync(path.join(T, 'version'), JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version);
 
+  // The lead's shell may stand in another checkout: nothing is done there.
+  const other = path.join(T, 'other');
+  execFileSync('git', ['init', '-q', other]);
+  const elsewhere = spawnSync(process.execPath, [path.join(__dirname, 'teleport.js'), 'hostb', dir, L, there], { cwd: other, encoding: 'utf8', env: { ...process.env, PATH: `${shim}:${process.env.PATH}` } });
+  assert.match(elsewhere.stdout, /FAILED: this runs in .*other, which is not a checkout of/);
+  // An untracked file goes to the remote only after the user's yes.
+  fs.writeFileSync(path.join(A, 'notes.txt'), 'x\n');
+  const asks = go();
+  assert.match(asks.stdout, /FAILED: these untracked files would be committed and pushed to .*:\n +notes\.txt\n[\s\S]*--yes/);
+  assert.equal(execFileSync('git', ['-C', A, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'main');
+  // tmux fails once after the copy: this host lets the task go anyway, and running it again only starts the lead.
+  fs.writeFileSync(path.join(B, 'tmux.fail'), '');
+  const once = go('hostb', ['--yes']);
+  assert.match(once.stdout, /FAILED: starting claude in tmux on hostb failed[\s\S]*run this again/);
+  assert.ok(fs.existsSync(path.join(dir, 'teleported.md')) && fs.existsSync(statePath(L, env)));
   const r = go();
-  assert.match(r.stdout, /\nTELEPORTED: task tp1 runs on hostb now, in .*b\/repo on branch wip\/tp1\. Attach with: {2}ssh -t hostb tmux attach -t crew-tp1\n$/, r.stdout + r.stderr);
-  assert.match(r.stdout, /Committing these files[^\n]*\n +M main\.c/);
+  assert.match(r.stdout, /4\/5 The task folder is there already, whole\./);
+  assert.match(r.stdout, /\nTELEPORTED: task tp1 runs on hostb now, in .*b dir's\/repo on branch wip\/tp1\. Attach with: {2}ssh -t hostb tmux attach -t crew-tp1\n$/, r.stdout + r.stderr);
+  assert.match(once.stdout, /Committing these files[^\n]*\n +M main\.c\n +\?\? notes\.txt/);
+  assert.equal(fs.readFileSync(path.join(there, 'notes.txt'), 'utf8'), 'x\n');
   // The code: committed on wip/tp1 here, checked out there.
   assert.equal(execFileSync('git', ['-C', A, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'wip/tp1');
   assert.equal(execFileSync('git', ['-C', there, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'wip/tp1');
@@ -6615,15 +6633,31 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   assert.ok(!fs.existsSync(path.join(bdir, 'sessions.md')) && !fs.existsSync(path.join(bdir, 'idle')));
   assert.equal(execFileSync('git', ['-C', there, 'status', '--porcelain'], { encoding: 'utf8' }), '');
   // The lead there, in tmux, with team mode on and /crew:continue as its first prompt.
-  assert.match(fs.readFileSync(path.join(B, 'tmux.log'), 'utf8'), /new-session -d -s crew-tp1 .*CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude .\/crew:continue tp1/);
+  assert.match(fs.readFileSync(path.join(B, 'tmux.log'), 'utf8'), /new-session -d -s crew-tp1 -c .*b dir's\/repo /);
+  // The command tmux ran there: claude in the repo, team mode on, /crew:continue as its first prompt (the quoting held).
+  assert.equal(fs.readFileSync(path.join(B, 'claude.log'), 'utf8'), '/crew:continue tp1\n');
   // Here: the role is given up, and /crew:continue says where the task went.
   assert.ok(!fs.existsSync(statePath(L, env)));
-  assert.match(fs.readFileSync(path.join(dir, 'teleported.md'), 'utf8'), /^Teleported to hostb:.*b\/repo \d{4}-/);
+  assert.match(fs.readFileSync(path.join(dir, 'teleported.md'), 'utf8'), /^Teleported to hostb:.*b dir's\/repo \d{4}-/);
   const cont = require('./continue.js');
   assert.match(cont.listing(cont.tasksOf(A, env)), /Teleported to another host:\n {2}tp1: .*teleported to hostb:/);
   assert.match(cont.resolve(A, 'tp1', 'someone-new', null, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' }).note, /was teleported to hostb:.*tmux attach -t crew-tp1/);
-  // A second run finds the folder there and changes nothing.
-  assert.match(go().stdout, /FAILED: .*\.crew\/tp1 is there already/);
+  // Nor does any role command take it up here.
+  for (const p of ['/crew tp1', '/crew:lead tp1', '/crew:engineer tp1']) {
+    const out = handle({ hook_event_name: 'UserPromptSubmit', session_id: 'someone-new-1', cwd: A, prompt: p }, { ...env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' });
+    assert.match(ctx(out).additionalContext, /was teleported to hostb:/, p);
+  }
+  assert.ok(!fs.existsSync(statePath('someone-new-1', env)));
+  // On the host: the new lead takes the task up, and the pause stays until the user says the plan is theirs.
+  const benv = { CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-b-')), CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1', CREW_REPORT: 'file' };
+  const onB = ctx(handle({ hook_event_name: 'UserPromptSubmit', session_id: 'b-lead-0001', cwd: there, prompt: '/crew:continue tp1' }, benv)).additionalContext;
+  assert.match(onB, /ASK FIRST: this task folder was not made by a crew session on this machine/);
+  assert.match(onB, /PAUSED: this task is paused[\s\S]*--lift/);
+  assert.ok(require('./pause.js').pausedIn(path.join(there, '.crew', 'tp1')));
+  assert.ok(require('./teleport.js').sameRemote('git@github.com:o/r.git', 'https://github.com/o/r/'));
+  assert.ok(!require('./teleport.js').sameRemote('git@github.com:o/r.git', 'https://github.com/o/other'));
+  // A second run finds the lead running there and changes nothing.
+  assert.match(go().stdout, /FAILED: a tmux session crew-tp1 runs on hostb\. If the task already runs there, attach/);
 });
 
 test('0.42.0: /crew:teleport pauses the task and gives the lead the command, asking for the host when none is given', () => {
