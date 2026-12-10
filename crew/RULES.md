@@ -60,6 +60,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `qa-report.md` | qa | what was run and the result |
 | `questions-<role>.md` | engineer, qa; the lead answers | questions to the lead (see "Questions") |
 | `standup-<role>.md`, `standup.md` | every role; the lead | the latest standup (see "Standup") |
+| `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
 | `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |
 
@@ -136,8 +137,15 @@ onboarding may carry its file: see "Onboard").
    notifies QA again. Pass: notify the lead. Blocked: if QA cannot run the tests
    at all, it writes `Verdict: blocked` with what it tried and notifies the lead,
    who takes it to the user. It does not notify the engineer, and the task waits.
-7. **Close.** The lead reads `qa-report.md` and the diff against `plan.md` and
-   reports to the user.
+7. **Close.** The lead reads `qa-report.md` and the diff against `plan.md`. If they
+   match, it writes `done.md` in the task folder: the first line
+   `Done: <date> <time> by the lead`, then what was built, what was tested and what is
+   left open. Then it reports the same to the user. Only `done.md` marks the task done:
+   the dashboard, the board and the status line show `done` from then on, and
+   `passed, not closed` before. Until it is written, every turn of the
+   lead carries a reminder from the plugin. A QA run after it (a plan change) reopens
+   the check: `done.md` must be newer than `qa-report.md`. If the diff does not match
+   the plan, the lead writes a plan change instead and tells the user.
 
 Gates that are never skipped:
 
@@ -645,7 +653,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   way at a time.
 - **Closing the team.** Once the task has passed (`qa-report.md` says `Verdict: pass`
   and no plan change is open), the lead stops every engineer and QA before it gives
-  the closing report. It reads `qa-report.md` itself first: the file must say it, and
+  the closing report, and writes `done.md` (step 7 of the flow). It reads `qa-report.md` itself first: the file must say it, and
   for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
   must not hold the machine's memory. Before the pass a teammate is stopped only to be

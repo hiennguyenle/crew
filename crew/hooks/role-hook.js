@@ -650,7 +650,10 @@ function onPrompt(input, env) {
     // Not a crew command. What the user types to a lead carries the planner reminder;
     // a slash command, a teammate's message or a background task's result is no request from the user.
     const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
-    return held && held.role === 'lead' && typed ? output('UserPromptSubmit', plannerNote(held.task)) : '';
+    // QA passed and the lead has not closed: every turn of the lead's says so, until done.md is written.
+    const close = held && held.role === 'lead' && !input.agent_id ? closeNote(held) : '';
+    const note = [held && held.role === 'lead' && typed ? plannerNote(held.task) : '', close].filter(Boolean).join('\n');
+    return note ? output('UserPromptSubmit', note) : '';
   }
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:onboard <task>' : '/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
@@ -1464,6 +1467,24 @@ function real(p) {
 // only the task files, its plan-mode plan and its memory. A shell command cannot be held
 // this way (the lead needs the shell to read the diff); the role text holds that.
 const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
+// The lead's close is open: QA passed, no plan change is open, and done.md is not written after the latest report.
+function closeNote(state) {
+  let st;
+  try {
+    st = require('./continue.js').stage(state.dir);
+  } catch {
+    return '';
+  }
+  if (!st.passed || st.closed) return '';
+  return (
+    `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
+    `anything else: read qa-report.md and the diff against plan.md. If they match, write ${path.join(state.dir, 'done.md')} ` +
+    `with the first line "Done: <date> <time> by the lead", then what was built, what was tested and what is left open` +
+    `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report. ` +
+    `If they do not match, write a plan change instead and tell the user.`
+  );
+}
+
 function onWrite(input, env) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || teamRole(input, state)) return '';

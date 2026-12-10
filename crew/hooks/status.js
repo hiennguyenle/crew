@@ -145,8 +145,10 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
   const built = (e) => Boolean(e.list && e.list.done);
   const word = !st.approved
     ? 'planning'
-    : st.passed
-      ? 'passed'
+    : st.closed
+      ? 'done'
+      : st.passed
+        ? "passed, not closed"
       : st.result
         ? st.changes.length
           ? 'change open' // the change is what happens now, whatever the last run said

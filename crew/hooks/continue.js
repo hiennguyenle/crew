@@ -44,6 +44,16 @@ const verdict = (text) => {
 // the QA verdict is the first line of qa-report.md. With several engineers each one that owns
 // a part of the plan has a checklist of its own, and a change is looked up in all of them.
 // busy: the engineers with open work (a part not done, or an open change).
+function closedIn(dir) {
+  try {
+    const done = fs.statSync(path.join(dir, 'done.md'));
+    const qa = fs.statSync(path.join(dir, 'qa-report.md'));
+    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= qa.mtimeMs;
+  } catch {
+    return false;
+  }
+}
+
 function stage(dir) {
   const first = (text) => text.split('\n')[0].trim();
   const plan = read(dir, 'plan.md');
@@ -96,9 +106,12 @@ function stage(dir) {
   if (result === 'fail') for (const name of owners) busy.add(name);
   // The steps are the boxes before the checklist's first heading; a change's boxes are not counted.
   const boxes = (text, re) => (text.split(/^## /m)[0].match(re) || []).length;
+  const passed = result === 'pass' && !open.length;
   return {
     approved,
-    passed: result === 'pass' && !open.length,
+    passed,
+    // The lead's close: done.md, written after the latest QA report (a later run reopens the check).
+    closed: passed && closedIn(dir),
     busy: engineers.filter((name) => busy.has(name)),
     result: result || null,
     parts,
@@ -119,6 +132,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
+      ...(result === 'pass' && !open.length ? [closedIn(dir) ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
     ].join('; '),
   };
 }
@@ -144,7 +158,7 @@ function listing(tasks) {
     if (items.length > LIST_MAX) lines.push(`  and ${items.length - LIST_MAX} more`);
   };
   group('Not finished:', tasks.filter((t) => !t.passed));
-  group('Passed by QA (only the lead\'s closing report can be open):', tasks.filter((t) => t.passed));
+  group('Passed by QA:', tasks.filter((t) => t.passed));
   return lines.join('\n');
 }
 
