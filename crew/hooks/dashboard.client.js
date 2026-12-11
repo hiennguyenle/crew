@@ -25,6 +25,8 @@
   };
   var short = function (name) { return name ? name.replace(/^(engineer|qa)-/, '') : ''; };
 
+  var ICON = { you: '⛔ ', lead: '⏸ ', task: '⏳ ' };
+
   function cardHtml(c) {
     var b = c.blocked;
     return '<button class="card' + (b ? ' ' + b.kind : '') + '" id="' + esc(c.id) + '" data-id="' + esc(c.id) + '">' +
@@ -35,7 +37,7 @@
       (c.engineer ? '<span class="who" style="background:' + color(c.engineer) + '" title="' + esc(c.engineer) + '">' + esc(short(c.engineer)) + '</span>' : '') +
       '</div>' +
       (c.boxes && c.column !== 'done' ? '<div class="prog"><i style="width:' + Math.round((100 * c.ticked) / c.boxes) + '%"></i></div>' : '') +
-      (b ? '<div class="why">' + (b.kind === 'you' ? '⛔ ' : '⏸ ') + esc(b.why) + '</div>' : '') +
+      (b ? '<div class="why">' + ICON[b.kind] + esc(b.why) + '</div>' : '') +
       '</button>';
   }
 
@@ -79,7 +81,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (e) {
       before[e.id] = { rect: e.getBoundingClientRect(), col: e.closest('.col').dataset.col };
     });
-    ['backlog', 'progress', 'done'].forEach(function (col) {
+    ['backlog', 'progress', 'blocked', 'review', 'done'].forEach(function (col) {
       var box = document.querySelector('.col[data-col="' + col + '"]');
       var mine = data.cards.filter(function (c) { return c.column === col; }).sort(order);
       box.querySelector('.n').textContent = mine.length;
@@ -120,8 +122,9 @@
     } else if (c) {
       title = c.title;
       pills = '<span class="pill p-' + esc(c.pill[0]) + '">' + esc(c.pill[1]) + '</span>';
-      body = (c.blocked ? '<p class="why ' + c.blocked.kind + '" style="font-size:14px">' + (c.blocked.kind === 'you' ? '⛔ ' : '⏸ ') + esc(c.blocked.why) + '</p>' : '') +
-        '<h3>Details</h3><div class="kv"><b>Column</b><span>' + esc({ backlog: 'Backlog', progress: 'In progress', done: 'Done' }[c.column]) + '</span>' +
+      body = (c.blocked ? '<p class="why ' + c.blocked.kind + '" style="font-size:14px">' + ICON[c.blocked.kind] + esc(c.blocked.why) + '</p>' : '') +
+        (c.blocked && c.blocked.question ? '<h3>The question</h3>' + c.blocked.question + '<p class="hint">The lead asks you about it in its terminal: answer there, and the lead writes it down and tells the teammate.</p>' : '') +
+        '<h3>Details</h3><div class="kv"><b>Column</b><span>' + esc({ backlog: 'Backlog', progress: 'In progress', blocked: 'Blocked', review: 'In review', done: 'Done' }[c.column]) + '</span>' +
         (c.engineer ? '<b>Engineer</b><span>' + esc(c.engineer) + '</span>' : '') +
         (c.qa ? '<b>QA</b><span>' + esc(c.qa) + '</span>' : '') +
         (c.files ? '<b>Files</b><span>' + esc(c.files) + '</span>' : '') +

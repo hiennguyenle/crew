@@ -890,11 +890,12 @@ terminal for its link.
 ```
  support-slate-device · CHANGE OPEN   ▓▓▓░░░░░ 9 of 32 done        ⚠ 1 needs you  Plan  ◐
  engineer-alex ○ idle 4m     engineer-ben ● working   qa-quinn ⏳ running 3m
- ┌ Backlog ─────────┐ ┌ In progress ──────────────────┐ ┌ Done ──────────────┐
- │ Change 31        │ │ Change 29        ⛔ blocked     │ │ Change 28        ✓ │
- │ Soak report      │ │ Flash proto1  BUILDING 2/4    │ │ Part 1           ✓ │
- │ TO PLAN          │ │ engineer-alex waits for you   │ │ + 25 more done     │
- └──────────────────┘ └───────────────────────────────┘ └────────────────────┘
+ ┌ Backlog ───────┐ ┌ In progress ───┐ ┌ Blocked ──────────────┐ ┌ In review ─────┐ ┌ Done ──────────┐
+ │ Change 32      │ │ Change 30      │ │ Change 29             │ │ Change 27      │ │ Change 28    ✓ │
+ │ Soak report    │ │ Overlay        │ │ Flash proto1  2/4     │ │ Logs           │ │ Part 1       ✓ │
+ │ TO PLAN        │ │ BUILDING 3/5   │ │ ⛔ engineer-alex waits │ │ QA TESTING     │ │ + 25 more done │
+ │                │ │                │ │    for your answer    │ │                │ │                │
+ └────────────────┘ └────────────────┘ └───────────────────────┘ └────────────────┘ └────────────────┘
 ```
 
 - **Cards.** Every `## Part N` and `## Change N` of the plan is a card (a plan with no
@@ -906,14 +907,24 @@ terminal for its link.
   | Backlog | to plan | no steps yet |
   | In progress | steps review / steps rejected | steps written, not approved |
   | In progress | building | steps approved, not done; the ticked steps show |
-  | In progress | QA testing | done, QA has not passed it |
   | In progress | QA failed / QA blocked | a part whose QA run failed or was blocked |
+  | In review | QA testing | the engineer marked it done; QA has not passed it |
+  | Blocked | its own | it waits: see below |
   | Done | done | done and passed by QA, or `QA: not needed` |
 
-- **Blocked.** A card whose engineer waits for your answer has a red edge and says so;
-  one that waits for the lead's review, an amber edge. A card in QA testing is blocked
-  when QA waits for your answer. Blocked cards come first in their column, and
-  "⚠ needs you" in the header opens the first one that waits for you.
+- **Blocked.** A card goes to Blocked while it waits, and says what for:
+  - ⛔ red: its engineer (or, for a card in review, its QA) waits for your answer.
+    Open the card to read the question, its options and what it blocks. The lead asks
+    you about it in its terminal: answer there, and the lead writes the answer down and
+    tells the teammate.
+  - ⏸ amber: its engineer waits for the lead's review of its steps.
+  - ⏳ grey: a change not started while its engineer still builds an earlier card ("waits
+    for Part 1"). An engineer builds its parts first, then its changes in number order;
+    a card with QA leaves it free. Engineers never wait on each other, so this is the only
+    card that waits on another card.
+
+  Once the wait ends, the card goes back to its column. "⚠ needs you" in the header
+  opens the first card that waits for you.
 - **Team.** One tile per teammate: a green pulsing dot while it works, violet while a job
   it started runs, grey while idle, with what it does now. A tile that waits for you is
   red.
