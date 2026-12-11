@@ -205,6 +205,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     else if (blocks.length) blocks[blocks.length - 1].extra.push(s);
     else intro.push(s);
   }
+  const mtime = (f) => { try { return fs.statSync(path.join(dir, f)).mtimeMs; } catch { return 0; } };
   const listOf = (name) => (fileKey(name) === nameRole(name) ? 'impl-checklist.md' : `impl-checklist-${name}.md`);
   const engineerList = (name) => (st.engineers.find((e) => e.name === name) || {}).list || null;
   const open = new Map(st.changes.map((c) => [c.n, c]));
@@ -280,7 +281,11 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     const items = byChange.get(b.n) || [];
     const t = ticks(items);
     const c = open.get(b.n);
-    const [cls, text, column] = c ? PILL[c.state] || ['review', c.state, 'progress'] : ['done', 'done', 'done'];
+    let [cls, text, column] = c ? PILL[c.state] || ['review', c.state, 'progress'] : ['done', 'done', 'done'];
+    // A change built, whose QA run failed or was blocked after it: back with its engineer, not In review.
+    // shortcut: the report's latest verdict and its time stand for this change's run; per-change fail lines would be exact.
+    if (cls === 'qa' && (st.result === 'fail' || st.result === 'blocked') && mtime('qa-report.md') > mtime(listOf(c.engineer)))
+      [cls, text, column] = ['rejected', st.result === 'fail' ? 'QA failed' : 'QA blocked', 'progress'];
     const qa = field(body, 'QA');
     cards.push({
       id: `change-${b.n}`, kind: 'change', n: b.n, rank: 1000 + b.n, label: `Change ${b.n}`, title: titleOf(b.rest, body),
@@ -317,13 +322,14 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     const mine =
       m.role === 'qa'
         ? open.filter((c) => c.pill[0] === 'qa' && (c.qa === m.name || (!/^qa-/.test(c.qa || '') && m.name === TEAM_NAME.qa)))
-        : [theirs.find((c) => c.pill[0] !== 'qa') || theirs[0]].filter(Boolean);
+        : [(blocked.kind === 'lead' && theirs.find((c) => c.pill[0] === 'review')) || theirs.find((c) => c.pill[0] !== 'qa') || theirs[0]].filter(Boolean);
     // The open questions, so the card shows what is asked; the lead asks the user in its terminal.
     if (blocked.kind === 'you') {
       const text = fs.existsSync(path.join(dir, `questions-${fileKey(m.name)}.md`)) ? fs.readFileSync(path.join(dir, `questions-${fileKey(m.name)}.md`), 'utf8') : '';
       const answered = new Set([...text.matchAll(/^Answer (\d+):/gm)].map((x) => x[1]));
       const open = text.split(/^(?=## Question \d+)/m).filter((q) => { const n = /^## Question (\d+)/.exec(q); return n && !answered.has(n[1]); });
-      if (open.length) blocked.question = markdown(open.join('\n'));
+      // Each line its own paragraph: Question:, Options: and Blocks: are one line each.
+      if (open.length) blocked.question = markdown(open.join('\n').replace(/\n(?!\n)/g, '\n\n'));
     }
     for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
   }

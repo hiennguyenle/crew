@@ -6798,7 +6798,7 @@ test('0.44.0: dashboard: Blocked and In review; a change waits only behind its o
   });
   const card = (b, id) => b.cards.find((c) => c.id === id);
   let b = rep().board(rdir('dash44'));
-  // Change 3 waits for alex's Part 1; Change 4 for Change 3 (the first open card before it); ben's Part 2 is with QA, so Change 5 can start.
+  // Change 3 and Change 4 wait for alex's Part 1 (its first open card); ben's Part 2 is with QA, so Change 5 can start.
   assert.deepEqual(['part-1', 'part-2', 'change-3', 'change-4', 'change-5'].map((id) => card(b, id).column), ['progress', 'review', 'blocked', 'blocked', 'backlog']);
   assert.equal(card(b, 'change-3').blocked.why, 'waits for Part 1: engineer-alex builds it first');
   assert.equal(card(b, 'change-4').blocked.why, 'waits for Part 1: engineer-alex builds it first');
@@ -6812,4 +6812,32 @@ test('0.44.0: dashboard: Blocked and In review; a change waits only behind its o
   // The page has the five columns in order.
   const html = rep().report(rdir('dash44'));
   assert.deepEqual([...html.matchAll(/data-col="(\w+)"/g)].map((m) => m[1]), ['backlog', 'progress', 'blocked', 'review', 'done']);
+});
+
+test('0.44.0 review: a change whose QA run failed after it was built goes back to In progress; a wait for the lead goes on the card in steps review; the question keeps its lines', () => {
+  task('dash44b', {
+    'plan.md': `${APPROVED}# Build\n## Change 1 (user)\nEngineer: engineer-alex\nA.\n## Change 2 (user)\nEngineer: engineer-alex\nB.\n`,
+    'impl-checklist.md': 'Verdict: approved\n- [x] a\n## Implementation done\n## Change 1 (engineer-alex), steps\n- [x] s\n## Change 1 done\n## Change 2 (engineer-alex), steps\n- [ ] t\n',
+    'questions-engineer.md': '## Question 1\nQuestion: Which port?\nOptions: 8080 first\n',
+  });
+  const d = rdir('dash44b');
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(d, 'impl-checklist.md'), old, old);
+  fs.writeFileSync(path.join(d, 'qa-report.md'), 'Verdict: pass\n');
+  const card = (b, id) => b.cards.find((c) => c.id === id);
+  assert.equal(card(rep().board(d), 'change-1').column, 'review');
+  fs.writeFileSync(path.join(d, 'qa-report.md'), 'Verdict: fail\n');
+  let b = rep().board(d);
+  assert.deepEqual([card(b, 'change-1').column, card(b, 'change-1').pill[1]], ['progress', 'QA failed']);
+  // Fixed and built again after the run: with QA again.
+  fs.utimesSync(path.join(d, 'impl-checklist.md'), new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+  assert.equal(card(rep().board(d), 'change-1').column, 'review');
+  fs.utimesSync(path.join(d, 'impl-checklist.md'), old, old);
+  // The lead's review: Change 2's steps wait for it, not the failed Change 1.
+  const row = { name: 'engineer-alex', role: 'engineer', state: 'idle', since: null, progress: '', now: '' };
+  b = rep().board(d, { rows: [{ ...row, waits: "the lead's review" }] });
+  assert.deepEqual([card(b, 'change-1').column, card(b, 'change-2').column], ['progress', 'blocked']);
+  b = rep().board(d, { rows: [{ ...row, waits: 'an answer' }] });
+  const q = b.cards.find((c) => c.blocked && c.blocked.question).blocked.question;
+  assert.ok(/<p>Question: Which port\?<\/p>\s*<p>Options: 8080 first<\/p>/.test(q), q);
 });
