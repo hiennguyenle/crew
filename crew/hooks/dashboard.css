@@ -25,13 +25,13 @@ button.needs{background:var(--t-red);color:var(--red);border:1px solid var(--red
 .dot.working{background:var(--green);opacity:1;animation:pulse 1.6s infinite}
 .dot.running{background:var(--violet);opacity:1;animation:pulse 1.6s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
-.board{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));gap:12px;padding:6px 20px 30px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;overflow-x:auto;padding:6px 20px 30px}
 @media (max-width:800px){.board{grid-template-columns:1fr}}
 .col{background:var(--col);border-radius:8px;padding:8px;min-height:240px}
 .col h2{font-size:12px;text-transform:uppercase;color:var(--mute);margin:4px 6px 10px;display:flex;justify-content:space-between}
 .card{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:0;border-left:3px solid transparent;border-radius:6px;box-shadow:0 1px 1px rgba(9,30,66,.25);padding:10px 12px;margin-bottom:8px;cursor:pointer;transition:box-shadow .15s}
 .card:hover,.card:focus-visible{box-shadow:0 3px 8px rgba(9,30,66,.3);outline:none}
-.card.you{border-left-color:var(--red)}.card.lead{border-left-color:var(--amber)}
+.card.you{border-left-color:var(--red)}.card.lead{border-left-color:var(--amber)}.card.task{border-left-color:var(--mute)}.task .why,.why.task{color:var(--mute)}.hint{color:var(--mute);font-size:13px}
 .card .id{font-size:11px;color:var(--mute);font-weight:600}.card .title{font-weight:500;margin:2px 0 8px}
 .meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mute)}
 .pill{border-radius:3px;padding:1px 6px;font-size:11px;font-weight:600;text-transform:uppercase}

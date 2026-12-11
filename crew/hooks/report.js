@@ -318,8 +318,25 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
       m.role === 'qa'
         ? open.filter((c) => c.pill[0] === 'qa' && (c.qa === m.name || (!/^qa-/.test(c.qa || '') && m.name === TEAM_NAME.qa)))
         : [theirs.find((c) => c.pill[0] !== 'qa') || theirs[0]].filter(Boolean);
+    // The open questions, so the card shows what is asked; the lead asks the user in its terminal.
+    if (blocked.kind === 'you') {
+      const text = fs.existsSync(path.join(dir, `questions-${fileKey(m.name)}.md`)) ? fs.readFileSync(path.join(dir, `questions-${fileKey(m.name)}.md`), 'utf8') : '';
+      const answered = new Set([...text.matchAll(/^Answer (\d+):/gm)].map((x) => x[1]));
+      const open = text.split(/^(?=## Question \d+)/m).filter((q) => { const n = /^## Question (\d+)/.exec(q); return n && !answered.has(n[1]); });
+      if (open.length) blocked.question = markdown(open.join('\n'));
+    }
     for (const c of mine) if (!c.blocked || blocked.kind === 'you') c.blocked = blocked;
   }
+  // Queued: a change not started while its engineer still builds an earlier card (its parts, then changes in number order)
+  // waits for that card. Rules keep one engineer from waiting on another, so this is the only card-on-card wait.
+  for (const c of cards) {
+    if (c.kind !== 'change' || c.column !== 'backlog' || !c.engineer || c.blocked) continue;
+    // A card with QA leaves its engineer free.
+    const before = cards.find((o) => o.engineer === c.engineer && o.rank < c.rank && o.column !== 'done' && o.pill[0] !== 'qa');
+    if (before) c.blocked = { kind: 'task', why: `waits for ${before.label}: ${c.engineer} builds it first` };
+  }
+  // The columns: a card that waits goes to Blocked; one built and with QA, to In review.
+  for (const c of cards) if (c.column !== 'done') c.column = c.blocked ? 'blocked' : c.pill[0] === 'qa' ? 'review' : c.column;
   // The latest /crew:estimation (estimate.md): each open card's hours, and the total.
   // None once the lead closed the task; marked old when the plan or a checklist changed after it.
   const est = require('./continue.js').stage(dir).closed ? null : require('./estimate.js').readEstimate(dir);
@@ -361,6 +378,8 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 <main class="board">
 <section class="col" data-col="backlog"><h2>Backlog <span class="n"></span></h2><div class="cards"></div></section>
 <section class="col" data-col="progress"><h2>In progress <span class="n"></span></h2><div class="cards"></div></section>
+<section class="col" data-col="blocked"><h2>Blocked <span class="n"></span></h2><div class="cards"></div></section>
+<section class="col" data-col="review"><h2>In review <span class="n"></span></h2><div class="cards"></div></section>
 <section class="col" data-col="done"><h2>Done <span class="n"></span></h2><div class="cards"></div></section>
 </main>
 <div class="scrim" id="scrim"><div class="dialog" id="dialog" role="dialog" aria-modal="true"><div class="hd"><button class="x" title="Close">×</button><div id="d-head"></div></div><div class="bd" id="d-body"></div></div></div>

@@ -1289,7 +1289,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1502,7 +1502,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1543,7 +1543,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1773,7 +1773,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1992,7 +1992,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2212,7 +2212,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2694,7 +2694,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3112,7 +3112,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4280,7 +4280,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4859,7 +4859,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5077,7 +5077,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 // 0.28.1, after the final review.
@@ -6150,7 +6150,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.43.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.44.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6300,9 +6300,11 @@ test('0.39.0: dashboard: parts and changes are cards in Backlog, In progress or 
   const at = (id) => [card(id).column, card(id).pill[1]];
   assert.deepEqual(at('part-1'), ['done', 'done']);
   assert.deepEqual(at('part-2'), ['progress', 'steps review']);
-  assert.deepEqual(at('change-3'), ['progress', 'building']);
-  assert.deepEqual(at('change-4'), ['progress', 'QA testing']);
-  assert.deepEqual(at('change-5'), ['backlog', 'to plan']);
+  // 0.44.0: a card that waits is Blocked (change-3 waits for the user; change-5 for engineer-2's Part 2); one with QA, In review.
+  assert.deepEqual(at('change-3'), ['blocked', 'building']);
+  assert.deepEqual(at('change-4'), ['review', 'QA testing']);
+  assert.deepEqual(at('change-5'), ['blocked', 'to plan']);
+  assert.deepEqual(card('change-5').blocked, { kind: 'task', why: 'waits for Part 2: engineer-2 builds it first' });
   assert.deepEqual(at('change-6'), ['done', 'done']);
   // Titles: the heading's words, else the first plain line of the text.
   assert.equal(card('part-1').title, 'Device list');
@@ -6338,8 +6340,9 @@ test('0.39.0: dashboard: a plan with no parts has one card for its first build; 
   const b = rep().board(rdir('dash2'));
   assert.deepEqual(b.cards.map((c) => [c.id, c.label, c.title, c.column]), [
     ['part-0', 'The plan', 'Hello file', 'backlog'],
-    ['change-1', 'Change 1', 'more', 'backlog'],
+    ['change-1', 'Change 1', 'more', 'blocked'],
   ]);
+  assert.equal(b.cards[1].blocked.why, 'waits for The plan: engineer-alex builds it first');
   assert.ok(b.plan.includes('Goal'));
   const html = rep().report(rdir('dash2'));
   assert.ok(html.includes('window.CREW_DATA={"task":"dash2"'));
@@ -6372,7 +6375,7 @@ test('0.39.0 review: a question blocks the engineer\'s card in Backlog too; a QA
   ];
   const b = rep().board(rdir('dash4'), { rows });
   const card = (id) => b.cards.find((c) => c.id === id);
-  assert.equal(card('change-5').column, 'backlog');
+  assert.equal(card('change-5').column, 'blocked');
   assert.equal(card('change-5').blocked.why, 'engineer-alex waits for your answer');
   assert.equal(card('change-6').blocked.why, 'qa-tess waits for your answer');
   assert.equal(card('change-7').blocked, undefined, 'qa-quinn\'s card is not qa-tess\'s');
@@ -6784,4 +6787,29 @@ test('0.43.0: /crew:estimation asks each teammate, measures the pace from transc
   assert.match(ctx(tprompt('/crew:estimation', 'nobody-0043')).additionalContext, /holds no crew role/);
   assert.ok(readPlugin('skills', 'estimation', 'SKILL.md').includes('CREW ESTIMATION'));
   assert.match(readPlugin('..', 'README.md'), /^## Estimation: when will it be done\?$/m);
+});
+
+test('0.44.0: dashboard: Blocked and In review; a change waits only behind its own engineer\'s card that is not with QA; the open question shows', () => {
+  task('dash44', {
+    'plan.md': `${APPROVED}# Build\n## Part 1: A\nEngineer: engineer-alex\nA.\n## Part 2: B\nEngineer: engineer-ben\nB.\n## Change 3 (user)\nEngineer: engineer-alex\nC.\n## Change 4 (user)\nEngineer: engineer-alex\nD.\n## Change 5 (user)\nEngineer: engineer-ben\nE.\n`,
+    'impl-checklist.md': 'Verdict: approved\n- [x] a\n- [ ] b\n',
+    'impl-checklist-engineer-ben.md': 'Verdict: approved\n- [x] a\n## Implementation done\n',
+    'questions-engineer-ben.md': '## Question 1\nQuestion: old?\nAnswer 1: yes\n## Question 2\nQuestion: Which port?\nOptions: 8080 first\nBlocks: Change 5\n',
+  });
+  const card = (b, id) => b.cards.find((c) => c.id === id);
+  let b = rep().board(rdir('dash44'));
+  // Change 3 waits for alex's Part 1; Change 4 for Change 3 (the first open card before it); ben's Part 2 is with QA, so Change 5 can start.
+  assert.deepEqual(['part-1', 'part-2', 'change-3', 'change-4', 'change-5'].map((id) => card(b, id).column), ['progress', 'review', 'blocked', 'blocked', 'backlog']);
+  assert.equal(card(b, 'change-3').blocked.why, 'waits for Part 1: engineer-alex builds it first');
+  assert.equal(card(b, 'change-4').blocked.why, 'waits for Part 1: engineer-alex builds it first');
+  assert.equal(card(b, 'change-5').blocked, undefined);
+  // A wait for the user: the card goes to Blocked and carries the open question, not the answered one.
+  b = rep().board(rdir('dash44'), { rows: [{ name: 'engineer-ben', role: 'engineer', state: 'idle', since: null, progress: '', now: '', waits: 'an answer' }] });
+  const q = card(b, 'change-5').blocked;
+  assert.equal(card(b, 'change-5').column, 'blocked');
+  assert.ok(q.question.includes('Which port?') && q.question.includes('8080 first'));
+  assert.ok(!q.question.includes('old?'));
+  // The page has the five columns in order.
+  const html = rep().report(rdir('dash44'));
+  assert.deepEqual([...html.matchAll(/data-col="(\w+)"/g)].map((m) => m[1]), ['backlog', 'progress', 'blocked', 'review', 'done']);
 });
