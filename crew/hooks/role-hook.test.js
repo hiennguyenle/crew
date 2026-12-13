@@ -6888,17 +6888,22 @@ test('0.45.0: restart.js replaces the lead\'s tmux pane with a fresh /crew:conti
   // A fake tmux and claude: tmux knows pane %7 and logs what it is asked to respawn.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-rs-'));
   const log = path.join(bin, 'log');
-  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\nif [ "$1" = display-message ]; then echo %7; exit 0; fi\nprintf '%s\\n' "$@" > ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'tmux'), `#!/bin/sh\nif [ "$1" = display-message ]; then echo 4242; exit 0; fi\nprintf '%s\\n' "$@" > ${JSON.stringify(log)}\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   const e = { ...tenv, PATH: `${bin}:${process.env.PATH}`, TMUX: '/tmp/x,1,0', TMUX_PANE: '%7', CREW_RESTART_DELAY: '0' };
-  const r = restart(dir, R1, e);
+  // A pane that does not run this lead (its process is none of ours) is never restarted.
+  assert.match(restart(dir, R1, e).why, /does not run this lead/);
+  fs.writeFileSync(statePath(R1, tenv), JSON.stringify({ role: 'lead', task: 'rs2', cwd: trepo, dir, mode: 'team', made: true }));
+  const r = restart(dir, R1, { ...e, CREW_RESTART_PANE_PID: '4242' });
   assert.equal(r.pane, '%7');
   const until = Date.now() + 5000;
   while (!fs.existsSync(log) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [
-    'respawn-pane', '-k', '-t', '%7', '-c', path.dirname(path.dirname(dir)), 'env', 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1', path.join(bin, 'claude'), '/crew:continue rs2',
+    'respawn-pane', '-k', '-t', '%7', '-c', trepo, 'env', ...['CLAUDE_CONFIG_DIR', 'CREW_HOME'].filter((k) => tenv[k]).map((k) => `${k}=${tenv[k]}`), 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1', path.join(bin, 'claude'), '/crew:continue rs2',
   ]);
-  assert.ok(!fs.existsSync(statePath(R1, tenv)), 'the old lead gave its role up');
+  while (fs.existsSync(`${statePath(R1, tenv)}.next`) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  assert.equal(readState(R1, tenv), null, 'the old lead gave its role up');
+  assert.equal(JSON.parse(fs.readFileSync(statePath(R1, tenv), 'utf8')).role, 'restarted');
   // Outside tmux: the two steps, and the role given up all the same.
   const R2 = '11111111-aaaa-4bbb-8ccc-0000000000b5';
   ctx(tprompt('/crew rs3', R2));
@@ -6906,5 +6911,13 @@ test('0.45.0: restart.js replaces the lead\'s tmux pane with a fresh /crew:conti
   const m = restart(stateOf(R2).dir, R2, { ...tenv, TMUX: '', TMUX_PANE: '' });
   assert.match(m.manual, /CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude '\/crew:continue rs3'$/);
   assert.equal(m.why, 'this lead is not in tmux');
-  assert.ok(!fs.existsSync(statePath(R2, tenv)));
+  assert.equal(readState(R2, tenv), null);
+  // The new lead takes the task over: no question about the folder, and the pause ends.
+  assert.match(m.manual, / CREW_HOME='[^']+' CLAUDE_CODE/);
+  fs.writeFileSync(path.join(JSON.parse(fs.readFileSync(statePath(R2, tenv), 'utf8')).dir, 'plan.md'), `${APPROVED}# Rs3\n`);
+  const R3 = '11111111-aaaa-4bbb-8ccc-0000000000c5';
+  const note = ctx(tprompt('/crew:continue rs3', R3)).additionalContext;
+  assert.ok(!note.includes('ASK FIRST'), note);
+  assert.equal(stateOf(R3).task, 'rs3');
+  assert.ok(!require('./pause.js').pausedIn(stateOf(R3).dir));
 });
