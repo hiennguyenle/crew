@@ -85,7 +85,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -646,6 +646,9 @@ function onPrompt(input, env) {
   // /crew:teleport [host] [path]: the pause, then the lead runs teleport.js, which moves the task to that host.
   const away = /^\/crew:teleport(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (away) return output('UserPromptSubmit', require('./teleport.js').teleportNote(input.session_id, away[1], env));
+  // /crew:restart: the pause, the teammates stopped, then restart.js relaunches this lead (tmux) or says how.
+  const again2 = /^\/crew:restart(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (again2) return output('UserPromptSubmit', require('./restart.js').restartNote(input.session_id, again2[1], env));
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
   const again = /^\/crew:continue(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   // Typed by the lead that holds a paused task: the pause ends, and this session goes on leading.
