@@ -22,6 +22,7 @@ Two ways to start a task:
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
+| `/crew:restart` | none | In the lead's terminal: relaunches the team so a Claude Code update ("Restart to update") takes effect. See [Restarting for an update](#restarting-for-an-update). | any |
 | `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -52,6 +53,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Pausing a task](#pausing-a-task)
 - [Estimation: when will it be done?](#estimation-when-will-it-be-done)
 - [Teleporting a task to another host](#teleporting-a-task-to-another-host)
+- [Restarting for an update](#restarting-for-an-update)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -1028,6 +1030,24 @@ The dashboard shows the total above the board and each card's ready time on the 
 reviews and your answers come on top. Type it again for a fresh estimate; the old one is
 replaced.
 
+## Restarting for an update
+
+When Claude Code says "✔ Update installed · Restart to update", type `/crew:restart` in
+the lead's terminal of a team:
+
+1. The task is paused, as with `/crew:pause`: each engineer and QA writes where it
+   stopped in its standup file and replies "paused".
+2. The lead stops each teammate.
+3. Inside tmux, a few seconds later the lead's pane is replaced by a fresh
+   `claude '/crew:continue <task>'`, which runs the new version. That lead takes the task
+   over, ends the pause and spawns the engineer and QA again; they carry on from the task
+   files. You type nothing. The new sessions start without the old conversations: what
+   matters is in the task files.
+4. Outside tmux, the lead gives you two steps: type `/exit`, then run the line it prints.
+
+A task in three terminals is not restarted this way: in each terminal type `/exit`, then
+`claude --resume <that session's id>` (the id is in `/status`); each one rejoins by itself.
+
 ## Teleporting a task to another host
 
 Type `/crew:teleport <host>` in the lead's terminal to move a running task to another
@@ -1215,6 +1235,7 @@ crew/
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
   hooks/teleport.js                 /crew:teleport: the move to another host over ssh
+  hooks/restart.js                  /crew:restart: the lead relaunched for an update
   hooks/estimate.js                 /crew:estimation: the measured pace, the schedule, estimate.md
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
