@@ -100,7 +100,19 @@ function parseTeamCommand(prompt) {
   const m = /^\/crew(?::crew)?(?=\s|$)([\s\S]*)$/.exec(String(prompt));
   if (!m) return null;
   const rest = m[1].trim();
-  return { task: TASK_RE.test(rest) ? rest : null };
+  if (TASK_RE.test(rest)) return { task: rest };
+  // A request typed after /crew, not a name: the task is named from it, and the request is the user's first message.
+  const named = rest ? nameFrom(rest) : null;
+  return named ? { task: named, request: true } : { task: null };
+}
+
+const STOP = new Set('a an and are as at be but by can do does for from have help how i if in into is it its make me must my need of on or our please so that the their them then this to up us use we what when which will with you your'.split(' '));
+// A task name from a request: a phrase it quotes (`Goldfish Bowl`, "...") first, else its first words that say something.
+function nameFrom(text) {
+  const quoted = /[`"“]([^`"”\n]{2,40})[`"”]/.exec(text);
+  const words = (quoted ? quoted[1] : text).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && (quoted || (w.length > 2 && !STOP.has(w))));
+  const name = words.slice(0, 4).join('-').slice(0, 40).replace(/-+$/, '');
+  return TASK_RE.test(name) ? name : null;
 }
 
 // Which teammate a hook call belongs to, if any. In its own pane a teammate has its own
@@ -667,6 +679,14 @@ function onPrompt(input, env) {
       ? { task: TASK_RE.test(adopting[1].trim()) ? adopting[1].trim() : null, adopt: true }
       : parseTeamCommand(input.prompt);
   const cmd = team ? { role: 'lead', task: team.task, mode: 'team', ...(team.adopt ? { adopt: true } : {}) } : parseRoleCommand(input.prompt);
+  // A name made from a request never lands on a task that exists: -2, -3, ... (and never on a command's name).
+  if (team && team.request) {
+    const repoHere = repoRoot(safeCwd(input.cwd) || process.cwd());
+    const base = COMMANDS.includes(cmd.task) || REMOVED.includes(cmd.task) ? `${cmd.task}-task` : cmd.task;
+    let n = 1;
+    cmd.task = base;
+    while (fs.existsSync(taskDir(repoHere, cmd.task, env, repoHere)) && n < 50) cmd.task = `${base}-${++n}`;
+  }
   if (!cmd) {
     // Not a crew command. What the user types to a lead carries the planner reminder;
     // a slash command, a teammate's message or a background task's result is no request from the user.
@@ -756,6 +776,13 @@ function onPrompt(input, env) {
   let asked = Boolean(held && held.dir === dir && held.ask);
   let askedNow = false; // the ASK FIRST is in this turn's note
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
+  if (team && team.request) {
+    extra +=
+      `\nTASK NAME: the user typed a request after /crew, not a task name, so the plugin named the task ${cmd.task}. ` +
+      `Wherever the skill text says $ARGUMENTS or the task's name, read ${cmd.task}. Tell the user the name in one line ` +
+      `(for another one: /clear, then /crew <name>). The text after /crew is the user's first request: lead it as the ` +
+      `rules say, starting with the requirements and the plan.`;
+  }
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
