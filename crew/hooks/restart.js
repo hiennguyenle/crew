@@ -20,23 +20,39 @@ function restart(dir, sessionId, env = process.env) {
   if (!require('./pause.js').pausedIn(dir)) return { failed: 'the task is not paused. Type /crew:restart again: it pauses the task first.' };
   const state = readState(sessionId, env);
   if (!state || state.role !== 'lead' || path.resolve(state.dir) !== dir) return { failed: `this session does not lead task ${task}.` };
-  const repo = path.dirname(path.dirname(dir));
+  if (state.mode !== 'team') return { failed: 'the task runs in three terminals; /crew:restart restarts a team only.' };
+  // Where the lead runs: its own checkout (a worktree stays a worktree), which also finds a task kept in the old home.
+  const repo = state.cwd && fs.existsSync(state.cwd) ? state.cwd : path.dirname(path.dirname(dir));
   const record = statePath(sessionId, env);
+  // The record stays as a mark that is no lead: no lead is running, and the folder stays vouched for, so the new
+  // lead's /crew:continue asks nothing and ends the pause.
+  const mark = JSON.stringify({ role: 'restarted', task, cwd: state.cwd, dir: state.dir, made: true });
   const line = `/crew:continue ${task}`;
-  const manual = `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude ${sh(line)}`;
+  // The new claude gets the tmux server's environment: what points at this user's crew files goes with it.
+  const keep = ['CLAUDE_CONFIG_DIR', 'CREW_HOME'].filter((k) => env[k]).map((k) => `${k}=${env[k]}`);
+  // An assignment's name stays unquoted, or the shell takes the word for a command.
+  const manual = `${['CLAUDE_CONFIG_DIR', 'CREW_HOME'].filter((k) => env[k]).map((k) => `${k}=${sh(env[k])} `).join('')}CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude ${sh(line)}`;
   // The claude on PATH now is the updated one; tmux's server may have another PATH, so it gets the full path.
   const claude = spawnSync('sh', ['-c', 'command -v claude'], { encoding: 'utf8', env }).stdout.trim();
   const pane = env.TMUX && env.TMUX_PANE;
-  const here = pane && spawnSync('tmux', ['display-message', '-p', '-t', pane, '#{pane_id}'], { encoding: 'utf8', env }).stdout.trim() === pane;
-  if (!here || !claude) {
-    fs.rmSync(record, { force: true });
-    return { manual: `cd ${sh(repo)} && ${manual}`, why: !pane ? 'this lead is not in tmux' : !here ? `tmux does not know pane ${pane}` : 'no claude on PATH' };
+  // The pane must be this lead's: its process is one of ours (a TMUX_PANE inherited from elsewhere is not).
+  const pid = pane ? Number(spawnSync('tmux', ['display-message', '-p', '-t', pane, '#{pane_pid}'], { encoding: 'utf8', env }).stdout.trim()) : 0;
+  const ours = pid > 1 && (env.CREW_RESTART_PANE_PID === String(pid) || require('./continue.js').ancestors().includes(pid));
+  try {
+    if (!ours || !claude) {
+      fs.writeFileSync(record, mark);
+      return { manual: `cd ${sh(repo)} && ${manual}`, why: !pane ? 'this lead is not in tmux' : !ours ? `tmux pane ${pane} does not run this lead` : 'no claude on PATH' };
+    }
+    fs.writeFileSync(`${record}.next`, mark);
+  } catch (e) {
+    return { failed: `the role record could not be written (${e.code || e.message}).` };
   }
   const delay = /^\d{1,3}$/.test(env.CREW_RESTART_DELAY || '') ? env.CREW_RESTART_DELAY : '5';
-  // Its own session and process group: it outlives this command and the lead it replaces. As argv: no shell parses the names.
+  // Its own session and process group: it outlives this command and the lead it replaces. As argv: no shell parses
+  // the names. The mark replaces the record only once the pane is restarting; if tmux fails, this lead keeps its role.
   const child = spawn(
     'sh',
-    ['-c', 'sleep "$1"; rm -f "$2"; exec tmux respawn-pane -k -t "$3" -c "$4" env CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 "$5" "$6"', 'sh', delay, record, pane, repo, claude, line],
+    ['-c', 'sleep "$1"; p="$2"; r="$3"; c="$4"; shift 4; tmux respawn-pane -k -t "$p" -c "$c" env "$@" && mv -f "$r.next" "$r"', 'sh', delay, pane, record, repo, ...keep, 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1', claude, line],
     { detached: true, stdio: 'ignore', env }
   );
   child.unref();

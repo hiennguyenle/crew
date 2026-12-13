@@ -808,7 +808,14 @@ function onPrompt(input, env) {
       (held && held.dir === dir) ||
       list(path.dirname(file)).some((name) => {
         const state = readState(name.replace(/\.json$/, ''), env);
-        return state && state.dir === dir && state.made;
+        if (state) return state.dir === dir && state.made;
+        // A lead that /crew:restart relaunched leaves a mark that is no role but still vouches for its folder.
+        try {
+          const mark = JSON.parse(fs.readFileSync(path.join(path.dirname(file), name), 'utf8'));
+          return mark.role === 'restarted' && mark.dir === dir && mark.made === true;
+        } catch {
+          return false;
+        }
       });
     // Any file a role would read: verdicts and reviews without a plan.md are approvals too. Any case: on a
     // file system that ignores it, PLAN.MD is what the spawn gate reads as plan.md.
