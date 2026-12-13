@@ -1,7 +1,7 @@
 ---
 name: crew
 description: Start a task in one terminal - this session becomes the lead of an agent team and spawns the engineer and QA once you approve the start.
-argument-hint: <task>
+argument-hint: <task, or your request>
 disable-model-invocation: true
 ---
 

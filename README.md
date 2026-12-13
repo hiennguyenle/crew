@@ -13,7 +13,7 @@ Two ways to start a task:
 
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
-| `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. | any |
+| `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. Type a request instead of a name (`/crew review the watchface \`Goldfish Bowl\` ...`) and the plugin names the task from it (a phrase in quotes or backticks first, else its first words that say something; `-2` if that task exists), and the lead takes the request as your first message. | any |
 | `/crew:lead <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
