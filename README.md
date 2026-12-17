@@ -1198,9 +1198,14 @@ The full rules the roles read are in `crew/RULES.md`.
 
 ## Settings and limits
 
-- **Models:** a role does not switch the model. The lead runs on whatever model
-  the session has. The engineer and QA warn once when their session runs a different
-  model from the one they expect.
+- **Models and effort:** the lead runs on whatever model and effort its session has.
+  On a team (`/crew`), every engineer and QA runs on Opus 5.5 with medium effort,
+  whatever the lead's terminal or the machine's settings say: their definitions pin the
+  model, each spawn request carries `effort "medium"`, and the plugin refuses a spawn
+  without it or with a model of its own. Only the environment variable
+  `CLAUDE_CODE_EFFORT_LEVEL` still wins: Claude Code puts it above everything.
+  In three terminals a role does not switch the model: the engineer and QA warn once
+  when their session runs a different model from the one they expect.
 - **Permission mode:** use the same mode for all three sessions, never plan mode.
 - **`CREW_DOCTOR_SETTINGS`:** points `/crew:doctor` at another settings file
   than `~/.claude/settings.json`. Meant for testing.

@@ -502,6 +502,9 @@ function folderNote(dir, sessionId, team) {
 // The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged.
 // A first seat that has no checklist yet is pointed at what the session before crew left (/crew:onboard).
 // An adopting lead's note is written before that file is, so there the line does not wait for it.
+// Every engineer and QA is spawned with this effort, whatever the lead's session or the machine's settings say. A teammate in
+// its own pane ignores the effort of its definition (seen with 2.1.351); the spawn call's own effort reaches it.
+const MATE_EFFORT = 'medium';
 // An extra engineer onboarded onto a running team (/crew:onboard again) is pointed at its own before-crew-<name>.md.
 function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const role = nameRole(name);
@@ -510,7 +513,7 @@ function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const started = isFile(path.join(dir, first ? (role === 'qa' ? 'test-checklist.md' : 'impl-checklist.md') : `impl-checklist-${name}.md`));
   const pointed = !started && (first ? adopt === true || isFile(before) : role === 'engineer' && (extra || isFile(before)));
   return (
-    `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", prompt:\n` +
+    `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", effort "${MATE_EFFORT}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
     `  Name on the team: ${name}\n` +
     `  Task folder: ${dir}\n` +
@@ -572,8 +575,7 @@ function teamRequests({ task, dir, adopt = false }) {
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
-    `session is out of plan mode. Then spawn each role once with the Agent tool, with exactly this ` +
-    `name, subagent_type and prompt:\n` +
+    `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given, with no model:\n` +
     TEAMMATES.map(request).join('\n') +
     `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
     `under its name, with that name in the line: Name on the team: <name>`
@@ -1513,6 +1515,14 @@ function onAgent(input, env) {
     return deny(
       `${byName} is already on the team. Message it by that name instead of spawning a second one. If its pane ` +
         `is gone or it no longer answers, stop it first (TaskStop with task_id "${byName}"), then spawn it once.`
+    );
+  }
+  // Last, so that a spawn refused for another reason is not sent back twice.
+  if (call.effort !== MATE_EFFORT || call.model) {
+    return deny(
+      `The engineer and QA run on Opus 5.5 with ${MATE_EFFORT} effort, whatever this session or this machine is set to. Spawn ${byName} again, ` +
+        `the same call with effort "${MATE_EFFORT}" and no model parameter` +
+        `${call.model ? ` (this one had model "${call.model}")` : ''}${call.effort !== MATE_EFFORT ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
     );
   }
   return '';
