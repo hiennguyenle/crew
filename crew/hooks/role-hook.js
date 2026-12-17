@@ -108,11 +108,13 @@ function parseTeamCommand(prompt) {
 
 const STOP = new Set('a an and are as at be but by can do does for from have help how i if in into is it its make me must my need of on or our please so that the their them then this to up us use we what when which will with you your'.split(' '));
 // A task name from a request: a phrase it quotes (`Goldfish Bowl`, "...") first, else its first words that say something.
+// Accents are dropped (Vietnamese: "tối ưu" is toi-uu). A request with no usable word is still a request: "task".
 function nameFrom(text) {
-  const quoted = /[`"“]([^`"”\n]{2,40})[`"”]/.exec(text);
-  const words = (quoted ? quoted[1] : text).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && (quoted || (w.length > 2 && !STOP.has(w))));
-  const name = words.slice(0, 4).join('-').slice(0, 40).replace(/-+$/, '');
-  return TASK_RE.test(name) ? name : null;
+  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  const quoted = /[`"“]([^`"”\n]{2,40})[`"”]/.exec(plain);
+  const pick = (from, all) => from.split(/[^a-z0-9]+/).filter((w) => w && (all || (w.length > 2 && !STOP.has(w)))).slice(0, 4).join('-').slice(0, 40).replace(/-+$/, '');
+  const name = (quoted && pick(quoted[1], true)) || pick(plain) || pick(plain, true);
+  return TASK_RE.test(name) ? name : 'task';
 }
 
 // Which teammate a hook call belongs to, if any. In its own pane a teammate has its own
