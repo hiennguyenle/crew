@@ -23,6 +23,7 @@ Two ways to start a task:
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
 | `/crew:restart` | none | In the lead's terminal: relaunches the team so a Claude Code update ("Restart to update") takes effect. See [Restarting for an update](#restarting-for-an-update). | any |
+| `/crew:new-task [task, or your request]` | none | In the lead's terminal, once its task is closed: opens the next task in the same session, so the conversation is kept. See [The next task in the same session](#the-next-task-in-the-same-session). | any |
 | `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
 | `/crew:onboard <task>` | lead | In a plain session that already leads a task: it becomes the lead of a team, the other sessions each leave a file, and fresh teammates start from it. To keep the old sessions instead, see [Onboarding](#onboarding-a-task-from-plain-sessions). | any |
 | `/crew:cleanup <task>` | none | Deletes a task's stored files after you confirm. | any |
@@ -54,6 +55,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Estimation: when will it be done?](#estimation-when-will-it-be-done)
 - [Teleporting a task to another host](#teleporting-a-task-to-another-host)
 - [Restarting for an update](#restarting-for-an-update)
+- [The next task in the same session](#the-next-task-in-the-same-session)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -1030,6 +1032,35 @@ The dashboard shows the total above the board and each card's ready time on the 
 reviews and your answers come on top. Type it again for a fresh estimate; the old one is
 replaced.
 
+## The next task in the same session
+
+A lead's session holds one task. When that task is closed (QA passed, and the lead wrote
+`done.md` and gave you the closing report), `/crew:new-task` opens the next one in the
+same terminal. The lead keeps the conversation: what it learned about the code, and what
+you decided and prefer.
+
+```
+/crew:new-task                      # the lead asks what the task is; working name "task"
+/crew:new-task battery-icons        # a name
+/crew:new-task now make the frog blink when the battery is low
+```
+
+The new task is named as with `/crew`: a name is taken as it is; a request, or nothing,
+gives a working name, and the lead asks you for the real one when the plan is ready.
+
+- The closed task stays as it is, in its folder. The lead reads it and never writes to it.
+- The new task has its own folder, requirements, `plan.md` and start approval. Nothing
+  of the old plan or its approvals counts for it.
+- An engineer or QA still left from the old task is stopped first. The new ones are
+  spawned after you approve the new start.
+- The session takes the new task's title, `<task>-lead`.
+
+It is refused, with the reason, when the task is not closed yet (the lead closes a task
+QA passed, then you type it again), when the task is paused, in an engineer's or QA's
+session, for a task run in three terminals, and for a name that a task already has. A
+task that has nothing to do with this one is better started in a new terminal with
+`/crew`: it does not carry this conversation along.
+
 ## Restarting for an update
 
 When Claude Code says "✔ Update installed · Restart to update", type `/crew:restart` in
@@ -1253,6 +1284,7 @@ crew/
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/onboard/SKILL.md           the onboard command
+  skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
   hooks/role-hook.test.js
 ```
