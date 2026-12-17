@@ -13,7 +13,7 @@ Two ways to start a task:
 
 | Command | Role | What it does | Expected model |
 |---|---|---|---|
-| `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. Type a request instead of a name (`/crew review the watchface \`Goldfish Bowl\` ...`) and the plugin names the task from it (a phrase in quotes or backticks first, else its first words that say something; `-2` if that task exists; accents are dropped, and a request with no usable word is named `task`), and the lead takes the request as your first message. | any |
+| `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. Type a request instead of a name (`/crew review the watchface \`Goldfish Bowl\` ...`) and the lead takes it as your first message, under a working name made from it (a phrase in quotes or backticks first, else its first words that say something; accents dropped; `-2` if that task exists). When the requirements are clear and the plan is ready, the lead asks you for the task's name (two or three suggestions, or type your own) and renames the task, its folder and the session before it asks for the start; nobody is spawned under a working name. | any |
 | `/crew:lead <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
@@ -1236,6 +1236,7 @@ crew/
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
   hooks/teleport.js                 /crew:teleport: the move to another host over ssh
   hooks/restart.js                  /crew:restart: the lead relaunched for an update
+  hooks/name.js                     the task's name, confirmed by the user before the start
   hooks/estimate.js                 /crew:estimation: the measured pace, the schedule, estimate.md
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
