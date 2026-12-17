@@ -17,38 +17,57 @@ function rename(dir, sessionId, name, env = process.env) {
   if (!TASK_RE.test(name)) return { failed: `"${name}" is no task name: letters, digits, dot, dash and underscore only, at most 64, and no spaces. Ask the user for another.` };
   if (COMMANDS.includes(name) || REMOVED.includes(name)) return { failed: `"${name}" is the name of a crew command. Ask the user for another.` };
   const to = path.join(path.dirname(dir), name);
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return null;
+    }
+  };
   const file = statePath(sessionId, env);
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const { unnamed, ...kept } = raw;
-  if (name !== state.task) {
-    // Neither next to this folder nor in the other place a task of this repo can live.
-    if (fs.existsSync(to) || fs.existsSync(taskDir(state.cwd || path.dirname(path.dirname(dir)), name, env))) {
-      return { failed: `a task named ${name} exists already. Ask the user for another name.` };
-    }
+  const moves = name !== state.task;
+  if (moves) {
+    // Neither next to this folder nor in the other place a task of this repo can live. The same folder under
+    // another case (koi to Koi, where the disk ignores case) is no other task.
+    const other = [to, taskDir(state.cwd || path.dirname(path.dirname(dir)), name, env)].some((p) => fs.existsSync(p) && real(p) !== real(dir));
+    if (other) return { failed: `a task named ${name} exists already. Ask the user for another name.` };
     try {
       fs.renameSync(dir, to);
     } catch (e) {
       return { failed: `the folder could not be renamed (${e.code || e.message}). The task keeps its working name for now.` };
     }
-    // A dashboard started under the working name reads the old folder: the next /crew:status starts a new one.
-    fs.rmSync(path.join(to, 'idle', 'report.json'), { force: true });
   }
+  const now = moves ? to : state.dir;
   try {
-    fs.writeFileSync(file, JSON.stringify({ ...kept, task: name, dir: name === state.task ? state.dir : to, retitle: true }));
+    fs.writeFileSync(file, JSON.stringify({ ...raw, task: name, dir: now, retitle: true }));
   } catch (e) {
-    if (name !== state.task) fs.renameSync(to, dir);
+    try {
+      if (moves) fs.renameSync(to, dir);
+    } catch {
+      return { failed: `the lead's record could not be written (${e.code || e.message}), and the folder is at ${to} already. Tell the user both.` };
+    }
     return { failed: `the lead's record could not be written (${e.code || e.message}). Nothing was renamed.` };
   }
-  return { task: name, dir: name === state.task ? state.dir : to, was: state.task };
+  try {
+    // A dashboard started under the working name reads the old folder: the next /crew:status starts a new one.
+    fs.rmSync(path.join(now, 'idle', 'report.json'), { force: true, recursive: true });
+    // Last: until the mark is gone the name is not confirmed, and this script can be run again with the same name.
+    fs.rmSync(path.join(now, 'idle', 'unnamed'), { force: true, recursive: true });
+  } catch (e) {
+    return { failed: `the task is ${name} now (${now}), but its "name not confirmed" mark could not be removed (${e.code || e.message}). Run this again with the new folder and the same name.` };
+  }
+  return { task: name, dir: now, was: state.task };
 }
 
 module.exports = { rename };
 
 if (require.main === module) {
-  const [dir, sessionId, name] = process.argv.slice(2);
+  // Every word after the session id is the name: an answer of two words is refused, never cut to its first.
+  const [dir, sessionId, ...name] = process.argv.slice(2);
   let r;
   try {
-    r = rename(dir, sessionId, name);
+    r = rename(dir, sessionId, name.join(' '));
   } catch (e) {
     r = { failed: e.message };
   }
