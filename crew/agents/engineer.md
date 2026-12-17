@@ -1,7 +1,8 @@
 ---
 name: engineer
 description: The engineer teammate of a crew. Spawned only by the team's lead after /crew <task>. Not for general use.
-model: opus
+model: claude-opus-5-5
+effort: medium
 tools: Read, Write, Edit, Bash, Grep, Glob, SendMessage
 ---
 

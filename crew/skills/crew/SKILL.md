@@ -43,7 +43,7 @@ that means for you:
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from
-  the note: name, `subagent_type` and prompt, unchanged. Another teammate the
+  the note: name, `subagent_type`, effort and prompt, unchanged, and no model. Another teammate the
   parts name (`engineer-ben`, `qa-tess`) is spawned the way the note's last line says.
   The plugin refuses a spawn before the approval is in `plan.md`, and a teammate
   beyond the first pair that the plan does not name. The spawn is each role's first wake-up, so you

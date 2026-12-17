@@ -768,8 +768,9 @@ const mateSplit = (role) => ({ session_id: `2222222${role === 'qa' ? 2 : 1}-aaaa
 const FIRST = { engineer: 'engineer-alex', qa: 'qa-quinn' };
 const mateIn = (role) => ({ session_id: TP, agent_id: `a${FIRST[role]}-0123456789abcdef`, agent_type: FIRST[role] });
 const lead = { session_id: TP };
+// A spawn carries the effort of the spawn request (0.47.0) unless a test gives its own.
 const pre = (tool, who, tool_input, extra = {}) =>
-  handle({ hook_event_name: 'PreToolUse', tool_name: tool, cwd: trepo, tool_input, ...who, ...extra }, tenv);
+  handle({ hook_event_name: 'PreToolUse', tool_name: tool, cwd: trepo, tool_input: tool === 'Agent' ? { effort: 'medium', ...tool_input } : tool_input, ...who, ...extra }, tenv);
 const tdir = () => stateOf(TP).dir;
 
 test('parseTeamCommand reads the bare command and the namespaced one, and nothing else', () => {
@@ -1083,7 +1084,7 @@ test('both agent definitions carry what must survive a compaction', () => {
   for (const role of ['engineer', 'qa']) {
     const text = readPlugin('agents', `${role}.md`);
     assert.match(text, new RegExp(`^name: ${role}$`, 'm'), role);
-    assert.match(text, /^model: opus$/m, role);
+    assert.match(text, /^model: claude-opus-5-5\neffort: medium$/m, role);
     for (const name of ['team-lead', 'engineer-alex', 'qa-quinn']) assert.ok(text.includes(`\`${name}\``), `${role}: ${name}`);
     assert.ok(text.includes('[crew] task=<task> from=<role> to=<role>'), role);
     assert.ok(text.includes(`from=${role}`), role);
@@ -1305,7 +1306,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1518,7 +1519,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1559,7 +1560,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1789,7 +1790,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -2008,7 +2009,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2228,7 +2229,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2710,7 +2711,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3128,7 +3129,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4296,7 +4297,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4483,8 +4484,8 @@ const lo = (name, files = {}, members = ['team-lead'], extra = { mode: 'team' })
 // The Agent call a spawn request asks for.
 const callOf = (request) => {
   const [head, ...rest] = request.split('\n');
-  const m = /name "([^"]+)", subagent_type "([^"]+)", prompt:$/.exec(head);
-  return { name: m[1], subagent_type: m[2], prompt: rest.map((l) => l.replace(/^ {2}/, '')).join('\n') };
+  const m = /name "([^"]+)", subagent_type "([^"]+)", effort "([^"]+)", prompt:$/.exec(head);
+  return { name: m[1], subagent_type: m[2], effort: m[3], prompt: rest.map((l) => l.replace(/^ {2}/, '')).join('\n') };
 };
 const hire = (id, call) => handle({ hook_event_name: 'PreToolUse', tool_name: 'Agent', session_id: id, cwd: mrepo, tool_input: call }, tenv);
 const whyNot = (out) => JSON.parse(out).hookSpecificOutput.permissionDecisionReason;
@@ -4505,9 +4506,9 @@ test('0.25.0: the spawn request is the same text for every seat', () => {
   const block = teamBlockOf(x);
   assert.ok(block.includes(spawnRequest(x, 'engineer-alex')), block);
   assert.ok(block.includes(spawnRequest(x, 'qa-quinn')));
-  assert.match(spawnRequest(x, 'engineer-alex'), /^engineer: name "engineer-alex", subagent_type "crew:engineer", prompt:\n/);
+  assert.match(spawnRequest(x, 'engineer-alex'), /^engineer: name "engineer-alex", subagent_type "crew:engineer", effort "medium", prompt:\n/);
   const ben = spawnRequest(x, 'engineer-ben');
-  assert.match(ben, /^engineer-ben: name "engineer-ben", subagent_type "crew:engineer", prompt:\n/);
+  assert.match(ben, /^engineer-ben: name "engineer-ben", subagent_type "crew:engineer", effort "medium", prompt:\n/);
   assert.match(ben, /^ {2}Name on the team: engineer-ben$/m);
   assert.doesNotMatch(ben, /Handoff/);
 });
@@ -4875,7 +4876,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -4953,7 +4954,7 @@ test('0.27.0: a teammate gets the file, shell and message tools only', () => {
     const head = /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
     // Every other tool brings its listing into each call of the teammate; the message tool is loaded, not searched for.
     assert.match(head, /^tools: Read, Write, Edit, Bash, Grep, Glob, SendMessage$/m, role);
-    assert.match(head, /^model: opus$/m, role);
+    assert.match(head, /^model: claude-opus-5-5\neffort: medium$/m, role);
     assert.match(text, /no other skill, no MCP tool, no web and no\s+subagent/, role);
   }
   const team = /## Team mode\n([\s\S]*?)\n## /.exec(readPlugin('RULES.md'))[1];
@@ -5093,7 +5094,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 // 0.28.1, after the final review.
@@ -6166,7 +6167,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.46.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '0.47.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -6937,6 +6938,24 @@ test('0.46.0: a request runs under a working name; no spawn before name.js renam
   const cli = spawnSync(process.execPath, [path.join(__dirname, 'name.js'), stateOf(N3).dir, N3, 'lily-face'], { encoding: 'utf8', env: { ...process.env, ...tenv } });
   assert.match(cli.stdout, /^NAMED: the task is lily-face, no longer lily\.[\s\S]*Task folder: [^\n]*lily-face\n[\s\S]*You are the engineer on crew task lily-face\./);
   assert.ok(readPlugin('skills', 'crew', 'SKILL.md').includes('TASK NAME:'));
+});
+
+// --- 0.47.0: every engineer and QA runs on Opus 5.5 with medium effort ---
+test('0.47.0: a spawn without effort "medium", or with a model, is refused; the requests carry the effort', () => {
+  const E1 = '47474747-aaaa-4bbb-8ccc-000000000470'; // its own team file: the first 8 characters name it
+  const note = ctx(tprompt('/crew eff47', E1)).additionalContext;
+  assert.match(note, /name "engineer-alex", subagent_type "crew:engineer", effort "medium", prompt:/);
+  assert.match(note, /name "qa-quinn", subagent_type "crew:qa", effort "medium", prompt:/);
+  fs.writeFileSync(path.join(stateOf(E1).dir, 'plan.md'), 'Start: approved by the user\n');
+  const call = { name: 'qa-quinn', subagent_type: 'crew:qa', prompt: 'Name on the team: qa-quinn' };
+  const why = (extra) => {
+    const out = handle({ hook_event_name: 'PreToolUse', tool_name: 'Agent', session_id: E1, cwd: trepo, tool_input: { ...call, ...extra } }, tenv);
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  assert.match(why({}), /Opus 5\.5 with medium effort[\s\S]*effort "medium" and no model parameter \(this one had no effort\)/);
+  assert.match(why({ effort: 'high' }), /this one had effort "high"/);
+  assert.match(why({ effort: 'medium', model: 'sonnet' }), /this one had model "sonnet"/);
+  assert.equal(why({ effort: 'medium' }), '');
 });
 
 // --- 0.45.0: /crew:restart ---
