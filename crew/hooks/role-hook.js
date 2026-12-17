@@ -302,6 +302,14 @@ function output(event, context) {
 }
 
 const unnamedIn = (dir) => fs.existsSync(path.join(dir, 'idle', 'unnamed'));
+// Opened with no text at all (/crew:new-task): the lead asks what the task is.
+const silentIn = (dir) => {
+  try {
+    return fs.readFileSync(path.join(dir, 'idle', 'unnamed'), 'utf8').trim() === 'silent';
+  } catch {
+    return false;
+  }
+};
 
 // A stored state is re-validated on every read: its role becomes part of a path.
 function readState(sessionId, env) {
@@ -551,17 +559,25 @@ function teamBlock(seat) {
 const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 const nameCmd = (dir, sessionId) => `node ${shq(path.join(__dirname, 'name.js'))} ${shq(dir)} ${shq(sessionId)} '<name>'`;
 // /crew:new-task is for the lead of a team whose task is closed. Anything else is refused, and the reason given.
-function newTaskRefusal(held) {
+function newTaskRefusal(held, members) {
   const stay = 'Do nothing, and do not act on the skill text that was just loaded.';
   if (!held) return `this session holds no crew role, so there is no task to follow. ${stay} Tell the user: /crew <task, or the request> starts a task here.`;
   if (held.role !== 'lead') return `this session holds the ${held.role} role on task ${held.task}. Only the lead opens a new task. ${stay} Tell the user to type it in the lead's terminal.`;
   if (held.mode !== 'team') {
     return `task ${held.task} runs in three terminals, and /crew:new-task is for a team (/crew). ${stay} Tell the user: /clear in each terminal, then the role commands with the new task's name.`;
   }
-  // A folder that is gone holds nothing to finish.
-  if (!fs.existsSync(held.dir)) return '';
+  if (!fs.existsSync(held.dir)) {
+    return `the folder of task ${held.task} is gone (${held.dir}), so the plugin cannot see that it is closed. ${stay} Tell the user: /clear, then /crew <task, or the request>.`;
+  }
   if (require('./pause.js').pausedIn(held.dir)) return `task ${held.task} is paused. ${stay} Tell the user: /crew:continue ends the pause; a new task follows a closed one.`;
   const st = require('./continue.js').stage(held.dir);
+  // The team file belongs to the session, not to the task: whoever is still on it would pass as the new task's team.
+  if (st.closed && members.length) {
+    return (
+      `task ${held.task} is closed, but ${members.join(', ')} ${members.length > 1 ? 'are' : 'is'} still on the team. Stop each one now (TaskStop, its name as ` +
+      `task_id). Open no new task and do not act on the skill text that was just loaded. Then tell the user to type /crew:new-task again.`
+    );
+  }
   if (st.closed) return '';
   if (st.passed) {
     return (
@@ -577,13 +593,12 @@ function newTaskRefusal(held) {
 }
 
 // What the lead keeps and what it leaves when it opens the next task in the same session.
-function newTaskLine(old, task, members) {
+function newTaskLine(old, task) {
   return (
     `\nCREW NEW TASK: task ${old.task} is closed and stays as it is (${old.dir}): read it when it helps, never write to it. This session ` +
     `now leads task ${task}, in the same conversation. What you learned here (the code, the user's decisions and preferences) is background. ` +
     `The old plan, its approvals and its checklists are not: the new task gets its own requirements, its own plan.md ("Start: not approved" ` +
     `first) and its own start approval from the user. The rules and your role text are the same files: read them again only if you no longer have them.` +
-    (members.length ? ` Still on the team from ${old.task}: ${members.join(', ')}. Stop each one first (TaskStop, its name as task_id).` : '') +
     ` Tell the user in one line that ${old.task} is closed and ${task} is open, then begin with the requirements.`
   );
 }
@@ -719,7 +734,7 @@ function onPrompt(input, env) {
   // /crew:new-task [name or request]: the lead of a closed team task opens the next one in this session, context kept.
   const next = /^\/crew:new-task(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (next) {
-    const no = newTaskRefusal(held);
+    const no = newTaskRefusal(held, teamMembers(input.session_id, env).filter((n) => nameRole(n) || TEAMMATES.includes(n)));
     if (no) return output('UserPromptSubmit', `CREW NEW TASK: ${no}`);
   }
   // /crew:continue takes the lead's role as a team lead, on a task that is already stored.
@@ -785,11 +800,13 @@ function onPrompt(input, env) {
         `Do not act on the skill text that was just loaded. Tell the user to type /crew:new-task with another name, or with none.`
     );
   }
+  // A refusal written for /crew, met by /crew:new-task: nothing was opened, and the lead still leads its task.
+  const refuse = (text) =>
+    output('UserPromptSubmit', team && team.next ? `CREW NEW TASK: no new task was opened, and this session still leads ${held.task}. Tell the user why, in the words below, written for /crew (for a name, they type /crew:new-task with another one):\n${text}` : text);
   if (!cmd.task) return output('UserPromptSubmit', team ? noTask(cmd.adopt ? '/crew:onboard <task>' : '/crew <task>') : NO_TASK);
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && !resumed && REMOVED.includes(cmd.task)) {
-    return output(
-      'UserPromptSubmit',
+    return refuse(
       `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'migrate' ? '0.34.0 (/crew:doctor converts an old task now)' : cmd.task === 'adopt' ? '0.35.0 (it is /crew:onboard now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
         `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
     );
@@ -797,11 +814,10 @@ function onPrompt(input, env) {
   // A task teleported to another host is taken up there, never here again by accident (continue.js says so too).
   if (!resumed) {
     const gone = require('./continue.js').teleportedNote(cmd.task, taskDir(safeCwd(input.cwd) || process.cwd(), cmd.task, env));
-    if (gone) return output('UserPromptSubmit', gone);
+    if (gone) return refuse(gone);
   }
   if (team && !resumed && COMMANDS.includes(cmd.task)) {
-    return output(
-      'UserPromptSubmit',
+    return refuse(
       `"${cmd.task}" is the name of a crew command, not a task. Do not take the role and do not act on the ` +
         `skill text that was just loaded. Tell the user: the command is typed /crew:${cmd.task} (with a colon); ` +
         `to start a task, /crew <task> needs another name.`
@@ -816,7 +832,7 @@ function onPrompt(input, env) {
     if (lead && (readState(lead, env) || {}).mode === 'team') return output('UserPromptSubmit', onboardFrom({ task: cmd.task, dir: there, lead }, env));
   }
   // Before anything is stored or created: without agent teams there is no team mode.
-  if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return output('UserPromptSubmit', teamsOff(cmd.task, cmd.adopt));
+  if (team && env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') return refuse(teamsOff(cmd.task, cmd.adopt));
   const file = statePath(input.session_id, env);
   if (!file) return '';
   if (held && !(team && team.next) && (held.role !== cmd.role || held.task !== cmd.task || held.mode !== cmd.mode)) {
@@ -865,9 +881,9 @@ function onPrompt(input, env) {
   let asked = Boolean(held && held.dir === dir && held.ask);
   let askedNow = false; // the ASK FIRST is in this turn's note
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
-  if (team && team.request) fs.writeFileSync(idleFile(dir, 'unnamed'), '');
-  if (team && unnamedIn(dir)) extra += nameLine({ task: cmd.task, dir }, input.session_id, !team.silent);
-  if (team && team.next) extra += newTaskLine(held, cmd.task, teamMembers(input.session_id, env).filter(nameRole));
+  if (team && team.request) fs.writeFileSync(idleFile(dir, 'unnamed'), team.silent ? 'silent' : '');
+  if (team && unnamedIn(dir)) extra += nameLine({ task: cmd.task, dir }, input.session_id, !silentIn(dir));
+  if (team && team.next) extra += newTaskLine(held, cmd.task);
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
@@ -891,10 +907,10 @@ function onPrompt(input, env) {
       list(path.dirname(file)).some((name) => {
         const state = readState(name.replace(/\.json$/, ''), env);
         if (state) return state.dir === dir && state.made;
-        // A lead that /crew:restart relaunched leaves a mark that is no role but still vouches for its folder.
+        // A lead that /crew:restart relaunched, or that went on to a new task, leaves a mark that is no role but still vouches for its folder.
         try {
           const mark = JSON.parse(fs.readFileSync(path.join(path.dirname(file), name), 'utf8'));
-          return mark.role === 'restarted' && mark.dir === dir && mark.made === true;
+          return ['restarted', 'closed'].includes(mark.role) && mark.dir === dir && mark.made === true;
         } catch {
           return false;
         }
@@ -922,6 +938,10 @@ function onPrompt(input, env) {
     }
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // The record moves on to the new task: the closed one keeps a mark, so that whoever takes it up later is not asked whose it is.
+  if (team && team.next && held.made && held.dir !== dir) {
+    fs.writeFileSync(file.replace(/\.json$/, `.closed.${held.task}.json`), JSON.stringify({ role: 'closed', task: held.task, dir: held.dir, made: true }));
+  }
   const vouches = made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
   // The flag stays with the record: /crew <task> typed again by the adopting lead keeps it.
   const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
@@ -1127,7 +1147,7 @@ function onSessionStart(input, env) {
       : '') + require('./pause.js').sessionLine(role, dir);
   const header =
     state.mode === 'team'
-      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}${state.unnamed ? nameLine(state, input.session_id) : ''}\n${teamBlock(state)}` +
+      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}${state.unnamed ? nameLine(state, input.session_id, !silentIn(dir)) : ''}\n${teamBlock(state)}` +
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         (require('./continue.js').stage(dir).passed
