@@ -6981,6 +6981,15 @@ test('0.48.0: /crew:new-task opens the next task in a lead session whose task is
   assert.match(said('/crew:new-task nt-two'), /^CREW NEW TASK: task nt-one is paused/);
   require('./pause.js').lift(one);
   assert.match(said('/crew:new-task nt-one'), /^CREW NEW TASK: a task named nt-one exists already/);
+  // A name that is a command's: the refusal written for /crew, under this command's heading.
+  assert.match(said('/crew:new-task doctor'), /^CREW NEW TASK: no new task was opened, and this session still leads nt-one\.[\s\S]*"doctor" is the name of a crew command/);
+  // Whoever is still on the team would pass as the new task's team: stopped first.
+  const teamFile = path.join(tenv.CLAUDE_CONFIG_DIR, 'teams', `session-${L.slice(0, 8)}`, 'config.json');
+  fs.mkdirSync(path.dirname(teamFile), { recursive: true });
+  fs.writeFileSync(teamFile, JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }, { name: 'qa-quinn' }] }));
+  assert.match(said('/crew:new-task nt-two'), /^CREW NEW TASK: task nt-one is closed, but engineer-alex, qa-quinn are still on the team\. Stop each one now[\s\S]*type \/crew:new-task again/);
+  assert.equal(stateOf(L).task, 'nt-one');
+  fs.writeFileSync(teamFile, JSON.stringify({ members: [{ name: 'team-lead' }] }));
   const out = ctx(tprompt('/crew:new-task nt-two', L));
   const two = stateOf(L);
   assert.deepEqual({ task: two.task, role: two.role, mode: two.mode, made: two.made }, { task: 'nt-two', role: 'lead', mode: 'team', made: true });
@@ -6989,7 +6998,10 @@ test('0.48.0: /crew:new-task opens the next task in a lead session whose task is
   assert.match(out.additionalContext, new RegExp(`^Task folder: ${two.dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\n`));
   assert.match(out.additionalContext, /CREW NEW TASK: task nt-one is closed and stays as it is[\s\S]*now leads task nt-two[\s\S]*its own start approval/);
   assert.match(out.additionalContext, /CREW TEAM MODE[\s\S]*You are the engineer on crew task nt-two\./);
-  assert.ok(!out.additionalContext.includes('TASK NAME:') && !out.additionalContext.includes('Still on the team'));
+  assert.ok(!out.additionalContext.includes('TASK NAME:'));
+  // The closed task is still vouched for: a session that takes it up later is not asked whose it is.
+  const later = ctx(tprompt('/crew:continue nt-one', '48484848-bbbb-4bbb-8ccc-000000000481')).additionalContext;
+  assert.ok(!later.includes('ASK FIRST') && stateOf('48484848-bbbb-4bbb-8ccc-000000000481').ask === undefined, later.slice(0, 400));
   // The new task is not closed: no third one yet. Closed again: a request gives a working name the user confirms.
   assert.match(said('/crew:new-task nt-three'), /task nt-two is not finished/);
   for (const [f, t] of [['plan.md', 'Start: approved by the user\n'], ['impl-checklist.md', '## Implementation done\n'], ['qa-report.md', 'Verdict: pass\n'], ['done.md', 'Done: x by the lead\n']]) fs.writeFileSync(path.join(two.dir, f), t);
@@ -7002,10 +7014,17 @@ test('0.48.0: /crew:new-task opens the next task in a lead session whose task is
   const bare = said('/crew:new-task');
   assert.match(stateOf(L).task, /^task(-\d+)?$/);
   assert.match(bare, /TASK NAME: the user typed no name[\s\S]*The user gave no request with the command: ask what the task is/);
+  // A compaction says the same, not that a request was typed.
+  assert.match(ctx(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: L, cwd: trepo }, tenv)).additionalContext, /TASK NAME: the user typed no name/);
+  // A folder that is gone shows nothing closed.
+  fs.rmSync(stateOf(L).dir, { recursive: true });
+  assert.match(said('/crew:new-task nt-after'), /^CREW NEW TASK: the folder of task task(-\d+)? is gone/);
   // Three terminals and other roles are refused; the skill and the command list know the command.
   const T3 = 'nt-three-lead';
   rprompt('/crew:lead nt-3t', T3, env);
   assert.match(ctx(tprompt('/crew:new-task x', T3)).additionalContext, /runs in three terminals/);
+  rprompt('/crew:engineer nt-3t', 'nt-three-eng', env);
+  assert.match(ctx(tprompt('/crew:new-task x', 'nt-three-eng')).additionalContext, /holds the engineer role on task nt-3t\. Only the lead opens a new task/);
   assert.ok(readPlugin('skills', 'new-task', 'SKILL.md').includes('CREW NEW TASK:'));
   assert.match(said('/crew new-task', 'nobody-0481'), /is the name of a crew command/);
 });

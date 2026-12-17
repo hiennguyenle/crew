@@ -10,13 +10,14 @@ Open a new crew task in this session. $ARGUMENTS
 A note from the plugin stands above this text. Work only from that note. If it is
 missing, the plugin's hook did not run: tell the user and stop.
 
-1. If the note starts with `CREW NEW TASK:` and tells you to do nothing, or to close
-   the task first, do exactly that and tell the user what it says. No new task is open.
-2. Otherwise the note starts with `Task folder:`, has a `CREW NEW TASK:` line and a
+1. If the note starts with `CREW NEW TASK:` and tells you to do nothing, to close the
+   task first, or to stop teammates first, do exactly that and tell the user what it
+   says. No new task is open, and this session still leads its task.
+2. Otherwise the note has a `Task folder:` line, a `CREW NEW TASK:` line and a
    `CREW TEAM MODE` block: this session now leads the new task. Its folder and spawn
    requests are the ones in this note; those of the old task no longer apply.
-3. If the `CREW NEW TASK:` line names teammates still on the team, stop each one first
-   (`TaskStop`, its name as `task_id`).
+3. Nobody is on the team now: the plugin opens a new task only after every engineer and
+   QA of the old one is stopped.
 4. Keep what this conversation taught you about the code and the user as background.
    Carry nothing else over: the old plan, its approvals, its checklists and its
    `qa-report.md` belong to the closed task. Never write to its folder.

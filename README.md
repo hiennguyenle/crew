@@ -1040,7 +1040,7 @@ same terminal. The lead keeps the conversation: what it learned about the code, 
 you decided and prefer.
 
 ```
-/crew:new-task                      # the lead asks what the task is; working name "task"
+/crew:new-task                      # the lead asks what the task is; working name "task" (task-2 if taken)
 /crew:new-task battery-icons        # a name
 /crew:new-task now make the frog blink when the battery is low
 ```
@@ -1051,13 +1051,15 @@ gives a working name, and the lead asks you for the real one when the plan is re
 - The closed task stays as it is, in its folder. The lead reads it and never writes to it.
 - The new task has its own folder, requirements, `plan.md` and start approval. Nothing
   of the old plan or its approvals counts for it.
-- An engineer or QA still left from the old task is stopped first. The new ones are
-  spawned after you approve the new start.
+- Nobody of the old team comes along: while an engineer or QA of the closed task is
+  still on the team, the command is refused, the lead stops them, and you type it
+  again. The new ones are spawned after you approve the new start.
 - The session takes the new task's title, `<task>-lead`.
 
 It is refused, with the reason, when the task is not closed yet (the lead closes a task
-QA passed, then you type it again), when the task is paused, in an engineer's or QA's
-session, for a task run in three terminals, and for a name that a task already has. A
+QA passed, then you type it again), when the task is paused or its folder is gone, in an
+engineer's or QA's session, for a task run in three terminals, and for a name that a
+task or a crew command already has. A
 task that has nothing to do with this one is better started in a new terminal with
 `/crew`: it does not carry this conversation along.
 
