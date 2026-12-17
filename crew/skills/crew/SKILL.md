@@ -34,6 +34,12 @@ that means for you:
   Decide the number yourself, and tell
   the user the split when you ask for the start ("More than one engineer or QA", in
   the rules).
+- **The name.** If the note has a line starting `TASK NAME:`, the user typed a request,
+  not a name, and the task runs under a working name. That request is their first
+  message to you. When the requirements are clear and the plan is ready, ask them for
+  the task's name with AskUserQuestion (two or three suggestions, yours first), run
+  the command of that line with their answer, and work from the folder and spawn
+  requests it prints. Only then ask for the start.
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from

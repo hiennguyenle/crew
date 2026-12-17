@@ -332,7 +332,10 @@ function readState(sessionId, env) {
   const made = { ...(state.made === true ? { made: true } : {}), ...(state.ask === true ? { ask: true } : {}) };
   // `adopt`: this lead took the task over from sessions that worked without crew (/crew:onboard).
   const adopt = state.adopt === true ? { adopt: true } : {};
-  return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...adopt, ...made } : { role, task, cwd, dir, ...made };
+  // `unnamed`: the task was opened from a request and runs under a working name until the user confirms one (name.js).
+  // `retitle`: name.js renamed the task; the next prompt gives the session its new title.
+  const naming = { ...(state.unnamed === true ? { unnamed: true } : {}), ...(state.retitle === true ? { retitle: true } : {}) };
+  return state.mode === 'team' && role === 'lead' ? { role, task, cwd, dir, mode: 'team', ...adopt, ...made, ...naming } : { role, task, cwd, dir, ...made };
 }
 
 // A session that Claude Code made from another one (a fork, or the copy it makes when the user goes on under another
@@ -536,6 +539,23 @@ function teamBlock(seat) {
     extras
       .map((n) => `\nONBOARDED ${n}: spawn it only after the user has said that the terminal of the session that handed over is closed, with this request:\n${spawnRequest(seat, n)}`)
       .join('')
+  );
+}
+
+const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+const nameCmd = (dir, sessionId) => `node ${shq(path.join(__dirname, 'name.js'))} ${shq(dir)} ${shq(sessionId)} <name>`;
+// For the lead of a task opened from a request: the name is a working one until the user confirms it, before the start.
+function nameLine({ task, dir }, sessionId) {
+  return (
+    `\nTASK NAME: the user typed a request after /crew, not a task name, so the task runs under a working name, ${task}, until the user ` +
+    `confirms one. Wherever the skill text says $ARGUMENTS or the task's name, read ${task}. Tell the user so in one line. The text after ` +
+    `/crew is the user's first request: lead it as the rules say, starting with the requirements and the plan. When the requirements are ` +
+    `clear and the plan is ready, and before you ask for the start: ask the user for the task's name with AskUserQuestion, giving two or ` +
+    `three short names (lower-case words joined by dashes) that say what the final plan delivers, the one you recommend first; they can ` +
+    `type their own. Then run once with the Bash tool (out of plan mode), <name> being their answer:\n` +
+    `  ${nameCmd(dir, sessionId)}\n` +
+    `It renames the task and its folder and prints the new folder and spawn requests: work from those from then on, and only then ask ` +
+    `for the start. The plugin refuses every spawn while the name is not confirmed.`
   );
 }
 
@@ -781,13 +801,8 @@ function onPrompt(input, env) {
   let asked = Boolean(held && held.dir === dir && held.ask);
   let askedNow = false; // the ASK FIRST is in this turn's note
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
-  if (team && team.request) {
-    extra +=
-      `\nTASK NAME: the user typed a request after /crew, not a task name, so the plugin named the task ${cmd.task}. ` +
-      `Wherever the skill text says $ARGUMENTS or the task's name, read ${cmd.task}. Tell the user the name in one line ` +
-      `(for another one: /clear, then /crew <name>). The text after /crew is the user's first request: lead it as the ` +
-      `rules say, starting with the requirements and the plan.`;
-  }
+  const unnamed = Boolean(team && (team.request || (held && held.dir === dir && held.unnamed)));
+  if (unnamed) extra += nameLine({ task: cmd.task, dir }, input.session_id);
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
@@ -847,7 +862,7 @@ function onPrompt(input, env) {
   const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
   fs.writeFileSync(
     file,
-    JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...(adopt ? { adopt: true } : {}), ...vouches, ...(asked ? { ask: true } : {}) })
+    JSON.stringify({ role: cmd.role, task: cmd.task, cwd, dir, ...(team ? { mode: 'team' } : {}), ...(adopt ? { adopt: true } : {}), ...vouches, ...(asked ? { ask: true } : {}), ...(unnamed ? { unnamed: true } : {}) })
   );
   // sessionTitle names the session <task>-<role>, as /rename would: `claude --resume <task>-<role>` finds it later.
   return JSON.stringify({
@@ -1047,7 +1062,7 @@ function onSessionStart(input, env) {
       : '') + require('./pause.js').sessionLine(role, dir);
   const header =
     state.mode === 'team'
-      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}\n${teamBlock(state)}` +
+      ? `${start}, as the lead of a team.\n${folderNote(dir, input.session_id, true)}${ask}${state.unnamed ? nameLine(state, input.session_id) : ''}\n${teamBlock(state)}` +
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         (require('./continue.js').stage(dir).passed
@@ -1442,6 +1457,13 @@ function onAgent(input, env) {
         `This call pairs name "${call.name}" with subagent_type "${call.subagent_type}". Use the spawn request from the team note, unchanged.`
     );
   }
+  if (state.unnamed) {
+    return deny(
+      `Task ${state.task} still runs under its working name: the user has not confirmed the task's name. Nobody is spawned before that. ` +
+        `Ask the user for the name with AskUserQuestion (two or three suggestions, yours first), then run: ` +
+        `${nameCmd(state.dir, input.session_id)} . Spawn with the requests it prints, after the user approves the start.`
+    );
+  }
   let plan = '';
   try {
     plan = fs.readFileSync(path.join(state.dir, 'plan.md'), 'utf8');
@@ -1648,9 +1670,18 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'UserPromptSubmit') {
       const reply = onPrompt(input, env);
       const twin = twinNote(input, env, deps);
-      if (!twin) return reply;
+      // After name.js renamed the task, the session takes its new title with the user's next prompt.
+      const named = !input.agent_id && readState(input.session_id, env);
+      const title = named && named.retitle ? { sessionTitle: `${named.task}-${named.role}` } : null;
+      if (title) {
+        const file = statePath(input.session_id, env);
+        const { retitle, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
+        fs.writeFileSync(file, JSON.stringify(rest));
+      }
+      if (!twin && !title) return reply;
       const out = reply ? JSON.parse(reply).hookSpecificOutput : { hookEventName: 'UserPromptSubmit' };
-      return JSON.stringify({ hookSpecificOutput: { ...out, additionalContext: [twin, out.additionalContext].filter(Boolean).join('\n\n') } });
+      const context = [twin, out.additionalContext].filter(Boolean).join('\n\n');
+      return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
@@ -1668,7 +1699,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, COMMANDS, REMOVED, laidOff, spawnRequest, adoptOpen, handle };
 
 if (require.main === module) {
   let raw = '';
