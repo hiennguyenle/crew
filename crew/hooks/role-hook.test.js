@@ -6879,8 +6879,9 @@ test('0.46.0: a request runs under a working name; no spawn before name.js renam
   const N1 = '11111111-aaaa-4bbb-8ccc-000000000046';
   const out = ctx(tprompt('/crew please speed up the `Koi Pond` face', N1));
   const was = stateOf(N1);
-  assert.deepEqual({ task: was.task, unnamed: was.unnamed }, { task: 'koi-pond', unnamed: true });
-  assert.match(out.additionalContext, /TASK NAME: .* working name, koi-pond, until the user confirms one[\s\S]*AskUserQuestion[\s\S]*node '[^']*name\.js' '[^']*koi-pond' '11111111-aaaa-4bbb-8ccc-000000000046' <name>/);
+  const open = (id) => require('./role-hook.js').readState(id, tenv).unnamed === true;
+  assert.deepEqual({ task: was.task, unnamed: open(N1) }, { task: 'koi-pond', unnamed: true });
+  assert.match(out.additionalContext, /TASK NAME: .* working name, koi-pond, until the user confirms one[\s\S]*AskUserQuestion[\s\S]*node '[^']*name\.js' '[^']*koi-pond' '11111111-aaaa-4bbb-8ccc-000000000046' '<name>'/);
   // A compaction keeps the reminder.
   assert.match(ctx(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: N1, cwd: trepo }, tenv)).additionalContext, /TASK NAME: /);
   // Approved or not, nobody is spawned under a working name.
@@ -6893,7 +6894,11 @@ test('0.46.0: a request runs under a working name; no spawn before name.js renam
   ctx(tprompt('/crew taken-46', '11111111-aaaa-4bbb-8ccc-000000000049'));
   assert.match(rename(was.dir, N1, 'taken-46', tenv).failed, /exists already/);
   assert.match(rename(was.dir, TP, 'x', tenv).failed, /does not lead/);
-  assert.ok(stateOf(N1).unnamed && fs.existsSync(was.dir));
+  assert.ok(open(N1) && fs.existsSync(was.dir));
+  // An answer of two words, typed without quotes, is refused whole: never named after its first word.
+  const cli2 = spawnSync(process.execPath, [path.join(__dirname, 'name.js'), was.dir, N1, 'coral', 'reef'], { encoding: 'utf8', env: { ...process.env, ...tenv } });
+  assert.match(cli2.stdout, /^FAILED: "coral reef" is no task name/);
+  assert.ok(fs.existsSync(was.dir));
   // The rename: folder, record, and the title with the next prompt (once).
   fs.mkdirSync(path.join(was.dir, 'idle'), { recursive: true });
   fs.writeFileSync(path.join(was.dir, 'idle', 'report.json'), '{}');
@@ -6902,19 +6907,30 @@ test('0.46.0: a request runs under a working name; no spawn before name.js renam
   assert.deepEqual(r, { task: 'koi-pond-speed', dir: to, was: 'koi-pond' });
   assert.ok(!fs.existsSync(was.dir) && fs.existsSync(path.join(to, 'plan.md')) && !fs.existsSync(path.join(to, 'idle', 'report.json')));
   const now = stateOf(N1);
-  assert.deepEqual({ task: now.task, dir: now.dir, unnamed: now.unnamed, made: now.made, mode: now.mode }, { task: 'koi-pond-speed', dir: to, unnamed: undefined, made: true, mode: 'team' });
+  assert.deepEqual({ task: now.task, dir: now.dir, unnamed: open(N1), made: now.made, mode: now.mode }, { task: 'koi-pond-speed', dir: to, unnamed: false, made: true, mode: 'team' });
   assert.equal(ctx(tprompt('go on', N1)).sessionTitle, 'koi-pond-speed-lead');
   assert.equal(stateOf(N1).retitle, undefined);
   const again = tprompt('go on', N1);
   assert.ok(!again || !ctx(again).sessionTitle);
   assert.doesNotMatch(reason(spawn()) || '', /working name/);
   assert.match(rename(to, N1, 'other', tenv).failed, /confirmed already/);
-  // The working name itself can be the answer; a plain /crew <name> is never unnamed.
   const N2 = '11111111-aaaa-4bbb-8ccc-000000000047';
   ctx(tprompt('/crew tidy the `Reef` face', N2));
-  assert.deepEqual(rename(stateOf(N2).dir, N2, 'reef', tenv), { task: 'reef', dir: stateOf(N2).dir, was: 'reef' });
-  assert.equal(stateOf(N2).unnamed, undefined);
-  assert.equal(stateOf('11111111-aaaa-4bbb-8ccc-000000000049').unnamed, undefined);
+  // The mark is in the task folder: a session that takes the task over still has to ask, and may not spawn.
+  const N4 = '11111111-aaaa-4bbb-8ccc-00000000004a';
+  fs.rmSync(statePath(N2, tenv));
+  assert.match(ctx(tprompt('/crew:continue reef', N4)).additionalContext, /TASK NAME: .* working name, reef,/);
+  assert.ok(open(N4));
+  // A name that differs only in case is the same folder, not another task (macOS).
+  const reefDir = stateOf(N4).dir;
+  assert.deepEqual(rename(reefDir, N4, 'Reef', tenv), { task: 'Reef', dir: path.join(path.dirname(reefDir), 'Reef'), was: 'reef' });
+  assert.equal(open(N4), false);
+  // The working name itself can be the answer; a plain /crew <name> is never unnamed.
+  const N5 = '11111111-aaaa-4bbb-8ccc-00000000004b';
+  ctx(tprompt('/crew tidy the `Atoll` face', N5));
+  assert.deepEqual(rename(stateOf(N5).dir, N5, 'atoll', tenv), { task: 'atoll', dir: stateOf(N5).dir, was: 'atoll' });
+  assert.equal(open(N5), false);
+  assert.equal(open('11111111-aaaa-4bbb-8ccc-000000000049'), false);
   // The script prints the new folder and spawn requests.
   const N3 = '11111111-aaaa-4bbb-8ccc-000000000048';
   ctx(tprompt('/crew draw the `Lily` face', N3));
