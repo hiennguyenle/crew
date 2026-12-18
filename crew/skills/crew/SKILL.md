@@ -25,7 +25,8 @@ that means for you:
 - **You start alone.** No engineer and no QA exist yet. There is no Joining, no
   `sessions.md` and no `joined` notice. Brainstorm with the user, collect the
   requirements, and write `plan.md` in the task folder, beginning with
-  `Start: not approved` and the two base lines.
+  `Start: not approved` and the two base lines. Ask what the task should leave on the
+  drive when it is done, and write a `Keep:` line for each ("Clean up", in the rules).
 - **You size the team.** While planning, work out
   how many engineers can work at the same time: parts with no shared file, no need for each other's result, and nothing
   shared that only one can use. One engineer and one QA is the default; at most 5
@@ -57,10 +58,12 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
-- **Closing the team.** When QA's verdict is pass and no plan change is open, stop
+- **Closing the team.** When QA's verdict is pass and no plan change is open, have
+  every engineer and QA clean up first ("Clean up", in the rules: the `clean up`
+  notice, then their `cleanup-<name>.md`), write `done.md`, and stop
   every engineer and QA before your closing report. Read `qa-report.md` yourself first:
   it must say `Verdict: pass`, and `Change <n>: pass` for every change. QA's notice
-  alone closes nothing. Then: `TaskStop` once per teammate, with
+  alone closes nothing. After the clean-up: `TaskStop` once per teammate, with
   its name as `task_id` (`engineer-alex`, `qa-quinn`, and any other the plan named).
   They are whole Claude Code processes, and a finished task must not hold the user's
   machine. Before the pass, stop a teammate only to replace it (a dead or stuck one, as

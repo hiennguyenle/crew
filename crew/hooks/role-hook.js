@@ -1650,6 +1650,16 @@ function real(p) {
 // this way (the lead needs the shell to read the diff); the role text holds that.
 const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 // The lead's close is open: QA passed, no plan change is open, and done.md is not written after the latest report.
+// The clean-up notice for each name, as the lead sends it after the pass ("Clean up", in the rules).
+const CLEAN_ASK =
+  'ask: clean up: the task passed. Stop what you started; delete your tmp folder and each new leftover that plan.md has no Keep: line for; ' +
+  'leave what was there before; write this file; then send the lead one notice "ask: cleaned: <space freed>, <n> kept" ("Clean up", in the rules)';
+function cleanNotices(state, names) {
+  return names
+    .map((name) => `${state.mode === 'team' ? name : nameRole(name)}:\n[crew] task=${state.task} from=lead to=${nameRole(name)}\nfile: ${path.join(state.dir, `cleanup-${fileKey(name)}.md`)}\n${CLEAN_ASK}`)
+    .join('\n');
+}
+
 function closeNote(state) {
   let st;
   try {
@@ -1659,12 +1669,17 @@ function closeNote(state) {
   }
   // A paused task closes nothing: the pause says to start no step.
   if (!st.passed || st.closed || require('./pause.js').pausedIn(state.dir)) return '';
+  const owe = require('./continue.js').uncleaned(state.dir);
   return (
     `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
-    `anything else: read qa-report.md and the diff against plan.md. If they match, write ${path.join(state.dir, 'done.md')} ` +
-    `with the first line "Done: <date> <time> by the lead", then what was built, what was tested and what is left open` +
-    `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report. ` +
-    `If they do not match, write a plan change instead and tell the user.`
+    `anything else: read qa-report.md and the diff against plan.md. If they do not match, write a plan change instead and tell the user. If they match` +
+    (owe.length
+      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once ` +
+        `(one that has it and has not answered is at work):\n${cleanNotices(state, owe)}\nWhen each clean-up file is there, remove what is left of your own tmp folder and`
+      : `,`) +
+    ` write ${path.join(state.dir, 'done.md')} with the first line "Done: <date> <time> by the lead", then what was built, what was tested, what was ` +
+    `cleaned up (space freed, what was kept and why) and what is left open` +
+    `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report.`
   );
 }
 
@@ -1677,6 +1692,26 @@ function onWrite(input, env) {
   const file = real(path.resolve(safeCwd(input.cwd) || process.cwd(), raw));
   const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
+  // The close waits for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
+  if (file === path.join(real(state.dir), 'done.md')) {
+    const owe = require('./continue.js').uncleaned(state.dir);
+    if (owe.length) {
+      return deny(
+        `Task ${state.task} is not closed yet: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up ("Clean up", in the rules), or built again since. ` +
+          `Send each one its notice, unchanged:\n${cleanNotices(state, owe)}\n` +
+          `Write done.md when each file is there with the first line "Cleaned: ...". For one that is no longer on the team and cannot be asked, write its file ` +
+          `yourself: first line "Cleaned: <date> <time> by the lead: not cleaned, <name> is gone", then the lines of its ## Leftovers, and tell the user what is still on the drive.`
+      );
+    }
+  }
+  // A teammate that is on the team writes its own clean-up file: the lead's word that it cleaned up is no clean-up.
+  const owner = state.mode === 'team' && path.dirname(file) === real(state.dir) && (/^cleanup-(.+)\.md$/.exec(path.basename(file)) || [])[1];
+  if (owner) {
+    const name = TEAM_NAME[owner] || owner;
+    if (teamMembers(input.session_id, env).includes(name)) {
+      return deny(`${name} is on the team and writes ${path.basename(file)} itself, after it has cleaned up. Send it the clean up notice ("Clean up", in the rules) and wait for its "cleaned" notice.`);
+    }
+  }
   if (own.some((dir) => file === dir || file.startsWith(dir + path.sep))) return '';
   return deny(
     `This session is the lead of task ${state.task}. The lead plans, reviews and reports, ` +
