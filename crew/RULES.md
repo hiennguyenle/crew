@@ -712,10 +712,44 @@ the clean-up only.
   usual.
 - All role sessions on a task run in the same permission mode, and never in plan mode.
 
+## Requirements
+
+On a team (`/crew`, `/crew:new-task`) the lead works a new task out with the user
+through the brainstorming skill, `superpowers:brainstorming`, before it writes
+`plan.md`. Invoke it with the Skill tool before you say anything else about the task.
+The plugin refuses the first `plan.md` until you have, and reminds you on every
+message of the user's until then.
+
+Follow the skill for the conversation: look at the code and the files before you ask;
+ask about what the request leaves open, one question at a time; play back what you
+understood; lay out the ways to build it and let the user pick; write the design and
+get it approved. Where the skill and crew differ, crew wins:
+
+- **The design is `plan.md`**, in the task folder, below the base lines: not a file
+  under `docs/`, and nothing is committed. It holds what the skill's design holds:
+  what is wanted and why, goals, what is out of scope, constraints, the ways
+  considered and the one chosen, and what is left to the engineer. Then what crew
+  adds: the parts, `Keep:` lines, `## Ignored at start`.
+- **You build and run nothing.** No spike, no prototype, no mockup server: what must
+  be tried first is a step for the engineer in the plan. Show a layout as text.
+- **The design approval is not the start.** When the user has approved the design, ask
+  for the task's name if it runs under a working name, and for the start; one question
+  dialog may carry both. Nobody is spawned before the start is approved.
+- **The skill's next step is not taken.** After the approval, invoke no planning or
+  executing skill (`superpowers:writing-plans` and the like). The engineer writes the
+  steps in `impl-checklist.md`, and you review them.
+- **If the user wants no discussion** ("just start"), the skill says how: state your
+  calls in a line each, write the plan, and ask for the start.
+
+Where the superpowers plugin is not installed, the plugin's note says so: tell the
+user once, and work the task out the same way yourself. A task taken over from before
+crew (Onboard) has its plan already and needs none of this. A plan change is cleared
+with the user as "Plan changes" says; use the skill for one whose scope is open.
+
 ## Other installed skills
 
-Another skill (brainstorming, planning, test-first, review and the like) may be your
-method. This role's files, gates and limits win over it: results land in the task
+Another skill (planning, test-first, review and the like) may be your method; the
+brainstorming skill is the lead's on a team ("Requirements"). This role's files, gates and limits win over it: results land in the task
 folder files, nothing is committed, and no other skill's "next step" replaces the flow.
 If that skill tells you to ask the user, the engineer and QA ask the lead instead
 (see "Questions"). The lead asks the user only when the flow says to bring

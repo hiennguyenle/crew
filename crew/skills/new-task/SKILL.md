@@ -25,7 +25,7 @@ missing, the plugin's hook did not run: tell the user and stop.
    line (the user confirms the name before the start).
 6. Lead the new task from the beginning, as the rules and your role text say (the same
    files as before; read them again only if you no longer have them): requirements with
-   the user, `plan.md` beginning with `Start: not approved`, then the start approval,
-   then the spawns.
+   the user through the brainstorming skill (the note's `REQUIREMENTS:` line), `plan.md`
+   beginning with `Start: not approved`, then the start approval, then the spawns.
 
 Tell the user in one line which task is closed and which is open, then begin.

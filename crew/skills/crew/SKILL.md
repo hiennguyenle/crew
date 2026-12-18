@@ -23,8 +23,10 @@ Read these two files before anything else, at the paths the note gives:
 that means for you:
 
 - **You start alone.** No engineer and no QA exist yet. There is no Joining, no
-  `sessions.md` and no `joined` notice. Brainstorm with the user, collect the
-  requirements, and write `plan.md` in the task folder, beginning with
+  `sessions.md` and no `joined` notice. Work the task out with the user through the
+  skill `superpowers:brainstorming`, invoked before anything else you say about the
+  task ("Requirements", in the rules; the note's `REQUIREMENTS:` line), and write the
+  approved design as `plan.md` in the task folder, beginning with
   `Start: not approved` and the two base lines. For the clean-up at the end ("Clean
   up", in the rules): add `## Ignored at start` (the `!!` lines of
   `git status --short --ignored`), and ask what the task should leave on the drive
