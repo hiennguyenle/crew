@@ -657,32 +657,39 @@ terminals instead (B or C).
 A task must not fill the drive with what it needed only while it ran.
 
 While they work, every role keeps its scratch files (drafts, temporary scripts, logs,
-screenshots, downloads) in `tmp/<role>/` inside the task folder, not in `/tmp`, the
-home folder or the repo. The engineer and QA also keep a `## Leftovers` list in their
-checklists: everything their commands leave elsewhere that git does not track (build
+downloads) in its own `tmp/` folder inside the task folder, not in `/tmp`, the home
+folder or the repo. Proof that a report cites (a screenshot, a capture) goes in
+`evidence/` and is kept. The lead records in `plan.md` which ignored files and folders
+were already there at the start. The engineer and QA keep a `## Leftovers` list in
+their checklists: what their commands leave behind that is not the task's work (build
 output, caches, containers, emulators, processes left running), each marked `new` or
 `was there`.
 
 When QA passes, and before the task is closed:
 
 1. The lead sends the engineer and QA a `clean up` notice.
-2. Each one stops the processes it started, deletes its `tmp/` folder and every `new`
-   leftover, and writes `cleanup-<role>.md`: what it removed and how much space that
-   freed, what it kept and why, and what it stopped.
-3. The lead writes `done.md`, with the clean-up in it, and gives you the closing report.
+2. Each one stops the processes it started, deletes its `tmp/` folder and each `new`
+   leftover that git ignores, and writes `cleanup-<role>.md`: what it removed and how
+   much space that freed, what it kept and why, and what it stopped.
+3. The lead checks that no file of the diff is gone, writes `done.md` with the clean-up
+   in it, and gives you the closing report.
 
-The plugin refuses `done.md` while an engineer or QA that worked on the task has not
-written its clean-up file, or has built again since. A task cannot be closed with the
-clean-up skipped.
+The plugin refuses the lead's `done.md` while an engineer or QA that worked on the task
+has not written its clean-up file, or has built again since. After a resume the lead
+spawns a teammate that still owes its clean-up, for the clean-up only.
 
-**What is kept.** Tell the lead while planning what the task should leave behind, for
-example the final package: it writes a `Keep: <path>` line into `plan.md` for each. With
-no such line, nothing the task built is kept.
+**What is kept:** whatever the plan asks the task to produce (a package, a report, an
+export), and anything you name while planning: the lead writes a `Keep: <path>` line
+into `plan.md` for it.
 
-**What is never deleted:** a file git tracks; anything that was there before the task,
-even a build folder the task built into (it is listed with its size, and you decide);
-shared caches other work uses; another task's files. When a role is not sure a thing
-is the task's, it keeps it and says so.
+**What is never deleted:** the task's own work (new source files, tests, snapshots,
+migrations, lock files: they are untracked until you commit, and they are the point of
+the task); a file git tracks, or an untracked file git does not ignore; anything that
+was there before the task, even a build folder the task built into (it is listed with
+its size, and you decide); config and secrets files; volumes and databases the task
+did not create; shared caches; another task's files. When a role is not sure a thing
+is the task's, it keeps it and says so. Nobody runs `git clean`, or a tool's own clean
+or prune command.
 
 The task folder itself, with its plan, checklists and reports, stays until you remove
 it with `/crew:cleanup <task>` (below).

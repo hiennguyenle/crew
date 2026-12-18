@@ -43,7 +43,8 @@ agent team. The task is not new: its files say where it stands.
    the answer before any spawn. Without a yes, spawn nobody. If the line gives a command for a no, run it once
    on a no: it gives this session's role back. Then do nothing more as the lead and
    tell the user what it printed.
-5. If the note says the task has passed, spawn nobody: give the closing report if the
+5. If the note says the task has passed, spawn nobody but a role it marks "clean-up
+   not done" (for the clean-up only, "Clean up", in the rules): give the closing report if the
    user has not had it. Otherwise, with the start approved: spawn each role the note
    marks "not on the team", with its
    spawn request from the note: name, `subagent_type`, effort and prompt, unchanged, and no model. Do not

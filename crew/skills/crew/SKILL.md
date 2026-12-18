@@ -25,8 +25,10 @@ that means for you:
 - **You start alone.** No engineer and no QA exist yet. There is no Joining, no
   `sessions.md` and no `joined` notice. Brainstorm with the user, collect the
   requirements, and write `plan.md` in the task folder, beginning with
-  `Start: not approved` and the two base lines. Ask what the task should leave on the
-  drive when it is done, and write a `Keep:` line for each ("Clean up", in the rules).
+  `Start: not approved` and the two base lines. For the clean-up at the end ("Clean
+  up", in the rules): add `## Ignored at start` (the `!!` lines of
+  `git status --short --ignored`), and ask what the task should leave on the drive
+  besides what it is asked to produce: a `Keep:` line for each.
 - **You size the team.** While planning, work out
   how many engineers can work at the same time: parts with no shared file, no need for each other's result, and nothing
   shared that only one can use. One engineer and one QA is the default; at most 5
