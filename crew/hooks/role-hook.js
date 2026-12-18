@@ -1151,7 +1151,8 @@ function onSessionStart(input, env) {
         // A resumed session is a new process, maybe in another terminal; after a compaction nothing moved.
         `${input.source === 'resume' ? panesLine(task, env) : ''}\n` +
         (require('./continue.js').stage(dir).passed
-          ? `The task has passed: spawn nobody, and stop a teammate that is still on the team (TaskStop, its name as task_id). If done.md is not in the task folder, close the task ("Close", in the rules).`
+          ? `The task has passed. If done.md is not in the task folder, close the task ("Clean up", then "Close", in the rules): a teammate that owes its clean-up does it first ` +
+            `(spawn one that is gone, for the clean-up only). Otherwise spawn nobody. Stop every teammate once done.md is written (TaskStop, its name as task_id).`
           : `After a compaction your teammates are still running; after a resume they are gone. Look at who is ` +
             `on the team and spawn only a role that is missing.` +
             (adoptOpen(dir, state.adopt) ? " First the user's word that the old terminals are closed (ONBOARDED TASK, above)." : '') +
@@ -1651,12 +1652,18 @@ function real(p) {
 const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 // The lead's close is open: QA passed, no plan change is open, and done.md is not written after the latest report.
 // The clean-up notice for each name, as the lead sends it after the pass ("Clean up", in the rules).
-const CLEAN_ASK =
-  'ask: clean up: the task passed. Stop what you started; delete your tmp folder and each new leftover that plan.md has no Keep: line for; ' +
-  'leave what was there before; write this file; then send the lead one notice "ask: cleaned: <space freed>, <n> kept" ("Clean up", in the rules)';
+// The tmp folder is named by its full path: "tmp" alone could be the repo's own, or /tmp.
+const cleanAsk = (tmp) =>
+  `ask: clean up: the task passed. Stop what you started; delete ${tmp} and only the paths your ## Leftovers marks new and git ignores; never the task's ` +
+  `work, what plan.md asks for or keeps, or what was there before; no git clean and no clean or prune command of a tool; write this file; then send ` +
+  `the lead one notice "ask: cleaned: <space freed>, <n> kept" ("Clean up", in the rules)`;
 function cleanNotices(state, names) {
   return names
-    .map((name) => `${state.mode === 'team' ? name : nameRole(name)}:\n[crew] task=${state.task} from=lead to=${nameRole(name)}\nfile: ${path.join(state.dir, `cleanup-${fileKey(name)}.md`)}\n${CLEAN_ASK}`)
+    .map(
+      (name) =>
+        `${state.mode === 'team' ? name : nameRole(name)}:\n[crew] task=${state.task} from=lead to=${nameRole(name)}\n` +
+        `file: ${path.join(state.dir, `cleanup-${fileKey(name)}.md`)}\n${cleanAsk(path.join(state.dir, 'tmp', fileKey(name)))}`
+    )
     .join('\n');
 }
 
@@ -1674,8 +1681,10 @@ function closeNote(state) {
     `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
     `anything else: read qa-report.md and the diff against plan.md. If they do not match, write a plan change instead and tell the user. If they match` +
     (owe.length
-      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once ` +
-        `(one that has it and has not answered is at work):\n${cleanNotices(state, owe)}\nWhen each clean-up file is there, remove what is left of your own tmp folder and`
+      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once: ` +
+        `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
+        `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user), ` +
+        `remove what is left of ${path.join(state.dir, 'tmp')} and`
       : `,`) +
     ` write ${path.join(state.dir, 'done.md')} with the first line "Done: <date> <time> by the lead", then what was built, what was tested, what was ` +
     `cleaned up (space freed, what was kept and why) and what is left open` +
@@ -1699,16 +1708,17 @@ function onWrite(input, env) {
       return deny(
         `Task ${state.task} is not closed yet: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up ("Clean up", in the rules), or built again since. ` +
           `Send each one its notice, unchanged:\n${cleanNotices(state, owe)}\n` +
-          `Write done.md when each file is there with the first line "Cleaned: ...". For one that is no longer on the team and cannot be asked, write its file ` +
-          `yourself: first line "Cleaned: <date> <time> by the lead: not cleaned, <name> is gone", then the lines of its ## Leftovers, and tell the user what is still on the drive.`
+          `Write done.md when each file is there with the first line "Cleaned: ...". One that is not on the team is spawned first, for the clean-up only. ` +
+          `Only for one that cannot be brought back (stop it first, TaskStop, if the team still lists it), write its file yourself: first line ` +
+          `"Cleaned: <date> <time> by the lead: not cleaned, <name> is gone", then the lines of its ## Leftovers, and tell the user what is still on the drive.`
       );
     }
   }
   // A teammate that is on the team writes its own clean-up file: the lead's word that it cleaned up is no clean-up.
   const owner = state.mode === 'team' && path.dirname(file) === real(state.dir) && (/^cleanup-(.+)\.md$/.exec(path.basename(file)) || [])[1];
   if (owner) {
-    const name = TEAM_NAME[owner] || owner;
-    if (teamMembers(input.session_id, env).includes(name)) {
+    const name = TEAMMATES.includes(owner) ? TEAM_NAME[owner] : owner;
+    if (nameRole(name) && teamMembers(input.session_id, env).includes(name)) {
       return deny(`${name} is on the team and writes ${path.basename(file)} itself, after it has cleaned up. Send it the clean up notice ("Clean up", in the rules) and wait for its "cleaned" notice.`);
     }
   }

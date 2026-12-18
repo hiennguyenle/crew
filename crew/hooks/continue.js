@@ -230,7 +230,8 @@ function toSpawn(dir, sessionId, env) {
 // The block that follows the team note once the role is taken.
 // taken: this session did not hold the task before this command, so a no can give it back.
 function block(task, dir, sessionId, env, taken = false) {
-  const { approved, passed, text, busy } = stage(dir);
+  const { approved, passed, closed, text, busy } = stage(dir);
+  const owed = passed && !closed ? uncleaned(dir) : [];
   const names = staffed(dir);
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
@@ -263,9 +264,13 @@ function block(task, dir, sessionId, env, taken = false) {
     `Where the files stand: ${text}.`,
     ...names.map((name) => {
       // Once the task has passed nobody stays open: each teammate is a Claude Code process of its own.
+      // After the pass a teammate stays only for its clean-up ("Clean up", in the rules).
+      const owes = passed && !closed && owed.includes(name);
       if (members.includes(name)) {
+        if (owes) return `${name}: on the team, clean-up not done. Send it the clean up notice (CREW CLOSE gives it); stop it once done.md is written.`;
         return passed ? `${name}: on the team. The task has passed: stop it (TaskStop with task_id "${name}").` : `${name}: on the team. Do not spawn it again.`;
       }
+      if (owes) return `${name}: not on the team, clean-up not done. Spawn it for the clean-up only, with its spawn request above, then send it the clean up notice.`;
       if (passed) return `${name}: not on the team.`;
       // Closed on purpose (layoffs.md): only the user brings it back.
       if (off.includes(name)) return `${name}: laid off. Do not spawn it: the user brings it back with the line "${name}: back" in ${path.join(dir, 'layoffs.md')}.`;
@@ -280,7 +285,8 @@ function block(task, dir, sessionId, env, taken = false) {
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     passed
-      ? `The task has passed: spawn nobody. If done.md is not in the task folder, check the diff, write it and give the closing report ("Close", in the rules). What the user asks ` +
+      ? `The task has passed: spawn nobody but a role marked "clean-up not done" above. If done.md is not in the task folder, check the diff, have those roles clean up, ` +
+        `then write it and give the closing report ("Clean up" and "Close", in the rules). What the user asks ` +
         `for from here on is a plan change ("Plan changes" in the rules): only then spawn who the change names.`
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +

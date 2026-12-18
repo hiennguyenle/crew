@@ -2758,10 +2758,16 @@ test('/crew:continue on a passed task spawns nobody, and has a teammate that is 
   const config = path.join(env.CLAUDE_CONFIG_DIR, 'teams', 'session-close2-l', 'config.json');
   fs.mkdirSync(path.dirname(config), { recursive: true });
   fs.writeFileSync(config, JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'qa-quinn' }] }));
+  // 0.49.0: who has not cleaned up stays, or comes back, for the clean-up only.
+  const owing = rnote('/crew:continue close2', 'close2-lead');
+  assert.match(owing, /^engineer-alex: not on the team, clean-up not done\. Spawn it for the clean-up only/m);
+  assert.match(owing, /^qa-quinn: on the team, clean-up not done\. Send it the clean up notice/m);
+  assert.match(owing, /^The task has passed: spawn nobody but a role marked "clean-up not done" above\./m);
+  for (const role of ['engineer', 'qa']) fs.writeFileSync(path.join(stateOf('close2-lead').dir, `cleanup-${role}.md`), 'Cleaned: 2026-12-18 10:00\n');
   const note = rnote('/crew:continue close2', 'close2-lead');
   assert.match(note, /^engineer-alex: not on the team\.$/m);
   assert.match(note, /^qa-quinn: on the team\. The task has passed: stop it \(TaskStop with task_id "qa-quinn"\)\.$/m);
-  assert.match(note, /^The task has passed: spawn nobody\./m);
+  assert.match(note, /^The task has passed: spawn nobody but/m);
   assert.doesNotMatch(note, /The start is approved: spawn each role|Do not spawn it again/);
   // A task that has not passed is brought back as before.
   task('close3', { 'plan.md': APPROVED, ...PASSED, 'qa-report.md': 'Verdict: fail\n' });
@@ -2829,7 +2835,7 @@ test('after a compaction or a resume the lead of a passed task is told to spawn 
   const restoredNote = (id, source) => ctx(handle({ hook_event_name: 'SessionStart', session_id: id, source }, tenv)).additionalContext;
   for (const source of ['compact', 'resume']) {
     const passed = restoredNote('close2-lead', source);
-    assert.match(passed, /The task has passed: spawn nobody, and stop a teammate that is still on the team/);
+    assert.match(passed, /The task has passed\. If done\.md is not in the task folder, close the task[\s\S]*Otherwise spawn nobody\. Stop every teammate once done\.md is written/);
     assert.doesNotMatch(passed, /spawn only a role that is missing/);
     assert.match(restoredNote('close3-lead', source), /spawn only a role that is missing/);
   }
@@ -7051,7 +7057,14 @@ test('0.49.0: done.md waits for each engineer and QA that worked to write its cl
   // The reminder hands the lead the notices; done.md is refused.
   const note = ctx(tprompt('where are we', C)).additionalContext;
   assert.match(note, /CREW CLOSE: [\s\S]*the clean-up comes first: engineer-alex, qa-quinn have not cleaned up/);
-  assert.ok(note.includes(`engineer-alex:\n[crew] task=cl49 from=lead to=engineer\nfile: ${path.join(dir, 'cleanup-engineer.md')}\nask: clean up: the task passed.`), note);
+  assert.ok(note.includes(`engineer-alex:\n[crew] task=cl49 from=lead to=engineer\nfile: ${path.join(dir, 'cleanup-engineer.md')}\nask: clean up: the task passed. Stop what you started; delete ${path.join(dir, 'tmp', 'engineer')} and only`), note);
+  // The lead's own tmp, by its full path: "tmp" alone could be the repo's own folder.
+  assert.ok(note.includes(`remove what is left of ${path.join(dir, 'tmp')} and`));
+  // A lead that takes the task up after the pass brings back who owes the clean-up, for that only.
+  const taken = ctx(tprompt('/crew:continue cl49', C)).additionalContext;
+  assert.match(taken, /engineer-alex: not on the team, clean-up not done\. Spawn it for the clean-up only/);
+  assert.match(taken, /spawn nobody but a role marked "clean-up not done" above/);
+  assert.match(ctx(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: C, cwd: trepo }, tenv)).additionalContext, /a teammate that owes its clean-up does it first/);
   assert.ok(note.includes(`qa-quinn:\n[crew] task=cl49 from=lead to=qa\nfile: ${path.join(dir, 'cleanup-qa.md')}\nask: clean up:`));
   assert.match(why('done.md'), /not closed yet: engineer-alex, qa-quinn have not cleaned up[\s\S]*\[crew\] task=cl49 from=lead to=qa/);
   // A file without its first line is no clean-up; with it, that role is through.
@@ -7074,17 +7087,33 @@ test('0.49.0: done.md waits for each engineer and QA that worked to write its cl
   fs.writeFileSync(teamFile, JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }] }));
   assert.match(why('cleanup-engineer.md'), /engineer-alex is on the team and writes cleanup-engineer\.md itself/);
   assert.equal(why('cleanup-qa.md'), '');
+  assert.equal(why('cleanup-lead.md'), '');
   // A laid-off teammate owes nothing.
   put('layoffs.md', 'engineer-alex: laid off by the user\n');
   assert.deepEqual(uncleaned(dir), []);
   // The texts carry the duty.
   const rules = readPlugin('RULES.md');
-  for (const part of ['## Clean up', '`Keep: <path or what it is>`', '## Leftovers', '**Never deleted**', '7. **Clean up.**', '8. **Close.**']) assert.ok(rules.includes(part), part);
+  for (const part of [
+    '## Clean up',
+    '`Keep: <path or what it is>`',
+    '## Leftovers',
+    '## Ignored at start',
+    '**Never deleted**',
+    '**The task\'s work is never a leftover**',
+    '`git check-ignore -q <path>` says git ignores it',
+    '`git clean` in any form',
+    "a tool's own clean or prune command",
+    'without `-v`',
+    '7. **Clean up.**',
+    '8. **Close.**',
+    'deleting files other than the\nclean-up of step 7',
+  ]) assert.ok(rules.includes(part), part);
+  assert.ok(!/`git clean -fd` and `git stash -u` leave\s+them\. Never add/.test(rules));
   for (const role of ['engineer', 'qa']) {
     assert.ok(readPlugin('skills', role, 'SKILL.md').includes('No junk on the drive'), role);
     assert.ok(readPlugin('agents', `${role}.md`).includes('No junk on the drive'), role);
   }
-  assert.ok(readPlugin('skills', 'crew', 'SKILL.md').includes('`Keep:` line'));
+  assert.ok(readPlugin('skills', 'crew', 'SKILL.md').includes('`Keep:` line') && readPlugin('skills', 'crew', 'SKILL.md').includes('## Ignored at start'));
 });
 
 // --- 0.45.0: /crew:restart ---
