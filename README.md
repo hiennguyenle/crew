@@ -43,6 +43,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
 - [Onboarding a task from plain sessions](#onboarding-a-task-from-plain-sessions)
+- [Requirements through the brainstorming skill](#requirements-through-the-brainstorming-skill)
 - [No junk left on the drive](#no-junk-left-on-the-drive)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
@@ -652,6 +653,31 @@ terminals instead (B or C).
   the lead asks you who does it.
 - **An engineer that depends on another engineer** doesn't exist in crew. A session
   that consumes what another builds becomes QA, or its work goes into a task of its own.
+## Requirements through the brainstorming skill
+
+With `/crew` and `/crew:new-task` the lead works a new task out with you through the
+brainstorming skill of the superpowers plugin (`superpowers:brainstorming`) before it
+writes the plan: it looks at the code first, asks about what your request leaves open,
+plays back what it understood, lays out the ways to build it, and gets the design
+approved by you.
+
+- The plugin's note tells the lead to invoke the skill before anything else, and
+  repeats it on each of your messages until it has. The plugin refuses the lead's first
+  `plan.md` until then.
+- The approved design is `plan.md` in the task folder. Nothing is written under `docs/`
+  and nothing is committed.
+- The lead builds and runs nothing while planning: what must be tried first becomes a
+  step for the engineer.
+- Your approval of the design is not the start. The lead then asks for the task's name
+  (when it has a working name) and for the start.
+- The skill's own next step, a detailed implementation plan, is not taken: the engineer
+  writes the steps and the lead reviews them.
+
+Without the superpowers plugin (`claude plugin install superpowers@claude-plugins-official`)
+the lead says so once and works the task out the same way itself; nothing is blocked. A
+task that already has its plan (continued, or taken over with `/crew:onboard`) is left
+alone. Three terminals (`/crew:lead`) are not forced: there the skill stays the lead's choice.
+
 ## No junk left on the drive
 
 A task must not fill the drive with what it needed only while it ran.

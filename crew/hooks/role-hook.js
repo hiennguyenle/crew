@@ -659,6 +659,40 @@ function panesLine(task, env) {
 
 // What the lead is told with every message the user types: the drift into doing the
 // work starts at a direct request ("build it", "fix this line"), long after the role text.
+// --- Requirements: the lead of a team works a new task out with the user through superpowers:brainstorming ---
+const BRAINSTORM = 'superpowers:brainstorming';
+// Whether this machine has the superpowers plugin: without it there is no skill to ask for.
+function hasBrainstorming(env) {
+  try {
+    const dir = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const plugins = JSON.parse(fs.readFileSync(path.join(dir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins || {};
+    return Object.keys(plugins).some((key) => key.startsWith('superpowers@') && [].concat(plugins[key]).length > 0);
+  } catch {
+    return false;
+  }
+}
+// The marks in the task folder: the lead invoked the skill, or said why it could not.
+const brainstormedIn = (dir) => ['brainstormed', 'no-brainstorming-skill'].some((f) => fs.existsSync(path.join(dir, 'idle', f)));
+// A new team task with no plan yet. A task taken over from before crew (Onboard) brings its plan with it.
+const plansAnew = (state) => Boolean(state && state.role === 'lead' && state.mode === 'team' && !state.adopt && !fs.existsSync(path.join(state.dir, 'plan.md')));
+// The line for the lead while that holds; '' once the skill was invoked.
+function requirementsLine(state, env) {
+  if (!plansAnew(state) || brainstormedIn(state.dir)) return '';
+  return hasBrainstorming(env)
+    ? `REQUIREMENTS: before you say anything else about the task, invoke the skill ${BRAINSTORM} with the Skill tool, and work the task out with the user through it ` +
+        `("Requirements", in the rules, says how it fits crew: the design it ends with is plan.md, nothing is committed, you build and run nothing, and after the ` +
+        `user approves the design you ask for the start and invoke no planning or executing skill). The plugin refuses plan.md until you have invoked it.`
+    : `REQUIREMENTS: the superpowers plugin is not installed here, so there is no brainstorming skill. Tell the user once (claude plugin install ` +
+        `superpowers@claude-plugins-official gives it), and work the task out with the user yourself, the way "Requirements", in the rules, describes.`;
+}
+// PreToolUse on Skill: the lead's own call of the brainstorming skill is recorded. Never a refusal.
+function onSkill(input, env) {
+  const state = readState(input.session_id, env);
+  if (input.agent_id || !plansAnew(state)) return '';
+  if (/(^|:)brainstorming$/.test(String((input.tool_input || {}).skill || ''))) fs.writeFileSync(idleFile(state.dir, 'brainstormed'), '');
+  return '';
+}
+
 const plannerNote = (task) =>
   `CREW: you are the lead of task ${task}. You plan, review and report; you do none of the ` +
   `work, even when the user asks you directly. If this message asks for anything that changes the ` +
@@ -789,7 +823,10 @@ function onPrompt(input, env) {
     const typed = !input.agent_id && !/^\s*\/|<teammate-message|^\s*<task-notification/.test(String(input.prompt));
     // QA passed and the lead has not closed: every turn of the lead's says so, until done.md is written.
     const close = held && held.role === 'lead' && !input.agent_id ? closeNote(held) : '';
-    const note = [held && held.role === 'lead' && typed ? plannerNote(held.task) : '', close].filter(Boolean).join('\n');
+    // The user can start the skill themselves: that is the lead's invocation too.
+    if (!input.agent_id && plansAnew(held) && /^\s*\/(superpowers:)?brainstorming(?=\s|$)/.test(String(input.prompt))) fs.writeFileSync(idleFile(held.dir, 'brainstormed'), '');
+    const lead = held && held.role === 'lead' && typed;
+    const note = [lead ? plannerNote(held.task) : '', lead ? requirementsLine(held, env) : '', close].filter(Boolean).join('\n');
     return note ? output('UserPromptSubmit', note) : '';
   }
   // A name given to /crew:new-task is a new one: a task that exists is continued, never opened again as new.
@@ -884,6 +921,8 @@ function onPrompt(input, env) {
   if (team && team.request) fs.writeFileSync(idleFile(dir, 'unnamed'), team.silent ? 'silent' : '');
   if (team && unnamedIn(dir)) extra += nameLine({ task: cmd.task, dir }, input.session_id, !silentIn(dir));
   if (team && team.next) extra += newTaskLine(held, cmd.task);
+  const need = team && !resumed ? requirementsLine({ role: 'lead', mode: 'team', dir, adopt: Boolean(cmd.adopt) }, env) : '';
+  if (need) extra += `\n${need}`;
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
@@ -1701,6 +1740,15 @@ function onWrite(input, env) {
   const file = real(path.resolve(safeCwd(input.cwd) || process.cwd(), raw));
   const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
+  // The first plan.md of a new team task waits for the brainstorming skill ("Requirements", in the rules).
+  if (file === path.join(real(state.dir), 'plan.md') && plansAnew(state) && !brainstormedIn(state.dir) && hasBrainstorming(env)) {
+    return deny(
+      `plan.md of task ${state.task} is written after the requirements are worked out with the user through the skill ${BRAINSTORM} ("Requirements", in the rules), ` +
+        `and you have not invoked it. Invoke it now with the Skill tool, follow it with the user until the design is approved, then write plan.md. ` +
+        `Only if that skill is not among your skills (the plugin is disabled here): tell the user once, work the task out the way "Requirements" describes, ` +
+        `and first write ${path.join(state.dir, 'idle', 'no-brainstorming-skill')} with one line saying so.`
+    );
+  }
   // The close waits for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
   if (file === path.join(real(state.dir), 'done.md')) {
     const owe = require('./continue.js').uncleaned(state.dir);
@@ -1831,6 +1879,7 @@ function handle(input, env, deps = {}) {
       const held = require('./pause.js').guard(input, env);
       if (held || input.tool_name === 'Bash') return held;
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
+      if (input.tool_name === 'Skill') return onSkill(input, env);
       if (WRITE_TOOLS.includes(input.tool_name)) return onWrite(input, env);
       return input.tool_name === 'Agent' ? onAgent(input, env) : onSendMessage(input, env);
     }
