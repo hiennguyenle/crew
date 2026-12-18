@@ -55,6 +55,27 @@ function closedIn(dir) {
   }
 }
 
+// Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
+// not laid off. A file older than its owner's last work (its checklist; for the QA that runs, the report) is from
+// before that work: the task built again since.
+function uncleaned(dir) {
+  const off = laidOff(dir);
+  const mtime = (f) => fs.statSync(path.join(dir, f)).mtimeMs;
+  return staffed(dir).filter((name) => {
+    if (off.includes(name)) return false;
+    const first = fileKey(name) !== name;
+    const work = nameRole(name) === 'qa' ? (first ? 'test-checklist.md' : `test-checklist-${name}.md`) : `${checklist(name)}.md`;
+    if (!fs.existsSync(path.join(dir, work))) return false;
+    try {
+      const file = `cleanup-${fileKey(name)}.md`;
+      const last = nameRole(name) === 'qa' && first && fs.existsSync(path.join(dir, 'qa-report.md')) ? 'qa-report.md' : work;
+      return !(/^Cleaned: /.test(fs.readFileSync(path.join(dir, file), 'utf8')) && mtime(file) >= mtime(last));
+    } catch {
+      return true;
+    }
+  });
+}
+
 // The note for any command that would take up here a task teleported away; '' when it was not.
 function teleportedNote(task, dir) {
   if (!dir || read(dir, 'teleported.md') === null) return '';
@@ -503,7 +524,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

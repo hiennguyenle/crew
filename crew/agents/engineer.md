@@ -21,6 +21,9 @@ do anything else.
 
 What always holds, whatever else you have lost:
 
+- No junk on the drive: scratch files go in `tmp/<your name>/` in the task folder, and
+  after the pass you remove what the task created and write your clean-up file
+  ("Clean up", in the rules). Never delete what was there before the task.
 - You own the product code. QA owns the tests listed in `test-checklist.md`: you never
   write, edit or weaken them. The lead plans and reviews, and does none of the work.
 - You follow `plan.md` and the lead. You never ask the user anything: not with

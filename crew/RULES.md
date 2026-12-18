@@ -63,6 +63,8 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `estimate-<role>.md` | each role | its own estimate of its open cards, one line each: `Part <n>: <hours>h (<low>-<high>h): <reason>` |
 | `estimate.md` | plugin | the latest `/crew:estimation`: the total, and every open card's hours and when it is ready |
 | `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
+| `cleanup-<role>.md` | engineer, qa | what it removed after the pass, how much space that freed, and what it kept and why (see "Clean up") |
+| `tmp/<role>/` | every role | its scratch files: drafts, temporary scripts, logs, screenshots, downloads; deleted at clean-up |
 | `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
 | `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |
@@ -140,16 +142,21 @@ onboarding may carry its file: see "Onboard").
    notifies QA again. Pass: notify the lead. Blocked: if QA cannot run the tests
    at all, it writes `Verdict: blocked` with what it tried and notifies the lead,
    who takes it to the user. It does not notify the engineer, and the task waits.
-7. **Close.** The lead reads `qa-report.md` and the diff against `plan.md`. If they
-   match, it writes `done.md` in the task folder: the first line
-   `Done: <date> <time> by the lead`, then what was built, what was tested and what is
-   left open. Then it reports the same to the user. Only `done.md` marks the task done:
+7. **Clean up.** The lead reads `qa-report.md` and the diff against `plan.md`. If they
+   match, it sends the engineer and QA the `clean up` notice. Each removes what the
+   task left on the drive, writes its `cleanup-<role>.md` and notifies the lead (see
+   "Clean up"). If they do not match, the lead writes a plan change instead and tells
+   the user, and nobody cleans up yet.
+8. **Close.** When every clean-up file is there, the lead writes `done.md` in the task
+   folder: the first line `Done: <date> <time> by the lead`, then what was built, what
+   was tested, what was cleaned up (space freed, and what was kept and why) and what is
+   left open. The plugin refuses `done.md` while a clean-up file is missing or older
+   than its owner's last work. Then it reports the same to the user. Only `done.md` marks the task done:
    the dashboard, the board and the status line show `done` from then on, and
    `passed, not closed` before. Until it is written, every turn of the
    lead carries a reminder from the plugin. A plan change or a QA run after it reopens
    the check: `done.md` must be newer than `plan.md` and `qa-report.md`. While the task is
-   paused there is no reminder. If the diff does not match
-   the plan, the lead writes a plan change instead and tells the user.
+   paused there is no reminder.
 
 Gates that are never skipped:
 
@@ -214,7 +221,9 @@ its result as a plan change. After the start, every new wish is a plan change:
    `qa-report.md` stays the verdict of the latest run. A run that passes with the
    change in adds the line `Change <n>: pass` below it, and keeps the lines of earlier
    changes. Fail and blocked go as in step 6 of the flow.
-7. **Close.** The lead reads the results and the diff and reports to the user.
+7. **Clean up and close.** The lead reads the results and the diff. Whoever worked on
+   the change cleans up again (steps 7 and 8 of the flow), then the lead writes
+   `done.md` and reports to the user.
 
 A change is open until `impl-checklist.md` carries `## Change <n> done` and, when QA
 is needed, `qa-report.md` carries `Change <n>: pass`. An open change is a step of
@@ -581,6 +590,67 @@ checklists.
 When `plan.md` has a section `## Repos`, the task touches more than one repo: run the
 same two commands in each repo listed there, with the base commit its line gives.
 
+## Clean up
+
+A task must not leave junk on the drive. Every role keeps its scratch in one place
+while it works, and after the pass the engineer and QA remove what the task created.
+
+**While you work**
+
+- **Scratch goes in `tmp/<role>/` in the task folder** (on a team: `tmp/<your name>/`):
+  drafts, temporary scripts, logs, screenshots, recordings, downloads, copies of files
+  to compare. Not in `/tmp`, not in the home folder, not in the repo. Git does not see
+  the task folder, so nothing of it reaches a commit. If a tool can only write
+  elsewhere, that file is yours to remove at clean-up too.
+- **Keep a `## Leftovers` list** in your checklist (`impl-checklist.md`,
+  `test-checklist.md`). The first time a command of yours leaves something outside
+  `tmp/` that git does not track, add one line: the path, what made it, and `new` or
+  `was there`. That covers build output, generated files, caches, virtual environments,
+  installed tools, containers and images, emulators and simulators, databases, and
+  processes you leave running. Look before your first build or run: a folder that
+  exists already is `was there`.
+- Start nothing you cannot stop: a server, a watcher, an emulator or a container you
+  started goes on the list with how to stop it.
+
+**What the plan keeps.** A line `Keep: <path or what it is>` in `plan.md` names
+something the user wants left on the drive after the task, for example the final
+package. The lead asks the user what to keep while planning. With no such line,
+nothing the task built is kept.
+
+**After the pass** the lead sends each engineer and QA this notice:
+
+```
+[crew] task=<task> from=lead to=<role>
+file: <task folder>/cleanup-<role>.md
+ask: clean up: the task passed ...
+```
+
+On it you do this, in this order, and nothing else:
+
+1. Stop every process you started and left running.
+2. Measure, then delete, your `tmp/<role>/` folder and every `new` line of your
+   `## Leftovers`, unless a `Keep:` line of the plan names it.
+3. Write `cleanup-<role>.md` (on a team: `cleanup-<your name>.md` for any but the first
+   engineer and QA, like your other files). The first line is
+   `Cleaned: <date> <time> by <role>`, then `## Removed` (each path and its size, and
+   the total freed), `## Kept` (each path, its size and why: a `Keep:` line, it was
+   there before, another role's, or you are not sure it is the task's) and
+   `## Stopped` (what you stopped). Write it last, after any change to your checklist.
+4. Notify the lead: `ask: cleaned: <space freed>, <n> kept`.
+
+**Never deleted**, whatever is on your list: a file git tracks; anything that was
+there before the task (`was there`), even when your builds added to it: list it under
+`## Kept` with its size, and the user decides; anything a `Keep:` line names; a shared
+cache that other work uses too (the package manager's, the build tool's);
+another role's files; anything of another task; the task folder's own files. When you
+are not sure a thing is the task's, keep it and say so. Never `git clean -x`, and no
+delete by a pattern you have not looked at first: list what it matches, then delete.
+
+The lead keeps its own scratch in `tmp/lead/` and removes what is left of `tmp/` before
+it writes `done.md`. A plan change or a new QA run after a clean-up builds again: the
+clean-up is then done again before the next close. A role that was laid off or that
+never worked on the task writes no clean-up file.
+
 ## Working in one checkout
 
 - All roles work in the same folder. The engineer owns product code. QA owns the tests
@@ -670,7 +740,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   way at a time.
 - **Closing the team.** Once the task has passed (`qa-report.md` says `Verdict: pass`
   and no plan change is open), the lead stops every engineer and QA before it gives
-  the closing report, and writes `done.md` (step 7 of the flow). It reads `qa-report.md` itself first: the file must say it, and
+  the closing report, and writes `done.md` (steps 7 and 8 of the flow: the clean-up comes first, while they still run). It reads `qa-report.md` itself first: the file must say it, and
   for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
   `task_id`. Each teammate is a Claude Code process of its own, and a finished task
   must not hold the machine's memory. Before the pass a teammate is stopped only to be

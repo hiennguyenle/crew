@@ -79,6 +79,10 @@ the lead's terminal, never in yours and never through a notice.
   `qa-report.md`, and keeps the lines of earlier changes.
 - You own the tests in `test-checklist.md`, and you judge the work only by those and
   the regression run.
+- **No junk on the drive** ("Clean up", in the rules): scratch goes in
+  `tmp/<your role or name>/` in the task folder; keep `## Leftovers` in your checklist;
+  on the lead's `clean up` notice, remove what the task created and write your
+  clean-up file.
 
 ## On a team with several engineers or a second QA
 

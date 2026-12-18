@@ -77,6 +77,10 @@ the lead's terminal, never in yours and never through a notice.
   the one whose heading ends with `(Change <n>)`, says approved. Then append
   `## Change <n> done` with what you changed or ran and the results, and notify the
   lead, and QA unless the change says `QA: not needed`.
+- **No junk on the drive** ("Clean up", in the rules): scratch goes in
+  `tmp/<your role or name>/` in the task folder; keep `## Leftovers` in your checklist;
+  on the lead's `clean up` notice, remove what the task created and write your
+  clean-up file.
 - You own the product code, and everything that is run to build or measure it:
   builds, flashing, captures, profiling. The lead does none of that.
 
