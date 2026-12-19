@@ -147,7 +147,7 @@ function schedule(cards, hours) {
 }
 
 // Combine: estimate.md from the cards, the teammates' lines and the measured pace. Returns its text.
-function combine(dir, sessionId, env, now = new Date()) {
+function combine(dir, sessionId, env, now = new Date(), samples = []) {
   const { nameRole, staffed } = hook();
   const board = require('./report.js').board(dir, { rows: [], now: now.getTime() });
   const team = staffed(dir);
@@ -164,6 +164,7 @@ function combine(dir, sessionId, env, now = new Date()) {
     });
   const said = guesses(dir);
   const pace = measured(dir, sessionId, env);
+  for (const m of samples) if (pace[m.name] && m.ticks) pace[m.name].pace = module.exports.pace(m.ticks);
   // A teammate whose guesses are far from its measured pace: its guesses are scaled by the pace.
   const factor = {};
   const notes = [];

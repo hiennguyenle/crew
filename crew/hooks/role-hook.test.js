@@ -1796,7 +1796,9 @@ test('the rules and every role text carry the planner rule and the plan-change p
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /even when the user asks you directly/);
-  const restored = JSON.parse(handle({ ...ss('resume', TP), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  const leadId = 'lead-restore-test';
+  tprompt('/crew restore-test', leadId);
+  const restored = JSON.parse(handle({ ...ss('resume', leadId), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
   assert.match(restored, /You never do the work/);
   assert.ok(restored.length < 9800, `${restored.length}`);
   // The longest task name still gets the role text; a note that would pass Claude Code's cap
@@ -1812,6 +1814,7 @@ test('the team skill and the restored text tell the lead it plans and does not d
   assert.ok(big.length < 9800, `${big.length}`);
   assert.ok(big.includes('CREW TEAM MODE') && big.includes(plugin('skills', 'lead', 'SKILL.md')));
   assert.match(big, /Read it now, before anything else/);
+  assert.match(big, /You plan\. You never do the work/);
 });
 
 test('the command that brings a task back is /crew:continue; the old name /crew:resume is gone', () => {

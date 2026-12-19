@@ -1,0 +1,192 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash, randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { TASK_RE, repoRoot } = require('../hooks/role-hook');
+
+function read(file) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return null;
+  if (!stat.isFile()) throw Error('Unsafe record ' + file);
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+function save(file, data) {
+  const tmp = file + '.' + randomUUID();
+  fs.writeFileSync(tmp, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+function folder(dir, create = false) {
+  let stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat && create) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    stat = fs.lstatSync(dir);
+  }
+  if (stat && !stat.isDirectory()) throw Error('Expected a real directory at ' + dir);
+  return !!stat;
+}
+function within(root, file) {
+  const rel = path.relative(root, file);
+  return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep));
+}
+function hostPid() {
+  let pid = process.ppid;
+  for (let i = 0; i < 4; i++) {
+    const line = execFileSync('ps', ['-p', String(pid), '-o', 'ppid=,comm='], { encoding: 'utf8' }).trim();
+    const [parent, ...name] = line.split(/\s+/);
+    if (!['sh', 'bash', 'zsh', 'dash'].includes(path.basename(name.join(' ')))) break;
+    pid = Number(parent);
+  }
+  return pid;
+}
+function live(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    if (e.code === 'ESRCH') return false;
+    throw e;
+  }
+}
+function store(input, env) {
+  const sid = input.session_id;
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(sid || '')) throw Error('Missing Codex session ID');
+  const home = path.resolve(env.CODEX_HOME || path.join(env.HOME || os.homedir(), '.codex'));
+  const db = path.join(home, 'crew');
+  const file = path.join(db, sid + '.json');
+  function project(repo) {
+    const id = createHash('sha256').update(repo).digest('hex');
+    const local = path.join(repo, '.crew-codex');
+    const backup = path.join(db, 'fallback', id);
+    const legacy = path.resolve(env.CREW_HOME || path.join(env.HOME || os.homedir(), '.crew'));
+    for (const root of [local, db]) {
+      for (const foreign of [legacy, path.join(repo, '.crew')]) {
+        if (within(root, foreign) || within(foreign, root)) throw Error('Overlapping Crew storage');
+      }
+    }
+    if (within(local, db) || within(db, local)) throw Error('Overlapping Codex storage');
+    folder(path.join(db, 'fallback'));
+    const roots = [local, backup];
+    function locate(task, create = false) {
+      if (!TASK_RE.test(task || '')) throw Error('Invalid task name');
+      const found = roots.filter((r) => folder(r) && folder(path.join(r, task)));
+      if (found.length > 1) throw Error('Two task folders exist. Resolve the duplicate first.');
+      if (!found.length && !create) return null;
+      if (found.length && create) throw Error('Task exists. Use $crew continue ' + task);
+      let root = found[0];
+      if (!root) {
+        try {
+          folder(local, true);
+          const ignore = path.join(local, '.gitignore');
+          if (!fs.lstatSync(ignore, { throwIfNoEntry: false })) fs.writeFileSync(ignore, '*\n', { flag: 'wx' });
+          if (!fs.lstatSync(ignore).isFile() || !fs.readFileSync(ignore, 'utf8').split(/\r?\n/).includes('*'))
+            throw Error('Unsafe .crew-codex/.gitignore');
+          fs.accessSync(local, fs.constants.W_OK);
+          root = local;
+        } catch (e) {
+          if (!['EACCES', 'EROFS', 'EPERM'].includes(e.code)) throw e;
+          folder(backup, true);
+          root = backup;
+        }
+        fs.mkdirSync(path.join(root, task), { mode: 0o700 });
+      }
+      return path.join(root, task);
+    }
+    function list() {
+      return roots.flatMap((r) =>
+        folder(r)
+          ? fs
+              .readdirSync(r, { withFileTypes: true })
+              .filter((d) => d.isDirectory() && TASK_RE.test(d.name))
+              .map((d) => d.name)
+          : [],
+      );
+    }
+    return { locate, list };
+  }
+  function load() {
+    if (!folder(db)) return null;
+    const s = read(file);
+    if (!s) return null;
+    if (project(s.repo).locate(s.task) !== s.dir) throw Error('Codex task folder changed or disappeared');
+    if (fs.existsSync(path.join(s.dir, 'teleported.md'))) throw Error('Task moved to another host');
+    if (read(path.join(s.dir, '.owner.json'))?.token !== s.token) throw Error('Another lead now owns this task');
+    return s;
+  }
+  function claim(task, create, incoming = false) {
+    const repo = repoRoot(input.cwd);
+    const dir = project(repo).locate(task, create);
+    if (!dir) throw Error('Unknown Codex task ' + task);
+    const owner = path.join(dir, '.owner.json'),
+      old = read(owner);
+    if (incoming) {
+      const marker = path.join(dir, '.incoming.json');
+      const plan = path.join(dir, 'plan.md');
+      if (old || !read(marker)?.source || !fs.lstatSync(plan).isFile() || !require('../hooks/pause').pausedIn(dir))
+        throw Error('Expected a paused transfer');
+      const text = fs.readFileSync(plan, 'utf8');
+      if (!/^Start: approved by the user\r?($|\n)/.test(text)) throw Error('Expected a transferred plan');
+      fs.writeFileSync(plan, text.replace(/^Start: approved by the user/, 'Start: not approved'));
+      fs.unlinkSync(marker);
+    }
+    if (!create && !old && !incoming) throw Error('Missing owner record. Refusing to take over this folder.');
+    if (old && (old.host !== os.hostname() || live(old.pid))) throw Error('Another lead may still be active. Resume it or close it first.');
+    if (fs.existsSync(path.join(dir, 'teleported.md'))) throw Error('Task moved to another host');
+    const token = randomUUID();
+    const s = { repo, dir, task, token, team: {}, approved: !!old?.approved, brainstormed: incoming || !!old?.brainstormed };
+    save(owner, { token, pid: hostPid(), host: os.hostname() });
+    save(file, s);
+    return s;
+  }
+  function update(s) {
+    save(file, s);
+    save(path.join(s.dir, '.owner.json'), {
+      token: s.token,
+      pid: hostPid(),
+      host: os.hostname(),
+      approved: s.approved,
+      brainstormed: s.brainstormed,
+      members: Object.values(s.team).map((w) => ({ name: w.name, isActive: w.active, activity: w.activity, ticks: w.ticks })),
+    });
+  }
+  // Serialize worker and lead hooks. A dead hook cannot leave the session locked forever.
+  function locked(fn) {
+    folder(db, true);
+    const lock = path.join(db, '.lock');
+    for (let i = 0; i < 150; i++) {
+      try {
+        fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+        break;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        if (i === 100) {
+          const holder = read(lock);
+          if (Number.isSafeInteger(holder) && holder > 1 && !live(holder)) {
+            // Claim the dead owner's recovery slot before unlinking its lock.
+            const recovery = lock + '.' + holder;
+            try {
+              fs.mkdirSync(recovery);
+            } catch (err) {
+              if (err.code === 'EEXIST') continue;
+              throw err;
+            }
+            try {
+              if (read(lock) === holder) fs.unlinkSync(lock);
+            } finally {
+              fs.rmdirSync(recovery);
+            }
+          }
+        }
+        if (i === 149) throw Error('Crew is busy. Retry.');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+    try {
+      return fn();
+    } finally {
+      fs.unlinkSync(lock);
+    }
+  }
+  return { home, db, file, project, load, claim, update, locked };
+}
+module.exports = { store, read, save, folder, within, live };

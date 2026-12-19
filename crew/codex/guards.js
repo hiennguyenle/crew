@@ -1,0 +1,150 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { staffed, nameRole, fileKey, laidOff } = require('../hooks/role-hook');
+const { stage, uncleaned, verdict, read } = require('../hooks/continue');
+const { pausedIn } = require('../hooks/pause');
+const { within } = require('./store');
+
+const seats = (s) =>
+  staffed(s.dir).filter((name) => /^(engineer-(alex|ben|cara|dan|emma)|qa-(quinn|tess))$/.test(name) && !laidOff(s.dir).includes(name));
+const address = (s, name) => name.replace('-', '_') + (s.generation ? '_' + s.generation : '');
+const short = (target) => String(target || '').replace(/^\/root\//, '');
+const member = (s, id) => Object.values(s.team).find((m) => id && m.id === id);
+function metadata(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buffer = Buffer.alloc(2 * 1024 * 1024);
+    const n = fs.readSync(fd, buffer);
+    return JSON.parse(buffer.toString('utf8', 0, n).split('\n')[0]).payload;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+function bind(s, e) {
+  const data = metadata(e.transcript_path);
+  const entry = s.team[short(data.agent_path)];
+  if (!entry || data.id !== e.agent_id || data.parent_thread_id !== e.session_id || (entry.id && entry.id !== e.agent_id)) return;
+  entry.id = e.agent_id;
+  entry.active = true;
+}
+function paths(command, cwd) {
+  const lines = String(command || '')
+    .trim()
+    .split(/\r?\n/);
+  if (lines.shift() !== '*** Begin Patch' || lines.pop() !== '*** End Patch') throw Error('Unknown patch format');
+  const files = [];
+  for (const line of lines) {
+    if (!line.trimStart().startsWith('***')) continue;
+    const match = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/.exec(line);
+    if (line === '*** End of File') continue;
+    if (!match || match[1].trim() !== match[1] || match[1].split('/').includes('..')) throw Error('Ambiguous patch path');
+    const file = path.resolve(fs.realpathSync.native(cwd), match[1]);
+    for (let p = file; p !== path.dirname(p); p = path.dirname(p)) {
+      if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Symlink in patch path');
+    }
+    files.push(file);
+  }
+  if (!files.length) throw Error('Empty patch');
+  return files;
+}
+function ready(s) {
+  const st = stage(s.dir);
+  return (
+    st.approved &&
+    s.approved &&
+    st.passed &&
+    !st.busy.length &&
+    !uncleaned(s.dir).length &&
+    st.engineers.every((w) => !w.owns || w.list?.verdict === 'approved') &&
+    verdict(read(s.dir, 'test-checklist.md') || '') === 'approved'
+  );
+}
+function checkFile(s, m, file) {
+  const inTask = within(s.dir, file),
+    base = path.basename(file);
+  if (!m && !inTask) return 'The lead can only edit its own task.';
+  if (inTask) {
+    if (['teleported.md', 'paused.md'].includes(base) || base.startsWith('.') || file === s.dir) return 'Internal task record.';
+    if (base.startsWith('cleanup-') && (!m || base !== 'cleanup-' + fileKey(m.name) + '.md'))
+      return 'Only the assigned worker writes its cleanup.';
+    if (m && /^(impl|test)-checklist/.test(base)) {
+      const key = fileKey(m.name);
+      const own = (nameRole(m.name) === 'qa' ? 'test' : 'impl') + '-checklist' + (key === m.name ? '-' + key : '') + '.md';
+      if (base !== own) return 'Edit only your assigned checklist.';
+    }
+    if (base === 'qa-report.md' && m?.name !== 'qa-quinn') return 'Only qa-quinn writes the report.';
+    if (m && ['plan.md', 'paused.md', 'done.md', 'teleported.md'].includes(base)) return 'Lead only.';
+    if (!m && base === 'plan.md' && s.skill && !s.brainstormed) return 'Load the full brainstorming skill first.';
+    if (!m && base === 'done.md') {
+      if (!ready(s)) return 'Finish implementation, QA and cleanup first.';
+    }
+    return;
+  }
+  if (!within(s.repo, file) && !within(s.cwd, file)) return 'Outside this checkout.';
+  if (file.split(path.sep).some((p) => ['.crew', '.crew-codex', '.git'].includes(p))) return 'Separate task or repository records.';
+  const list =
+    nameRole(m.name) === 'qa' ? 'test-checklist' : fileKey(m.name) === 'engineer' ? 'impl-checklist' : 'impl-checklist-' + m.name;
+  if (verdict(read(s.dir, list + '.md') || '') !== 'approved') return 'Checklist review required.';
+}
+function guard(s, e) {
+  const input = e.tool_input || {},
+    tool = e.tool_name || '';
+  const m = e.agent_id && member(s, e.agent_id);
+  if (e.agent_id && (!m || !seats(s).includes(m.name))) return 'Unknown or retired worker.';
+  if (m && /request_user_input|askuserquestion|send_message|followup_task|spawn_agent|interrupt_agent|^Agent$/i.test(tool))
+    return 'Only the lead coordinates workers or asks the user. Return your result to the lead.';
+  const paused = pausedIn(s.dir);
+  if (stage(s.dir).closed && (m || /apply_patch|spawn_agent|send_message|followup_task|^Agent$/.test(tool))) return 'Task closed.';
+  if (paused && tool === 'apply_patch') return 'Task paused.';
+  if (m && (paused || !s.approved || !stage(s.dir).approved) && /Bash|exec_command|write_stdin|apply_patch|mcp__/.test(tool))
+    return 'Task paused or not approved.';
+  if (/spawn_agent$|^Agent$/.test(tool)) {
+    const key = input.task_name,
+      name = seats(s).find((n) => address(s, n) === key);
+    if (!name || s.team[key]) return 'Unknown or duplicate seat. Use the exact assigned native name.';
+    if (!s.approved || !stage(s.dir).approved || paused || stage(s.dir).closed || e.permission_mode === 'plan')
+      return 'Approval required and task must be active.';
+    if (input.fork_turns !== 'none') return 'Use fork_turns none.';
+    s.team[key] = { name, active: true, pending: 1 };
+  }
+  if (/send_message$|followup_task$|interrupt_agent$/.test(tool)) {
+    const key = short(input.target);
+    const worker = Object.hasOwn(s.team, key) ? s.team[key] : member(s, input.target);
+    if (!worker?.id || !seats(s).includes(worker.name)) return 'Wrong team or retired worker.';
+    if (paused && !tool.endsWith('interrupt_agent') && !/^PAUSE\b/i.test(input.message || '')) return 'Only a PAUSE notice is allowed.';
+    if (tool.endsWith('followup_task')) {
+      if (worker.active) return 'Worker still running. Wait for the reply.';
+      worker.active = true;
+      worker.pending++;
+    }
+    if (tool.endsWith('send_message') && !worker.active) return 'Use followup_task for idle workers.';
+  }
+  if (tool === 'apply_patch') {
+    if (m && /^[+-]Verdict: (approved|rejected)\s*$/m.test(input.command)) return 'Only the lead reviews checklists.';
+    for (const file of paths(input.command, e.cwd)) {
+      const why = checkFile(s, m, file);
+      if (why) return why;
+    }
+  }
+  if (m) m.activity = tool;
+}
+function settled(s, transcript) {
+  const workers = Object.entries(s.team);
+  if (!workers.length) return true;
+  if (workers.some(([, w]) => !w.id || w.active)) return false;
+  const counts = new Map();
+  for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
+    if (!line) continue;
+    const row = JSON.parse(line),
+      p = row.payload;
+    if (
+      row.type === 'response_item' &&
+      p.type === 'agent_message' &&
+      p.recipient === '/root' &&
+      p.content?.[0]?.text?.startsWith('Message Type: FINAL_ANSWER\n')
+    )
+      counts.set(p.author, (counts.get(p.author) || 0) + 1);
+  }
+  return workers.every(([key, w]) => counts.get('/root/' + key) === w.pending);
+}
+module.exports = { ready, guard, bind, member, seats, address, settled };

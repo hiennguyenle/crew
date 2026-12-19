@@ -294,8 +294,14 @@ function frame(text, rows, cols) {
   return `\x1b[H${text.split('\n').slice(0, rows || undefined).map(fit).join('\x1b[K\n')}\x1b[K\x1b[J`;
 }
 
-const current = (dir, sessionId, env) =>
-  status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId), activities: activities(dir, sessionId, env) });
+const current = (dir, sessionId, env) => {
+  if (sessionId === null && (env.CREW_CODEX === '1' || path.basename(path.dirname(dir)) === '.crew-codex')) {
+    const members = require('../codex/store').read(path.join(dir, '.owner.json'))?.members || [];
+    const activity = new Map(members.map(m => [m.name, { last: { what: m.activity || '' }, said: '', waits: [] }]));
+    return status(dir, { members, activities: activity });
+  }
+  return status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId), activities: activities(dir, sessionId, env) });
+};
 // For a lead's own session. Only a team lead has teammates: Claude Code keeps a team file for every session,
 // the lead alone in it, and a three-terminal task would read "not spawned" from that.
 const own = (state, sessionId, env) => (state.mode === 'team' ? current(state.dir, sessionId, env) : status(state.dir));
@@ -441,7 +447,7 @@ if (require.main === module) {
     for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
     const idleMs = Number(process.env.CREW_REPORT_IDLE_MS) || 30 * 60 * 1000;
     report
-      .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key, onHit: () => (last = Date.now()) })
+      .serve(dir, { rows: () => current(dir, process.env.CREW_CODEX === '1' ? null : leadOf(dir, process.env), process.env).rows, key, onHit: () => (last = Date.now()) })
       .then(({ port }) => {
         report.record(dir, port, key);
         // Ends too when its record is gone or another server's: nobody is given its link any more.
