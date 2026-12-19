@@ -225,7 +225,16 @@ function combine(dir, sessionId, env, now = new Date(), samples = []) {
   );
   if (missing.size) lines.push('', '## Missing', `- No estimate from: ${[...missing].join(', ')}. Those count as 0h: the total is too low.`);
   const text = `${lines.join('\n')}\n`;
-  fs.writeFileSync(path.join(dir, FILE), text);
+  const output = path.join(dir, FILE);
+  const previous = fs.lstatSync(output, { throwIfNoEntry: false });
+  if (previous && (!previous.isFile() || previous.nlink !== 1)) throw Error('Unsafe estimate output');
+  const tmp = output + '.' + require('node:crypto').randomUUID();
+  fs.writeFileSync(tmp, text, { flag: 'wx', mode: 0o600 });
+  try {
+    fs.renameSync(tmp, output);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
   return text;
 }
 

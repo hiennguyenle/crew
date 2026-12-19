@@ -258,6 +258,7 @@ test('handoff requires explicit destination confirmation and rejects symlinks an
   const data = { dest, head, files, task: 'example', source: 'local' };
   assert.throws(() => receive({ ...data, head: 'wrong' }), /checkout/);
   receive(data);
+  assert.throws(() => receive({ ...data, files: undefined }), /exist/i);
   assert.throws(() => receive(data), /exist/i);
   assert.ok(fs.existsSync(path.join(dest, '.crew-codex/example/.incoming.json')));
 });
@@ -293,4 +294,80 @@ test('workers cannot approve their own checklist or edit another seat', (t) => {
     ['impl-checklist.md', 'Verdict: approved'],
   ])
     assert.equal(patch('*** Add File: .crew-codex/example/' + file + '\n+' + body, child), 'deny');
+});
+test('estimate output cannot overwrite a linked Claude file', (t) => {
+  const { start, prompt, cwd, dir } = fixture(t);
+  start();
+  const other = path.join(cwd, '.crew/example');
+  fs.mkdirSync(other, { recursive: true });
+  const file = path.join(other, 'plan.md');
+  fs.writeFileSync(file, 'preserved');
+  fs.symlinkSync(file, path.join(dir, 'estimate.md'));
+  prompt('$crew estimation report');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'preserved');
+});
+test('a live owner in a different process blocks same-id resume', (t) => {
+  const { start, dir, event } = fixture(t);
+  start();
+  const file = path.join(dir, '.owner.json');
+  const data = JSON.parse(fs.readFileSync(file));
+  data.pid = process.pid;
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.match(event('SessionStart').additionalContext, /STOP/);
+});
+test('a failed native dispatch allows retry after confirmed failure', (t) => {
+  const { pre, event, start } = fixture(t);
+  start();
+  const tool_name = 'collaborationspawn_agent',
+    tool_input = { task_name: 'engineer_alex', fork_turns: 'none' };
+  assert.equal(pre(tool_name, tool_input), undefined);
+  event('PostToolUse', { tool_name, tool_input, tool_response: { error: 'thread limit reached' } });
+  assert.equal(pre(tool_name, tool_input), undefined);
+});
+test('Tess requires her own reviewed test checklist', (t) => {
+  const { pre, event, patch, write, start, root } = fixture(t);
+  start();
+  write('plan.md', 'Start: approved by the user\nQA: qa-tess\n');
+  const child = { agent_id: 'tess', transcript_path: path.join(root, 'tess') };
+  fs.writeFileSync(
+    child.transcript_path,
+    JSON.stringify({ payload: { id: 'tess', parent_thread_id: 'lead1', agent_path: '/root/qa_tess' } }),
+  );
+  assert.equal(pre('spawn_agent', { task_name: 'qa_tess', fork_turns: 'none' }), undefined);
+  event('SubagentStart', child);
+  write('test-checklist.md', 'Verdict: approved\n');
+  write('test-checklist-qa-tess.md', 'Verdict: rejected\n');
+  assert.equal(patch('*** Add File: test.js\n+x', child), 'deny');
+  write('test-checklist-qa-tess.md', 'Verdict: approved\n');
+  assert.equal(patch('*** Add File: test.js\n+x', child), undefined);
+});
+test('new lead still confirms generated task names', (t) => {
+  const { prompt, cwd } = fixture(t);
+  prompt('$crew improve performance on startup');
+  const root = path.join(cwd, '.crew-codex');
+  const name = fs.readdirSync(root).find((n) => !n.startsWith('.'));
+  const file = path.join(root, name, '.owner.json'),
+    data = JSON.parse(fs.readFileSync(file));
+  data.pid = 99999999;
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.match(prompt('$crew continue ' + name, { session_id: 'fresh' }), /crew name/);
+});
+test('explicit restart releases the task even when both leads share an app server', (t) => {
+  const { start, prompt, pre } = fixture(t);
+  start();
+  assert.match(prompt('$crew restart'), /Restart/);
+  assert.match(prompt('$crew continue example', { session_id: 'new' }), /Start approved/);
+  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
+});
+test('handoff includes nested binary evidence and refuses linked evidence', (t) => {
+  const { start, dir } = fixture(t);
+  start();
+  const { snapshot } = require('./transfer');
+  const nested = path.join(dir, 'evidence', 'run 1');
+  fs.mkdirSync(nested, { recursive: true });
+  const bytes = Buffer.from([0, 255, 32, 66]);
+  fs.writeFileSync(path.join(nested, 'screen.png'), bytes);
+  assert.equal(snapshot(dir)['evidence/run 1/screen.png'].bytes, bytes.toString('base64'));
+  fs.symlinkSync(dir, path.join(nested, 'redirect'));
+  assert.throws(() => snapshot(dir), /regular/);
 });

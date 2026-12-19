@@ -110,7 +110,10 @@ function store(input, env) {
     if (!s) return null;
     if (project(s.repo).locate(s.task) !== s.dir) throw Error('Codex task folder changed or disappeared');
     if (fs.existsSync(path.join(s.dir, 'teleported.md'))) throw Error('Task moved to another host');
-    if (read(path.join(s.dir, '.owner.json'))?.token !== s.token) throw Error('Another lead now owns this task');
+    const owner = read(path.join(s.dir, '.owner.json'));
+    if (owner?.token !== s.token) throw Error('Another lead now owns this task');
+    if (input.hook_event_name && (owner.host !== os.hostname() || (owner.pid !== hostPid() && live(owner.pid))))
+      throw Error('Another lead may still be active.');
     return s;
   }
   function claim(task, create, incoming = false) {
@@ -130,10 +133,20 @@ function store(input, env) {
       fs.unlinkSync(marker);
     }
     if (!create && !old && !incoming) throw Error('Missing owner record. Refusing to take over this folder.');
-    if (old && (old.host !== os.hostname() || live(old.pid))) throw Error('Another lead may still be active. Resume it or close it first.');
+    if (old && (old.host !== os.hostname() || (!old.released && live(old.pid))))
+      throw Error('Another lead may still be active. Resume it or close it first.');
     if (fs.existsSync(path.join(dir, 'teleported.md'))) throw Error('Task moved to another host');
     const token = randomUUID();
-    const s = { repo, dir, task, token, team: {}, approved: !!old?.approved, brainstormed: incoming || !!old?.brainstormed };
+    const s = {
+      repo,
+      dir,
+      task,
+      token,
+      team: {},
+      unnamed: !!old?.unnamed,
+      approved: !!old?.approved,
+      brainstormed: incoming || !!old?.brainstormed,
+    };
     save(owner, { token, pid: hostPid(), host: os.hostname() });
     save(file, s);
     return s;
@@ -145,6 +158,7 @@ function store(input, env) {
       pid: hostPid(),
       host: os.hostname(),
       approved: s.approved,
+      unnamed: s.unnamed,
       brainstormed: s.brainstormed,
       members: Object.values(s.team).map((w) => ({ name: w.name, isActive: w.active, activity: w.activity, ticks: w.ticks })),
     });

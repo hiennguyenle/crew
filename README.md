@@ -43,8 +43,8 @@ unsupported. Workers report to the lead through native replies.
 
 **Experimental Codex transfer.** Use two clean checkouts at the same commit and
 the same enabled plugin version. Run `$crew teleport host /absolute/checkout`,
-review the task Markdown files and destination, then repeat with ` confirm` appended.
-Only task Markdown travels over SSH. No Git commit, push, checkout or automatic
+review the task Markdown and evidence files and destination, then repeat with ` confirm` appended.
+Only task Markdown and evidence travel over SSH. No Git commit, push, checkout or automatic
 remote launch occurs. Review the plan on the destination, open Codex there, type
 `$crew import battery-fix confirm`, then separately approve start. If SSH drops,
 check both copies before recovery. A source with `teleported.md` is held to avoid

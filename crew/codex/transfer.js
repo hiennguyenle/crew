@@ -7,14 +7,22 @@ const { pausedIn } = require('../hooks/pause');
 
 function snapshot(dir) {
   const files = {};
-  for (const name of fs.readdirSync(dir)) {
-    if (['.owner.json', 'idle', 'report.html'].includes(name)) continue;
-    const file = path.join(dir, name),
-      stat = fs.lstatSync(file);
-    if (!/^[a-zA-Z0-9_-]+\.md$/.test(name) || !stat.isFile() || stat.nlink !== 1)
-      throw Error('Only regular task Markdown files can travel: ' + name);
-    files[name] = fs.readFileSync(file, 'base64');
+  function collect(prefix) {
+    for (const name of fs.readdirSync(path.join(dir, prefix))) {
+      if (!prefix && ['.owner.json', 'idle', 'report.html', 'tmp'].includes(name)) continue;
+      const rel = path.join(prefix, name),
+        file = path.join(dir, rel),
+        stat = fs.lstatSync(file);
+      if (stat.isDirectory() && (prefix || name === 'evidence')) {
+        collect(rel);
+        continue;
+      }
+      if ((!prefix && !/^[a-zA-Z0-9_-]+\.md$/.test(name)) || !stat.isFile() || stat.nlink !== 1)
+        throw Error('Only regular task Markdown and evidence files can travel: ' + rel);
+      files[rel] = { bytes: fs.readFileSync(file, 'base64'), mtime: stat.mtimeMs };
+    }
   }
+  collect('');
   return files;
 }
 
@@ -35,10 +43,16 @@ function receive({ dest, head, files, task, source, version }) {
     run('git', 'status', '--porcelain')
   )
     throw Error('Need a matching clean checkout');
-  if (!files) return;
+
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(task)) throw Error('Invalid task');
-  const root = path.join(dest, '.crew-codex'),
+  const common = run('git', 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  const repo = path.basename(common) === '.git' ? path.dirname(common) : dest;
+  const id = require('node:crypto').createHash('sha256').update(repo).digest('hex');
+  const fallback = path.join(process.env.CODEX_HOME || path.join(require('node:os').homedir(), '.codex'), 'crew', 'fallback', id, task);
+  const root = path.join(repo, '.crew-codex'),
     dir = path.join(root, task);
+  if ([dir, fallback].some((f) => fs.lstatSync(f, { throwIfNoEntry: false }))) throw Error('Destination task already exists');
+  if (!files) return;
   if (!fs.lstatSync(root, { throwIfNoEntry: false })) fs.mkdirSync(root, { mode: 0o700 });
   if (!fs.lstatSync(root).isDirectory()) throw Error('Unsafe destination');
   const ignore = path.join(root, '.gitignore');
@@ -46,10 +60,16 @@ function receive({ dest, head, files, task, source, version }) {
   if (!fs.lstatSync(ignore).isFile() || fs.readFileSync(ignore, 'utf8').trim() !== '*') throw Error('Unsafe ignore file');
   fs.mkdirSync(dir, { mode: 0o700 });
   try {
-    for (const [name, bytes] of Object.entries(files)) {
-      if (!/^[a-zA-Z0-9_-]+\.md$/.test(name)) throw Error('Invalid record');
+    for (const [name, { bytes, mtime }] of Object.entries(files)) {
+      if (
+        !/^[a-zA-Z0-9_-]+\.md$/.test(name) &&
+        !(name.startsWith('evidence/') && name.split('/').every((n) => n && n !== '.' && n !== '..'))
+      )
+        throw Error('Invalid record');
       const file = path.join(dir, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       fs.writeFileSync(file, Buffer.from(bytes, 'base64'), { flag: 'wx', mode: 0o600 });
+      fs.utimesSync(file, mtime / 1000, mtime / 1000);
       if (fs.readFileSync(file, 'base64') !== bytes) throw Error('Copy mismatch');
     }
     fs.writeFileSync(path.join(dir, '.incoming.json'), JSON.stringify({ source }), { flag: 'wx' });
