@@ -1,5 +1,23 @@
 # Codex feasibility record · 2026-12-19
 
+## PR 35 recovery verification
+
+After review of d3fc1eb, `node --test crew/hooks/*.test.js crew/codex/*.test.js`
+passed 471 tests (433 Claude and 38 Codex), with no skips or cancellations.
+Both Claude manifests validated. The local Codex 1.0.0 installation matched the source.
+
+A live read-only Codex CLI 0.179.0 probe interrupted a worker and sent the same
+worker a follow-up. Its lead transcript contained just one final reply, SECOND,
+for two assignments. A stop alone cannot establish receipt. The hook tests cover
+confirmed restart after interrupted or cancelled work and after transcript loss.
+Ordinary rollover still requires complete receipts.
+
+Transfer tests simulated a dropped connection before delivery, a lost acknowledgement,
+an unreachable receiver and a delayed writer after withdrawal. A separate installed
+plugin check ran the generated remote shell command against a second local checkout
+using an SSH substitute, then imported the task and approved its start. The earlier
+live builder run below predates the withdrawal protocol.
+
 ## Adapter verification
 
 The installed local Codex plugin ran a disposable CommonJS addition task. The lead
