@@ -15,12 +15,46 @@ The adapter checks a complete file read through PostToolUse instead of requiring
 a structured skill invocation. A partial read failed the probe. A new task resets
 the check. A successful read does not establish that the model followed every instruction.
 
-A local transfer with an SSH substitute and a real installed plugin verified a second
-clean checkout. Separate remote probes transferred five synthetic files with
-matching checksums and started a native QA worker. These are separate checks.
-Release requires a live integrated transfer and Claude regression verification.
+### Release candidate checks
 
-## Prototype evidence
+`node --test crew/hooks/*.test.js crew/codex/*.test.js` passed 459 tests
+(433 existing and 26 Codex), with no skips or cancellations. Claude validated
+both manifests with a catalog icon warning and undeclared network hosts. A clean
+Codex 1.0.0 installation matched the source tree byte for byte.
+
+The same lead resumed, opened another task, paused and continued. A fresh lead
+claimed the task after explicit restart. Codex keeps a background process alive
+across terminal exits, so restart releases the settled task explicitly.
+Two workers exchanged checklist reviews via the lead. The guard blocked the
+engineer from editing QA's checklist and the lead relayed the gap review.
+All three new negation tests and the previous three sum tests passed.
+The engineer initially omitted the Cleaned header. Closure was blocked until
+the engineer corrected it. The task then closed with both cleanup files.
+
+Claude Code loaded the local plugin with its own hooks, 15 skills and two agents.
+Headless mode returned ordinary subagents. After interactive resume in isolated
+tmux, named teammates completed a seven-case addition task. Five assertions
+failed before repair and all seven passed after repair, with test blob
+`c840efff9fa9fcfb73677f252e1a8bdb4f5b4e9f` unchanged. Both cleanup records and
+closure were verified. Separately, three interactive Claude terminals registered
+and the lead received both joined notices. QA retried after the lead registered.
+The three-terminal exercise stopped before implementation.
+
+On a Linux builder with temporary Node 22.16.0 and a private Codex profile, the
+installed 1.0.0 plugin accepted a real SSH handoff from macOS at the same clean
+Git commit. SHA-256 matched for plan.md, paused.md and nested binary evidence.
+The installed destination hook refused ordinary takeover, required explicit
+import and denied a worker before separate start approval. It allowed the worker
+after approval. The import events were supplied directly to the installed hook.
+A separate remote Codex CLI probe ran native QA. No interactive destination login,
+automatic remote launch or dirty checkout transfer was tested.
+
+The independent branch review led to tests for linked estimate outputs, duplicate
+owners, failed dispatch, secondary QA review, transfer conflicts and preservation
+of generated names. Explicit restart, nested evidence and fallback cleanup have
+additional regression coverage.
+
+## Historical prototype evidence
 
 The following notes describe disposable probes before the adapter was installed.
 
@@ -107,7 +141,7 @@ Lead …b85ee4 started a synthetic approved exercise. Engineer …bdeebb and QA 
 
 ## Earlier retirement decision
 
-Hold product work. The native tool set tested here cannot demonstrate permanent retirement. The user approved deferring independent terminals only. Before changing the shutdown rule in crew/skills/new-task/SKILL.md, decide whether task-level revocation is acceptable even when Codex retains the thread.
+The prototype decision at this point was to hold product work. The native tool set tested here cannot demonstrate permanent retirement. The user approved deferring independent terminals only. Before changing the shutdown rule in crew/skills/new-task/SKILL.md, decide whether task-level revocation is acceptable even when Codex retains the thread.
 
 If accepted, test a fresh identifier per assignment, deny old senders and recipients by name, path and ID, and deny retired workers access to tools. Verify across restart and compaction, including pending notifications, in-flight work and direct reactivation. Require uncertainty to block new-task. A successful two-target allowlist is insufficient.
 
@@ -153,4 +187,4 @@ Use a private plugin observer on PreToolUse, PostToolUse, SubagentStart and Suba
 | teleport | Same-platform transfer between disposable hosts and failure handling |
 | onboard | Independent-session adoption deferred |
 
-The role rows cover native roles. Independently launched role terminals remain deferred. No Codex release was built. A future probe must keep the old task active until every pending reply has been accounted for and old targets are blocked. Test interruptions, delayed results, compaction and process restarts before allowing a new task. If delivery cannot be accounted for, refuse same-lead rollover. Using a new lead session instead would change the existing new-task contract.
+The role rows cover native roles. Independently launched role terminals remain deferred. No Codex release had been built at that stage. A future probe must keep the old task active until every pending reply has been accounted for and old targets are blocked. Test interruptions, delayed results, compaction and process restarts before allowing a new task. If delivery cannot be accounted for, refuse same-lead rollover. Using a new lead session instead would change the existing new-task contract.

@@ -4,9 +4,9 @@ Crew gives a planning lead, engineers and QA a shared plan, checklists and evide
 Each host uses its own team, commands and task storage. Never run two teams against
 the same product files at once.
 
-## Codex CLI preview
+## Codex CLI
 
-Tested with Codex CLI 0.179.0 and Node 26 on macOS. From a local checkout of this branch run
+Tested with Codex CLI 0.179.0 and Node 26 on macOS. From a local checkout of this repository run
 
 ```sh
 codex plugin marketplace add "$PWD"

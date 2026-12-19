@@ -371,3 +371,42 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
+test('1.0.0 packages keep distinct hook and skill entry points', () => {
+  const codex = require('../.codex-plugin/plugin.json');
+  const claude = require('../.claude-plugin/plugin.json');
+  assert.equal(codex.version, '1.0.0');
+  assert.equal(claude.version, codex.version);
+  assert.equal(codex.skills, './codex/skills/');
+  assert.equal(codex.hooks, './codex/hooks.json');
+  const commands = (data) => Object.values(data.hooks).flatMap((event) => event.flatMap((group) => group.hooks.map((hook) => hook.command)));
+  const native = commands(require('./hooks.json'));
+  assert.equal(native.length, 6);
+  for (const command of native) assert.equal(command, 'node "${PLUGIN_ROOT}/codex/hook.js"');
+  for (const command of commands(require('../hooks/hooks.json'))) assert.match(command, /CLAUDE_PLUGIN_ROOT/);
+});
+test('fallback survives resume and cleanup leaves same-named Claude tasks intact', (t) => {
+  const { cwd, env, dir, start, write, prompt, event } = fixture(t);
+  for (const name of ['example', 'codex']) {
+    const other = path.join(cwd, '.crew', name);
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, 'plan.md'), name);
+  }
+  start();
+  write('impl-checklist.md', 'Verdict: approved\n## Implementation done\n');
+  write('test-checklist.md', 'Verdict: approved\n');
+  write('qa-report.md', 'Verdict: pass\n');
+  for (const role of ['engineer', 'qa']) write('cleanup-' + role + '.md', 'Cleaned: now\n');
+  write('done.md', 'Done: now\n');
+  const file = path.join(env.CODEX_HOME, 'crew', 'lead1.json');
+  const state = JSON.parse(fs.readFileSync(file));
+  const id = require('node:crypto').createHash('sha256').update(state.repo).digest('hex');
+  const backup = path.join(env.CODEX_HOME, 'crew', 'fallback', id);
+  fs.mkdirSync(backup, { recursive: true });
+  state.dir = path.join(backup, state.task);
+  fs.renameSync(dir, state.dir);
+  fs.writeFileSync(file, JSON.stringify(state));
+  assert.match(event('SessionStart', { source: 'compact' }).additionalContext, /Closed/);
+  assert.match(prompt('$crew cleanup example confirm'), /Deleted only/);
+  assert.ok(!fs.existsSync(state.dir));
+  for (const name of ['example', 'codex']) assert.equal(fs.readFileSync(path.join(cwd, '.crew', name, 'plan.md'), 'utf8'), name);
+});
