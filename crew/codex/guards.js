@@ -47,12 +47,41 @@ function paths(command, cwd) {
   if (!files.length) throw Error('Empty patch');
   return files;
 }
+function checklist(name) {
+  const key = fileKey(name);
+  return (nameRole(name) === 'qa' ? 'test' : 'impl') + '-checklist' + (key === name ? '-' + key : '') + '.md';
+}
+function dispatchResult(s, e) {
+  const input = e.tool_input || {};
+  let result = e.tool_response;
+  if (typeof result === 'string') {
+    try {
+      result = JSON.parse(result);
+    } catch {
+      return;
+    }
+  }
+  if (!result?.error && result?.success !== false) return;
+  if (/spawn_agent$|^Agent$/.test(e.tool_name)) {
+    const w = s.team[input.task_name];
+    if (w && !w.id && w.call === e.tool_use_id) delete s.team[input.task_name];
+  } else if (/followup_task$/.test(e.tool_name)) {
+    const w = s.team[short(input.target)] || member(s, input.target);
+    if (w?.active && w.call === e.tool_use_id) {
+      w.active = false;
+      w.pending--;
+    }
+  }
+}
 function ready(s) {
   const st = stage(s.dir);
   return (
     st.approved &&
     s.approved &&
     st.passed &&
+    (!seats(s).includes('qa-tess') ||
+      (verdict(read(s.dir, checklist('qa-tess')) || '') === 'approved' &&
+        /^## Tests written\s*$/m.test(read(s.dir, checklist('qa-tess'))))) &&
     !st.busy.length &&
     !uncleaned(s.dir).length &&
     st.engineers.every((w) => !w.owns || w.list?.verdict === 'approved') &&
@@ -68,9 +97,7 @@ function checkFile(s, m, file) {
     if (base.startsWith('cleanup-') && (!m || base !== 'cleanup-' + fileKey(m.name) + '.md'))
       return 'Only the assigned worker writes its cleanup.';
     if (m && /^(impl|test)-checklist/.test(base)) {
-      const key = fileKey(m.name);
-      const own = (nameRole(m.name) === 'qa' ? 'test' : 'impl') + '-checklist' + (key === m.name ? '-' + key : '') + '.md';
-      if (base !== own) return 'Edit only your assigned checklist.';
+      if (base !== checklist(m.name)) return 'Edit only your assigned checklist.';
     }
     if (base === 'qa-report.md' && m?.name !== 'qa-quinn') return 'Only qa-quinn writes the report.';
     if (m && ['plan.md', 'paused.md', 'done.md', 'teleported.md'].includes(base)) return 'Lead only.';
@@ -82,9 +109,7 @@ function checkFile(s, m, file) {
   }
   if (!within(s.repo, file) && !within(s.cwd, file)) return 'Outside this checkout.';
   if (file.split(path.sep).some((p) => ['.crew', '.crew-codex', '.git'].includes(p))) return 'Separate task or repository records.';
-  const list =
-    nameRole(m.name) === 'qa' ? 'test-checklist' : fileKey(m.name) === 'engineer' ? 'impl-checklist' : 'impl-checklist-' + m.name;
-  if (verdict(read(s.dir, list + '.md') || '') !== 'approved') return 'Checklist review required.';
+  if (verdict(read(s.dir, checklist(m.name)) || '') !== 'approved') return 'Checklist review required.';
 }
 function guard(s, e) {
   const input = e.tool_input || {},
@@ -105,7 +130,7 @@ function guard(s, e) {
     if (!s.approved || !stage(s.dir).approved || paused || stage(s.dir).closed || e.permission_mode === 'plan')
       return 'Approval required and task must be active.';
     if (input.fork_turns !== 'none') return 'Use fork_turns none.';
-    s.team[key] = { name, active: true, pending: 1 };
+    s.team[key] = { name, active: true, pending: 1, call: e.tool_use_id };
   }
   if (/send_message$|followup_task$|interrupt_agent$/.test(tool)) {
     const key = short(input.target);
@@ -116,6 +141,7 @@ function guard(s, e) {
       if (worker.active) return 'Worker still running. Wait for the reply.';
       worker.active = true;
       worker.pending++;
+      worker.call = e.tool_use_id;
     }
     if (tool.endsWith('send_message') && !worker.active) return 'Use followup_task for idle workers.';
   }
@@ -147,4 +173,4 @@ function settled(s, transcript) {
   }
   return workers.every(([key, w]) => counts.get('/root/' + key) === w.pending);
 }
-module.exports = { ready, guard, bind, member, seats, address, settled };
+module.exports = { checklist, dispatchResult, ready, guard, bind, member, seats, address, settled };

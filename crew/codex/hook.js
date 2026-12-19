@@ -2,9 +2,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { store, read, save } = require('./store');
-const { ready, guard, bind, member, seats, address, settled } = require('./guards');
+const { checklist, dispatchResult, ready, guard, bind, member, seats, address, settled } = require('./guards');
 const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
-const { stage, uncleaned } = require('../hooks/continue');
+const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
 const status = require('../hooks/status');
 const ROOT = path.dirname(__dirname);
@@ -186,7 +186,17 @@ function runPrompt(e, s, db, env) {
   } else if (cmd === 'restart' || cmd === 'teleport') {
     if (!settled(s, e.transcript_path)) throw Error('Collect all worker replies first.');
     pause.mark(s.dir);
-    extra = cmd === 'restart' ? 'Exit this process. Restart Codex in this checkout and type $crew continue ' + s.task : '';
+    if (cmd === 'restart') {
+      // The Codex app server can outlive the terminal. Revoke this session before allowing a fresh lead.
+      save(path.join(s.dir, '.owner.json'), {
+        released: true,
+        host: require('node:os').hostname(),
+        approved: s.approved,
+        brainstormed: s.brainstormed,
+        unnamed: s.unnamed,
+      });
+      return 'Task released. Exit this process. Restart Codex in this checkout and type $crew continue ' + s.task;
+    }
     if (cmd === 'teleport') {
       const [host, dest, confirm, ...rest] = arg.split(/\s+/);
       if (!require('../hooks/teleport').HOST_RE.test(host) || !dest?.startsWith('/') || rest.length || !s.approved || stage(s.dir).closed)
@@ -194,7 +204,7 @@ function runPrompt(e, s, db, env) {
       if (confirm === 'confirm') {
         s.transfer = { host, dest };
         extra = 'Run only this confirmed handoff command: node ' + quote(path.join(__dirname, 'transfer.js')) + ' ' + quote(e.session_id);
-      } else extra = 'Review all task Markdown files before sending them. To send, type $crew teleport ' + host + ' ' + dest + ' confirm';
+      } else extra = 'Review all task Markdown and evidence files before sending them. To send, type $crew teleport ' + host + ' ' + dest + ' confirm';
     }
   } else if (!cmd && /^approve start$/i.test(prompt) && !s.approved) approved(s);
   db.update(s);
@@ -238,15 +248,11 @@ function handle(e, env = process.env) {
         const reason = guard(s, e);
         if (reason) return deny(reason);
       } else if (kind === 'PostToolUse') {
+        dispatchResult(s, e);
         const cmd = e.tool_input?.command;
         const m = member(s, e.agent_id);
         if (e.agent_id && m && e.tool_name === 'apply_patch' && cmd) {
-          const key = require('../hooks/role-hook').fileKey(m.name);
-          const name = m.name.startsWith('qa-')
-            ? 'test-checklist.md'
-            : key === 'engineer'
-              ? 'impl-checklist.md'
-              : 'impl-checklist-' + key + '.md';
+          const name = checklist(m.name);
           const text = require('../hooks/continue').read(s.dir, name) || '';
           const count = (text.match(/^- \[[xX]\]/gm) || []).length;
           if (cmd.includes(name) && count > (m.completed || 0)) {
