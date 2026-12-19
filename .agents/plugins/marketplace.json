@@ -1,0 +1,12 @@
+{
+  "name": "hien-tools",
+  "interface": { "displayName": "Hien Tools" },
+  "plugins": [
+    {
+      "name": "crew",
+      "source": { "source": "local", "path": "./crew" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

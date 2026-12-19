@@ -280,7 +280,7 @@ function teleportNote(sessionId, argText, env) {
     .join('\n');
 }
 
-module.exports = { teleport, teleportNote, tmuxName, sameRemote, HOST_RE, MARK };
+module.exports = { remote, sh, teleport, teleportNote, tmuxName, sameRemote, HOST_RE, MARK };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

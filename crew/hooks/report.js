@@ -494,9 +494,9 @@ function record(dir, port, key) {
 }
 
 // No process serves the page: start status.js --serve in the background, and wait up to 3 s for its address.
-function start(dir) {
+function start(dir, codex) {
   try {
-    const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', dir], { detached: true, stdio: 'ignore' });
+    const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', dir], { detached: true, stdio: 'ignore', env: codex ? { ...process.env, CREW_CODEX: '1' } : process.env });
     child.unref();
     const until = Date.now() + 3000;
     while (Date.now() < until) {
@@ -521,9 +521,10 @@ function page(state, sessionId, env) {
   const live = liveAddress(state.dir);
   if (live && file && !live.includes(' ssh -L ')) return write(state.dir, rowsFor(() => require('./status.js').own(state, sessionId, env)));
   if (live) return `${live}\n${live.includes(' ssh -L ') ? 'The board serves it live: open http://localhost:<port> on the Mac once the ssh -L line runs there; it reloads by itself.' : OPEN(portOf(live))}`;
-  const started = file ? null : start(state.dir);
+  const started = file ? null : start(state.dir, state.mode === 'codex');
   if (started) return `${started}\n${OPEN(portOf(started))} It stops after 30 minutes with no page open; /crew:status starts it again.`;
   const { own } = require('./status.js');
+  if (state.mode === 'codex') return write(state.dir, rowsFor(() => require('./status.js').current(state.dir, null, { CREW_CODEX: '1' })));
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 

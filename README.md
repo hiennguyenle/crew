@@ -1,4 +1,66 @@
-# crew: role commands for Claude Code sessions
+# Crew for Claude Code and Codex
+
+Crew gives a planning lead, engineers and QA a shared plan, checklists and evidence.
+Each host uses its own team, commands and task storage. Never run two teams against
+the same product files at once.
+
+## Codex CLI preview
+
+Tested with Codex CLI 0.179.0 and Node 26 on macOS. From a local checkout of this branch run
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add crew@hien-tools
+```
+
+Open Codex in the project, review the six Crew hooks in `/hooks`, trust them and restart.
+Use a persistent session with native subagents enabled. Run `$crew doctor` to check
+prompt hook delivery, Node, Crew version and availability of brainstorming. This command
+does not test every hook or change settings. Allow enough native threads for the whole
+team. The full five-engineer, two-QA roster was probed with `-c agents.max_threads=8`.
+
+1. Type `$crew battery-fix` or `$crew fix battery reporting on wake`. Use
+   `$crew name battery-fix` to confirm a generated name. The hook checks that the lead
+   read the complete brainstorming skill when found. Review the design and plan.
+2. Type `approve start` in a separate message. The lead assigns native engineers
+   and QA. Review, repair, rerun and cleanup follow [Crew rules](crew/RULES.md).
+3. Use `$crew status` for the dashboard, `$crew standup` for blockers and
+   `$crew estimation` then `$crew estimation report` for estimates.
+4. Use `$crew pause` and `$crew continue`. Running commands can finish. To restart,
+   use `$crew restart`, exit the old CLI, reopen in the same checkout and use
+   `$crew continue battery-fix`. In a fresh session `$crew continue` lists tasks.
+   If worker replies are missing, keep the evidence and check for live work before
+   starting a new lead. Crew refuses uncertain ownership.
+5. After passing QA, cleanup and closure, use `$crew new-task next-name`.
+   Review the folder before `$crew cleanup battery-fix confirm`. This deletes
+   the closed task's evidence permanently and leaves product files alone.
+
+Codex uses `.crew-codex/<task>` and session records under `$CODEX_HOME/crew`
+(default `~/.codex/crew`), including a repository-specific fallback for read-only
+roots. Claude keeps its own `.crew` records. There is no cross-platform discovery,
+onboarding or handoff. Independent Codex terminals and separate worker panes are
+unsupported. Workers report to the lead through native replies.
+
+**Experimental Codex transfer.** Use two clean checkouts at the same commit and
+the same enabled plugin version. Run `$crew teleport host /absolute/checkout`,
+review the task Markdown files and destination, then repeat with ` confirm` appended.
+Only task Markdown travels over SSH. No Git commit, push, checkout or automatic
+remote launch occurs. Review the plan on the destination, open Codex there, type
+`$crew import battery-fix confirm`, then separately approve start. If SSH drops,
+check both copies before recovery. A source with `teleported.md` is held to avoid
+two active leads.
+
+**Guard limits.** Hooks check native worker assignments, tool targets, start
+approval, pause, patch paths, checklist verdicts, cleanup and handoff receipts.
+Shell behavior, test ownership, review quality and the sequence of QA runs also
+depend on following the skill. Hooks are workflow checks, not a sandbox.
+Use trusted checkouts. Keep the plugin enabled throughout the task.
+
+Run both test suites from the repository root with
+`node --test crew/hooks/*.test.js crew/codex/*.test.js`.
+See the [verification record](docs/crew-codex-proof.md).
+
+## Claude Code
 
 A Claude Code plugin that runs one task as a small team: a lead who plans
 and reviews, an engineer who builds, and a QA who tests. You talk to the lead. The

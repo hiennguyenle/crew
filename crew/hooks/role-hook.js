@@ -1214,7 +1214,7 @@ function onSessionStart(input, env) {
   // Claude Code caps injected hook text at 10,000 characters. Past that, the role text is pointed at, not cut.
   return output(
     'SessionStart',
-    text.length <= 9800 ? text : `${header}\n\nYour role text is too long to repeat here. Read it now, before anything else: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})`
+    text.length <= 9800 ? text : `${header}\n\n${role === 'lead' ? 'You plan. You never do the work. ' : ''}Your role text is too long to repeat here. Read it now, before anything else: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})`
   );
 }
 
