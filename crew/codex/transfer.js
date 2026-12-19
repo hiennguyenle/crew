@@ -27,7 +27,7 @@ function snapshot(dir) {
 }
 
 // Sent to the other host as a standalone Node program. No local session or plugin paths travel.
-function receive({ dest, head, files, task, source, version }) {
+function receive({ dest, head, files, task, source, version, attempt, withdraw }) {
   const fs = require('node:fs'),
     path = require('node:path');
   const run = (cmd, ...args) => require('node:child_process').execFileSync(cmd, args, { cwd: dest, encoding: 'utf8' }).trim();
@@ -52,12 +52,17 @@ function receive({ dest, head, files, task, source, version }) {
   const root = path.join(repo, '.crew-codex'),
     dir = path.join(root, task);
   if ([dir, fallback].some((f) => fs.lstatSync(f, { throwIfNoEntry: false }))) throw Error('Destination task already exists');
-  if (!files) return;
+  if (!/^[a-f0-9-]{36}$/.test(attempt)) throw Error('Invalid transfer ID');
+  const ticket = path.join(root, '.pending-' + attempt);
   if (!fs.lstatSync(root, { throwIfNoEntry: false })) fs.mkdirSync(root, { mode: 0o700 });
   if (!fs.lstatSync(root).isDirectory()) throw Error('Unsafe destination');
   const ignore = path.join(root, '.gitignore');
   if (!fs.lstatSync(ignore, { throwIfNoEntry: false })) fs.writeFileSync(ignore, '*\n', { flag: 'wx' });
   if (!fs.lstatSync(ignore).isFile() || fs.readFileSync(ignore, 'utf8').trim() !== '*') throw Error('Unsafe ignore file');
+  // Publishing and withdrawing compete for the same ticket. A delayed sender cannot
+  // publish after withdrawal, even if the original SSH process is still alive.
+  if (withdraw) return fs.unlinkSync(ticket);
+  if (!files) return fs.writeFileSync(ticket, JSON.stringify({ source }), { flag: 'wx', mode: 0o600 });
   fs.mkdirSync(dir, { mode: 0o700 });
   try {
     for (const [name, { bytes, mtime }] of Object.entries(files)) {
@@ -72,16 +77,17 @@ function receive({ dest, head, files, task, source, version }) {
       fs.utimesSync(file, mtime / 1000, mtime / 1000);
       if (fs.readFileSync(file, 'base64') !== bytes) throw Error('Copy mismatch');
     }
-    fs.writeFileSync(path.join(dir, '.incoming.json'), JSON.stringify({ source }), { flag: 'wx' });
+    const marker = path.join(dir, '.incoming.json');
+    fs.renameSync(ticket, marker);
   } catch (err) {
     fs.rmSync(dir, { recursive: true });
     throw err;
   }
 }
 
-function transfer(id, env = process.env) {
+function transfer(id, env = process.env, transport = remote) {
   const db = store({ session_id: id }, env);
-  const s = db.load();
+  const s = db.locked(() => db.load());
   if (!s?.transfer || !pausedIn(s.dir)) throw Error('Confirm the transfer first');
   const { host, dest } = s.transfer;
   if (!HOST_RE.test(host) || !path.isAbsolute(dest)) throw Error('Invalid destination');
@@ -89,6 +95,7 @@ function transfer(id, env = process.env) {
   if (git('status', '--porcelain')) throw Error('Commit or stash changes first');
   const data = {
     dest,
+    attempt: require('node:crypto').randomUUID(),
     head: git('rev-parse', 'HEAD'),
     task: s.task,
     source: require('node:os').hostname(),
@@ -96,20 +103,47 @@ function transfer(id, env = process.env) {
   };
   const script =
     'node -e ' + sh('(' + receive.toString() + ')(JSON.parse(require("node:fs").readFileSync(0,"utf8"))); console.log("READY")');
-  function send() {
-    const result = remote(host, script, JSON.stringify(data));
+  function send(payload) {
+    const result = transport(host, script, JSON.stringify(payload));
     if (!result.ok || result.out !== 'READY') throw Error('Remote check failed: ' + result.err.slice(-1000));
   }
-  send();
+  const marker = path.join(s.dir, 'teleported.md');
+  const message = 'Teleported to ' + host + ':' + dest + ' ' + new Date().toISOString() + '\n';
+  const pending = message + 'Pending ' + process.pid + ' ' + data.attempt + '\n';
+  const files = snapshot(s.dir);
+  send(data);
+  let marked = false;
+  try {
+    db.locked(() => {
+      const current = db.load();
+      if (current?.token !== s.token || JSON.stringify(current.transfer) !== JSON.stringify(s.transfer) || !pausedIn(s.dir))
+        throw Error('Transfer cancelled');
+      fs.writeFileSync(marker, pending, { flag: 'wx' });
+      marked = true;
+    });
+    send({ ...data, files });
+  } catch (error) {
+    let withdrawn = false;
+    try {
+      send({ ...data, withdraw: true });
+      withdrawn = true;
+    } catch {
+      // SSH may have dropped after publication. Keep the source held.
+    }
+    if (!marked) throw error;
+    db.locked(() => {
+      if (fs.readFileSync(marker, 'utf8') !== pending) throw Error('Transfer marker changed');
+      if (withdrawn) fs.unlinkSync(marker);
+      else fs.writeFileSync(marker, message + 'Unconfirmed\n');
+    });
+    throw Error(
+      error.message +
+        (withdrawn ? ' Not moved. Source paused. Retry teleport.' : ' Check the destination before using $crew teleport cancel.'),
+    );
+  }
   db.locked(() => {
-    const current = db.load();
-    if (current?.token !== s.token || JSON.stringify(current.transfer) !== JSON.stringify(s.transfer) || !pausedIn(s.dir))
-      throw Error('Transfer cancelled');
-    data.files = snapshot(s.dir);
-    const marker = path.join(s.dir, 'teleported.md');
-    // Fail closed on a dropped SSH connection. Check the destination before resuming either side.
-    fs.writeFileSync(marker, 'Teleported to ' + host + ':' + dest + ' ' + new Date().toISOString() + '\n', { flag: 'wx' });
-    send();
+    if (fs.readFileSync(marker, 'utf8') !== pending) throw Error('Transfer marker changed');
+    fs.writeFileSync(marker, message);
   });
   console.log('Verified. Review the plan on ' + host + ' in ' + dest + ' then type $crew import ' + s.task + ' confirm');
 }

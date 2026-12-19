@@ -29,9 +29,15 @@ team. The full five-engineer, two-QA roster was probed with `-c agents.max_threa
 4. Use `$crew pause` and `$crew continue`. Running commands can finish. To restart,
    use `$crew restart`, exit the old CLI, reopen in the same checkout and use
    `$crew continue battery-fix`. In a fresh session `$crew continue` lists tasks.
-   If worker replies are missing, keep the evidence and check for live work before
-   starting a new lead. Crew refuses uncertain ownership.
+   If a launch was cancelled or replies are missing, Crew lists the affected workers.
+   Check that their commands have stopped. Only then use
+   `$crew restart battery-fix confirm` to abandon those replies and revoke the old
+   lead and workers. Continue in a fresh session. Running shell commands may outlive
+   their workers.
 5. After passing QA, cleanup and closure, use `$crew new-task next-name`.
+   Codex preserves closed plans. Use a new task for later changes.
+   `$crew cleanup` shows the current task's confirmation command. A fresh session
+   can also clean up a closed, settled task by name.
    Review the folder before `$crew cleanup battery-fix confirm`. This deletes
    the closed task's evidence permanently and leaves product files alone.
 
@@ -47,8 +53,13 @@ review the task Markdown and evidence files and destination, then repeat with ` 
 Only task Markdown and evidence travel over SSH. No Git commit, push, checkout or automatic
 remote launch occurs. Review the plan on the destination, open Codex there, type
 `$crew import battery-fix confirm`, then separately approve start. If SSH drops,
-check both copies before recovery. A source with `teleported.md` is held to avoid
-two active leads.
+Crew tries to withdraw the incomplete copy. A “Not moved” result leaves the source
+paused and safe to retry. If the result is uncertain, inspect the destination from a
+separate terminal. If the task arrived, continue there and leave the source held.
+If you have verified the receiver stopped and no destination task exists, run
+`$crew teleport cancel` in the original lead and follow the confirmation prompt
+(`$crew teleport cancel battery-fix confirm`). Then continue locally or retry.
+Never confirm cancellation while the remote state is unknown.
 
 **Guard limits.** Hooks check native worker assignments, tool targets, start
 approval, pause, patch paths, checklist verdicts, cleanup and handoff receipts.

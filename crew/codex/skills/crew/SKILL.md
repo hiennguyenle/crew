@@ -56,3 +56,18 @@ Engineers return gap reviews to the lead without editing a QA checklist.
 Engineers own implementation, QA owns tests. Record evidence and cleanup as specified.
 Start your cleanup file with "Cleaned: YYYY-MM-DD HH:MM by <role>" on line one, even if nothing was removed. Leave changes
 uncommitted and return the relevant file names and result to the lead. Do not poll or wait indefinitely.
+
+## Recovery
+
+Keep closed plans intact. Use `$crew new-task <name>` for later changes.
+If replies are missing, report affected workers and check for running commands.
+Only the user may abandon outstanding replies with `$crew restart <task> confirm`.
+Exit the released session. Use a fresh lead to continue an open task.
+After recovery, try to assign any missing cleanup first. If a worker is gone and
+cannot be replaced, follow the missing-worker rule in RULES.md. Add its cleanup
+file alone, starting with `Cleaned: YYYY-MM-DD HH:MM by the lead: not cleaned, <name> is gone`.
+List its leftovers and tell the user what remains.
+
+If transfer delivery is uncertain, keep the source held. Ask the user to verify
+the remote receiver has stopped and no destination copy exists before using
+`$crew teleport cancel`. Never cancel an imported or delivered task.

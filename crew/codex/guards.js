@@ -88,14 +88,31 @@ function ready(s) {
     verdict(read(s.dir, 'test-checklist.md') || '') === 'approved'
   );
 }
-function checkFile(s, m, file) {
+function checkFile(s, m, file, command) {
   const inTask = within(s.dir, file),
     base = path.basename(file);
   if (!m && !inTask) return 'The lead can only edit its own task.';
   if (inTask) {
     if (['teleported.md', 'paused.md'].includes(base) || base.startsWith('.') || file === s.dir) return 'Internal task record.';
-    if (base.startsWith('cleanup-') && (!m || base !== 'cleanup-' + fileKey(m.name) + '.md'))
-      return 'Only the assigned worker writes its cleanup.';
+    if (base.startsWith('cleanup-')) {
+      if (m && base !== 'cleanup-' + fileKey(m.name) + '.md') return 'Only the assigned worker writes its cleanup.';
+      if (!m) {
+        const name = seats(s).find((n) => base === 'cleanup-' + fileKey(n) + '.md');
+        const lines = command.trim().split(/\r?\n/);
+        const header = /^\+Cleaned: \d{4}-\d{2}-\d{2} \d{2}:\d{2} by the lead: not cleaned, ([a-z-]+) is gone$/.exec(lines[2]);
+        if (
+          !s.resumed ||
+          !name ||
+          !stage(s.dir).passed ||
+          Object.values(s.team).some((w) => w.name === name) ||
+          !lines[1].startsWith('*** Add File: ') ||
+          lines.slice(2, -1).some((line) => !line.startsWith('+')) ||
+          header?.[1] !== name ||
+          fs.existsSync(file)
+        )
+          return 'Only record a missing worker after recovery, using the Cleaned header in RULES.md.';
+      }
+    }
     if (m && /^(impl|test)-checklist/.test(base)) {
       if (base !== checklist(m.name)) return 'Edit only your assigned checklist.';
     }
@@ -119,7 +136,8 @@ function guard(s, e) {
   if (m && /request_user_input|askuserquestion|send_message|followup_task|spawn_agent|interrupt_agent|^Agent$/i.test(tool))
     return 'Only the lead coordinates workers or asks the user. Return your result to the lead.';
   const paused = pausedIn(s.dir);
-  if (stage(s.dir).closed && (m || /apply_patch|spawn_agent|send_message|followup_task|^Agent$/.test(tool))) return 'Task closed.';
+  if (stage(s.dir).closed && (m || /apply_patch|spawn_agent|send_message|followup_task|^Agent$/.test(tool)))
+    return 'Task closed. Use $crew new-task <name> for changes.';
   if (paused && tool === 'apply_patch') return 'Task paused.';
   if (m && (paused || !s.approved || !stage(s.dir).approved) && /Bash|exec_command|write_stdin|apply_patch|mcp__/.test(tool))
     return 'Task paused or not approved.';
@@ -148,29 +166,37 @@ function guard(s, e) {
   if (tool === 'apply_patch') {
     if (m && /^[+-]Verdict: (approved|rejected)\s*$/m.test(input.command)) return 'Only the lead reviews checklists.';
     for (const file of paths(input.command, e.cwd)) {
-      const why = checkFile(s, m, file);
+      const why = checkFile(s, m, file, input.command);
       if (why) return why;
     }
   }
   if (m) m.activity = tool;
 }
-function settled(s, transcript) {
+function outstanding(s, transcript) {
   const workers = Object.entries(s.team);
-  if (!workers.length) return true;
-  if (workers.some(([, w]) => !w.id || w.active)) return false;
+  if (!workers.length) return [];
+  if (!transcript || !fs.existsSync(transcript)) return workers.map(([, w]) => w.name);
   const counts = new Map();
   for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
     if (!line) continue;
-    const row = JSON.parse(line),
-      p = row.payload;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const p = row?.payload;
     if (
-      row.type === 'response_item' &&
-      p.type === 'agent_message' &&
+      row?.type === 'response_item' &&
+      p?.type === 'agent_message' &&
       p.recipient === '/root' &&
       p.content?.[0]?.text?.startsWith('Message Type: FINAL_ANSWER\n')
     )
       counts.set(p.author, (counts.get(p.author) || 0) + 1);
   }
-  return workers.every(([key, w]) => counts.get('/root/' + key) === w.pending);
+  return workers.filter(([key, w]) => !w.id || w.active || counts.get('/root/' + key) !== w.pending).map(([, w]) => w.name);
 }
-module.exports = { checklist, dispatchResult, ready, guard, bind, member, seats, address, settled };
+function settled(s, transcript) {
+  return outstanding(s, transcript).length === 0;
+}
+module.exports = { checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled };

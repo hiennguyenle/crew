@@ -104,12 +104,21 @@ function store(input, env) {
     }
     return { locate, list };
   }
-  function load() {
+  function load(cancelTransfer = false) {
     if (!folder(db)) return null;
     const s = read(file);
     if (!s) return null;
-    if (project(s.repo).locate(s.task) !== s.dir) throw Error('Codex task folder changed or disappeared');
-    if (fs.existsSync(path.join(s.dir, 'teleported.md'))) throw Error('Task moved to another host');
+    const dir = s.detached ? null : project(s.repo).locate(s.task);
+    if (!dir) {
+      // Keep a tombstone so late worker calls cannot become unrestricted.
+      if (!s.detached) save(file, { detached: true });
+      if (input.agent_id) throw Error('Worker task is gone.');
+      if (!s.detached) input.detachedTask = s.task;
+      return null;
+    }
+    if (dir !== s.dir) throw Error('Codex task folder changed or disappeared');
+    if (!cancelTransfer && fs.existsSync(path.join(s.dir, 'teleported.md')))
+      throw Error('Task moved or pending. Check the destination before using $crew teleport cancel.');
     const owner = read(path.join(s.dir, '.owner.json'));
     if (owner?.token !== s.token) throw Error('Another lead now owns this task');
     if (input.hook_event_name && (owner.host !== os.hostname() || (owner.pid !== hostPid() && live(owner.pid))))
@@ -122,6 +131,7 @@ function store(input, env) {
     if (!dir) throw Error('Unknown Codex task ' + task);
     const owner = path.join(dir, '.owner.json'),
       old = read(owner);
+    if (old?.closed) throw Error('Task closed. Use a new task for changes or $crew cleanup ' + task + ' confirm.');
     if (incoming) {
       const marker = path.join(dir, '.incoming.json');
       const plan = path.join(dir, 'plan.md');
@@ -143,6 +153,7 @@ function store(input, env) {
       task,
       token,
       team: {},
+      resumed: !create,
       unnamed: !!old?.unnamed,
       approved: !!old?.approved,
       brainstormed: incoming || !!old?.brainstormed,
@@ -155,6 +166,7 @@ function store(input, env) {
     save(file, s);
     save(path.join(s.dir, '.owner.json'), {
       token: s.token,
+      closed: !!s.closed,
       pid: hostPid(),
       host: os.hostname(),
       approved: s.approved,
