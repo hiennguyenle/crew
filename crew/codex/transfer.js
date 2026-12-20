@@ -145,7 +145,7 @@ function transfer(id, env = process.env, transport = remote) {
     if (fs.readFileSync(marker, 'utf8') !== pending) throw Error('Transfer marker changed');
     fs.writeFileSync(marker, message);
   });
-  console.log('Verified. Review the plan on ' + host + ' in ' + dest + ' then type $crew import ' + s.task + ' confirm');
+  console.log('Verified. Review the plan on ' + host + ' in ' + dest + ' then type $crew import ' + s.task);
 }
 module.exports = { snapshot, receive, transfer };
 if (require.main === module) transfer(process.argv[2]);
