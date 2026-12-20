@@ -7,6 +7,7 @@ const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
 const status = require('../hooks/status');
+const { instructions, startQuestion, request, selection } = require('./confirmation');
 const ROOT = path.dirname(__dirname);
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
 const commands = [
@@ -76,20 +77,22 @@ function note(s) {
       ? 'Paused. No work.'
       : active
         ? 'Start approved. Spawn only missing named workers, fork_turns none. Reuse idle workers with followup_task.'
-        : 'No spawning. First plan line: Start: not approved. After design approval ask the user to type approve start.';
+        : 'No spawning. First plan line: Start: not approved. After design approval and writing the plan, ' +
+          instructions(startQuestion(s.task));
   return [
     'CREW CODEX ACTIVE. You are the lead. Follow ' + path.join(ROOT, 'codex/skills/crew/SKILL.md'),
+    'Use request_user_input for every user decision and confirmation. In Default mode use request_user_input_async.',
     'Task folder: ' + s.dir,
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).join(', ') || 'none'),
     first,
-    s.unnamed ? 'Ask for $crew name <confirmed-name> before approval.' : '',
+    s.unnamed ? 'Confirm the working name before starting. ' + instructions('Name this Crew task ' + s.task + '?') : '',
     step,
   ]
     .filter(Boolean)
     .join('\n');
 }
-function runPrompt(e, s, db, env) {
+function runPrompt(e, s, db, env, confirmed = false) {
   const prompt = e.prompt.trim();
   const [cmd, arg] = parse(prompt) || [];
   const project = () => db.project(repoRoot(e.cwd));
@@ -103,12 +106,13 @@ function runPrompt(e, s, db, env) {
       (loadSkill(db.home) ? 'Brainstorming found.' : 'Brainstorming unavailable.') +
       ' Check hook trust and agents.max_threads before starting. No settings changed.'
     );
+  if (cmd === 'cleanup' && arg && !/^[A-Za-z0-9._-]+(?: confirm)?$/.test(arg)) throw Error('Expected $crew cleanup <task>.');
   if (cmd === 'cleanup' && arg && arg.split(/\s+/)[0] !== s?.task) {
-    const [task, confirm, ...rest] = arg.split(/\s+/);
+    const [task] = arg.split(/\s+/);
     const dir = project().locate(task);
     if (!dir || !read(path.join(dir, '.owner.json'))?.closed || !stage(dir).closed || !ready({ dir, approved: true }))
       throw Error('Only a released, closed task may be deleted.');
-    if (confirm !== 'confirm' || rest.length) return 'Review ' + dir + ' and type $crew cleanup ' + task + ' confirm';
+    if (!confirmed) return request(db, dir, '$crew cleanup ' + task, 'Delete Crew task ' + task + ' and its evidence?');
     fs.rmSync(dir, { recursive: true });
     return 'Deleted only ' + dir;
   }
@@ -129,8 +133,13 @@ function runPrompt(e, s, db, env) {
     s = next;
   } else if (cmd === 'import') {
     const [task, confirm, ...rest] = arg.split(/\s+/);
-    if (s || confirm !== 'confirm' || rest.length)
-      throw Error('Review the transferred plan in a fresh session, then use $crew import <name> confirm.');
+    if (s || !task || (confirm && confirm !== 'confirm') || rest.length)
+      throw Error('Review the transferred plan in a fresh session, then use $crew import <name>.');
+    if (!confirmed) {
+      const dir = project().locate(task);
+      if (!dir || !read(path.join(dir, '.incoming.json'))) throw Error('No incoming task.');
+      return request(db, dir, '$crew import ' + task, 'Import Crew task ' + task + '?');
+    }
     s = db.claim(task, false, true);
     s.cwd = e.cwd;
     pause.lift(s.dir);
@@ -148,6 +157,7 @@ function runPrompt(e, s, db, env) {
   delete s.transfer;
   if (cmd === 'name') {
     if (!s.unnamed || !TASK_RE.test(arg)) throw Error('Expected a valid name for an unnamed task.');
+    if (!confirmed) return request(db, s.dir, prompt, 'Name this Crew task ' + arg + '?');
     if (s.task !== arg) {
       if (db.project(s.repo).locate(arg)) throw Error('Task already exists.');
       const dest = path.join(path.dirname(s.dir), arg);
@@ -177,26 +187,31 @@ function runPrompt(e, s, db, env) {
     if (cmd === 'estimation' && arg === 'report')
       extra = require('../hooks/estimate').combine(s.dir, null, {}, new Date(), Object.values(s.team));
   } else if (cmd === 'cleanup') {
-    if (arg !== s.task + ' confirm')
-      return 'Request confirmation to delete the closed Codex task folder ' + s.dir + ' with $crew cleanup ' + s.task + ' confirm';
+    if (!confirmed) return request(db, s.dir, '$crew cleanup ' + s.task, 'Delete Crew task ' + s.task + ' and its evidence?');
     if (!stage(s.dir).closed || !settled(s, e.transcript_path) || !ready(s)) throw Error('Only a closed, settled task may be deleted.');
     fs.rmSync(s.dir, { recursive: true });
     save(db.file, { detached: true });
     return 'Deleted only ' + s.dir;
   } else if (cmd === 'restart' || cmd === 'teleport') {
-    if (cmd === 'restart' && arg && arg !== s.task + ' confirm')
-      throw Error('Expected $crew restart or $crew restart ' + s.task + ' confirm.');
+    if (cmd === 'restart' && arg && arg !== s.task + ' confirm') throw Error('Expected $crew restart.');
     const missing = outstanding(s, e.transcript_path);
-    if (missing.length && !(cmd === 'restart' && arg === s.task + ' confirm'))
+    if (missing.length && cmd !== 'restart')
       throw Error(
         'Outstanding workers: ' +
           missing.join(', ') +
-          '. Verify all work has stopped, then type $crew restart ' +
-          s.task +
-          ' confirm to abandon these replies.',
+          '. Verify all work has stopped, then use $crew restart to review outstanding replies.',
       );
-    pause.mark(s.dir);
+    if (cmd === 'restart' && !confirmed)
+      return request(
+        db,
+        s.dir,
+        '$crew restart',
+        missing.length
+          ? 'Release ' + s.task + ' and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?'
+          : 'Release Crew task ' + s.task + ' for restart?',
+      );
     if (cmd === 'restart') {
+      pause.mark(s.dir);
       // The Codex app server can outlive the terminal. Revoke this session before allowing a fresh lead.
       const closed = stage(s.dir).closed && ready(s);
       save(path.join(s.dir, '.owner.json'), {
@@ -208,22 +223,36 @@ function runPrompt(e, s, db, env) {
         unnamed: s.unnamed,
       });
       const next = closed
-        ? 'In a fresh session start a new task or delete the evidence with $crew cleanup ' + s.task + ' confirm.'
+        ? 'In a fresh session start a new task or delete the evidence with $crew cleanup ' + s.task + '.'
         : 'Exit this process. Restart Codex in this checkout and type $crew continue ' + s.task;
       return 'Task released. ' + (missing.length ? 'Abandoned replies from ' + missing.join(', ') + '. ' : '') + next;
     }
     if (cmd === 'teleport') {
       const [host, dest, confirm, ...rest] = arg.split(/\s+/);
-      if (!require('../hooks/teleport').HOST_RE.test(host) || !dest?.startsWith('/') || rest.length || !s.approved || stage(s.dir).closed)
+      if (
+        !require('../hooks/teleport').HOST_RE.test(host) ||
+        !dest?.startsWith('/') ||
+        (confirm && confirm !== 'confirm') ||
+        rest.length ||
+        !s.approved ||
+        stage(s.dir).closed
+      )
         throw Error('Use $crew teleport <host> <absolute-path> on an approved open task.');
-      if (confirm === 'confirm') {
-        s.transfer = { host, dest };
-        extra = 'Run only this confirmed handoff command: node ' + quote(path.join(__dirname, 'transfer.js')) + ' ' + quote(e.session_id);
-      } else
-        extra =
-          'Review all task Markdown and evidence files before sending them. To send, type $crew teleport ' + host + ' ' + dest + ' confirm';
+      if (!confirmed)
+        return request(
+          db,
+          s.dir,
+          '$crew teleport ' + host + ' ' + dest,
+          'Send Crew task ' + s.task + ' and its evidence to ' + host + ':' + dest + '?',
+        );
+      pause.mark(s.dir);
+      s.transfer = { host, dest };
+      extra = 'Run only this confirmed handoff command: node ' + quote(path.join(__dirname, 'transfer.js')) + ' ' + quote(e.session_id);
     }
-  } else if (!cmd && /^approve start$/i.test(prompt) && !s.approved) approved(s);
+  } else if (!cmd && /^approve start$/i.test(prompt) && !s.approved) {
+    if (!confirmed) return request(db, s.dir, prompt, startQuestion(s.task));
+    approved(s);
+  }
   db.update(s);
   return note(s) + '\n' + extra;
 }
@@ -236,10 +265,26 @@ function handle(e, env = process.env) {
   try {
     if (!e.session_id && kind !== 'UserPromptSubmit') return;
     const db = store(e, env);
-    if (!fs.existsSync(db.file) && !(kind === 'UserPromptSubmit' && parse(e.prompt))) return;
+    if (!fs.existsSync(db.file) && !fs.existsSync(db.file + '.question') && !(kind === 'UserPromptSubmit' && parse(e.prompt))) return;
     return db.locked(() => {
-      const cancel = kind === 'UserPromptSubmit' && !e.agent_id && /^\$(?:crew:)?crew teleport cancel(?: |$)/.test(e.prompt.trim());
+      const file = db.file + '.question';
+      const leadPrompt = kind === 'UserPromptSubmit' && !e.agent_id;
+      const reply = leadPrompt && e.prompt.startsWith('<send_user_message_question_reply>');
+      if (leadPrompt && !reply) fs.rmSync(file, { force: true });
+      const pending = read(file);
+      const native =
+        (reply && pending?.queued) ||
+        (!e.agent_id &&
+          ['request_user_input', 'request_user_input_async'].includes(e.tool_name) &&
+          (kind === 'PreToolUse' || kind === 'PostToolUse'));
+      const cancel = /^\$(?:crew:)?crew teleport cancel(?: |$)/.test(native ? pending?.prompt || '' : leadPrompt ? e.prompt.trim() : '');
       const s = db.load(cancel);
+      let confirmed;
+      if (native) {
+        confirmed = selection(e, s, db, pending);
+        if (!confirmed) return;
+        if (!cancel) return context(runPrompt({ ...e, prompt: confirmed }, s, db, env, true));
+      }
       if (cancel) {
         if (!s?.transfer) throw Error('No pending transfer.');
         const file = path.join(s.dir, 'teleported.md');
@@ -247,18 +292,23 @@ function handle(e, env = process.env) {
         const pid = /^Pending (\d+) /m.exec(text);
         if (!pid && !text.endsWith('\nUnconfirmed\n')) throw Error('Completed transfer. Continue at the destination.');
         if (pid && live(Number(pid[1]))) throw Error('Transfer still running.');
-        const [, arg] = parse(e.prompt);
-        if (arg === 'cancel')
+        const [, arg] = parse(confirmed || e.prompt);
+        if (arg !== 'cancel' && arg !== 'cancel ' + s.task + ' confirm') throw Error('Wrong task.');
+        if (!confirmed)
           return context(
-            'Verify that no receiver is running and no copy exists at ' +
-              s.transfer.host +
-              ':' +
-              s.transfer.dest +
-              ' before typing $crew teleport cancel ' +
-              s.task +
-              ' confirm',
+            request(
+              db,
+              s.dir,
+              '$crew teleport cancel',
+              'Cancel transfer of ' +
+                s.task +
+                ' after verifying no receiver or copy exists at ' +
+                s.transfer.host +
+                ':' +
+                s.transfer.dest +
+                '?',
+            ),
           );
-        if (arg !== 'cancel ' + s.task + ' confirm') throw Error('Wrong task or missing confirmation.');
         fs.unlinkSync(file);
         delete s.transfer;
         db.update(s);

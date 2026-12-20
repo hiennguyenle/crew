@@ -18,15 +18,25 @@ function fixture(t) {
   const event = (hook_event_name, extra = {}) =>
     handle({ session_id: 'lead1', cwd, transcript_path, hook_event_name, ...extra }, env)?.hookSpecificOutput || {};
   const prompt = (prompt, extra) => event('UserPromptSubmit', { prompt, ...extra }).additionalContext;
+  const confirm = (text, extra = {}) => {
+    const note = prompt(text, extra);
+    const match = /exact question ("[^"]+")/.exec(note);
+    assert.ok(match, note);
+    const tool = { ...picker(JSON.parse(match[1])), ...extra };
+    assert.notEqual(event('PreToolUse', tool).permissionDecision, 'deny');
+    return event('PostToolUse', answer(tool)).additionalContext;
+  };
   const pre = (tool_name, tool_input, extra) => event('PreToolUse', { tool_name, tool_input, ...extra }).permissionDecision;
   const patch = (body, extra) => pre('apply_patch', { command: '*** Begin Patch\n' + body + '\n*** End Patch' }, extra);
   const write = (name, content) => fs.writeFileSync(path.join(dir, name), content);
   const start = () => {
     prompt('$crew example');
     write('plan.md', 'Start: not approved\n');
-    prompt('approve start');
+    const tool = picker('Start Crew task example?');
+    event('PreToolUse', tool);
+    event('PostToolUse', answer(tool));
   };
-  return { event, prompt, pre, patch, start, write, cwd, env, dir, root, transcript_path };
+  return { event, prompt, confirm, pre, patch, start, write, cwd, env, dir, root, transcript_path };
 }
 test('ordinary prompts stay inert and lead changes are confined to the task', (t) => {
   const { cwd, dir, prompt, patch } = fixture(t);
@@ -42,14 +52,14 @@ test('ordinary prompts stay inert and lead changes are confined to the task', (t
   assert.equal(patch('*** Add File: .crew-codex/example/link/file\n+X'), 'deny');
   assert.equal(patch('not a patch'), 'deny');
 });
-test('a written approval is insufficient. Only the lead prompt unlocks named workers', (t) => {
-  const { prompt, pre, write, dir } = fixture(t);
+test('a written approval is insufficient. Only the native lead selection unlocks named workers', (t) => {
+  const { confirm, prompt, pre, write, dir } = fixture(t);
   prompt('$crew example');
   const spawn = (task_name) => pre('collaborationspawn_agent', { task_name, fork_turns: 'none' });
   write('plan.md', 'Start: approved by the user\n');
   assert.equal(spawn('engineer_alex'), 'deny');
   write('plan.md', 'Start: not approved\n');
-  prompt('approve start');
+  confirm('approve start');
   assert.match(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'), /^Start: approved by the user/);
   assert.equal(spawn('engineer_ben'), 'deny');
   assert.equal(spawn('unrelated'), 'deny');
@@ -219,21 +229,21 @@ test('unrelated missing session events are inert', () => {
   assert.equal(handle({ hook_event_name: 'PreToolUse', tool_name: 'Bash' }), undefined);
 });
 test('user confirmation is required for remote import and start approval is separate', (t) => {
-  const { dir, prompt, write, pre } = fixture(t);
+  const { confirm, dir, prompt, write, pre } = fixture(t);
   fs.mkdirSync(dir, { recursive: true });
   write('.incoming.json', '{"source":"host"}');
   write('plan.md', 'Start: approved by the user\n');
   write('paused.md', 'paused');
   assert.match(prompt('$crew continue example'), /STOP/);
-  assert.match(prompt('$crew import example confirm'), /ACTIVE/);
+  assert.match(confirm('$crew import example confirm'), /ACTIVE/);
   assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
-  assert.match(prompt('approve start'), /Start approved/);
+  assert.match(confirm('approve start'), /Start approved/);
 });
 test('handoff requires explicit destination confirmation and rejects symlinks and mismatched code', (t) => {
-  const { prompt, dir, start, cwd, root } = fixture(t);
+  const { confirm, prompt, dir, start, cwd, root } = fixture(t);
   start();
   assert.match(prompt('$crew teleport build /tmp/project'), /confirm/);
-  assert.match(prompt('$crew teleport build /tmp/project confirm'), /transfer.js/);
+  assert.match(confirm('$crew teleport build /tmp/project confirm'), /transfer.js/);
   const { snapshot, receive } = require('./transfer');
   fs.symlinkSync('/etc/hosts', path.join(dir, 'link.md'));
   assert.throws(() => snapshot(dir), /regular/);
@@ -264,7 +274,7 @@ test('handoff requires explicit destination confirmation and rejects symlinks an
   assert.ok(fs.existsSync(path.join(dest, '.crew-codex/example/.incoming.json')));
 });
 test('closed task cleanup after rollover preserves Claude records and the next task', (t) => {
-  const { cwd, dir, start, prompt, write } = fixture(t);
+  const { confirm, cwd, dir, start, prompt, write } = fixture(t);
   const other = path.join(cwd, '.crew/example');
   fs.mkdirSync(other, { recursive: true });
   fs.writeFileSync(path.join(other, 'plan.md'), 'untouched');
@@ -275,7 +285,7 @@ test('closed task cleanup after rollover preserves Claude records and the next t
   for (const r of ['engineer', 'qa']) write('cleanup-' + r + '.md', 'Cleaned: now\n');
   write('done.md', 'Done: now\n');
   assert.match(prompt('$crew new-task second'), /second/);
-  assert.match(prompt('$crew cleanup example confirm'), /Deleted only/);
+  assert.match(confirm('$crew cleanup example confirm'), /Deleted only/);
   assert.ok(!fs.existsSync(dir));
   assert.match(prompt('hello'), /second/);
   assert.equal(fs.readFileSync(path.join(other, 'plan.md'), 'utf8'), 'untouched');
@@ -351,12 +361,12 @@ test('new lead still confirms generated task names', (t) => {
     data = JSON.parse(fs.readFileSync(file));
   data.pid = 99999999;
   fs.writeFileSync(file, JSON.stringify(data));
-  assert.match(prompt('$crew continue ' + name, { session_id: 'fresh' }), /crew name/);
+  assert.match(prompt('$crew continue ' + name, { session_id: 'fresh' }), /Name this Crew task/);
 });
 test('explicit restart releases the task even when both leads share an app server', (t) => {
-  const { start, prompt, pre } = fixture(t);
+  const { confirm, start, prompt, pre } = fixture(t);
   start();
-  assert.match(prompt('$crew restart'), /Restart/);
+  assert.match(confirm('$crew restart'), /Restart/);
   assert.match(prompt('$crew continue example', { session_id: 'new' }), /Start approved/);
   assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
 });
@@ -372,10 +382,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.0.0 packages keep distinct hook and skill entry points', () => {
+test('1.1.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.0.0');
+  assert.equal(codex.version, '1.1.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -387,7 +397,7 @@ test('1.0.0 packages keep distinct hook and skill entry points', () => {
   for (const command of commands(require('../hooks/hooks.json'))) assert.match(command, /CLAUDE_PLUGIN_ROOT/);
 });
 test('fallback survives resume and cleanup leaves same-named Claude tasks intact', (t) => {
-  const { cwd, env, dir, start, write, prompt, event } = fixture(t);
+  const { confirm, cwd, env, dir, start, write, prompt, event } = fixture(t);
   for (const name of ['example', 'codex']) {
     const other = path.join(cwd, '.crew', name);
     fs.mkdirSync(other, { recursive: true });
@@ -408,7 +418,7 @@ test('fallback survives resume and cleanup leaves same-named Claude tasks intact
   fs.renameSync(dir, state.dir);
   fs.writeFileSync(file, JSON.stringify(state));
   assert.match(event('SessionStart', { source: 'compact' }).additionalContext, /Closed/);
-  assert.match(prompt('$crew cleanup example confirm'), /Deleted only/);
+  assert.match(confirm('$crew cleanup example confirm'), /Deleted only/);
   assert.ok(!fs.existsSync(state.dir));
   for (const name of ['example', 'codex']) assert.equal(fs.readFileSync(path.join(cwd, '.crew', name, 'plan.md'), 'utf8'), name);
 });
@@ -423,7 +433,7 @@ function completeTask({ write }) {
 
 for (const scenario of ['cancelled spawn', 'interrupted turn', 'compacted transcript']) {
   test('confirmed restart revokes old workers after ' + scenario, (t) => {
-    const { start, pre, prompt, event, root, transcript_path } = fixture(t);
+    const { confirm, start, pre, prompt, event, root, transcript_path } = fixture(t);
     start();
     const spawn = { task_name: 'engineer_alex', fork_turns: 'none' };
     pre('spawn_agent', spawn);
@@ -442,9 +452,9 @@ for (const scenario of ['cancelled spawn', 'interrupted turn', 'compacted transc
         fs.writeFileSync(transcript_path, finalReply);
       } else event('SessionStart', { source: 'compact' });
     }
-    assert.match(prompt('$crew restart'), /engineer-alex.*restart example confirm/);
+    assert.match(prompt('$crew restart'), /request_user_input.*engineer-alex/);
     assert.match(prompt('$crew restart other confirm'), /STOP/);
-    assert.match(prompt('$crew restart example confirm'), /released.*engineer-alex/i);
+    assert.match(confirm('$crew restart example confirm'), /released.*engineer-alex/i);
     assert.equal(pre('Bash', {}, child), 'deny');
     assert.match(prompt('$crew continue example', { session_id: 'fresh' }), /Start approved/);
     assert.equal(pre('spawn_agent', spawn, { session_id: 'fresh' }), undefined);
@@ -487,10 +497,10 @@ test('closed task can be cleaned from another session and changes use new-task',
   f.start();
   completeTask(f);
   f.event('PostToolUse', { tool_name: 'apply_patch' });
-  assert.match(f.prompt('$crew cleanup'), /cleanup example confirm/);
+  assert.match(f.prompt('$crew cleanup'), /request_user_input/);
   assert.equal(f.patch('*** Update File: .crew-codex/example/plan.md\n@@\n+## Change 1'), 'deny');
   assert.match(f.prompt('$crew continue example', { session_id: 'other' }), /closed/i);
-  assert.match(f.prompt('$crew cleanup example confirm', { session_id: 'other' }), /Deleted only/);
+  assert.match(f.confirm('$crew cleanup example confirm', { session_id: 'other' }), /Deleted only/);
   assert.equal(f.pre('Bash', {}), undefined);
 });
 test('after restart only an explicit missing-worker record substitutes for cleanup', (t) => {
@@ -499,7 +509,7 @@ test('after restart only an explicit missing-worker record substitutes for clean
   f.write('impl-checklist.md', 'Verdict: approved\n## Implementation done\n');
   f.write('test-checklist.md', 'Verdict: approved\n');
   f.write('qa-report.md', 'Verdict: pass\n');
-  f.prompt('$crew restart');
+  f.confirm('$crew restart');
   const fresh = { session_id: 'other' };
   f.prompt('$crew continue example', fresh);
   const add = '*** Add File: .crew-codex/example/cleanup-engineer.md\n+Cleaned: ';
@@ -509,7 +519,7 @@ test('after restart only an explicit missing-worker record substitutes for clean
 
 for (const failure of ['before delivery', 'lost acknowledgement', 'unreachable']) {
   test('transfer recovery: ' + failure, (t) => {
-    const { cwd, dir, env, start, prompt, pre, root } = fixture(t);
+    const { confirm, cwd, dir, env, start, prompt, pre, root } = fixture(t);
     start();
     execFileSync('git', [
       '-C',
@@ -526,7 +536,7 @@ for (const failure of ['before delivery', 'lost acknowledgement', 'unreachable']
     const dest = path.join(fs.realpathSync.native(root), 'destination');
     execFileSync('git', ['clone', '-q', cwd, dest]);
     const command = '$crew teleport build ' + dest + ' confirm';
-    assert.match(prompt(command), /transfer.js/);
+    assert.match(confirm(command), /transfer.js/);
     const { transfer, receive } = require('./transfer');
     let failed = false;
     const send = (host, script, input) => {
@@ -550,7 +560,7 @@ for (const failure of ['before delivery', 'lost acknowledgement', 'unreachable']
     const marker = path.join(dir, 'teleported.md');
     if (failure === 'before delivery') {
       assert.ok(!fs.existsSync(marker));
-      assert.match(prompt(command), /transfer.js/);
+      assert.match(confirm(command), /transfer.js/);
       transfer('lead1', env, send);
       assert.ok(fs.existsSync(path.join(dest, '.crew-codex/example/.incoming.json')));
       assert.match(prompt('$crew teleport cancel example confirm'), /STOP/);
@@ -560,7 +570,7 @@ for (const failure of ['before delivery', 'lost acknowledgement', 'unreachable']
       assert.match(prompt('$crew teleport cancel'), /confirm/);
       assert.match(prompt('$crew teleport cancel other confirm'), /STOP/);
       if (failure === 'unreachable') {
-        assert.match(prompt('$crew teleport cancel example confirm'), /paused/);
+        assert.match(confirm('$crew teleport cancel example confirm'), /paused/);
         assert.match(prompt('$crew continue'), /Start approved/);
       }
     }
@@ -571,8 +581,8 @@ test('confirmed restart after closure directs the user to cleanup or a new task'
   f.start();
   f.pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
   completeTask(f);
-  assert.match(f.prompt('$crew restart example confirm'), /cleanup example confirm/);
-  assert.match(f.prompt('$crew cleanup example confirm', { session_id: 'other' }), /Deleted only/);
+  assert.match(f.confirm('$crew restart example confirm'), /cleanup example/);
+  assert.match(f.confirm('$crew cleanup example confirm', { session_id: 'other' }), /Deleted only/);
 });
 test('withdrawn transfer cannot publish even when the copy arrives late', (t) => {
   const { root, cwd, dir, start } = fixture(t);
@@ -598,4 +608,112 @@ test('withdrawn transfer cannot publish even when the copy arrives late', (t) =>
   receive({ ...request, withdraw: true });
   assert.throws(() => receive({ ...request, files: snapshot(dir) }), /ENOENT/);
   assert.equal(fs.existsSync(path.join(dest, '.crew-codex/example')), false);
+});
+
+function picker(question, id = 'call1') {
+  return {
+    tool_name: 'request_user_input',
+    tool_use_id: id,
+    tool_input: { questions: [{ id: 'crew_confirm', header: 'Crew', question, options: [{ label: 'Hold' }, { label: 'Confirm' }] }] },
+  };
+}
+const answer = (tool, choice = 'Confirm') => ({
+  ...tool,
+  tool_response: JSON.stringify({ answers: { crew_confirm: { answers: [choice] } } }),
+});
+test('typed approval, worker responses, replays and a changed plan cannot authorize start', (t) => {
+  const { prompt, write, event, pre } = fixture(t);
+  prompt('$crew example');
+  write('plan.md', 'Start: not approved\n');
+  assert.match(prompt('approve start'), /request_user_input/);
+  const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  const tool = picker('Start Crew task example?');
+  assert.equal(spawn(), 'deny');
+  event('PostToolUse', answer(tool));
+  assert.equal(spawn(), 'deny');
+  event('PreToolUse', tool);
+  event('PostToolUse', { ...answer(tool), agent_id: 'other' });
+  assert.equal(spawn(), 'deny');
+  event('PostToolUse', answer(tool, 'Hold'));
+  event('PostToolUse', answer(tool));
+  assert.equal(spawn(), 'deny');
+  event('PreToolUse', tool);
+  write('plan.md', 'Start: not approved\n# revised');
+  event('PostToolUse', answer(tool));
+  assert.equal(spawn(), 'deny');
+  event('PreToolUse', tool);
+  event('PostToolUse', answer(tool));
+  assert.equal(spawn(), undefined);
+});
+test('cleanup requires a matching native confirmation even in a new session', (t) => {
+  const f = fixture(t);
+  f.start();
+  completeTask(f);
+  f.event('PostToolUse', { tool_name: 'apply_patch' });
+  const session = { session_id: 'other' };
+  assert.match(f.prompt('$crew cleanup example confirm', session), /request_user_input/);
+  assert.ok(fs.existsSync(f.dir));
+  const tool = { ...picker('Delete Crew task example and its evidence?'), ...session };
+  f.event('PreToolUse', tool);
+  f.event('PostToolUse', answer(tool, 'Hold'));
+  assert.ok(fs.existsSync(f.dir));
+  f.prompt('$crew cleanup example', session);
+  f.event('PreToolUse', tool);
+  f.event('PostToolUse', answer(tool));
+  assert.ok(!fs.existsSync(f.dir));
+});
+for (const choice of ['Hold', 'Confirm']) {
+  test('Default mode waits for a matching async picker reply: ' + choice, (t) => {
+    const { prompt, write, event, pre } = fixture(t);
+    prompt('$crew example');
+    write('plan.md', 'Start: not approved\n');
+    const title = 'Start Crew task example?';
+    const tool = {
+      tool_name: 'request_user_input_async',
+      tool_use_id: 'call_async',
+      turn_id: 'current',
+      tool_input: { questions: [{ title, options: ['Hold', 'Confirm'] }] },
+    };
+    const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+    assert.equal(event('PreToolUse', tool).permissionDecision, undefined);
+    event('PostToolUse', { ...tool, tool_response: '{"accepted":true}' });
+    assert.equal(spawn(), 'deny');
+    const reply = (call, answer, turn_id = 'current') =>
+      prompt(
+        '<send_user_message_question_reply>\n' +
+          JSON.stringify([{ question: title, questionItemId: JSON.stringify([tool.tool_name, call, 0]), answer }]) +
+          '\n</send_user_message_question_reply>',
+        { turn_id },
+      );
+    reply('different', 'Confirm');
+    reply('call_async', 'Confirm', 'wrong');
+    assert.equal(spawn(), 'deny');
+    reply('call_async', choice);
+    if (choice === 'Hold') reply('call_async', 'Confirm');
+    assert.equal(spawn(), choice === 'Hold' ? 'deny' : undefined);
+  });
+}
+test('lead can confirm a proposed name in the picker without a typed command', (t) => {
+  const { prompt, event, dir } = fixture(t);
+  prompt('$crew improve performance on startup');
+  const tool = picker('Name this Crew task example?');
+  assert.equal(event('PreToolUse', tool).permissionDecision, undefined);
+  event('PostToolUse', answer(tool));
+  assert.ok(fs.existsSync(dir));
+});
+test('a stale question cannot authorize cleanup in another checkout', (t) => {
+  const f = fixture(t);
+  f.start();
+  completeTask(f);
+  f.event('PostToolUse', { tool_name: 'apply_patch' });
+  const other = fixture(t);
+  other.start();
+  completeTask(other);
+  other.event('PostToolUse', { tool_name: 'apply_patch' });
+  const session = { session_id: 'other' };
+  f.prompt('$crew cleanup example', session);
+  const tool = { ...picker('Delete Crew task example and its evidence?'), ...session, cwd: other.cwd };
+  f.event('PreToolUse', tool);
+  f.event('PostToolUse', answer(tool));
+  assert.ok(fs.existsSync(f.dir) && fs.existsSync(other.dir));
 });

@@ -19,10 +19,16 @@ prompt hook delivery, Node, Crew version and availability of brainstorming. This
 does not test every hook or change settings. Allow enough native threads for the whole
 team. The full five-engineer, two-QA roster was probed with `-c agents.max_threads=8`.
 
-1. Type `$crew battery-fix` or `$crew fix battery reporting on wake`. Use
-   `$crew name battery-fix` to confirm a generated name. The hook checks that the lead
+Crew asks for decisions through Codex's native picker. Plan mode uses
+`request_user_input` and Default mode uses `request_user_input_async`.
+Choose **Hold** to stop or **Confirm** to authorize the displayed action.
+Typing `approve start` or appending `confirm` to an older command only requests the picker.
+
+1. Type `$crew battery-fix` or `$crew fix battery reporting on wake`.
+   Confirm a generated name in the picker. The hook checks that the lead
    read the complete brainstorming skill when found. Review the design and plan.
-2. Type `approve start` in a separate message. The lead assigns native engineers
+2. Approve the design, then choose **Confirm** in the separate start question.
+   Leave Plan mode before worker dispatch. The lead assigns native engineers
    and QA. Review, repair, rerun and cleanup follow [Crew rules](crew/RULES.md).
 3. Use `$crew status` for the dashboard, `$crew standup` for blockers and
    `$crew estimation` then `$crew estimation report` for estimates.
@@ -31,14 +37,14 @@ team. The full five-engineer, two-QA roster was probed with `-c agents.max_threa
    `$crew continue battery-fix`. In a fresh session `$crew continue` lists tasks.
    If a launch was cancelled or replies are missing, Crew lists the affected workers.
    Check that their commands have stopped. Only then use
-   `$crew restart battery-fix confirm` to abandon those replies and revoke the old
+   the `$crew restart` picker to abandon those replies and revoke the old
    lead and workers. Continue in a fresh session. Running shell commands may outlive
    their workers.
 5. After passing QA, cleanup and closure, use `$crew new-task next-name`.
    Codex preserves closed plans. Use a new task for later changes.
-   `$crew cleanup` shows the current task's confirmation command. A fresh session
+   `$crew cleanup` opens the current task's confirmation picker. A fresh session
    can also clean up a closed, settled task by name.
-   Review the folder before `$crew cleanup battery-fix confirm`. This deletes
+   Review the folder before confirming `$crew cleanup battery-fix`. This deletes
    the closed task's evidence permanently and leaves product files alone.
 
 Codex uses `.crew-codex/<task>` and session records under `$CODEX_HOME/crew`
@@ -49,16 +55,15 @@ unsupported. Workers report to the lead through native replies.
 
 **Experimental Codex transfer.** Use two clean checkouts at the same commit and
 the same enabled plugin version. Run `$crew teleport host /absolute/checkout`,
-review the task Markdown and evidence files and destination, then repeat with ` confirm` appended.
+review the task Markdown and evidence files and destination, then confirm in the picker.
 Only task Markdown and evidence travel over SSH. No Git commit, push, checkout or automatic
 remote launch occurs. Review the plan on the destination, open Codex there, type
-`$crew import battery-fix confirm`, then separately approve start. If SSH drops,
+`$crew import battery-fix`, confirm import, then separately approve start. If SSH drops,
 Crew tries to withdraw the incomplete copy. A “Not moved” result leaves the source
 paused and safe to retry. If the result is uncertain, inspect the destination from a
 separate terminal. If the task arrived, continue there and leave the source held.
 If you have verified the receiver stopped and no destination task exists, run
-`$crew teleport cancel` in the original lead and follow the confirmation prompt
-(`$crew teleport cancel battery-fix confirm`). Then continue locally or retry.
+`$crew teleport cancel` in the original lead and confirm in the picker. Then continue locally or retry.
 Never confirm cancellation while the remote state is unknown.
 
 **Guard limits.** Hooks check native worker assignments, tool targets, start

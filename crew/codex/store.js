@@ -131,7 +131,7 @@ function store(input, env) {
     if (!dir) throw Error('Unknown Codex task ' + task);
     const owner = path.join(dir, '.owner.json'),
       old = read(owner);
-    if (old?.closed) throw Error('Task closed. Use a new task for changes or $crew cleanup ' + task + ' confirm.');
+    if (old?.closed) throw Error('Task closed. Use a new task for changes or $crew cleanup ' + task + '.');
     if (incoming) {
       const marker = path.join(dir, '.incoming.json');
       const plan = path.join(dir, 'plan.md');
@@ -213,6 +213,6 @@ function store(input, env) {
       fs.unlinkSync(lock);
     }
   }
-  return { home, db, file, project, load, claim, update, locked };
+  return { home, db, file, cwd: input.cwd, project, load, claim, update, locked };
 }
 module.exports = { store, read, save, folder, within, live };
