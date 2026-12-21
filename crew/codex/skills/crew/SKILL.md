@@ -37,7 +37,10 @@ Hold, cancellation, missing answers or errors mean stop. Never write the approva
 After Confirm, verify the hook result and the plan header. Leave Plan mode before dispatching workers.
 
 Once approved, explicitly spawn named native subagents with fork_turns none and the exact names in the
-hook note. Default to one engineer and one QA. Give each its role, task directory, rules, owned files,
+hook note. Every engineer and QA spawn, including replacements, must explicitly set
+`model: "gpt-6.2-sol"` and `reasoning_effort: "low"`. Keep the lead's selected model and effort.
+If Sol low is unavailable, report the blocker and stop. Never substitute another model or effort.
+Default to one engineer and one QA. Give each its role, task directory, rules, owned files,
 other workers and the next single assignment. Include instructions to preserve each other's changes.
 Use a fresh assignment via followup_task after a worker finishes. Wait for every requested reply,
 including after each review. Do not infer shutdown from a single wait or an incomplete list.

@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { store, read, save, live } = require('./store');
-const { checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
+const { workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
 const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
@@ -82,6 +82,7 @@ function note(s) {
   return [
     'CREW CODEX ACTIVE. You are the lead. Follow ' + path.join(ROOT, 'codex/skills/crew/SKILL.md'),
     'Use request_user_input for every user decision and confirmation. In Default mode use request_user_input_async.',
+    workerInstruction,
     'Task folder: ' + s.dir,
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).join(', ') || 'none'),
