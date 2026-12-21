@@ -5,6 +5,11 @@ const { stage, uncleaned, verdict, read } = require('../hooks/continue');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
 
+const workerSettings = { model: 'gpt-6.2-sol', reasoning_effort: 'low' };
+const workerInstruction = 'Set model "' + workerSettings.model + '" and reasoning_effort "' + workerSettings.reasoning_effort + '" for every Crew teammate.';
+const matchesWorker = (w) => w.model === workerSettings.model && w.reasoning_effort === workerSettings.reasoning_effort;
+const restartTeam = 'Unverified teammate settings. Stop the old workers and use $crew restart before assigning more work.';
+
 const seats = (s) =>
   staffed(s.dir).filter((name) => /^(engineer-(alex|ben|cara|dan|emma)|qa-(quinn|tess))$/.test(name) && !laidOff(s.dir).includes(name));
 const address = (s, name) => name.replace('-', '_') + (s.generation ? '_' + s.generation : '');
@@ -133,6 +138,7 @@ function guard(s, e) {
     tool = e.tool_name || '';
   const m = e.agent_id && member(s, e.agent_id);
   if (e.agent_id && (!m || !seats(s).includes(m.name))) return 'Unknown or retired worker.';
+  if (m && !matchesWorker(m)) return restartTeam;
   if (m && /request_user_input|askuserquestion|send_message|followup_task|spawn_agent|interrupt_agent|^Agent$/i.test(tool))
     return 'Only the lead coordinates workers or asks the user. Return your result to the lead.';
   const paused = pausedIn(s.dir);
@@ -148,12 +154,14 @@ function guard(s, e) {
     if (!s.approved || !stage(s.dir).approved || paused || stage(s.dir).closed || e.permission_mode === 'plan')
       return 'Approval required and task must be active.';
     if (input.fork_turns !== 'none') return 'Use fork_turns none.';
-    s.team[key] = { name, active: true, pending: 1, call: e.tool_use_id };
+    if (!matchesWorker(input)) return workerInstruction;
+    s.team[key] = { name, ...workerSettings, active: true, pending: 1, call: e.tool_use_id };
   }
   if (/send_message$|followup_task$|interrupt_agent$/.test(tool)) {
     const key = short(input.target);
     const worker = Object.hasOwn(s.team, key) ? s.team[key] : member(s, input.target);
     if (!worker?.id || !seats(s).includes(worker.name)) return 'Wrong team or retired worker.';
+    if (!matchesWorker(worker) && !tool.endsWith('interrupt_agent')) return restartTeam;
     if (paused && !tool.endsWith('interrupt_agent') && !/^PAUSE\b/i.test(input.message || '')) return 'Only a PAUSE notice is allowed.';
     if (tool.endsWith('followup_task')) {
       if (worker.active) return 'Worker still running. Wait for the reply.';
@@ -199,4 +207,4 @@ function outstanding(s, transcript) {
 function settled(s, transcript) {
   return outstanding(s, transcript).length === 0;
 }
-module.exports = { checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled };
+module.exports = { workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled };

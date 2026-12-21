@@ -5,6 +5,8 @@ const fs = require('node:fs'),
   path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { handle } = require('./hook');
+const workerSettings = { fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' };
+
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'native-crew-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -55,7 +57,7 @@ test('ordinary prompts stay inert and lead changes are confined to the task', (t
 test('a written approval is insufficient. Only the native lead selection unlocks named workers', (t) => {
   const { confirm, prompt, pre, write, dir } = fixture(t);
   prompt('$crew example');
-  const spawn = (task_name) => pre('collaborationspawn_agent', { task_name, fork_turns: 'none' });
+  const spawn = (task_name) => pre('collaborationspawn_agent', { task_name, ...workerSettings });
   write('plan.md', 'Start: approved by the user\n');
   assert.equal(spawn('engineer_alex'), 'deny');
   write('plan.md', 'Start: not approved\n');
@@ -77,7 +79,7 @@ test('only assigned child can work. Pause, reviews and retirement apply on subse
     JSON.stringify({ type: 'session_meta', payload: { id: 'kid1', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }) + '\n',
   );
   assert.equal(pre('Bash', { command: 'pwd' }, child), 'deny');
-  pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   event('SubagentStart', child);
   assert.equal(pre('request_user_input', {}, child), 'deny');
   assert.equal(pre('collaborationsend_message', { target: 'else' }, child), 'deny');
@@ -88,7 +90,7 @@ test('only assigned child can work. Pause, reviews and retirement apply on subse
   prompt('$crew pause');
   assert.equal(edit(), 'deny');
   assert.equal(pre('Bash', { command: 'date' }, child), 'deny');
-  assert.equal(pre('spawn_agent', { task_name: 'qa_quinn', fork_turns: 'none' }), 'deny');
+  assert.equal(pre('spawn_agent', { task_name: 'qa_quinn', ...workerSettings }), 'deny');
   prompt('$crew continue');
   assert.equal(edit(), undefined);
   assert.equal(pre('Bash', { command: 'date' }, { agent_id: 'other' }), 'deny');
@@ -145,7 +147,7 @@ test('a retired team cannot be revived by name after a completed task', (t) => {
     child.transcript_path,
     JSON.stringify({ type: 'session_meta', payload: { id: 'old', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }) + '\n',
   );
-  pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   event('SubagentStart', child);
   event('SubagentStop', child);
   write('impl-checklist.md', 'Verdict: approved\n## Implementation done\n');
@@ -191,7 +193,7 @@ test('Codex activity and estimates use worker events without Claude transcripts'
     child.transcript_path,
     JSON.stringify({ type: 'session_meta', payload: { id: 'eng', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }) + '\n',
   );
-  pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   event('SubagentStart', child);
   const st = require('../hooks/status');
   assert.equal(st.current(dir, null, {}).rows.find((x) => x.name === 'engineer-alex').state, 'working');
@@ -223,7 +225,7 @@ test('transfer stops source work and cannot silently adopt an incoming task', (t
   write('teleported.md', 'Teleported to remote\n');
   assert.match(prompt('$crew continue'), /STOP/);
   assert.equal(patch('*** Delete File: .crew-codex/example/teleported.md'), 'deny');
-  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
+  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings }), 'deny');
 });
 test('unrelated missing session events are inert', () => {
   assert.equal(handle({ hook_event_name: 'PreToolUse', tool_name: 'Bash' }), undefined);
@@ -236,7 +238,7 @@ test('user confirmation is required for remote import and start approval is sepa
   write('paused.md', 'paused');
   assert.match(prompt('$crew continue example'), /STOP/);
   assert.match(confirm('$crew import example confirm'), /ACTIVE/);
-  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
+  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings }), 'deny');
   assert.match(confirm('approve start'), /Start approved/);
 });
 test('handoff requires explicit destination confirmation and rejects symlinks and mismatched code', (t) => {
@@ -298,7 +300,7 @@ test('workers cannot approve their own checklist or edit another seat', (t) => {
     child.transcript_path,
     JSON.stringify({ payload: { id: 'eng', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }),
   );
-  pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   event('SubagentStart', child);
   for (const [file, body] of [
     ['test-checklist.md', 'test'],
@@ -330,7 +332,7 @@ test('a failed native dispatch allows retry after confirmed failure', (t) => {
   const { pre, event, start } = fixture(t);
   start();
   const tool_name = 'collaborationspawn_agent',
-    tool_input = { task_name: 'engineer_alex', fork_turns: 'none' };
+    tool_input = { task_name: 'engineer_alex', ...workerSettings };
   assert.equal(pre(tool_name, tool_input), undefined);
   event('PostToolUse', { tool_name, tool_input, tool_response: { error: 'thread limit reached' } });
   assert.equal(pre(tool_name, tool_input), undefined);
@@ -344,7 +346,7 @@ test('Tess requires her own reviewed test checklist', (t) => {
     child.transcript_path,
     JSON.stringify({ payload: { id: 'tess', parent_thread_id: 'lead1', agent_path: '/root/qa_tess' } }),
   );
-  assert.equal(pre('spawn_agent', { task_name: 'qa_tess', fork_turns: 'none' }), undefined);
+  assert.equal(pre('spawn_agent', { task_name: 'qa_tess', ...workerSettings }), undefined);
   event('SubagentStart', child);
   write('test-checklist.md', 'Verdict: approved\n');
   write('test-checklist-qa-tess.md', 'Verdict: rejected\n');
@@ -368,7 +370,7 @@ test('explicit restart releases the task even when both leads share an app serve
   start();
   assert.match(confirm('$crew restart'), /Restart/);
   assert.match(prompt('$crew continue example', { session_id: 'new' }), /Start approved/);
-  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' }), 'deny');
+  assert.equal(pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings }), 'deny');
 });
 test('handoff includes nested binary evidence and refuses linked evidence', (t) => {
   const { start, dir } = fixture(t);
@@ -435,7 +437,7 @@ for (const scenario of ['cancelled spawn', 'interrupted turn', 'compacted transc
   test('confirmed restart revokes old workers after ' + scenario, (t) => {
     const { confirm, start, pre, prompt, event, root, transcript_path } = fixture(t);
     start();
-    const spawn = { task_name: 'engineer_alex', fork_turns: 'none' };
+    const spawn = { task_name: 'engineer_alex', ...workerSettings };
     pre('spawn_agent', spawn);
     const child = { agent_id: 'old', transcript_path: path.join(root, 'child') };
     if (scenario !== 'cancelled spawn') {
@@ -579,7 +581,7 @@ for (const failure of ['before delivery', 'lost acknowledgement', 'unreachable']
 test('confirmed restart after closure directs the user to cleanup or a new task', (t) => {
   const f = fixture(t);
   f.start();
-  f.pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  f.pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   completeTask(f);
   assert.match(f.confirm('$crew restart example confirm'), /cleanup example/);
   assert.match(f.confirm('$crew cleanup example confirm', { session_id: 'other' }), /Deleted only/);
@@ -626,7 +628,7 @@ test('typed approval, worker responses, replays and a changed plan cannot author
   prompt('$crew example');
   write('plan.md', 'Start: not approved\n');
   assert.match(prompt('approve start'), /request_user_input/);
-  const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+  const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   const tool = picker('Start Crew task example?');
   assert.equal(spawn(), 'deny');
   event('PostToolUse', answer(tool));
@@ -674,7 +676,7 @@ for (const choice of ['Hold', 'Confirm']) {
       turn_id: 'current',
       tool_input: { questions: [{ title, options: ['Hold', 'Confirm'] }] },
     };
-    const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', fork_turns: 'none' });
+    const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
     assert.equal(event('PreToolUse', tool).permissionDecision, undefined);
     event('PostToolUse', { ...tool, tool_response: '{"accepted":true}' });
     assert.equal(spawn(), 'deny');
@@ -716,4 +718,34 @@ test('a stale question cannot authorize cleanup in another checkout', (t) => {
   f.event('PreToolUse', tool);
   f.event('PostToolUse', answer(tool));
   assert.ok(fs.existsSync(f.dir) && fs.existsSync(other.dir));
+});
+
+test('every Codex seat requires explicit Sol low regardless of the lead model', (t) => {
+  const { start, write, prompt, pre } = fixture(t);
+  start();
+  const lead = { model: 'gpt-6.3-astra' };
+  write('plan.md', 'Start: approved by the user\nEngineer: engineer-ben\nEngineer: engineer-cara\nEngineer: engineer-dan\nEngineer: engineer-emma\nQA: qa-tess\n');
+  const spawn = (args) => pre('collaborationspawn_agent', { task_name: 'engineer_alex', ...args }, lead);
+  assert.equal(spawn({ fork_turns: 'none' }), 'deny');
+  assert.equal(spawn({ ...workerSettings, model: lead.model }), 'deny');
+  assert.equal(spawn({ ...workerSettings, reasoning_effort: 'medium' }), 'deny');
+  assert.equal(spawn({ ...workerSettings, reasoning_effort: undefined }), 'deny');
+  assert.equal(spawn({ ...workerSettings, fork_turns: 'all' }), 'deny');
+  assert.match(prompt('status', lead), /gpt-6\.2-sol.*low/);
+  for (const task_name of ['engineer_alex', 'engineer_ben', 'engineer_cara', 'engineer_dan', 'engineer_emma', 'qa_quinn', 'qa_tess']) {
+    assert.equal(spawn({ task_name, ...workerSettings }), undefined);
+  }
+  assert.equal(pre('Bash', { command: 'pwd' }, lead), undefined);
+});
+
+test('pre-upgrade workers can be interrupted but cannot receive new assignments', (t) => {
+  const { start, env, pre } = fixture(t);
+  start();
+  const file = path.join(env.CODEX_HOME, 'crew', 'lead1.json');
+  const state = JSON.parse(fs.readFileSync(file));
+  state.team.engineer_alex = { id: 'old', name: 'engineer-alex', active: false, pending: 1 };
+  fs.writeFileSync(file, JSON.stringify(state));
+  assert.equal(pre('followup_task', { target: 'old', message: 'build' }), 'deny');
+  assert.equal(pre('Bash', { command: 'pwd' }, { agent_id: 'old' }), 'deny');
+  assert.equal(pre('interrupt_agent', { target: 'old' }), undefined);
 });

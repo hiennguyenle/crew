@@ -19,6 +19,10 @@ prompt hook delivery, Node, Crew version and availability of brainstorming. This
 does not test every hook or change settings. Allow enough native threads for the whole
 team. The full five-engineer, two-QA roster was probed with `-c agents.max_threads=8`.
 
+Every Codex engineer and QA worker uses `gpt-6.2-sol` with low reasoning effort.
+The lead keeps its selected model and effort. If upgrading with existing workers,
+stop their work and use `$crew restart` to rebuild the team with these settings.
+
 Crew asks for decisions through Codex's native picker. Plan mode uses
 `request_user_input` and Default mode uses `request_user_input_async`.
 Choose **Hold** to stop or **Confirm** to authorize the displayed action.
