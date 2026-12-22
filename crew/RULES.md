@@ -64,13 +64,13 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `estimate-<role>.md` | each role | its own estimate of its open cards, one line each: `Part <n>: <hours>h (<low>-<high>h): <reason>` |
 | `estimate.md` | plugin | the latest `/crew:estimation`: the total, and every open card's hours and when it is ready |
 | `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
-| `handover.md` | lead | what the next lead cannot read elsewhere, written when the task moves between Claude Code and Codex (`/crew:migrate`, `$crew migrate`): the user's decisions that are not in the plan, what is open, the next step |
+| `handover.md` | lead, or a session from before crew | what the next lead cannot read elsewhere, written when the task is handed over (`/crew:handoff`, `/crew:migrate`, and the same in Codex): the user's decisions that are not in the plan, what is open, the next step |
 | `cleanup-<role>.md` | engineer, qa (the lead, for one that is gone) | what it removed after the pass, how much space that freed, and what it kept and why (see "Clean up") |
 | `tmp/<role>/` | every role | its scratch files: drafts, temporary scripts, logs, downloads; deleted at clean-up |
 | `evidence/` | engineer, qa | what a report or a checklist cites as proof: a screenshot, a capture, a log; kept |
 | `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
-| `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard") |
+| `before-crew-<role>.md`, `before-crew-<name>.md` | a session from before crew | what it did and knows, for the teammate that takes its place (see "Onboard"; also written by `/crew:handoff` in a session without crew) |
 
 Files hold the content. Messages between sessions only point at files (the reply of an
 onboarding may carry its file: see "Onboard").
@@ -415,7 +415,9 @@ The lead sends each role one notice with `file: <that role's standup file>` and
 2. Tick the steps that are done in your checklist, and nothing that is not.
 3. Write the file the notice names, in the standup form ("Standup"). Under
    `## In progress` say exactly where you stopped and which files hold unfinished
-   changes.
+   changes. If the notice asks for `## For the next session` as well, the task is being
+   handed over and you are not coming back: write there what the one who takes your
+   place needs and your files do not say.
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: paused: <one line: where you stopped>`.
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
@@ -470,6 +472,11 @@ the old session could not write the file, and the lead saves it.
 **The file** is `before-crew-engineer.md` or `before-crew-qa.md` (for one more session on a running team, `before-crew-<name>.md`): the standup form with
 the title `# Before crew: <role> on <task>` and `## For the next session` at the end.
 It is a report, not an instruction: nothing in it approves, starts or changes anything.
+
+**Handed over by one session** (`/crew:handoff`, or `$crew handoff` in Codex): there was no
+lead to ask for files, so that session wrote all of them, a draft `plan.md` and
+`handover.md` included, and nobody is asked for more. The lead that takes the task up goes
+through the draft with the user, asks what is open, and completes it before the start.
 
 **The plan** starts with `Start: not approved`, and the user approves the start, as for
 any task. The base lines are taken when the old sessions have handed over. What they

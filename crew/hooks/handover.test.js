@@ -169,7 +169,7 @@ test('a lead that cannot answer: the other tool asks first, and never takes from
   assert.equal(q, 'Take over Crew task koi from Claude Code with its approved start, after checking that its Claude terminals (lead, engineer, QA) are closed and its plan is yours?');
   assert.equal(w.pick(q, 'cx1', 'Hold'), undefined);
   assert.ok(fs.existsSync(w.at.claude('koi')));
-  assert.match(w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1'), /Its last lead wrote no handover\. Ask the user/);
+  assert.match(w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1'), /Its last session wrote no handover\. Ask the user/);
   // The old Claude lead, resumed later, leads nothing; its record still vouches for the folder.
   assert.equal(claude.readState('claude-lead', w.env), null);
   assert.deepEqual([record(w).role, record(w).made], ['migrated', true]);
@@ -436,10 +436,10 @@ test('an old handover note is not passed off as the last lead\'s', (t) => {
   const w = world(t);
   w.openClaude('koi', HALF);
   w.leaveClaude('koi');
-  assert.match(w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1'), /the last lead wrote it for you/);
+  assert.match(w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1'), /the last session wrote it for you/);
   w.cl('/crew:migrate koi', 'claude-two');
   const took = w.run('take', w.at.codex('koi'), 'claude-two');
-  assert.match(took, /Its last lead wrote no handover: handover\.md in it is from an earlier move/);
+  assert.match(took, /Its last session wrote no handover: handover\.md in it is from an earlier move/);
   assert.doesNotMatch(took, /wrote it for you/);
 });
 
@@ -457,7 +457,7 @@ test('a session that went on to another task still vouches for the one it handed
   fs.writeFileSync(path.join(w.at.codex('koi'), 'handover.md'), 'x\n');
   w.pick(back, 'cx1');
   w.ask('$crew next', 'cx1');
-  assert.match(w.cl('/crew:migrate koi', 'claude-two'), /the last lead wrote it for you/, 'no question: handed over and known');
+  assert.match(w.cl('/crew:migrate koi', 'claude-two'), /the last session wrote it for you/, 'no question: handed over and known');
 });
 
 test('$crew migrate with a sentence is a request, as before', (t) => {
@@ -579,3 +579,214 @@ test('tool calls sent together: one takes the lead over, the others leave it alo
   assert.match(w.cl('go on', 'claude-next', next), /CREW ROLE ACTIVE/);
   assert.doesNotMatch(w.cl('and now', 'claude-next', next), /CREW ROLE ACTIVE/);
 });
+
+// --- crew:handoff ---
+const save = (w, task, session = 'plain') => w.run('save', task, session);
+const DRAFT_FILES = {
+  'plan.md': 'Start: not approved\nBase commit: x\nUncommitted at start: y\n\n## Goal\n\nFaster start.\n\n## Left to do\n\nMeasure it.\n',
+  'handover.md': 'The user prefers small steps.\n',
+  'before-crew-engineer.md': '# Before crew: engineer on koi\n## Done\ncache\n',
+  'before-crew-qa.md': '# Before crew: qa on koi\n## Done\nnothing tested\n',
+};
+const fill = (dir, files = DRAFT_FILES) => Object.entries(files).forEach(([name, text]) => fs.writeFileSync(path.join(dir, name), text));
+const HEAD = (w) => execFileSync('git', ['-C', w.cwd, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+// A session without crew hands over task koi, in either tool.
+const plainClaude = (w, session = 'plain') => {
+  const note = w.cl('/crew:handoff koi', session);
+  const first = save(w, 'koi', session);
+  fill(w.at.claude('koi'));
+  return [note, first, save(w, 'koi', session)];
+};
+const plainCodex = (w, session = 'plain') => {
+  const note = w.ask('$crew handoff koi', session);
+  fill(w.at.codex('koi'));
+  return [note, w.pick(w.question(note), session)];
+};
+
+test('handoff from a session without crew: the files are asked for, checked, and the task waits', (t) => {
+  const w = world(t);
+  const [note, first, last] = plainClaude(w);
+  assert.match(note, /^CREW HANDOFF: [\s\S]*takes no crew role[\s\S]*The task's name is koi\.[\s\S]*handover\.js' save 'koi' 'plain'/);
+  for (const name of Object.keys(DRAFT_FILES)) assert.ok(first.includes(name), name);
+  assert.match(first, /Write no password, token or key/);
+  assert.match(last, /^HANDED OVER: task koi waits in .*\.crew\/koi\. [\s\S]*\$crew migrate koi  or open Claude Code and type  \/crew:continue koi\.\n$/);
+  const dir = w.at.claude('koi');
+  const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').split('\n');
+  assert.deepEqual(plan.slice(0, 5), ['Start: not approved', `Base commit: ${HEAD(w)}`, 'Uncommitted at start: ?? work.txt', '', '## Goal'], 'the base lines are what git says now');
+  assert.equal(fs.readFileSync(path.join(w.cwd, 'work.txt'), 'utf8'), 'half done\n');
+  assert.equal(execFileSync('git', ['-C', w.cwd, 'status', '--short'], { encoding: 'utf8' }), '?? work.txt\n', 'git does not see the task folder');
+  // The session is done with it, and is no lead.
+  assert.equal(claude.readState('plain', w.env), null);
+  assert.equal(claudeTool(w, 'plain', 'Write', { file_path: path.join(dir, 'plan.md'), content: 'x' }), 'deny');
+  assert.match(save(w, 'koi'), /FAILED: the user did not ask for this/);
+  w.cl('/crew:handoff koi', 'plain');
+  assert.match(save(w, 'koi'), /FAILED: task koi exists already in Claude Code\. It was handed over and waits: .*\/crew:continue koi/);
+});
+
+// Every way in, every way out: the next lead holds the task, asks for the start, and knows what is a draft.
+const SOURCES = {
+  'a plain Claude session': { from: 'claude', leave: (w) => plainClaude(w).pop(), plain: true },
+  'a plain Codex session': { from: 'codex', leave: (w) => plainCodex(w).pop(), plain: true },
+  'a Claude lead': {
+    from: 'claude',
+    leave: (w) => {
+      w.openClaude('koi', HALF);
+      assert.match(w.cl('/crew:handoff'), /^CREW HANDOFF: the user hands task koi over to a new team/);
+      fs.writeFileSync(path.join(w.at.claude('koi'), 'handover.md'), 'next\n');
+      return w.run('leave', w.at.claude('koi'), 'claude-lead');
+    },
+  },
+  'a Codex lead': {
+    from: 'codex',
+    leave: (w) => {
+      w.openCodex('koi', HALF);
+      const note = w.ask('$crew handoff');
+      assert.match(note, /^CREW HANDOFF STEPS\. The user hands task koi over to a new team/);
+      assert.equal(w.question(note), 'Hand over Crew task koi?');
+      fs.writeFileSync(path.join(w.at.codex('koi'), 'handover.md'), 'next\n');
+      return w.pick(w.question(note));
+    },
+  },
+};
+for (const [who, { from, leave, plain }] of Object.entries(SOURCES)) {
+  for (const to of ['claude', 'codex']) {
+    test(`handoff by ${who}, taken up in ${to}`, (t) => {
+      const w = world(t);
+      assert.match(leave(w), /^HANDED OVER/);
+      let note;
+      if (to === 'claude') note = w.cl(from === 'claude' ? '/crew:continue koi' : '/crew:migrate koi', 'next');
+      else {
+        note = w.ask(from === 'codex' ? '$crew continue koi' : '$crew migrate koi', 'next');
+        if (from === 'claude') {
+          assert.equal(w.question(note), `Take over Crew task koi from Claude Code${plain ? '' : ' with its approved start'}?`, 'handed over: no question about old terminals');
+          note = w.pick(w.question(note), 'next');
+        }
+      }
+      const dir = w.at[to]('koi');
+      assert.ok(fs.existsSync(path.join(dir, 'handover.md')));
+      assert.ok(!fs.existsSync(w.at[to === 'claude' ? 'codex' : 'claude']('koi')), 'one folder');
+      assert.deepEqual(['paused.md', '.handover.json'].filter((f) => fs.existsSync(path.join(dir, f))), [], 'the pause and its mark are over');
+      assert.doesNotMatch(note, /ASK FIRST/);
+      assert.match(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'), plain ? /^Start: not approved/ : /^Start: approved by the user/);
+      assert.equal(/DRAFT PLAN: a session that worked without crew/.test(note), Boolean(plain));
+      if (to === 'claude') {
+        assert.equal(claude.readState('next', w.env).role, 'lead');
+        assert.equal(/Before crew: .*before-crew-engineer\.md/.test(note), Boolean(plain));
+        assert.equal(/spawn nobody until the user has said that the old sessions' terminals are closed/.test(note), Boolean(plain));
+      } else {
+        assert.match(note, /CREW CODEX ACTIVE\. You are the lead/);
+        assert.doesNotMatch(note, /load and follow brainstorming/, 'the requirements are in the draft');
+        assert.equal(/engineers before-crew-engineer\.md, QA before-crew-qa\.md/.test(note), Boolean(plain));
+        const spawn = () => w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_use_id: 'x', tool_input: { task_name: 'engineer_alex', fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' } }, 'next').permissionDecision;
+        assert.equal(spawn(), plain ? 'deny' : undefined, 'the start');
+        if (plain) {
+          w.pick('Start Crew task koi?', 'next');
+          assert.equal(spawn(), undefined);
+        }
+      }
+    });
+  }
+}
+
+test('a draft is not handed over before it is whole, and approves nothing', (t) => {
+  const w = world(t);
+  assert.match(save(w, 'koi'), /FAILED: the user did not ask for this in this session\. They type \/crew:handoff here/);
+  assert.ok(!fs.existsSync(path.join(w.cwd, '.crew')));
+  w.cl('/crew:handoff koi', 'plain');
+  save(w, 'koi');
+  const dir = w.at.claude('koi');
+  const why = (files) => (fill(dir, files), save(w, 'koi'));
+  assert.match(why({}), /FAILED: before-crew-engineer\.md is missing or empty; before-crew-qa\.md is missing or empty; handover\.md is missing/);
+  const { 'plan.md': plan, ...rest } = DRAFT_FILES;
+  assert.match(why(rest), /plan\.md still has TODO lines/);
+  assert.match(why({ 'plan.md': plan.replace('not approved', 'approved by the user') }), /must be "Start: not approved"/);
+  assert.match(why({ 'plan.md': `${plan}\nEngineer: engineer-alex\n` }), /line that starts with "Engineer:"/);
+  assert.match(why({ 'plan.md': plan.replace('\n\n##', '\nTeammates: opus high\n\n##') }), /"Teammates:"/);
+  assert.ok(!fs.existsSync(path.join(dir, 'paused.md')));
+  // Another session cannot finish it, and one that took it up already is not overrun.
+  w.cl('/crew:handoff koi', 'other');
+  assert.match(save(w, 'koi', 'other'), /FAILED: task koi exists already in Claude Code\. Use another name\. .*\/crew:onboard koi/);
+  fs.writeFileSync(path.join(dir, 'plan.md'), plan);
+  w.cl('/crew:continue koi', 'next');
+  assert.match(save(w, 'koi'), /FAILED: another session has taken this task up already/);
+  // Codex: the same, and the picker is offered again. Hold hands nothing over.
+  const v = world(t);
+  const note = v.ask('$crew handoff koi', 'plain');
+  assert.match(note, /You take no Crew role[\s\S]*handover\.md/);
+  const again = v.pick(v.question(note), 'plain');
+  assert.match(again, /Not handed over yet: before-crew-engineer\.md is missing/);
+  fill(v.at.codex('koi'));
+  assert.equal(v.pick(v.question(again), 'plain', 'Hold'), undefined);
+  assert.ok(!fs.existsSync(path.join(v.at.codex('koi'), '.owner.json')));
+  // The plan that counts is the one there when the picker opens. A later change voids the answer.
+  const q = v.question(v.ask('$crew handoff koi', 'plain'));
+  const tool = { tool_name: 'request_user_input', tool_use_id: 'late', tool_input: { questions: [{ id: 'crew_confirm', question: q, options: [{ label: 'Hold' }, { label: 'Confirm' }] }] } };
+  v.cx('PreToolUse', tool, 'plain');
+  fs.appendFileSync(path.join(v.at.codex('koi'), 'plan.md'), 'more\n');
+  v.cx('PostToolUse', { ...tool, tool_response: { answers: { crew_confirm: { answers: ['Confirm'] } } } }, 'plain');
+  assert.ok(!fs.existsSync(path.join(v.at.codex('koi'), '.owner.json')));
+  assert.match(v.pick(v.question(v.ask('$crew handoff koi', 'plain')), 'plain'), /^HANDED OVER/);
+});
+
+test('the name: suggested when it is missing, refused when it is taken or no name', (t) => {
+  const w = world(t);
+  assert.match(w.cl('/crew:handoff', 'plain'), /2\. Ask the user once, with AskUserQuestion, for the task's name[\s\S]*save '<name>' 'plain'/);
+  assert.match(w.cl('/crew:handoff the whole thing', 'plain'), /What the user typed is no task name\. Ask the user once/);
+  for (const bad of ['../up', 'migrate', '']) assert.match(save(w, bad), /FAILED: .* is no task name/, bad);
+  w.openCodex('koi', HALF);
+  assert.match(save(w, 'koi'), /FAILED: Codex has a task named koi already/);
+  assert.ok(!fs.existsSync(w.at.claude('koi')), 'nothing is left of the try');
+  assert.match(w.ask('$crew handoff', 'plain'), /The task needs a name first[\s\S]*type \$crew handoff <name>\. Write nothing yet/);
+  assert.match(w.ask('$crew handoff koi', 'plain'), /CREW STOP: task koi exists already in Codex/i);
+  assert.match(w.ask('$crew handoff the docs to the new team', 'plain'), /CREW CODEX ACTIVE/, 'a sentence is a request');
+  // Outside a crew session's rights: an engineer hands nothing over, and a lead only its own task.
+  w.cl('/crew:engineer solo', 'eng');
+  assert.match(w.cl('/crew:handoff', 'eng'), /holds the engineer role on task solo\. Only the lead hands a task over/);
+  w.openClaude('fox', HALF);
+  assert.match(w.cl('/crew:handoff other'), /this session leads fox, and hands over only that one/);
+  assert.match(save(w, 'other', 'claude-lead'), /FAILED: this session holds the lead role on task fox/);
+});
+
+test('a lead that hands over asks each teammate for what only it knows, and the guard lets that notice through', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  const { HANDOVER_ASK } = require('./pause.js');
+  assert.match(HANDOVER_ASK, /^ask: pause: [\s\S]*"## For the next session"[\s\S]*reply with one notice "ask: paused: <one line>"; then wait$/);
+  const teams = path.join(w.env.CLAUDE_CONFIG_DIR, 'teams', 'session-claude-l');
+  fs.mkdirSync(teams, { recursive: true });
+  fs.writeFileSync(path.join(teams, 'config.json'), JSON.stringify({ leadSessionId: 'claude-lead', members: [{ name: 'team-lead' }, { name: 'engineer-alex' }] }));
+  assert.ok(claude.teamMembers('claude-lead', w.env).includes('engineer-alex'));
+  const note = w.cl('/crew:handoff');
+  assert.ok(note.includes(HANDOVER_ASK));
+  assert.match(note, /2\. Stop each teammate \(TaskStop, its name as task_id\): engineer-alex\./);
+  assert.match(w.run('leave', w.at.claude('koi'), 'claude-lead'), /FAILED: .*handover\.md is missing/);
+  const send = (ask) => claudeTool(w, 'claude-lead', 'SendMessage', { to: 'engineer-alex', message: `[crew] task=koi from=lead to=engineer\nfile: ${path.join(w.at.claude('koi'), 'standup-engineer.md')}\n${ask}` });
+  assert.equal(send(HANDOVER_ASK), undefined);
+  assert.equal(send('ask: do more'), 'deny');
+  w.openCodex('fox', HALF);
+  assert.match(w.ask('$crew handoff'), /send PAUSE to current workers, asking each for where it stopped and what the one who takes its place needs[\s\S]*Add a section for each worker/);
+});
+
+test('a session that handed over can work on, hand over again, and lead', (t) => {
+  const w = world(t);
+  plainCodex(w);
+  const run = (agent_id) => w.cx('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id }, 'plain').permissionDecision;
+  assert.equal(run('sub'), undefined, 'its own subagents still work');
+  const second = w.ask('$crew handoff fox', 'plain');
+  fill(w.at.codex('fox'));
+  assert.match(w.pick(w.question(second), 'plain'), /^HANDED OVER/);
+  // Both are vouched for by this machine's records, so neither asks whose plan it is.
+  for (const task of ['koi', 'fox']) assert.doesNotMatch(w.cl(`/crew:migrate ${task}`, `next-${task}`), /ASK FIRST/, task);
+  plainClaudeAgain(w);
+});
+const plainClaudeAgain = (w) => {
+  w.cl('/crew:handoff elk', 'plain-c');
+  save(w, 'elk', 'plain-c');
+  fill(w.at.claude('elk'));
+  assert.match(save(w, 'elk', 'plain-c'), /^HANDED OVER/);
+  w.cl('/crew:handoff owl', 'plain-c');
+  save(w, 'owl', 'plain-c');
+  fill(w.at.claude('owl'));
+  assert.match(save(w, 'owl', 'plain-c'), /^HANDED OVER/);
+  for (const task of ['elk', 'owl']) assert.doesNotMatch(w.cl(`/crew:continue ${task}`, `next-${task}`), /ASK FIRST/, task);
+};

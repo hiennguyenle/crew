@@ -21,8 +21,9 @@ function snapshot(dir) {
     .digest('hex');
 }
 
-function request(db, dir, prompt, question) {
-  save(db.file + '.question', { dir, prompt, question, cwd: db.cwd, snapshot: snapshot(dir) });
+// late: the lead or session still writes the plan before it asks. What counts is the plan as the picker opens.
+function request(db, dir, prompt, question, late = false) {
+  save(db.file + '.question', { dir, prompt, question, cwd: db.cwd, snapshot: snapshot(dir), ...(late ? { late } : {}) });
   return instructions(question);
 }
 
@@ -65,7 +66,7 @@ function selection(e, s, db, pending) {
       options[1] !== 'Confirm'
     )
       throw Error(pending ? instructions(pending.question) : 'No matching confirmation.');
-    save(file, { ...pending, call: e.tool_use_id, tool: e.tool_name, turn: e.turn_id, cwd: e.cwd, queued: false });
+    save(file, { ...pending, ...(pending.late ? { snapshot: snapshot(pending.dir) } : {}), call: e.tool_use_id, tool: e.tool_name, turn: e.turn_id, cwd: e.cwd, queued: false });
     return;
   }
   if (!pending?.call || pending.cwd !== e.cwd) return;

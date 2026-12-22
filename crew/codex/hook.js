@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { detached, store, read, save, live, within } = require('./store');
 const { mateLine, workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
-const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
+const { parseTeamCommand, repoRoot, TASK_RE, adoptOpen, draftLine } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
 const status = require('../hooks/status');
@@ -24,6 +24,7 @@ const commands = [
   'restart',
   'teleport',
   'migrate',
+  'handoff',
   'name',
 ];
 function parse(prompt) {
@@ -90,6 +91,11 @@ function note(s) {
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).filter((key) => s.team[key].id).join(', ') || 'none'),
     first,
+    draftLine(s.dir),
+    adoptOpen(s.dir)
+      ? 'A session without Crew did the work so far. Before the first spawn ask the user in the picker whether that session is closed. ' +
+        'Tell each worker to read its file before it writes its checklist: engineers before-crew-engineer.md, QA before-crew-qa.md.'
+      : '',
     s.unnamed ? 'Confirm the working name before starting. ' + instructions('Name this Crew task ' + s.task + '?') : '',
     step,
   ]
@@ -100,7 +106,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
   const prompt = e.prompt.trim();
   let [cmd, arg] = parse(prompt) || [];
   const project = () => db.project(repoRoot(e.cwd));
-  if (cmd === 'migrate' && !s && /\s/.test(arg) && !/^\S+\s+closed$/.test(arg)) {
+  if (['migrate', 'handoff'].includes(cmd) && !s && /\s/.test(arg) && !(cmd === 'migrate' && /^\S+\s+closed$/.test(arg))) {
     // "migrate koi please" means the task koi. "migrate the database to v2" is a request for a new one.
     const [name] = arg.split(/\s+/);
     const known = TASK_RE.test(name) && ['.crew', '.crew-codex'].some((store) => fs.existsSync(path.join(repoRoot(e.cwd), store, name)));
@@ -153,6 +159,26 @@ function runPrompt(e, s, db, env, confirmed = false) {
     s = db.claim(task, false, true);
     s.cwd = e.cwd;
     pause.lift(s.dir);
+  } else if (cmd === 'handoff' && !s) {
+    const stop = 'CREW HANDOFF STEPS. The user hands this session\'s work over to a Crew team, which starts later from files you write now, here or in Claude Code. You take no Crew role. ' +
+      'Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing. ';
+    if (!arg) return stop + 'The task needs a name first. Suggest two or three short ones made from this work (letters, digits, dot, dash, underscore) and tell the user to type $crew handoff <name>. Write nothing yet.';
+    const store = path.join(repoRoot(e.cwd), handover.SIDES.codex.store, arg);
+    const dir = TASK_RE.test(arg) && handover.drafts(store, e.session_id) ? store : handover.openDraft('codex', arg, e.cwd, e.session_id, env);
+    let why = handover.unfinished(dir).join('; ');
+    if (confirmed && !why) {
+      handover.closeDraft('codex', dir, e.cwd, env);
+      db.handOff(dir, e.cwd);
+      return (
+        'HANDED OVER. Task ' + arg + ' waits in ' + dir + '. Tell the user to exit this session, so that two sessions never change the same code. To go on, they type: ' +
+        handover.after('codex', dir, e.cwd) + '. Do nothing more on this work.'
+      );
+    }
+    return (
+      stop + (confirmed ? 'Not handed over yet: ' + why + '. Correct that, then ask again. ' : '') + handover.toWrite(dir) +
+      '\nUse apply_patch. Only when all four are written, ask. If the user types anything before the picker is answered, the question is void: tell them to type $crew handoff ' + arg +
+      ' again. On Hold nothing is handed over. ' + request(db, dir, '$crew handoff ' + arg, 'Hand this work over as Crew task ' + arg + '?', true)
+    );
   } else if (cmd === 'migrate' && !s) {
     const [task, closed] = arg.split(/\s+/);
     const o = handover.offer('codex', task, e.cwd, env);
@@ -228,42 +254,43 @@ function runPrompt(e, s, db, env, confirmed = false) {
     fs.rmSync(s.dir, { recursive: true });
     save(db.file, detached(s, ''));
     return 'Deleted only ' + s.dir;
-  } else if (cmd === 'migrate' && !arrived) {
-    if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew migrate to hand it to Claude Code.');
+  } else if ((cmd === 'migrate' && !arrived) || cmd === 'handoff') {
+    // The same for both: the lead writes down what the next one needs and lets the task go. Either tool may take it up.
+    const to = cmd === 'migrate' ? 'Hand Crew task ' + s.task + ' to Claude Code' : 'Hand over Crew task ' + s.task;
+    if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew ' + cmd + ' to hand it over.');
     const why = handover.blocked(s.dir, env);
-    if (why) throw Error('Task ' + s.task + ' cannot change tool: ' + why);
+    if (why) throw Error('Task ' + s.task + ' cannot be handed over: ' + why);
     const missing = outstanding(s, e.transcript_path);
     const abandon = missing.length && arg === 'abandon';
     if (!confirmed) {
       if (!pause.pausedIn(s.dir)) pause.mark(s.dir);
       return (
-        'CREW MIGRATE STEPS. The user moves task ' +
-        s.task +
-        ' to Claude Code. The task is paused. First send PAUSE to current workers and collect their replies. Then write ' +
+        'CREW ' + cmd.toUpperCase() + ' STEPS. The user ' +
+        (cmd === 'migrate' ? 'moves task ' + s.task + ' to Claude Code' : 'hands task ' + s.task + ' over to a new team, which takes it up later from the files, here or in Claude Code') +
+        '. The task is paused. First send PAUSE to current workers, asking each for where it stopped and what the one who takes its place needs and the files do not say ' +
+        '(how it builds, runs and tests, decisions and why, what failed, unfinished edits), and collect their replies. Then write ' +
         path.join(s.dir, handover.NOTE) +
         ' with apply_patch, new, in a patch of its own: ' +
         handover.WHAT +
-        '. Only then ask. If the user types anything before the picker is answered, the question is void: tell them to type $crew migrate again. ' +
+        '. Add a section for each worker with what its reply said. Only then ask. If the user types anything before the picker is answered, the question is void: tell them to type $crew ' + cmd + ' again. ' +
         'On Hold the task stays paused here, and $crew continue ends the pause. ' +
         request(
           db,
           s.dir,
-          '$crew migrate' + (abandon ? ' abandon' : ''),
-          abandon
-            ? 'Hand Crew task ' + s.task + ' to Claude Code and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?'
-            : 'Hand Crew task ' + s.task + ' to Claude Code?',
+          '$crew ' + cmd + (abandon ? ' abandon' : ''),
+          to + (abandon ? ' and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?' : '?'),
         )
       );
     }
     if (!pause.pausedIn(s.dir) || !handover.written(s.dir))
       // Said, not thrown: after a picker an error reaches the user only, and it is the lead that must write the file.
-      return 'CREW MIGRATE STEPS. Not handed over yet. Write ' + path.join(s.dir, handover.NOTE) + ' after the pause, then tell the user to type $crew migrate again.';
+      return 'CREW ' + cmd.toUpperCase() + ' STEPS. Not handed over yet. Write ' + path.join(s.dir, handover.NOTE) + ' after the pause, then tell the user to type $crew ' + cmd + ' again.';
     if (missing.length && !abandon)
       return request(
         db,
         s.dir,
-        '$crew migrate abandon',
-        'Hand Crew task ' + s.task + ' to Claude Code and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?',
+        '$crew ' + cmd + ' abandon',
+        to + ' and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?',
       );
     handover.letGo('codex', s.dir, s.cwd || e.cwd);
     save(path.join(s.dir, '.owner.json'), {
@@ -274,7 +301,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
       unnamed: s.unnamed,
     });
     save(db.file, detached({ ...s, cwd: s.cwd || e.cwd }));
-    return 'HANDED OVER. This session no longer leads ' + s.task + '. Tell the user: ' + handover.after('codex', s.dir, s.cwd || e.cwd) + '.';
+    return 'HANDED OVER. This session no longer leads ' + s.task + '. To go on, the user types: ' + handover.after('codex', s.dir, s.cwd || e.cwd) + '.';
   } else if (cmd === 'restart' || cmd === 'teleport') {
     if (cmd === 'restart' && arg && arg !== s.task + ' confirm') throw Error('Expected $crew restart.');
     const missing = outstanding(s, e.transcript_path);

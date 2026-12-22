@@ -2,9 +2,12 @@
 // The lead being left pauses the team, writes handover.md, stops everyone and lets the task go: a mark in the folder.
 // The session in the other tool then moves the folder into its own store and leads it. One rename: there is never a
 // second copy, the file times the close check compares stay as they are, and the product files are not touched.
+// /crew:handoff and $crew handoff end in that same state, for a team that comes later in either tool. In a session without
+// crew they first make the task: that session writes a draft plan and what the next lead, engineer and QA need.
 // Not to be confused with migrate.js, which converts a task from an older crew version (/crew:doctor).
 //   node handover.js leave <task folder> <lead session id>      run by a Claude lead, as its last call
 //   node handover.js take <Codex task folder> <session id>      run by a Claude session once the user said yes
+//   node handover.js save <task name> <session id>              run twice by a Claude session without a role (/crew:handoff)
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -113,10 +116,106 @@ const WHAT =
   `what the user decided or asked for that plan.md does not say, what is open with them, what you were about to do next, ` +
   `commands that still run, and anything you learned that the files do not hold. The next lead has the task folder and none of this conversation`;
 
+// --- /crew:handoff in a session without crew ---
+const SEAT_ROLES = ['engineer', 'qa'];
+const DRAFT = `Start: not approved
+Base commit: (filled in at the hand-over)
+Uncommitted at start: (filled in at the hand-over)
+
+## Goal
+
+TODO: what the user wants and why.
+
+## Requirements and decisions
+
+TODO: each requirement, each decision of the user, and what is out of scope.
+
+## Before crew
+
+TODO: what is done, as facts, with the files changed.
+
+## Left to do
+
+TODO: what is open, in order, and how to tell that it is done.
+`;
+// The session that writes this folder now: its files are not complete yet, and nobody was told of the task.
+const drafts = (dir, sessionId) => (json(path.join(dir, MARK)) || {}).by === sessionId && !require('./pause.js').pausedIn(dir);
+// Makes the task folder with the draft plan. Throws with the reason, and then there is no folder.
+function openDraft(side, task, cwd, sessionId, env) {
+  const { TASK_RE, COMMANDS, REMOVED, repoRoot, inRepo, crewIgnore, oldTaskDir } = hook();
+  if (!TASK_RE.test(task) || COMMANDS.includes(task) || REMOVED.includes(task)) throw Error(`"${String(task).slice(0, 80)}" is no task name: letters, digits, dot, dash and underscore, and not the name of a crew command.`);
+  const repo = repoRoot(cwd);
+  const dir = path.join(repo, SIDES[side].store, task);
+  if (there(dir)) throw Error(`task ${task} exists already in ${SIDES[side].name}. ${ready(side, dir, env) ? `It was handed over and waits: ${after(side, dir, cwd)}.` : `Use another name.${side === 'claude' ? ` To bring this session's work into that task: /crew:onboard ${task}.` : ''}`}`);
+  if (side === 'claude' && (!inRepo(repo, env) || there(oldTaskDir(repo, task, env)))) throw Error(`${path.join(repo, SIDES.claude.store)} cannot hold a task of that name (it is a link, the repo is the home folder, or an old task has the name).`);
+  if (there(path.dirname(dir)) && !folder(path.dirname(dir))) throw Error(`${path.dirname(dir)} is no plain folder.`);
+  crewIgnore(path.dirname(dir));
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'plan.md'), DRAFT, { flag: 'wx' });
+  const why = blocked(dir, env);
+  if (why) {
+    fs.rmSync(dir, { recursive: true });
+    throw Error(why);
+  }
+  records().save(path.join(dir, MARK), { from: side, by: sessionId });
+  return dir;
+}
+const toWrite = (dir) => {
+  const task = path.basename(dir);
+  return [
+    `Write these files in ${dir}. The next team has them, the code, and none of this conversation. Point at files of the repo instead of copying them. Write no password, token or key: say where it is kept.`,
+    `- plan.md is there: replace each TODO line, keep its first three lines, and start no line with "Engineer:", "QA:" or "Teammates:".`,
+    ...SEAT_ROLES.map((role) => `- ${hook().writeLine({ task, dir, role, key: role })}${role === 'qa' ? ' What was not tested, say so.' : ''}`),
+    `- ${NOTE}: ${WHAT}. If the user named a model or effort for the engineers or QA, say it here.`,
+  ].join('\n');
+};
+// What still keeps the draft from being handed over; [] when nothing does.
+function unfinished(dir) {
+  const { mateLine } = hook();
+  const out = [];
+  for (const name of ['plan.md', ...SEAT_ROLES.map((role) => `before-crew-${role}.md`), NOTE]) {
+    const file = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (!file || !file.isFile() || !file.size) out.push(`${name} is missing or empty`);
+  }
+  if (out.length) return out;
+  const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  if (!/^Start: not approved\r?\n/.test(plan)) out.push('the first line of plan.md must be "Start: not approved": the user approves the start with the new lead');
+  if (/^TODO:/m.test(plan)) out.push('plan.md still has TODO lines');
+  if (/^(Engineer|QA):/m.test(plan) || mateLine(dir) !== null) out.push('plan.md has a line that starts with "Engineer:", "QA:" or "Teammates:": the new lead decides those with the user');
+  return out;
+}
+// The draft becomes a task that waits. Throws with what is missing, and then nothing changed.
+function closeDraft(side, dir, cwd, env) {
+  const missing = unfinished(dir);
+  if (missing.length) throw Error(`${missing.join('; ')}.`);
+  if (sessionsOf('claude', env).some(({ rec }) => rec.dir === dir && rec.role === 'lead') || there(path.join(dir, '.owner.json'))) throw Error('another session has taken this task up already.');
+  const why = blocked(dir, env);
+  if (why) throw Error(why);
+  // Taken now, when this session has stopped: what it left uncommitted is the work the task goes on with.
+  const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }).trimEnd();
+  let base = ['none (not a git repo)', 'clean'];
+  try {
+    const changed = git('status', '--short');
+    let head = 'none (no commit yet)';
+    try {
+      head = git('rev-parse', 'HEAD');
+    } catch {}
+    base = [head, changed ? changed.split('\n').map((l) => l.trim()).join(', ') : 'clean'];
+  } catch {}
+  const file = path.join(dir, 'plan.md');
+  const [first, ...rest] = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  fs.writeFileSync(file, [first, `Base commit: ${base[0]}`, `Uncommitted at start: ${base[1]}`, ...rest.filter((l) => !/^(Base commit|Uncommitted at start):/.test(l))].join('\n'));
+  require('./pause.js').mark(dir);
+  letGo(side, dir, cwd);
+}
+
 const letGo = (side, dir, cwd) => records().save(path.join(dir, MARK), { from: side, cwd, at: new Date().toISOString() });
-const after = (side, dir, cwd) =>
-  `open ${SIDES[SIDES[side].away].name} in ${checkout(cwd) || path.dirname(path.dirname(dir))} and type  ${SIDES[SIDES[side].away].migrate} ${path.basename(dir)}  ` +
-  `(to go on here after all: ${SIDES[side].goOn} ${path.basename(dir)})`;
+// What the user types to go on with a task that waits, in either tool.
+const after = (side, dir, cwd) => {
+  const { away, name, goOn } = SIDES[side];
+  const task = path.basename(dir);
+  return `in ${checkout(cwd) || path.dirname(path.dirname(dir))} open ${SIDES[away].name} and type  ${SIDES[away].migrate} ${task}  or open ${name} and type  ${goOn} ${task}`;
+};
 
 const askedFile = (sessionId, env) => hook().statePath(sessionId, env).replace(/\.json$/, '.asked.json');
 
@@ -195,41 +294,43 @@ function offer(to, task, cwd, env) {
 const ARRIVED = (o, target) =>
   `CREW MIGRATE: task ${o.task} came over from ${SIDES[o.from].name}. Its folder is ${target} now: where a file of the task names a path under ${o.dir}, read this folder instead. ` +
   (o.ready
-    ? `Read ${NOTE} in it first: the last lead wrote it for you. `
-    : `Its last lead wrote no handover${fs.existsSync(path.join(target, NOTE)) ? `: ${NOTE} in it is from an earlier move or an unfinished one, and may be out of date` : ''}. Ask the user what was decided that the files do not say. `) +
+    ? `Read ${NOTE} in it first: the last session wrote it for you. `
+    : `Its last session wrote no handover${fs.existsSync(path.join(target, NOTE)) ? `: ${NOTE} in it is from an earlier move or an unfinished one, and may be out of date` : ''}. Ask the user what was decided that the files do not say. `) +
   `Names of agents, tools or commands of ${SIDES[o.from].name} in those files do not apply here; the plan, the verdicts and the work do. ` +
   // Also a line that is valid in both tools ("high", "default"): it was said about the other one's models.
   (hook().mateLine(target) === null ? '' : `The "Teammates:" line of plan.md was chosen for ${SIDES[o.from].name}: before a spawn ask the user once which model and effort to use here, and rewrite it. `) +
   `Look at git status and the diff before you spawn anyone: work may be half done.`;
 
-// Claude Code: what /crew:migrate means in this session. { note }, or { task, dir, came } when this session takes the lead.
-function claudeNote(held, argText, input, env) {
-  const { teamMembers, nameRole, safeCwd } = hook();
+// Claude Code: what /crew:migrate or /crew:handoff (cmd) means in this session. { note }, or { task, dir, came } when this
+// session takes the lead. The lead of a task does the same for both: it lets the task go.
+function claudeNote(cmd, held, argText, input, env) {
+  const { TASK_RE, teamMembers, nameRole, safeCwd } = hook();
   const arg = String(argText || '').trim();
-  const head = 'CREW MIGRATE';
+  const head = `CREW ${cmd.toUpperCase()}`;
   const sh = (t) => `'${String(t).replace(/'/g, `'\\''`)}'`;
   const nothing = 'Take no role, spawn nobody and create nothing.';
-  if (held && held.role !== 'lead') return { note: `${head}: this session holds the ${held.role} role on task ${held.task}. Only the lead hands a task over. Do nothing. Tell the user to type /crew:migrate in the lead's terminal.` };
+  if (held && held.role !== 'lead') return { note: `${head}: this session holds the ${held.role} role on task ${held.task}. Only the lead hands a task over. Do nothing. Tell the user to type /crew:${cmd} in the lead's terminal.` };
   if (held) {
     const { task, dir } = held;
     const no = (why) => ({ note: `${head}: task ${task} stays here. Do nothing but tell the user why: ${why}` });
-    if (arg && arg !== task) return no(`this session leads ${task}, and one session holds one task. To take ${arg.slice(0, 80)} over from Codex they open a new terminal and type /crew:migrate ${arg.slice(0, 80)} there.`);
+    if (arg && arg !== task) return no(cmd === 'handoff' ? `this session leads ${task}, and hands over only that one: /crew:handoff, without a name.` : `this session leads ${task}, and one session holds one task. To take ${arg.slice(0, 80)} over from Codex they open a new terminal and type /crew:migrate ${arg.slice(0, 80)} there.`);
     if (!fs.existsSync(dir)) return no(`the folder of task ${task} is gone (${dir}).`);
-    if (held.mode !== 'team') return no(`it runs in three terminals, which this session cannot stop. They close all three, then type $crew migrate ${task} in Codex, which asks them once and takes it from the files.`);
+    if (held.mode !== 'team') return no(`it runs in three terminals, which this session cannot stop. They close all three, then type $crew migrate ${task} in Codex, or /crew:continue ${task} in a new Claude Code session: each asks them once and takes it from the files.`);
     if (held.ask) {
       return {
         note:
           `${head}: ASK FIRST. The folder of task ${task} was not made by a crew session on this machine, and it is not on record that the user said its plan and approvals are theirs. ` +
-          `Ask them now, once. On a yes run  node ${sh(path.join(__dirname, 'pause.js'))} --lift ${sh(dir)} ${sh(input.session_id)}  once, and tell them to type /crew:migrate again. On a no, change nothing. Nothing was moved.`,
+          `Ask them now, once. On a yes run  node ${sh(path.join(__dirname, 'pause.js'))} --lift ${sh(dir)} ${sh(input.session_id)}  once, and tell them to type /crew:${cmd} again. On a no, change nothing. Nothing was moved.`,
       };
     }
     const why = blocked(dir, env);
     if (why) return no(why);
-    const pause = require('./pause.js').pauseNote(input.session_id, '', env).replace(/^CREW PAUSE: /, '');
+    const { pauseNote, HANDOVER_ASK } = require('./pause.js');
+    const pause = pauseNote(input.session_id, '', env, new Date(), HANDOVER_ASK).replace(/^CREW PAUSE: /, '');
     const mates = teamMembers(input.session_id, env).filter((n) => nameRole(n));
     return {
       note: [
-        `${head}: the user moves task ${task} from Claude Code to Codex. First the pause: ${pause}`,
+        `${head}: the user ${cmd === 'handoff' ? `hands task ${task} over to a new team, which takes it up later from the files, here or in Codex` : `moves task ${task} from Claude Code to Codex`}. First the pause: ${pause}`,
         '',
         mates.length ? `When every teammate has replied "paused" (or after a few minutes, they are held anyway):` : 'Then:',
         `1. Write ${path.join(dir, NOTE)}, new: ${WHAT}.`,
@@ -240,6 +341,21 @@ function claudeNote(held, argText, input, env) {
       ]
         .filter(Boolean)
         .join('\n'),
+    };
+  }
+  if (cmd === 'handoff') {
+    const named = TASK_RE.test(arg);
+    fs.mkdirSync(path.dirname(askedFile(input.session_id, env)), { recursive: true });
+    records().save(askedFile(input.session_id, env), { role: 'asked', handoff: true });
+    return {
+      note: [
+        `${head}: the user hands this session's work over to a crew team, which starts later from files you write now, here or in Codex. This session takes no crew role.`,
+        '1. Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing.',
+        named ? `2. The task's name is ${arg}.` : `2. ${arg ? 'What the user typed is no task name. ' : ''}Ask the user once, with AskUserQuestion, for the task's name: suggest two or three short ones made from this work (letters, digits, dot, dash, underscore).`,
+        '3. Run once with the Bash tool. It makes the task folder and prints what to write there:',
+        `  cd ${sh(safeCwd(input.cwd) || process.cwd())} && node ${sh(__filename)} save ${named ? sh(arg) : "'<name>'"} ${sh(input.session_id)}`,
+        '4. Write the files, then run the same command again. If it prints HANDED OVER: give the user its line and do nothing more on this work. If it prints FAILED: do what it names if it is yours, and run it again; otherwise tell the user why.',
+      ].join('\n'),
     };
   }
   if (env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') {
@@ -268,10 +384,10 @@ function claudeNote(held, argText, input, env) {
   }
 }
 
-module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, blocked, written, letGo, after, move, offer, claudeNote };
+module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, drafts, openDraft, toWrite, unfinished, closeDraft, blocked, written, letGo, after, move, offer, claudeNote };
 
 if (require.main === module) {
-  const { readState, statePath, teamMembers, nameRole, folderNote, teamBlock, repoRoot } = hook();
+  const { readState, statePath, teamMembers, nameRole, folderNote, teamBlock, repoRoot, keepMark } = hook();
   const env = process.env;
   const [what, given, sessionId] = process.argv.slice(2);
   const fail = (why) => {
@@ -283,17 +399,17 @@ if (require.main === module) {
   try {
     if (what === 'leave') {
       if (!state || state.role !== 'lead' || state.mode !== 'team' || path.resolve(state.dir) !== dir) fail(`this session does not lead the task of ${dir} with a team.`);
-      if (state.ask) fail('it is not on record that the user said this plan and its approvals are theirs. Ask them; the user types /crew:migrate again and the note says how a yes is recorded.');
+      if (state.ask) fail('it is not on record that the user said this plan and its approvals are theirs. Ask them; the user types the command again and the note says how a yes is recorded.');
       const why = blocked(dir, env);
       if (why) fail(why);
-      if (!require('./pause.js').pausedIn(dir)) fail('the task is not paused. The user types /crew:migrate again: it pauses the task first.');
+      if (!require('./pause.js').pausedIn(dir)) fail('the task is not paused. The user types /crew:handoff or /crew:migrate again: it pauses the task first.');
       if (!written(dir)) fail(`${path.join(dir, NOTE)} is missing or older than the pause. Write it (${WHAT}), then run this again.`);
       const left = teamMembers(sessionId, env).filter((n) => nameRole(n));
       if (left.length) fail(`${left.join(' and ')} ${left.length > 1 ? 'are' : 'is'} still on the team. Stop ${left.length > 1 ? 'them' : 'it'} (TaskStop), then run this again.`);
       const cwd = state.cwd || path.dirname(path.dirname(dir));
       letGo('claude', dir, cwd);
       records().save(statePath(sessionId, env), { role: 'migrated', task: state.task, cwd, dir, made: true });
-      process.stdout.write(`HANDED OVER: this session no longer leads task ${state.task}. The user goes on in Codex: ${after('claude', dir, cwd)}.\n`);
+      process.stdout.write(`HANDED OVER: this session no longer leads task ${state.task}. To go on, the user types: ${after('claude', dir, cwd)}.\n`);
     } else if (what === 'take') {
       const file = statePath(sessionId, env);
       if (!file) fail('no session id was given.');
@@ -311,8 +427,24 @@ if (require.main === module) {
         `${folderNote(target, sessionId, true)}\n${ARRIVED(o, target)}\n${teamBlock(readState(sessionId, env))}\n` +
           `${require('./pause.js').takeover(require('./continue.js').block(o.task, target, sessionId, env, false), target, sessionId)}\n`
       );
-    } else fail('usage: node handover.js leave|take <task folder> <session id>');
+    } else if (what === 'save') {
+      const file = statePath(sessionId, env);
+      if (!file) fail('no session id was given.');
+      if (state) fail(`this session holds the ${state.role} role on task ${state.task}. Its lead types /crew:handoff.`);
+      if (!(json(askedFile(sessionId, env)) || {}).handoff) fail('the user did not ask for this in this session. They type /crew:handoff here.');
+      const cwd = process.cwd();
+      const draft = path.join(repoRoot(cwd), SIDES.claude.store, given || '');
+      if (!hook().TASK_RE.test(given || '') || !drafts(draft, sessionId)) {
+        process.stdout.write(`${toWrite(openDraft('claude', given, cwd, sessionId, env))}\nThen run the same command again.\n`);
+      } else {
+        closeDraft('claude', draft, cwd, env);
+        fs.rmSync(askedFile(sessionId, env), { force: true });
+        keepMark(sessionId, draft, env);
+        records().save(file, { role: 'migrated', task: given, cwd, dir: draft, made: true });
+        process.stdout.write(`HANDED OVER: task ${given} waits in ${draft}. This session is done with it: the user closes it, so that two sessions never change the same code. To go on, they type: ${after('claude', draft, cwd)}.\n`);
+      }
+    } else fail('usage: node handover.js leave|take <task folder> <session id>, or save <task name> <session id>');
   } catch (e) {
-    fail(`${e.message} ${fs.existsSync(dir) ? 'Nothing was moved.' : `The folder has moved already: the user types ${SIDES.claude.goOn} ${path.basename(dir)} to take it up.`}`);
+    fail(what === 'save' ? e.message : `${e.message} ${fs.existsSync(dir) ? 'Nothing was moved.' : `The folder has moved already: the user types ${SIDES.claude.goOn} ${path.basename(dir)} to take it up.`}`);
   }
 }
