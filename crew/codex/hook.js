@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const { store, read, save, live } = require('./store');
+const { store, read, save, live, within } = require('./store');
 const { workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
 const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
@@ -31,6 +31,8 @@ function parse(prompt) {
   if (!hit) return;
   const rest = hit[1].trim(),
     first = rest.split(/\s+/)[0];
+  // "migrate the database to v2" is a request; migrate takes one name, and "closed" only from a picker.
+  if (/^migrate\s+\S+\s+\S/.test(rest) && !/^migrate\s+\S+\s+closed$/.test(rest)) return ['start', rest];
   return commands.includes(first) ? [first, rest.slice(first.length).trim()] : ['start', rest];
 }
 function skill(home) {
@@ -129,7 +131,6 @@ function runPrompt(e, s, db, env, confirmed = false) {
     let name = task;
     if (request) for (let i = 2; project().locate(name); i++) name = task + '-' + i;
     const next = db.claim(name, true);
-    next.generation = s ? (s.generation || 0) + 1 : 0;
     next.unnamed = !!request;
     next.skill = loadSkill(db.home);
     next.cwd = e.cwd;
@@ -148,10 +149,9 @@ function runPrompt(e, s, db, env, confirmed = false) {
     s.cwd = e.cwd;
     pause.lift(s.dir);
   } else if (cmd === 'migrate' && !s) {
-    const [task, closed, ...rest] = arg.split(/\s+/);
-    if ((closed && closed !== 'closed') || rest.length) throw Error('Expected $crew migrate <task>.');
+    const [task, closed] = arg.split(/\s+/);
     const o = handover.offer('codex', task, e.cwd, env);
-    if (o.text) return 'CREW MIGRATE. Report this and stop. ' + o.text;
+    if (o.text) return 'CREW MIGRATE REPORT. Report this and stop. ' + o.text;
     // A handover undone while the picker was open is asked about again, as what it is now.
     if (!confirmed || (!o.ready && !closed))
       return request(
@@ -162,7 +162,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
           task +
           ' from Claude Code' +
           (o.approved ? ' with its approved start' : '') +
-          (o.ready ? '?' : ', after checking that its Claude terminals are closed and its plan is yours?'),
+          (o.ready ? '?' : ', after checking that its Claude terminals (lead, engineer, QA) are closed and its plan is yours?'),
       );
     let target;
     try {
@@ -221,7 +221,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     if (!confirmed) return request(db, s.dir, '$crew cleanup ' + s.task, 'Delete Crew task ' + s.task + ' and its evidence?');
     if (!stage(s.dir).closed || !settled(s, e.transcript_path) || !ready(s)) throw Error('Only a closed, settled task may be deleted.');
     fs.rmSync(s.dir, { recursive: true });
-    save(db.file, { detached: true });
+    save(db.file, { detached: true, generation: s.generation });
     return 'Deleted only ' + s.dir;
   } else if (cmd === 'migrate' && !arrived) {
     if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew migrate to hand it to Claude Code.');
@@ -232,13 +232,14 @@ function runPrompt(e, s, db, env, confirmed = false) {
     if (!confirmed) {
       if (!pause.pausedIn(s.dir)) pause.mark(s.dir);
       return (
-        'CREW MIGRATE. The user moves task ' +
+        'CREW MIGRATE STEPS. The user moves task ' +
         s.task +
         ' to Claude Code. The task is paused. First send PAUSE to current workers and collect their replies. Then write ' +
         path.join(s.dir, handover.NOTE) +
         ' with apply_patch, new, in a patch of its own: ' +
         handover.WHAT +
-        '. Only then ask. ' +
+        '. Only then ask. If the user types anything before the picker is answered, the question is void: tell them to type $crew migrate again. ' +
+        'On Hold the task stays paused here, and $crew continue ends the pause. ' +
         request(
           db,
           s.dir,
@@ -251,7 +252,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     }
     if (!pause.pausedIn(s.dir) || !handover.written(s.dir))
       // Said, not thrown: after a picker an error reaches the user only, and it is the lead that must write the file.
-      return 'CREW STOP: Not handed over. Write ' + path.join(s.dir, handover.NOTE) + ' after the pause, then tell the user to type $crew migrate again.';
+      return 'CREW MIGRATE STEPS. Not handed over yet. Write ' + path.join(s.dir, handover.NOTE) + ' after the pause, then tell the user to type $crew migrate again.';
     if (missing.length && !abandon)
       return request(
         db,
@@ -268,7 +269,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
       unnamed: s.unnamed,
     });
     // This session is free. Late calls of its old workers stay refused. The folder and checkout vouch for the task.
-    save(db.file, { detached: true, dir: s.dir, cwd: s.cwd || e.cwd });
+    save(db.file, { detached: true, dir: s.dir, cwd: s.cwd || e.cwd, generation: s.generation });
     return 'HANDED OVER. This session no longer leads ' + s.task + '. Tell the user: ' + handover.after('codex', s.dir, s.cwd || e.cwd) + '.';
   } else if (cmd === 'restart' || cmd === 'teleport') {
     if (cmd === 'restart' && arg && arg !== s.task + ' confirm') throw Error('Expected $crew restart.');
@@ -334,6 +335,20 @@ function runPrompt(e, s, db, env, confirmed = false) {
   db.update(s);
   return note(s) + '\n' + extra;
 }
+// For a session whose task went to Claude Code, or is gone: said with each prompt, and against a crew spawn or a patch in its folder.
+function leftNote(e, dir) {
+  const input = e.tool_input || {};
+  const files = [...String(input.command || '').matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
+  const stray =
+    (e.tool_name === 'apply_patch' && dir && files.some(([, f]) => within(dir, path.resolve(fs.realpathSync.native(e.cwd), f.trim())))) ||
+    (/spawn_agent$/.test(e.tool_name || '') && /^(engineer|qa)_/.test(input.task_name || ''));
+  if (!dir || !(['UserPromptSubmit', 'SessionStart'].includes(e.hook_event_name) || (e.hook_event_name === 'PreToolUse' && stray))) return '';
+  const task = path.basename(dir);
+  return (
+    'CREW: task ' + task + ' left this session. You have no role on it any more. Spawn no Crew workers for it and write nothing in ' + dir +
+    '. If the user wants it back here: $crew continue ' + task + ', or $crew migrate ' + task + ' while Claude Code has it.'
+  );
+}
 function handle(e, env = process.env) {
   const kind = e.hook_event_name;
   const context = (text) => (text ? { hookSpecificOutput: { hookEventName: kind, additionalContext: text } } : undefined);
@@ -392,8 +407,11 @@ function handle(e, env = process.env) {
         db.update(s);
         return context('Transfer cancelled. Source paused. Use $crew continue or retry teleport.');
       }
+      const free = !s && !e.agent_id && !(kind === 'UserPromptSubmit' && parse(e.prompt)) && leftNote(e, read(db.file)?.dir);
+      const left = free && (kind === 'PreToolUse' ? deny(free) : context(free));
       if (e.detachedTask && !(kind === 'UserPromptSubmit' && parse(e.prompt)))
-        return { systemMessage: 'Crew task ' + e.detachedTask + ' disappeared. Session detached.' };
+        return { systemMessage: 'Crew task ' + e.detachedTask + ' disappeared. Session detached.', ...left };
+      if (left) return left;
       if (s && !e.agent_id && !s.closed && stage(s.dir).closed) s.closed = ready(s) && settled(s, e.transcript_path);
       if (kind === 'UserPromptSubmit' && !e.agent_id) return context(runPrompt(e, s, db, env));
       if (!s) return;
