@@ -219,6 +219,25 @@ test('a chosen model stays behind: the new lead asks, and no spawn passes with t
   assert.equal(spawn('gpt-6.2-sol', 'high'), undefined);
 });
 
+test('a choice that is valid in both tools is asked about again too, and a Codex model stops the spawn in Claude Code', (t) => {
+  const w = world(t);
+  w.openClaude('koi', { ...HALF, 'plan.md': `${GO}Teammates: default\n` });
+  w.leaveClaude('koi');
+  const note = w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
+  assert.match(note, /"Teammates:" line of plan\.md was chosen for Claude Code: before a spawn ask the user once/);
+  fs.writeFileSync(path.join(w.at.codex('koi'), 'plan.md'), `${GO}Teammates: gpt-6.2-sol high\n`);
+  const back = w.question(w.ask('$crew migrate', 'cx1'));
+  fs.writeFileSync(path.join(w.at.codex('koi'), 'handover.md'), 'x\n');
+  w.pick(back, 'cx1');
+  const home = w.cl('/crew:migrate koi', 'claude-two');
+  assert.match(home, /was chosen for Codex: before a spawn ask the user once/);
+  assert.match(home, /TEAMMATES: The line "Teammates: gpt-6\.2-sol high"[\s\S]*No spawn passes before that/);
+  const call = { name: 'engineer-alex', subagent_type: 'crew:engineer', prompt: 'Name on the team: engineer-alex' };
+  assert.equal(claudeTool(w, 'claude-two', 'Agent', { ...call, effort: 'medium' }), 'deny');
+  fs.writeFileSync(path.join(w.at.claude('koi'), 'plan.md'), `${GO}Teammates: sonnet high\n`);
+  assert.equal(claudeTool(w, 'claude-two', 'Agent', { ...call, model: 'sonnet', effort: 'high' }), undefined);
+});
+
 test('an unapproved plan goes over and still needs the start there', (t) => {
   const w = world(t);
   w.openClaude('koi', { 'plan.md': 'Start: not approved\nBase: abc\n' });

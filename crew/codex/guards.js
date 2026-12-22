@@ -8,7 +8,7 @@ const { within } = require('./store');
 // The defaults hold where plan.md's "Teammates:" line chooses nothing (mateChoice). Codex itself refuses a model or effort it does not have.
 const CODEX = {
   known: (model) => /^[\w.:/-]*[\d-][\w.:/-]*$/.test(model) && !/^(engineer|qa|opus|sonnet|haiku|fable|claude)\b/.test(model),
-  efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
 };
 const workerSettings = (s, name) => {
   const { bad, model = 'gpt-6.2-sol', effort = 'low' } = mateChoice(s.dir, name, CODEX);

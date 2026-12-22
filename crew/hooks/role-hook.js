@@ -1284,7 +1284,8 @@ function onSessionStart(input, env) {
             (laidOff(dir).length ? ` Laid off, never spawned by you: ${laidOff(dir).join(', ')} (the user brings one back by adding "<name>: back" to ${path.join(dir, 'layoffs.md')}).` : '') +
             (state.adopt && !approvedIn(dir)
               ? ` ONBOARD: this task is being onboarded and its start is not approved. If you no longer have the request texts for the old sessions, tell the user to type /crew:onboard ${task} again.`
-              : '')) +
+              : '') +
+            (!approvedIn(dir) && mateLine(dir) === null ? ` Before the start, ask which model and effort the teammates use (plan.md's "Teammates:" line).` : '')) +
         ` The role text follows. Before acting, read the ` +
         `rules and re-read the task folder: the files say where the flow stands.`
       : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}${role === 'lead' ? seatLine(input.session_id, env) : ''}\n` +

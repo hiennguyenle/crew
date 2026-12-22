@@ -68,6 +68,7 @@ test('a written approval is insufficient. Only the native lead selection unlocks
   assert.equal(spawn('engineer_alex'), undefined);
   // Codex refused that spawn and says nothing to the hook: the seat is still free. One that started is taken.
   assert.equal(spawn('engineer_alex'), undefined);
+  assert.match(prompt('go on'), /Already assigned: none/);
   const file = path.join(env.CODEX_HOME, 'crew', 'lead1.json');
   const state = JSON.parse(fs.readFileSync(file));
   state.team.engineer_alex.id = 'kid';
@@ -764,7 +765,7 @@ test('the plan\'s Teammates line decides the model and effort of Codex workers',
   assert.equal(pre('followup_task', { target: 'kid', message: 'build' }), undefined);
   assert.equal(spawn('engineer_ben', 'gpt-6.3-astra', 'high'), 'deny');
   // A choice made for Claude Code, or half a line, is asked about again. It is never the default in silence.
-  for (const line of ['opus high', 'not chosen', 'to decide', 'engineer opus', 'qa tess', 'gpt-6.2-sol low now', '']) {
+  for (const line of ['opus high', 'not chosen', 'to decide', 'engineer opus', 'qa tess', 'gpt-6.2-sol low now', 'none', '']) {
     plan('Teammates: ' + line);
     assert.match(prompt('status'), /cannot be used in Codex\. Before any spawn ask the user once/);
     assert.equal(spawn('engineer_ben', 'gpt-6.2-sol', 'low'), 'deny');

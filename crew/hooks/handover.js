@@ -197,7 +197,10 @@ const ARRIVED = (o, target) =>
   (o.ready
     ? `Read ${NOTE} in it first: the last lead wrote it for you. `
     : `Its last lead wrote no handover${fs.existsSync(path.join(target, NOTE)) ? `: ${NOTE} in it is from an earlier move or an unfinished one, and may be out of date` : ''}. Ask the user what was decided that the files do not say. `) +
-  `Names of agents, tools or commands of ${SIDES[o.from].name} in those files do not apply here; the plan, the verdicts and the work do. Look at git status and the diff before you spawn anyone: work may be half done.`;
+  `Names of agents, tools or commands of ${SIDES[o.from].name} in those files do not apply here; the plan, the verdicts and the work do. ` +
+  // Also a line that is valid in both tools ("high", "default"): it was said about the other one's models.
+  (hook().mateLine(target) === null ? '' : `The "Teammates:" line of plan.md was chosen for ${SIDES[o.from].name}: before a spawn ask the user once which model and effort to use here, and rewrite it. `) +
+  `Look at git status and the diff before you spawn anyone: work may be half done.`;
 
 // Claude Code: what /crew:migrate means in this session. { note }, or { task, dir, came } when this session takes the lead.
 function claudeNote(held, argText, input, env) {
