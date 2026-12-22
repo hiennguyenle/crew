@@ -556,3 +556,26 @@ test('after a restart, a copy made for another account still takes the lead, and
   alive(v, 'claude-copy', 'koi-lead');
   assert.match(v.cl('go on', 'claude-copy'), /CREW ROLE ACTIVE/);
 });
+
+test('tool calls sent together: one takes the lead over, the others leave it alone', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  const from = copyOf(w, 'claude-lead', 'copy');
+  const call = () => claude.handle({ hook_event_name: 'PreToolUse', session_id: 'claude-copy', cwd: w.cwd, tool_name: 'Bash', tool_input: { command: 'ls' }, ...from }, w.env);
+  // The second hook process runs whole between the first one's look at the old lead and its takeover.
+  const live = require('./continue.js');
+  const { running } = live;
+  t.after(() => (live.running = running));
+  live.running = (...args) => {
+    live.running = running;
+    call();
+    return running(...args);
+  };
+  call();
+  assert.equal(record(w, 'claude-copy').role, 'lead');
+  assert.deepEqual([record(w, 'claude-lead').role, record(w, 'claude-lead').to], ['moved', 'claude-copy']);
+  // A copy of that copy, before it was told: its own note once, and it names the session it came from.
+  const next = copyOf(w, 'claude-copy', 'copy2');
+  assert.match(w.cl('go on', 'claude-next', next), /CREW ROLE ACTIVE/);
+  assert.doesNotMatch(w.cl('and now', 'claude-next', next), /CREW ROLE ACTIVE/);
+});
