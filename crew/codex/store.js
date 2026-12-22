@@ -134,6 +134,18 @@ function store(input, env) {
       throw Error('Another lead may still be active.');
     return s;
   }
+  // What this session led before. A task it let go keeps its record, which vouches for that folder.
+  function previous(dir) {
+    const prev = read(file);
+    if (prev?.detached && prev.dir && prev.dir !== dir) save(file.replace(/\.json$/, '.left.' + path.basename(prev.dir) + '.json'), prev);
+    return prev;
+  }
+  // A task this session wrote down without leading it ($crew handoff): it waits for a lead, and this session vouches for it.
+  function handOff(dir, cwd) {
+    const prev = previous(dir);
+    save(path.join(dir, '.owner.json'), { released: true, host: os.hostname(), approved: false, brainstormed: true, unnamed: false });
+    save(file, { detached: true, dir, cwd, generation: prev?.generation || 0, retired: prev ? prev.retired || null : [] });
+  }
   function claim(task, create, incoming = false) {
     const repo = repoRoot(input.cwd);
     const dir = project(repo).locate(task, create);
@@ -157,9 +169,7 @@ function store(input, env) {
       throw Error('Another lead may still be active. Resume it or close it first.');
     if (fs.existsSync(path.join(dir, 'teleported.md'))) throw Error('Task moved to another host');
     const token = randomUUID();
-    // What this session led before. A task it let go keeps its record, which vouches for that folder.
-    const prev = read(file);
-    if (prev?.detached && prev.dir && prev.dir !== dir) save(file.replace(/\.json$/, '.left.' + path.basename(prev.dir) + '.json'), prev);
+    const prev = previous(dir);
     const s = {
       repo,
       dir,
@@ -230,6 +240,6 @@ function store(input, env) {
       fs.unlinkSync(lock);
     }
   }
-  return { home, db, file, cwd: input.cwd, project, load, claim, update, locked };
+  return { home, db, file, cwd: input.cwd, project, load, claim, handOff, update, locked };
 }
 module.exports = { detached, store, read, save, folder, within, live };

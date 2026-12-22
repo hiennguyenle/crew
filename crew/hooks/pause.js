@@ -73,10 +73,16 @@ const PAUSE_ASK =
   'ask: pause: finish the edit in hand and start no new step; let a job that already runs finish; tick what is done in your ' +
   'checklist; write this file in the standup form, saying under "In progress" exactly where you stopped; reply with one ' +
   'notice "ask: paused: <one line>"; then wait';
+// Before a hand-over (handover.js) nobody comes back: what only this teammate knows goes into the file too.
+const HANDOVER_ASK = PAUSE_ASK.replace(
+  '; reply with',
+  ', and ending with "## For the next session": what the one who takes your place needs and your files do not say (how you build, run and ' +
+    'test, decisions and why, what you tried that failed, files with unfinished edits); reply with'
+);
 const CARRY_ASK = 'ask: carry on: the pause is over; read this file and your checklist again, and carry on where you stopped';
 
 // The note in front of /crew:pause.
-function pauseNote(sessionId, argText, env, now = new Date()) {
+function pauseNote(sessionId, argText, env, now = new Date(), ask = PAUSE_ASK) {
   const { readState } = require('./role-hook.js');
   const state = readState(sessionId, env);
   const head = 'CREW PAUSE';
@@ -96,8 +102,8 @@ function pauseNote(sessionId, argText, env, now = new Date()) {
   if (skippedLine(who)) lines.push(skippedLine(who));
   if (!who.length) lines.push('Nobody else can be told now. Tell the user the task is paused, in one line.');
   else {
-    lines.push('Send each of these one notice, unchanged (a teammate that already replied "paused" gets none):');
-    for (const r of who) lines.push(`${r.name}: address "${r.to}".`, ...notice(state, r, PAUSE_ASK));
+    lines.push(`Send each of these one notice, unchanged${ask === PAUSE_ASK ? ' (a teammate that already replied "paused" gets none)' : ', also to one that is paused already'}:`);
+    for (const r of who) lines.push(`${r.name}: address "${r.to}".`, ...notice(state, r, ask));
     lines.push(
       'Then wait for each one\'s "paused" reply, and tell the user who is paused and, from each reply, where it stopped. A teammate that does not reply ' +
         'within a few minutes is still held by the plugin: say so. Send nothing more.'
@@ -169,7 +175,7 @@ function guard(input, env) {
       const toMate = Boolean(hook.nameRole(to)) || to === '*' || listed.some((a) => to === a || to.includes((/\[([^\]]+)\]$/.exec(a) || [])[1] || a)) || message.startsWith('[crew]');
       // Only the asks this note hands out, word for word (and the doctor's pause).
       const ask = (/^ask:[\s\S]*$/m.exec(message) || [''])[0].trim();
-      if (toMate && !(message.startsWith('[crew]') && [PAUSE_ASK, CARRY_ASK, hook.DOCTOR_PAUSE_ASK].includes(ask))) {
+      if (toMate && !(message.startsWith('[crew]') && [PAUSE_ASK, HANDOVER_ASK, CARRY_ASK, hook.DOCTOR_PAUSE_ASK].includes(ask))) {
         return hook.denyWith(`${held} The lead sends only the pause and carry-on notices now. Send nothing else to the team; tell the user what you wanted to send.`);
       }
     }
@@ -210,7 +216,7 @@ function sessionLine(role, dir) {
     : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing but write your standup file if you have not, and wait for the lead's carry-on notice.`;
 }
 
-module.exports = { recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
+module.exports = { HANDOVER_ASK, recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
 
 // node pause.js --lift <task folder> [session id]: run by a lead whose takeover the user said yes to.
 // The session's record no longer says the question is open.

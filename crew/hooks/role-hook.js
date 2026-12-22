@@ -85,7 +85,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -617,6 +617,13 @@ const adoptOpen = (dir, adopt) =>
   !isFile(path.join(dir, 'impl-checklist.md')) &&
   !isFile(path.join(dir, 'test-checklist.md'));
 
+// Its plan may be the draft of a session without crew (/crew:handoff): the requirements are in it, the lead's plan is not.
+const draftLine = (dir) =>
+  adoptOpen(dir) && !approvedIn(dir)
+    ? `DRAFT PLAN: a session that worked without crew wrote plan.md and the before-crew files. Read them and handover.md, go through the plan with the user, ` +
+      `ask what is open, and complete it as the rules say, before you ask for the start.`
+    : '';
+
 // Extra engineers onboarded onto a running team whose handover is written and who have not started.
 const pendingExtras = (dir) =>
   SEATS.engineer.slice(1).filter((n) => isFile(path.join(dir, `before-crew-${n}.md`)) && !isFile(path.join(dir, `impl-checklist-${n}.md`)));
@@ -874,9 +881,10 @@ function onPrompt(input, env) {
     if (goOn) return output('UserPromptSubmit', goOn);
   }
   // /crew:migrate: the lead hands its task over to Codex, or a session with no role takes one over from there (handover.js).
-  // Then this session goes on with it the way /crew:continue does.
-  const moving = /^\/crew:migrate(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  const came = moving && require('./handover.js').claudeNote(held, moving[1], input, env);
+  // Then this session goes on with it the way /crew:continue does. /crew:handoff: the lead, or a session with no role, writes
+  // down what the next team needs and lets go.
+  const moving = /^\/crew:(migrate|handoff)(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  const came = moving && require('./handover.js').claudeNote(moving[1], held, moving[2], input, env);
   if (came && came.note) return output('UserPromptSubmit', came.note);
   const resumed = came || (again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env));
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
@@ -2006,7 +2014,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, keepMark, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';

@@ -391,10 +391,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.3.0 packages keep distinct hook and skill entry points', () => {
+test('1.4.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.3.0');
+  assert.equal(codex.version, '1.4.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');

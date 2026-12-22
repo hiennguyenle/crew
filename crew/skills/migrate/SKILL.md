@@ -22,8 +22,8 @@ Write what the files do not say: the user's decisions and preferences, what is s
 with them, the next step, commands that still run, what you learned the hard way. Point at
 the files for the rest; do not copy them.
 
-- `HANDED OVER:` you lead no task any more. Give the user the line it prints: the folder
-  to open Codex in, and what to type there. Do nothing more on the task.
+- `HANDED OVER:` you lead no task any more. Give the user the line it prints: the folder,
+  and what to type in Codex. Do nothing more on the task.
 - `FAILED:` tell the user why and do the fix it names if it is yours. The task stays
   paused here; `/crew:continue` ends the pause and the move.
 

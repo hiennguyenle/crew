@@ -107,6 +107,7 @@ Two ways to start a task:
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
 | `/crew:migrate [task]` | none | In the lead's terminal: hands the task over to Codex. In a new session, with the task's name: takes one over from Codex and leads it. See [Moving a task between Claude Code and Codex](#moving-a-task-between-claude-code-and-codex). | any |
+| `/crew:handoff [task]` | none | Writes everything a new team needs into the task's files, then lets go, so that a crew team can join later in either tool. In a plain session: all of it from the conversation. In the lead's terminal: every teammate writes its part, then the team stops. See [Handing work over to a team that comes later](#handing-work-over-to-a-team-that-comes-later). | any |
 | `/crew:restart` | none | In the lead's terminal: relaunches the team so a Claude Code update ("Restart to update") takes effect. See [Restarting for an update](#restarting-for-an-update). | any |
 | `/crew:new-task [task, or your request]` | none | In the lead's terminal, once its task is closed: opens the next task in the same session, so the conversation is kept. See [The next task in the same session](#the-next-task-in-the-same-session). | any |
 | `/crew:continue [task]` | Main session and team lead | In the terminal of a lead whose task is paused: ends the pause. Otherwise brings a stored task back in one terminal: lists the repo's unfinished tasks, takes the lead's role on one, and spawns the engineer and QA again. | any |
@@ -143,6 +144,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Teleporting a task to another host](#teleporting-a-task-to-another-host)
 - [Restarting for an update](#restarting-for-an-update)
 - [The next task in the same session](#the-next-task-in-the-same-session)
+- [Handing work over to a team that comes later](#handing-work-over-to-a-team-that-comes-later)
 - [Moving a task between Claude Code and Codex](#moving-a-task-between-claude-code-and-codex)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
@@ -1278,6 +1280,55 @@ again until you remove that file. On the other host the lead keeps the task paus
 you have answered its question there. What does not travel: files git ignores (`.env`, build output) and jobs still
 running here.
 
+## Handing work over to a team that comes later
+
+`/crew:handoff` (Claude Code) and `$crew handoff` (Codex) write down everything a new crew
+team needs and let the work go. The next team can start in the same tool or in the other
+one, today or next week. Both tools need crew 1.4.0 or later.
+
+| | You type | What happens |
+|---|---|---|
+| A plain session, no crew | `/crew:handoff <task>` or `$crew handoff <task>` | It writes the files below from its conversation, then stops. Without a name it suggests some. |
+| The lead of a crew task | `/crew:handoff` or `$crew handoff` | The team is paused, every engineer and QA says what only it knows, the lead writes `handover.md`, and all of them stop. |
+
+A plain session leaves four files in the task folder:
+
+| File | For | Holds |
+|---|---|---|
+| `plan.md` | everyone | a draft: the goal, the requirements, your decisions, what is done and what is left |
+| `handover.md` | the lead | what is open with you, the next step, what was learned the hard way |
+| `before-crew-engineer.md` | the engineer | what was built and where, how to build and run it, unfinished edits, what failed |
+| `before-crew-qa.md` | QA | what was tested and how, and what was not |
+
+**To go on**, close the old session, open the tool you want in the same checkout and type
+the line the command printed:
+
+| Handed over in | Go on in Claude Code | Go on in Codex |
+|---|---|---|
+| Claude Code | `/crew:continue <task>` | `$crew migrate <task>` |
+| Codex | `/crew:migrate <task>` | `$crew continue <task>` |
+
+The new lead goes through the draft with you, asks what is open and which model and effort
+the teammates use, and starts the engineer and QA only after you approve. A start you had
+approved in a crew task stays approved.
+
+Your code stays as it is: nothing is committed, and what is uncommitted is listed in
+`plan.md`. The files hold no passwords or keys, only where they are kept.
+
+**Which command?** `handoff`: the next team comes later, or you do not know yet in which
+tool. `migrate`: you go on now, in the other tool. `/crew:restart`: the same team again
+after an update. `/crew:onboard`: this plain session itself becomes the lead.
+
+**No crew in that session?** The command needs the plugin in the tool that hands over. If
+Codex was open before you installed crew there, close it and reopen it with `codex resume`;
+if `$crew handoff` still does nothing, type this instead:
+
+```
+Stop working on the code. Write a handover to /tmp/handover.md for another agent that has not seen this chat: the goal, my requirements and decisions, what is done, what is left, the files changed, how to run and test it, known problems, and what you tried that failed. Do not commit anything.
+```
+
+Then, in the new session: `/crew Continue the work described in /tmp/handover.md`.
+
 ## Moving a task between Claude Code and Codex
 
 A task belongs to one tool at a time. `migrate` moves it to the other one, on the same
@@ -1477,7 +1528,7 @@ crew/
   hooks/role-hook.js                records the role, names the session, creates the
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files
-  hooks/handover.js                 moves a task between Claude Code and Codex (/crew:migrate, $crew migrate)
+  hooks/handover.js                 hands a task over (/crew:handoff) and moves it between Claude Code and Codex (/crew:migrate)
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status
