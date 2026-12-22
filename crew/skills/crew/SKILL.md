@@ -50,8 +50,8 @@ that means for you:
   the choice: do not ask again. If not, suggest it once the requirements are clear and the
   plan is ready, as one question in the dialog that asks for the name or the start: first
   what you recommend for this task, with the reason in a few words (how hard, how risky,
-  how much of it), then the default, Opus 5.5 with medium effort, then a cheaper or a
-  stronger one. Models: `opus` (the newest), `sonnet`, `haiku`, `fable`; effort: `low`,
+  how much of it), then "Opus 5.5, medium (default)", spelled so because `opus` means
+  another one, the newest; then a cheaper or a stronger one. Models: `opus`, `sonnet`, `haiku`, `fable`; effort: `low`,
   `medium`, `high`, `xhigh`, `max`. Write the choice into `plan.md`, below the base lines:
   `Teammates: sonnet high`, or `Teammates: engineer opus high, qa sonnet medium`. For the
   default write no line. Never choose for the user in silence.
