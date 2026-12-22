@@ -7037,6 +7037,12 @@ test('1.3.0: a lead that comes back gets the choice in its spawn requests, and t
   assert.match(note, /name "engineer-alex", subagent_type "crew:engineer", model "fable", effort "max", prompt:/);
   assert.match(note, /name "qa-quinn", subagent_type "crew:qa", model "sonnet", effort "medium", prompt:/);
   assert.ok(note.length < 9800, `${note.length}`);
+  const again = (plan) => {
+    fs.writeFileSync(path.join(stateOf(E3).dir, 'plan.md'), plan);
+    return JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: E3, cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  };
+  assert.match(again('Start: not approved\n'), /Before the start, ask which model and effort the teammates use/);
+  for (const plan of ['Start: not approved\nTeammates: default\n', 'Start: approved by the user\n']) assert.doesNotMatch(again(plan), /ask which model and effort the teammates use/);
   for (const text of [readPlugin('RULES.md'), readPlugin('skills', 'crew', 'SKILL.md'), readPlugin('..', 'README.md')]) assert.match(text, /Teammates: engineer opus high, qa sonnet medium/);
   for (const role of ['engineer', 'qa']) assert.match(readPlugin('skills', role, 'SKILL.md'), /On a team\s+the user chose your model/);
 });

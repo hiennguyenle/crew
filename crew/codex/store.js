@@ -188,7 +188,8 @@ function store(input, env) {
       approved: s.approved,
       unnamed: s.unnamed,
       brainstormed: s.brainstormed,
-      members: Object.values(s.team).map((w) => ({ name: w.name, isActive: w.active, activity: w.activity, ticks: w.ticks })),
+      // One without an id never started: Codex may have refused its spawn.
+      members: Object.values(s.team).filter((w) => w.id).map((w) => ({ name: w.name, isActive: w.active, activity: w.activity, ticks: w.ticks })),
     });
   }
   // Serialize worker and lead hooks. A dead hook cannot leave the session locked forever.

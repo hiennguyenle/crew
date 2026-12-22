@@ -1301,8 +1301,8 @@ lists the tasks that can come over. A start you approved stays approved.
 
 **What stays as it is:** your code. Nothing is committed, pushed or stashed, so work that
 is half done is there for the new team. The plan, the checklists, the verdicts and the
-evidence move with the folder. A choice of model for the teammates does not carry over,
-because the two tools have different models: the new lead asks you once.
+evidence move with the folder. The teammates' model and effort were chosen for the other
+tool's models, so the new lead asks you once which to use.
 
 **What does not come along:** the conversation and what the teammates remember.
 `handover.md` is there for that.

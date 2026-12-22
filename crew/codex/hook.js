@@ -88,7 +88,7 @@ function note(s) {
     stage(s.dir).closed || pause.pausedIn(s.dir) ? '' : workerInstruction(s),
     'Task folder: ' + s.dir,
     'Native names: ' + names,
-    'Already assigned: ' + (Object.keys(s.team).join(', ') || 'none'),
+    'Already assigned: ' + (Object.keys(s.team).filter((key) => s.team[key].id).join(', ') || 'none'),
     first,
     s.unnamed ? 'Confirm the working name before starting. ' + instructions('Name this Crew task ' + s.task + '?') : '',
     step,
@@ -210,7 +210,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     pause.lift(s.dir);
     extra = 'Read existing files and continue only outstanding work. Notify current workers.';
   } else if (cmd === 'status') {
-    const board = status.status(s.dir, { members: Object.values(s.team).map((w) => ({ name: w.name, isActive: w.active })) });
+    const board = status.status(s.dir, { members: Object.values(s.team).filter((w) => w.id).map((w) => ({ name: w.name, isActive: w.active })) });
     extra = status.board(board) + '\n' + require('../hooks/report').page({ dir: s.dir, mode: 'codex' }, null, env);
   } else if (cmd === 'standup' || cmd === 'estimation') {
     extra =
