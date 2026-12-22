@@ -415,9 +415,9 @@ The lead sends each role one notice with `file: <that role's standup file>` and
 2. Tick the steps that are done in your checklist, and nothing that is not.
 3. Write the file the notice names, in the standup form ("Standup"). Under
    `## In progress` say exactly where you stopped and which files hold unfinished
-   changes. If the notice asks for `## For the next session` as well, the task is being
-   handed over and you are not coming back: write there what the one who takes your
-   place needs and your files do not say.
+   changes. If the notice or `paused.md` asks for `## For the next session` as well,
+   the task is being handed over and you are not coming back: write there what the one
+   who takes your place needs and your files do not say.
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: paused: <one line: where you stopped>`.
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead

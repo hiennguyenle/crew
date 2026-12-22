@@ -281,7 +281,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
         'CREW ' + cmd.toUpperCase() + ' STEPS. The user ' +
         (cmd === 'migrate' ? 'moves task ' + s.task + ' to Claude Code' : 'hands task ' + s.task + ' over to a new team, which takes it up later from the files, here or in Claude Code') +
         '. The task is paused. First send PAUSE to current workers, asking each for where it stopped and what the one who takes its place needs and the files do not say ' +
-        '(how it builds, runs and tests, decisions and why, what failed, unfinished edits), and collect their replies. Then write ' +
+        '(how it builds, runs and tests, decisions and why, what failed, unfinished edits), and collect their replies. A reply from before that question does not count. Then write ' +
         path.join(s.dir, handover.NOTE) +
         ' with apply_patch, new, in a patch of its own: ' +
         handover.WHAT +

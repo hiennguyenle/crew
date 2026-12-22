@@ -764,6 +764,17 @@ test('a lead that hands over asks each teammate for what only it knows, and the 
   const send = (ask) => claudeTool(w, 'claude-lead', 'SendMessage', { to: 'engineer-alex', message: `[crew] task=koi from=lead to=engineer\nfile: ${path.join(w.at.claude('koi'), 'standup-engineer.md')}\n${ask}` });
   assert.equal(send(HANDOVER_ASK), undefined);
   assert.equal(send('ask: do more'), 'deny');
+  assert.match(note, /without "## For the next session" in its file, wait for its next reply/);
+  // A busy teammate meets the pause before that notice: the pause says the same.
+  const { guard, mark, since } = require('./pause.js');
+  const held = () => JSON.stringify(guard({ session_id: 'claude-lead', agent_id: 'aengineer-alex-0123456789abcdef', agent_type: 'engineer-alex', cwd: w.cwd, tool_name: 'Bash', tool_input: { command: 'ls' } }, w.env));
+  assert.match(held(), /The task is handed over, so end it with [\s\S]*## For the next session[\s\S]*Then reply/);
+  mark(w.at.claude('koi'), new Date(2026, 0, 2, 3, 4));
+  const plain = since(w.at.claude('koi'));
+  assert.match(held(), /Write your standup file if you have not, reply/, 'an ordinary pause asks for no more than before');
+  w.cl('/crew:handoff');
+  assert.match(held(), /The task is handed over/, 'also when it was paused already');
+  assert.equal(since(w.at.claude('koi')), plain, 'paused since the same time');
   w.openCodex('fox', HALF);
   assert.match(w.ask('$crew handoff'), /send PAUSE to current workers, asking each for where it stopped and what the one who takes its place needs[\s\S]*Add a section for each worker/);
 });

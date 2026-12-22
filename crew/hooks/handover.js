@@ -388,7 +388,10 @@ function claudeNote(cmd, held, argText, input, env) {
       note: [
         `${head}: the user ${cmd === 'handoff' ? `hands task ${task} over to a new team, which takes it up later from the files, here or in Codex` : `moves task ${task} from Claude Code to Codex`}. First the pause: ${pause}`,
         '',
-        mates.length ? `When every teammate has replied "paused" (or after a few minutes, they are held anyway):` : 'Then:',
+        mates.length
+          ? `Read each standup file when its teammate has replied "paused". A busy one may have replied to the pause before it read your notice: without "## For the next session" in its file, wait for its next reply. ` +
+            `When every file has that section (or after a few minutes, they are held anyway):`
+          : 'Then:',
         `1. Write ${path.join(dir, NOTE)}, new: ${WHAT}.`,
         mates.length ? `2. Stop each teammate (TaskStop, its name as task_id): ${mates.join(', ')}.` : '',
         `${mates.length ? 3 : 2}. As your last tool call, run once with the Bash tool:`,

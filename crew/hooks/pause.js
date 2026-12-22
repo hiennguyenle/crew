@@ -27,11 +27,24 @@ const since = (dir) => {
   }
 };
 
+// What a teammate that will not come back writes down: a hand-over (handover.js) asks for it.
+const NEXT =
+  '"## For the next session": what the one who takes your place needs and your files do not say (how you build, run and ' +
+  'test, decisions and why, what you tried that failed, files with unfinished edits; no password, token or key)';
+// A busy teammate runs into the pause before it reads the lead's notice, so the pause itself says what to write.
+const standupLine = (dir) => {
+  let text = '';
+  try {
+    text = fs.readFileSync(path.join(dir, FILE), 'utf8');
+  } catch {}
+  return text.includes(NEXT) ? `Write your standup file, or bring it up to date. The task is handed over, so end it with ${NEXT}. Then` : 'Write your standup file if you have not,';
+};
+
 // A new file renamed over the name: a link there (it may have come with a clone) is replaced, never written through.
-function mark(dir, now = new Date()) {
-  const when = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
+function mark(dir, now = new Date(), handover = false) {
+  const when = (handover && since(dir)) || `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
   const tmp = path.join(dir, `.paused-${process.pid}-${Date.now()}`);
-  fs.writeFileSync(tmp, `Paused ${when} by the user\n\nEvery engineer and QA stops where it is and waits. /crew:continue in the lead's terminal ends the pause.\n`, { flag: 'wx' });
+  fs.writeFileSync(tmp, `Paused ${when} by the user\n\nEvery engineer and QA stops where it is and waits. /crew:continue in the lead's terminal ends the pause.\n${handover ? `\nThe task is handed over. Every engineer and QA ends its standup file with ${NEXT}.\n` : ''}`, { flag: 'wx' });
   try {
     fs.renameSync(tmp, path.join(dir, FILE));
   } catch (e) {
@@ -74,11 +87,7 @@ const PAUSE_ASK =
   'checklist; write this file in the standup form, saying under "In progress" exactly where you stopped; reply with one ' +
   'notice "ask: paused: <one line>"; then wait';
 // Before a hand-over (handover.js) nobody comes back: what only this teammate knows goes into the file too.
-const HANDOVER_ASK = PAUSE_ASK.replace(
-  '; reply with',
-  ', and ending with "## For the next session": what the one who takes your place needs and your files do not say (how you build, run and ' +
-    'test, decisions and why, what you tried that failed, files with unfinished edits; no password, token or key); reply with'
-);
+const HANDOVER_ASK = PAUSE_ASK.replace('; reply with', `, and ending with ${NEXT}; reply with`);
 const CARRY_ASK = 'ask: carry on: the pause is over; read this file and your checklist again, and carry on where you stopped';
 
 // The note in front of /crew:pause.
@@ -92,7 +101,8 @@ function pauseNote(sessionId, argText, env, now = new Date(), ask = PAUSE_ASK) {
   if (arg && arg !== state.task) return `${head}: this session leads task ${state.task} and pauses only that one. Do nothing. Tell the user to type /crew:pause in the lead's terminal of the task they mean.`;
   if (!fs.existsSync(state.dir)) return `${head}: the folder of task ${state.task} is gone (${state.dir}). Do nothing. Tell the user.`;
   const was = pausedIn(state.dir);
-  const when = was ? since(state.dir) : mark(state.dir, now);
+  const handover = ask === HANDOVER_ASK;
+  const when = was && !handover ? since(state.dir) : mark(state.dir, now, handover);
   const who = recipients(state, sessionId, env);
   const lines = [
     `${head}: task ${state.task} is paused${was ? ' already' : ''}, since ${when} (${path.join(state.dir, FILE)}). Until /crew:continue in this terminal, ` +
@@ -181,7 +191,7 @@ function guard(input, env) {
     }
     return '';
   }
-  if (tool === 'Bash') return hook.denyWith(`${held} Run nothing now: a job that already runs goes on by itself. Write your standup file if you have not, reply "paused" to the lead, and wait for its carry-on notice.`);
+  if (tool === 'Bash') return hook.denyWith(`${held} Run nothing now: a job that already runs goes on by itself. ${standupLine(dir)} reply "paused" to the lead, and wait for its carry-on notice.`);
   if (hook.WRITE_TOOL_NAMES.includes(tool)) {
     const raw = call.file_path || call.notebook_path;
     const file = typeof raw === 'string' && raw ? hook.realPath(path.resolve(hook.safeCwd(input.cwd) || process.cwd(), raw)) : '';
@@ -213,7 +223,7 @@ function sessionLine(role, dir) {
   if (!pausedIn(dir)) return '';
   return role === 'lead'
     ? `\nPAUSED: task ${path.basename(dir)} is paused (${path.join(dir, FILE)}). Spawn nobody, start no step and send no work. The user ends it with /crew:continue in this terminal.`
-    : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing but write your standup file if you have not, and wait for the lead's carry-on notice.`;
+    : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing else. ${standupLine(dir)} wait for the lead's carry-on notice.`;
 }
 
 module.exports = { HANDOVER_ASK, recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
