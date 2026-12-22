@@ -263,6 +263,10 @@ session was started:
   own, `claude-swarm-<pid>`, which no terminal shows. The plugin opens a split to the
   right of the lead's pane that shows them, right after the spawn. This works in
   a local cmux tab and in a `cmux ssh` terminal. Closing the split does not stop them.
+  Closing the lead's pane does: cmux ends the lead after about 30 seconds (its time to
+  undo the close), and the engineer, QA and the split end with it. Or type `/exit` in the
+  lead and choose "Exit and stop tasks". The task's files stay: `/crew:continue <task>`
+  goes on from them.
 - **Anywhere else with `teammateMode` `"tmux"`:** same hidden tmux session; the
   lead gives you the command that opens it in another terminal
   (`tmux -L claude-swarm-<pid> attach`).
@@ -1555,6 +1559,7 @@ crew/
   skills/onboard/SKILL.md           the onboard command
   skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
+  hooks/test-tmp.js                 one temporary folder per test file, removed at its end
   hooks/role-hook.test.js
 ```
 

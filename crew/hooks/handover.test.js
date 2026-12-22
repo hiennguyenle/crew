@@ -1,4 +1,5 @@
 // crew migrate: a task changes tool, Claude Code to Codex and back. Both real hooks run on one repo.
+require('./test-tmp.js');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

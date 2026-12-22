@@ -1,4 +1,5 @@
 // Runs against a real tmux server of its own (-L), skipped when tmux is missing.
+require('./test-tmp.js');
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
