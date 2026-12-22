@@ -1,13 +1,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { staffed, nameRole, fileKey, laidOff } = require('../hooks/role-hook');
+const { staffed, nameRole, fileKey, laidOff, mateChoice } = require('../hooks/role-hook');
 const { stage, uncleaned, verdict, read } = require('../hooks/continue');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
 
-const workerSettings = { model: 'gpt-6.2-sol', reasoning_effort: 'low' };
-const workerInstruction = 'Set model "' + workerSettings.model + '" and reasoning_effort "' + workerSettings.reasoning_effort + '" for every Crew teammate.';
-const matchesWorker = (w) => w.model === workerSettings.model && w.reasoning_effort === workerSettings.reasoning_effort;
+// Until the user chooses, in plan.md's "Teammates:" line (mateChoice). Codex itself refuses a model or effort it does not have.
+const DEFAULTS = { model: 'gpt-6.2-sol', effort: 'low' };
+const codexModel = (model) => !/^(opus|sonnet|haiku|fable|claude.*)$/.test(model);
+const workerSettings = (s, name) => {
+  const { bad, model, effort } = { ...DEFAULTS, ...mateChoice(s.dir, name, codexModel) };
+  return bad === undefined ? { model, reasoning_effort: effort } : { bad };
+};
+function workerInstruction(s, names = seats(s)) {
+  const all = names.map((name) => ({ name, ...workerSettings(s, name) }));
+  const bad = all.find((w) => w.bad !== undefined);
+  if (bad)
+    return (
+      'The line "Teammates: ' + bad.bad + '" in plan.md cannot be used in Codex. Before any spawn ask the user once which Codex model and effort the teammates use, and write it as ' +
+      '"Teammates: <model> <effort>", or "Teammates: engineer <model> <effort>, qa <model> <effort>".'
+    );
+  const set = (w) => 'model "' + w.model + '" and reasoning_effort "' + w.reasoning_effort + '"';
+  if (all.length > 1 && new Set(all.map(set)).size === 1) return 'Set ' + set(all[0]) + ' for every Crew teammate.';
+  return 'Set ' + all.map((w) => set(w) + ' for ' + w.name).join(', ') + '.';
+}
+// A worker keeps what it was spawned with. One from before 1.2.0 has no record of it.
+const verified = (w) => Boolean(w.model && w.reasoning_effort);
 const restartTeam = 'Unverified teammate settings. Stop the old workers and use $crew restart before assigning more work.';
 
 const seats = (s) =>
@@ -138,7 +156,7 @@ function guard(s, e) {
     tool = e.tool_name || '';
   const m = e.agent_id && member(s, e.agent_id);
   if (e.agent_id && (!m || !seats(s).includes(m.name))) return 'Unknown or retired worker.';
-  if (m && !matchesWorker(m)) return restartTeam;
+  if (m && !verified(m)) return restartTeam;
   if (m && /request_user_input|askuserquestion|send_message|followup_task|spawn_agent|interrupt_agent|^Agent$/i.test(tool))
     return 'Only the lead coordinates workers or asks the user. Return your result to the lead.';
   const paused = pausedIn(s.dir);
@@ -155,14 +173,15 @@ function guard(s, e) {
     if (!s.approved || !stage(s.dir).approved || paused || stage(s.dir).closed || e.permission_mode === 'plan')
       return 'Approval required and task must be active.';
     if (input.fork_turns !== 'none') return 'Use fork_turns none.';
-    if (!matchesWorker(input)) return workerInstruction;
-    s.team[key] = { name, ...workerSettings, active: true, pending: 1, call: e.tool_use_id };
+    const wanted = workerSettings(s, name);
+    if (wanted.bad !== undefined || input.model !== wanted.model || input.reasoning_effort !== wanted.reasoning_effort) return workerInstruction(s, [name]);
+    s.team[key] = { name, ...wanted, active: true, pending: 1, call: e.tool_use_id };
   }
   if (/send_message$|followup_task$|interrupt_agent$/.test(tool)) {
     const key = short(input.target);
     const worker = Object.hasOwn(s.team, key) ? s.team[key] : member(s, input.target);
     if (!worker?.id || !seats(s).includes(worker.name)) return 'Wrong team or retired worker.';
-    if (!matchesWorker(worker) && !tool.endsWith('interrupt_agent')) return restartTeam;
+    if (!verified(worker) && !tool.endsWith('interrupt_agent')) return restartTeam;
     if (paused && !tool.endsWith('interrupt_agent') && !/^PAUSE\b/i.test(input.message || '')) return 'Only a PAUSE notice is allowed.';
     if (tool.endsWith('followup_task')) {
       if (worker.active) return 'Worker still running. Wait for the reply.';

@@ -720,7 +720,7 @@ test('a stale question cannot authorize cleanup in another checkout', (t) => {
   assert.ok(fs.existsSync(f.dir) && fs.existsSync(other.dir));
 });
 
-test('every Codex seat requires explicit Sol low regardless of the lead model', (t) => {
+test('without a choice every Codex seat requires explicit Sol low, whatever the lead runs on', (t) => {
   const { start, write, prompt, pre } = fixture(t);
   start();
   const lead = { model: 'gpt-6.3-astra' };
@@ -736,6 +736,35 @@ test('every Codex seat requires explicit Sol low regardless of the lead model', 
     assert.equal(spawn({ task_name, ...workerSettings }), undefined);
   }
   assert.equal(pre('Bash', { command: 'pwd' }, lead), undefined);
+});
+
+test('the plan\'s Teammates line decides the model and effort of Codex workers', (t) => {
+  const { start, write, prompt, pre, env } = fixture(t);
+  start();
+  const plan = (line) => write('plan.md', 'Start: approved by the user\n' + line + '\nEngineer: engineer-ben\n');
+  const spawn = (task_name, model, reasoning_effort) => pre('collaborationspawn_agent', { task_name, fork_turns: 'none', model, reasoning_effort });
+  plan('Teammates: engineer gpt-6.3-astra high, qa gpt-6.2-sol medium');
+  assert.match(prompt('status'), /Set model "gpt-6\.3-astra" and reasoning_effort "high" for engineer-alex, .*engineer-ben, model "gpt-6\.2-sol" and reasoning_effort "medium" for qa-quinn\./);
+  assert.equal(spawn('engineer_alex', 'gpt-6.2-sol', 'low'), 'deny');
+  assert.equal(spawn('engineer_alex', 'gpt-6.3-astra', 'high'), undefined);
+  assert.equal(spawn('qa_quinn', 'gpt-6.2-sol', 'medium'), undefined);
+  // Changed later: who runs goes on with what it has, the next spawn takes the new one.
+  const file = path.join(env.CODEX_HOME, 'crew', 'lead1.json');
+  const state = JSON.parse(fs.readFileSync(file));
+  Object.assign(state.team.engineer_alex, { id: 'kid', active: false });
+  fs.writeFileSync(file, JSON.stringify(state));
+  plan('Teammates: gpt-6.3-astra low');
+  assert.match(prompt('status'), /Set model "gpt-6\.3-astra" and reasoning_effort "low" for every Crew teammate\./);
+  assert.equal(pre('followup_task', { target: 'kid', message: 'build' }), undefined);
+  assert.equal(spawn('engineer_ben', 'gpt-6.3-astra', 'high'), 'deny');
+  // A choice made for Claude Code, or half a line, is asked about again. It is never the default in silence.
+  for (const line of ['opus high', 'gpt-6.2-sol', '']) {
+    plan('Teammates: ' + line);
+    assert.match(prompt('status'), /cannot be used in Codex\. Before any spawn ask the user once/);
+    assert.equal(spawn('engineer_ben', 'gpt-6.2-sol', 'low'), 'deny');
+  }
+  plan('');
+  assert.equal(spawn('engineer_ben', 'gpt-6.2-sol', 'low'), undefined);
 });
 
 test('pre-upgrade workers can be interrupted but cannot receive new assignments', (t) => {

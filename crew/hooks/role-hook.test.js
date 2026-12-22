@@ -1129,9 +1129,9 @@ test('the rules have one Team mode section that says only what differs', () => {
   }
 });
 
-test('nothing asks the lead for a model: the team skill and the README name none', () => {
-  assert.ok(!/Expected model|Fable/.test(readPlugin('skills', 'crew', 'SKILL.md')));
-  assert.ok(!/fable/i.test(fs.readFileSync(plugin('..', 'README.md'), 'utf8')));
+test('nothing asks the lead for a model of its own: the team skill expects none', () => {
+  assert.ok(!/Expected model/.test(readPlugin('skills', 'crew', 'SKILL.md')));
+  assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /You keep this session's; theirs the user chooses/);
 });
 
 test('the standup skill, the README and the version know team mode', () => {
@@ -6964,6 +6964,56 @@ test('0.47.0: a spawn without effort "medium", or with a model, is refused; the 
   assert.match(why({ effort: 'high' }), /this one had effort "high"/);
   assert.match(why({ effort: 'medium', model: 'sonnet' }), /this one had model "sonnet"/);
   assert.equal(why({ effort: 'medium' }), '');
+});
+
+// --- 1.3.0: the user chooses the teammates' model and effort ---
+test('1.3.0: the "Teammates:" line of plan.md decides the model and effort of each request and each spawn', () => {
+  const E2 = '13131313-aaaa-4bbb-8ccc-000000000130';
+  tprompt('/crew mate13', E2);
+  const { dir } = stateOf(E2);
+  const plan = (line) => fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\nBase commit: none\nUncommitted at start: clean\n${line}\n\n## Part 1: a\nEngineer: engineer-ben\nQA: qa-quinn\nFiles: a.js\n`);
+  const why = (name, extra) => {
+    const tool_input = { name, subagent_type: `crew:${name.split('-')[0]}`, prompt: `Name on the team: ${name}`, ...extra };
+    const out = handle({ hook_event_name: 'PreToolUse', tool_name: 'Agent', session_id: E2, cwd: trepo, tool_input }, tenv);
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  const head = (name) => spawnRequest({ task: 'mate13', dir }, name).split('\n')[0];
+
+  plan('Teammates: sonnet high');
+  assert.match(head('engineer-alex'), /subagent_type "crew:engineer", model "sonnet", effort "high", prompt:$/);
+  assert.match(head('qa-quinn'), /model "sonnet", effort "high"/);
+  assert.equal(why('engineer-alex', { model: 'sonnet', effort: 'high' }), '');
+  assert.match(why('engineer-alex', { effort: 'medium' }), /runs on sonnet with high effort: the user's choice[\s\S]*effort "high" and model "sonnet" \(this one had no model\) \(this one had effort "medium"\)/);
+  assert.match(why('qa-quinn', { model: 'opus', effort: 'high' }), /this one had model "opus"/);
+
+  // One entry per role, one for a name; the last that fits counts, and who has none keeps the default.
+  plan('Teammates: Engineer Opus High, engineer-ben haiku low');
+  assert.equal(why('engineer-alex', { model: 'opus', effort: 'high' }), '');
+  assert.equal(why('engineer-ben', { model: 'haiku', effort: 'low' }), '');
+  assert.equal(why('qa-quinn', { effort: 'medium' }), '');
+  assert.match(why('qa-quinn', { model: 'opus', effort: 'high' }), /no model parameter/);
+
+  // A line that cannot be used stops the spawn; it is never the default in silence.
+  for (const line of ['sonnet', 'high', 'gpt-6.2-sol low', 'sonnet huge', 'engineer sonnet high, qa', 'engineer-zed opus low', '']) {
+    plan(`Teammates: ${line}`);
+    assert.match(why('engineer-alex', { effort: 'medium' }), /cannot be used here[\s\S]*ask them once with AskUserQuestion/, line);
+    assert.match(head('engineer-alex'), /subagent_type "crew:engineer", effort "medium"/);
+  }
+  // The words elsewhere in the plan choose nothing.
+  plan('The Teammates: sonnet high line is explained in the rules.');
+  assert.equal(why('engineer-alex', { effort: 'medium' }), '');
+});
+
+test('1.3.0: a lead that comes back gets the choice in its spawn requests, and the texts say how it is made', () => {
+  const E3 = '13131313-bbbb-4bbb-8ccc-000000000131';
+  tprompt('/crew mate13b', E3);
+  fs.writeFileSync(path.join(stateOf(E3).dir, 'plan.md'), 'Start: approved by the user\nBase commit: none\nUncommitted at start: clean\nTeammates: engineer fable max, qa sonnet medium\n');
+  const note = JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: E3, cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
+  assert.match(note, /name "engineer-alex", subagent_type "crew:engineer", model "fable", effort "max", prompt:/);
+  assert.match(note, /name "qa-quinn", subagent_type "crew:qa", model "sonnet", effort "medium", prompt:/);
+  assert.ok(note.length < 9800, `${note.length}`);
+  for (const text of [readPlugin('RULES.md'), readPlugin('skills', 'crew', 'SKILL.md'), readPlugin('..', 'README.md')]) assert.match(text, /Teammates: engineer opus high, qa sonnet medium/);
+  for (const role of ['engineer', 'qa']) assert.match(readPlugin('skills', role, 'SKILL.md'), /On a team\s+the user chose your model/);
 });
 
 // --- 0.48.0: /crew:new-task ---

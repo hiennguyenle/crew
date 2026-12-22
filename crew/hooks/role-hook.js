@@ -535,9 +535,31 @@ function folderNote(dir, sessionId, team) {
 // The spawn request of one seat: the Agent call's name, type and prompt, to be used unchanged.
 // A first seat that has no checklist yet is pointed at what the session before crew left (/crew:onboard).
 // An adopting lead's note is written before that file is, so there the line does not wait for it.
-// Every engineer and QA is spawned with this effort, whatever the lead's session or the machine's settings say. A teammate in
-// its own pane ignores the effort of its definition (seen with 2.1.351); the spawn call's own effort reaches it.
+// Until the user chooses, every engineer and QA is spawned with this effort and the model of its definition, whatever the
+// lead's session or the machine's settings say. A teammate in its own pane ignores the effort of its definition (seen with
+// 2.1.351); the spawn call's own effort and model reach it.
 const MATE_EFFORT = 'medium';
+// What the Agent tool takes. Codex has its own models (guards.js).
+const MATE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'];
+const MATE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// The user's choice is plan.md's line "Teammates: <model> <effort>", or a list, "Teammates: engineer sonnet high, qa opus medium".
+// An entry may name one teammate (engineer-ben); the last entry that fits a teammate counts.
+// { model, effort }; {} when nothing is chosen for this one; { bad: <the line> } when an entry cannot be used in this tool.
+function mateChoice(dir, name, usable = (model, effort) => MATE_MODELS.includes(model) && MATE_EFFORTS.includes(effort)) {
+  let plan = '';
+  try {
+    plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  } catch {}
+  const [, line] = /^Teammates:[ \t]*(.*)$/m.exec(plan) || [];
+  if (line === undefined) return {};
+  let choice = {};
+  for (const entry of line.trim().toLowerCase().split(',')) {
+    const [, who, model, effort] = /^\s*(?:((?:engineer|qa)(?:-[a-z]+)?)\s+)?([\w.-]+)\s+([a-z]+)\s*$/.exec(entry) || [];
+    if (!model || !usable(model, effort) || (who && !TEAMMATES.includes(who) && !nameRole(who))) return { bad: line.trim().slice(0, 200) };
+    if (!who || who === name || who === nameRole(name)) choice = { model, effort };
+  }
+  return choice;
+}
 // An extra engineer onboarded onto a running team (/crew:onboard again) is pointed at its own before-crew-<name>.md.
 function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const role = nameRole(name);
@@ -545,8 +567,9 @@ function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const before = path.join(dir, `before-crew-${first ? role : name}.md`);
   const started = isFile(path.join(dir, first ? (role === 'qa' ? 'test-checklist.md' : 'impl-checklist.md') : `impl-checklist-${name}.md`));
   const pointed = !started && (first ? adopt === true || isFile(before) : role === 'engineer' && (extra || isFile(before)));
+  const { model, effort = MATE_EFFORT } = mateChoice(dir, name);
   return (
-    `${fileKey(name)}: name "${name}", subagent_type "crew:${role}", effort "${MATE_EFFORT}", prompt:\n` +
+    `${fileKey(name)}: name "${name}", subagent_type "crew:${role}",${model ? ` model "${model}",` : ''} effort "${effort}", prompt:\n` +
     `  You are the ${role === 'qa' ? 'QA' : 'engineer'} on crew task ${task}.\n` +
     `  Name on the team: ${name}\n` +
     `  Task folder: ${dir}\n` +
@@ -654,7 +677,7 @@ function teamRequests({ task, dir, adopt = false }) {
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
-    `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given, with no model:\n` +
+    `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given:\n` +
     TEAMMATES.map(request).join('\n') +
     `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
     `under its name, with that name in the line: Name on the team: <name>`
@@ -1670,11 +1693,21 @@ function onAgent(input, env) {
     );
   }
   // Last, so that a spawn refused for another reason is not sent back twice.
-  if (call.effort !== MATE_EFFORT || call.model) {
+  const { model, effort = MATE_EFFORT, bad } = mateChoice(state.dir, byName);
+  if (bad !== undefined) {
     return deny(
-      `The engineer and QA run on Opus 5.5 with ${MATE_EFFORT} effort, whatever this session or this machine is set to. Spawn ${byName} again, ` +
-        `the same call with effort "${MATE_EFFORT}" and no model parameter` +
-        `${call.model ? ` (this one had model "${call.model}")` : ''}${call.effort !== MATE_EFFORT ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
+      `The line "Teammates: ${bad}" in ${path.join(state.dir, 'plan.md')} cannot be used here. It is the user's choice for the engineers and QA: ` +
+        `"Teammates: <model> <effort>", or one entry each, "Teammates: engineer sonnet high, qa opus medium". Models: ${MATE_MODELS.join(', ')}. ` +
+        `Effort: ${MATE_EFFORTS.join(', ')}. Correct the line if you know their choice; if not, ask them once with AskUserQuestion. Then spawn ${byName} with it.`
+    );
+  }
+  if (call.effort !== effort || (call.model || undefined) !== model) {
+    return deny(
+      (model
+        ? `${byName} runs on ${model} with ${effort} effort: the user's choice, in plan.md's "Teammates:" line. `
+        : `The engineer and QA run on Opus 5.5 with ${effort} effort, whatever this session or this machine is set to, unless the user chose otherwise (plan.md's "Teammates:" line). `) +
+        `Spawn ${byName} again, the same call with effort "${effort}" and ${model ? `model "${model}"` : 'no model parameter'}` +
+        `${(call.model || undefined) !== model ? ` (this one had ${call.model ? `model "${call.model}"` : 'no model'})` : ''}${call.effort !== effort ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
     );
   }
   return '';
@@ -1925,7 +1958,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, adoptOpen, keepMark, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, adoptOpen, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';

@@ -47,7 +47,7 @@ agent team. The task is not new: its files say where it stands.
    not done" (for the clean-up only, "Clean up", in the rules): give the closing report if the
    user has not had it. Otherwise, with the start approved: spawn each role the note
    marks "not on the team", with its
-   spawn request from the note: name, `subagent_type`, effort and prompt, unchanged, and no model. Do not
+   spawn request from the note, unchanged: it carries the model and effort the user chose. Do not
    spawn a role that is on the team. Another teammate the plan names (`engineer-ben`,
    `qa-tess`) is spawned the way the team note's last line says; of those engineers,
    spawn only the ones the note marks "work open". The spawn is that role's wake-up: it reads the

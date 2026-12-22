@@ -81,12 +81,12 @@ function note(s) {
       ? 'Paused. No work.'
       : active
         ? 'Start approved. Spawn only missing named workers, fork_turns none. Reuse idle workers with followup_task.'
-        : 'No spawning. First plan line: Start: not approved. After design approval and writing the plan, ' +
+        : 'No spawning. First plan line: Start: not approved. After design approval settle the teammates\' model and effort with the user, write the plan with it, then ' +
           instructions(startQuestion(s.task));
   return [
     'CREW CODEX ACTIVE. You are the lead. Follow ' + path.join(ROOT, 'codex/skills/crew/SKILL.md'),
     'Use request_user_input for every user decision and confirmation. In Default mode use request_user_input_async.',
-    workerInstruction,
+    workerInstruction(s),
     'Task folder: ' + s.dir,
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).join(', ') || 'none'),

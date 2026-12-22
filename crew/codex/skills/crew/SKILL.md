@@ -30,6 +30,11 @@ For async CREW CONFIRMATION use the exact question as title, with string options
 An accepted request means the question is queued. Wait for the actual user reply.
 Verify the result before proceeding.
 Keep design approval separate from starting. Use a distinct question ID for design review.
+Teammates' model and effort: use what the user asked for in the request or later. If they said nothing, ask once in the
+picker after the design is approved and before the start question: your suggestion for this task first, with the reason,
+then the default, `gpt-6.2-sol` low. Offer only models you know this Codex has. Write the choice into plan.md, below the
+base lines, as `Teammates: <model> <effort>`, or `Teammates: engineer <model> <effort>, qa <model> <effort>`.
+No line means the default. The user may change it later: a running worker keeps its settings until it is replaced.
 Once the approved design is in plan.md with first line "Start: not approved", follow the hook's
 CREW CONFIRMATION instructions. In Plan mode call request_user_input with exactly one question, id crew_confirm,
 the exact question text from the hook, and two options in order, Hold and Confirm.
@@ -37,9 +42,9 @@ Hold, cancellation, missing answers or errors mean stop. Never write the approva
 After Confirm, verify the hook result and the plan header. Leave Plan mode before dispatching workers.
 
 Once approved, explicitly spawn named native subagents with fork_turns none and the exact names in the
-hook note. Every engineer and QA spawn, including replacements, must explicitly set
-`model: "gpt-6.2-sol"` and `reasoning_effort: "low"`. Keep the lead's selected model and effort.
-If Sol low is unavailable, report the blocker and stop. Never substitute another model or effort.
+hook note. Every engineer and QA spawn, including replacements, must explicitly set the `model` and
+`reasoning_effort` the hook note gives. Keep the lead's selected model and effort.
+If a chosen model is unavailable, report the blocker and ask the user. Never substitute another model or effort.
 Default to one engineer and one QA. Give each its role, task directory, rules, owned files,
 other workers and the next single assignment. Include instructions to preserve each other's changes.
 Use a fresh assignment via followup_task after a worker finishes. Wait for every requested reply,

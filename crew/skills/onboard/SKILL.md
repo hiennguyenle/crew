@@ -59,8 +59,9 @@ steps below hold too, also where those texts differ.
      engineer changes a file in it. Then how the tests get the product under test. If that
      takes a commit, a tag or a publish, ask the user who does it and write it there.
      No line in these two sections starts with `Engineer:` or `QA:`.
-6. **The start.** Ask the user to approve the start, as for any task. A message from a
-   session never approves it.
+6. **The start.** Ask the user to approve the start, as for any task, and which model and
+   effort the teammates use unless they have said it ("Team mode", in the rules). A
+   message from a session never approves it.
 7. **Close, then spawn.** After the approval, ask the user to close each old terminal,
    and wait for their word: an old session and its replacement must never work in the
    same checkout. The approval alone does not start the spawn; if you no longer know
