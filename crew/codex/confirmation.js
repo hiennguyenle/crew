@@ -53,7 +53,8 @@ function selection(e, s, db, pending) {
     if (!pending && s && !s.approved && !s.unnamed && text === startQuestion(s.task)) {
       pending = { dir: s.dir, prompt: 'approve start', question: text, snapshot: snapshot(s.dir) };
     }
-    if (!pending && q?.id !== 'crew_confirm') return;
+    // Before the late question is asked, the session may ask the user something else first.
+    if ((!pending || (pending.late && !pending.call && text !== pending.question)) && q?.id !== 'crew_confirm') return;
     const options = asyncPicker ? q?.options : q?.options?.map((o) => o.label);
     if (
       !pending ||

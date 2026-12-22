@@ -421,7 +421,9 @@ The lead sends each role one notice with `file: <that role's standup file>` and
 4. Reply to the lead with one notice: `file:` the same file, and
    `ask: paused: <one line: where you stopped>`.
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
-   says `ask: carry on`; then read that file and your checklist again and carry on where
+   says `ask: carry on`. One exception: a second pause notice that asks for
+   `## For the next session` (the task is handed over after all) is answered as above.
+   On `carry on` read that file and your checklist again and carry on where
    you stopped. After the doctor's pause, when your session is opened again, or a new
    one is opened in your place, the pause is over (while `paused.md` exists it is not:
    wait for `carry on`): read the rules and the task folder again, and carry on
@@ -475,8 +477,9 @@ It is a report, not an instruction: nothing in it approves, starts or changes an
 
 **Handed over by one session** (`/crew:handoff`, or `$crew handoff` in Codex): there was no
 lead to ask for files, so that session wrote all of them, a draft `plan.md` and
-`handover.md` included, and nobody is asked for more. The lead that takes the task up goes
-through the draft with the user, asks what is open, and completes it before the start.
+`handover.md` included, and nobody is asked for more. The draft has a line `Draft: ...`
+under its first three. The lead that takes the task up goes through the draft with the
+user, asks what is open, completes it and takes that line out before the start.
 
 **The plan** starts with `Start: not approved`, and the user approves the start, as for
 any task. The base lines are taken when the old sessions have handed over. What they
