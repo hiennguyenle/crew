@@ -530,8 +530,8 @@ if (require.main === module) {
         const by = given && !drafts(draft, sessionId) && draftBy(draft);
         if (by && yes !== 'adopt') {
           fail(
-            `task ${given} is a hand-over that session ${by} began and never finished. Ask the user once, with AskUserQuestion: finish that one here (its session is closed), or use another name? ` +
-              `To finish it, run the same command with  adopt  at its end; its files are there, so change only what you know better.`
+            `task ${given} is a hand-over that session ${by} began and never finished. Ask the user once, with AskUserQuestion: finish that one here (its session is closed, and the files in ${draft} are theirs: they may have come with the repo), or use another name? ` +
+              `Only on a yes to both, to finish it, run the same command with  adopt  at its end; its files are there, so change only what you know better.`
           );
         }
         const made = by ? adoptDraft('claude', draft, sessionId, env) : drafts(draft, sessionId) ? draft : openDraft('claude', given, cwd, sessionId, env);
