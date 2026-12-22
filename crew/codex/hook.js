@@ -167,7 +167,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     const store = handover.named('codex', e.cwd, name);
     if (handover.draftBy(store) && !handover.drafts(store, e.session_id)) {
       if (!confirmed || !adopt)
-        return request(db, store, '$crew handoff ' + name + ' adopt', 'Finish the hand-over of Crew task ' + name + ' here, after checking that the session that began it is closed?');
+        return request(db, store, '$crew handoff ' + name + ' adopt', 'Finish the hand-over of Crew task ' + name + ' here, after checking that the session that began it is closed and that its files are yours?');
       handover.adoptDraft('codex', store, e.session_id, env);
       confirmed = false;
     }

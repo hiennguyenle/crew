@@ -860,7 +860,7 @@ test('a handoff whose session is gone is finished by another one, on the user\'s
   save(w, 'koi');
   fill(w.at.claude('koi'));
   w.cl('/crew:handoff koi', 'other');
-  assert.match(save(w, 'koi', 'other'), /FAILED: task koi is a hand-over that session plain began and never finished\. Ask the user once/);
+  assert.match(save(w, 'koi', 'other'), /FAILED: task koi is a hand-over that session plain began and never finished\. Ask the user once[\s\S]*its session is closed, and the files in .*koi are theirs[\s\S]*Only on a yes to both/);
   const adopt = () => spawnSync(process.execPath, [SCRIPT, 'save', 'koi', 'other', 'adopt'], { cwd: w.cwd, env: w.env, encoding: 'utf8' }).stdout;
   alive(w, 'plain', 'x');
   assert.match(adopt(), /FAILED: session plain, which began the hand-over of task koi, is still running/);
@@ -872,7 +872,7 @@ test('a handoff whose session is gone is finished by another one, on the user\'s
   fill(w.at.codex('fox'));
   assert.match(w.ask('$crew continue fox', 'other'), /CREW STOP: Task fox is a hand-over that was never finished[\s\S]*type \$crew handoff fox here/i);
   const q = w.question(w.ask('$crew handoff fox', 'other'));
-  assert.equal(q, 'Finish the hand-over of Crew task fox here, after checking that the session that began it is closed?');
+  assert.equal(q, 'Finish the hand-over of Crew task fox here, after checking that the session that began it is closed and that its files are yours?');
   const files = w.pick(q, 'other');
   assert.match(files, /Files from an earlier try are there/);
   assert.match(w.pick(w.question(files), 'other'), /^HANDED OVER/);
