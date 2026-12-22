@@ -4,7 +4,7 @@
 
 ## Decisions and intent
 
-People using Codex should be able to run Crew with the same responsibilities, approvals and evidence they expect from Claude Code. Keep one repository, shared workflow logic and two runtime adapters. A task belongs to one platform for life. No mixed teams, cross-platform discovery, migration, handover or continuation. Codex uses native subagents first. Separate visible panes are outside the first milestone. Existing Claude installations must keep working unchanged.
+People using Codex should be able to run Crew with the same responsibilities, approvals and evidence they expect from Claude Code. Keep one repository, shared workflow logic and two runtime adapters. A task belongs to one platform for life. No mixed teams, cross-platform discovery, migration, handover or continuation. (Changed on 2026-12-22 at the user's request, in 1.3.0: a task may change platform with `/crew:migrate` and `$crew migrate`. It still belongs to one platform at a time, and teams are never mixed.) Codex uses native subagents first. Separate visible panes are outside the first milestone. Existing Claude installations must keep working unchanged.
 
 ## Approach
 

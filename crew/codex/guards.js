@@ -144,7 +144,8 @@ function guard(s, e) {
   const paused = pausedIn(s.dir);
   if (stage(s.dir).closed && (m || /apply_patch|spawn_agent|send_message|followup_task|^Agent$/.test(tool)))
     return 'Task closed. Use $crew new-task <name> for changes.';
-  if (paused && tool === 'apply_patch') return 'Task paused.';
+  // The one file a paused lead writes: what it hands over with the task ($crew migrate).
+  if (paused && tool === 'apply_patch' && (m || paths(input.command, e.cwd).some((f) => f !== path.join(s.dir, 'handover.md')))) return 'Task paused.';
   if (m && (paused || !s.approved || !stage(s.dir).approved) && /Bash|exec_command|write_stdin|apply_patch|mcp__/.test(tool))
     return 'Task paused or not approved.';
   if (/spawn_agent$|^Agent$/.test(tool)) {

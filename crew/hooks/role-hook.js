@@ -83,9 +83,9 @@ function layoffLines(dir) {
   }
   return off;
 }
-// Removed in 0.33.0 (migrate in 0.34.0, into /crew:doctor): typed with a space from habit, each would start a task of that name.
-const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'migrate', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task'];
+// Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
+const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'adopt'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -794,7 +794,12 @@ function onPrompt(input, env) {
     const goOn = require('./pause.js').resumeNote(held, input.session_id, env);
     if (goOn) return output('UserPromptSubmit', goOn);
   }
-  const resumed = again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env);
+  // /crew:migrate: the lead hands its task over to Codex, or a session with no role takes one over from there (handover.js).
+  // Then this session goes on with it the way /crew:continue does.
+  const moving = /^\/crew:migrate(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  const came = moving && require('./handover.js').claudeNote(held, moving[1], input, env);
+  if (came && came.note) return output('UserPromptSubmit', came.note);
+  const resumed = came || (again && require('./continue.js').resolve(safeCwd(input.cwd) || process.cwd(), again[1], input.session_id, held, env));
   if (resumed && !resumed.task) return output('UserPromptSubmit', resumed.note);
   // /crew:onboard is /crew <task> for a task that plain sessions already work on: the same role, one more block.
   const adopting = !resumed && /^\/crew:onboard(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
@@ -844,7 +849,7 @@ function onPrompt(input, env) {
   // "/crew doctor" is most likely "/crew:doctor" with a space: a command name is no task name.
   if (team && !resumed && REMOVED.includes(cmd.task)) {
     return refuse(
-      `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'migrate' ? '0.34.0 (/crew:doctor converts an old task now)' : cmd.task === 'adopt' ? '0.35.0 (it is /crew:onboard now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
+      `"${cmd.task}" was a crew command; it was removed in ${cmd.task === 'adopt' ? '0.35.0 (it is /crew:onboard now)' : '0.33.0'}, and it is no task name either. Do not take the role and do not act on the ` +
         `skill text that was just loaded. Tell the user: /crew:status gives where the task stands; to start a task, /crew <task> needs another name.`
     );
   }
@@ -912,12 +917,14 @@ function onPrompt(input, env) {
     );
   }
   // A continued task is an existing folder: /crew:continue never creates one.
-  const made = resumed ? { dir: resumed.dir } : kept ? { dir: kept } : makeTaskDir(repo, cmd.task, env);
+  // One that came over from Codex was run on this machine and moved by the user's own command: this session vouches for it.
+  const made = resumed ? { dir: resumed.dir, fresh: Boolean(resumed.came) } : kept ? { dir: kept } : makeTaskDir(repo, cmd.task, env);
   const { dir } = made;
   const crew = path.join(repo, '.crew');
   let asked = Boolean(held && held.dir === dir && held.ask);
   let askedNow = false; // the ASK FIRST is in this turn's note
   let extra = made.moved ? `\nTASK FILES: ${crew} could not be used, so this task's files are in ${dir}, not in the repo. Tell the user once.` : '';
+  if (resumed && resumed.came) extra += `\n${resumed.came}`;
   if (team && team.request) fs.writeFileSync(idleFile(dir, 'unnamed'), team.silent ? 'silent' : '');
   if (team && unnamedIn(dir)) extra += nameLine({ task: cmd.task, dir }, input.session_id, !silentIn(dir));
   if (team && team.next) extra += newTaskLine(held, cmd.task);
@@ -942,6 +949,7 @@ function onPrompt(input, env) {
     // Only a record of the session that made the folder vouches for it. One written when a session merely
     // joined does not: it is there before the user has answered. A session that already holds the task was asked.
     const vouched =
+      made.fresh ||
       (held && held.dir === dir) ||
       list(path.dirname(file)).some((name) => {
         const state = readState(name.replace(/\.json$/, ''), env);
@@ -949,7 +957,7 @@ function onPrompt(input, env) {
         // A lead that /crew:restart relaunched, or that went on to a new task, leaves a mark that is no role but still vouches for its folder.
         try {
           const mark = JSON.parse(fs.readFileSync(path.join(path.dirname(file), name), 'utf8'));
-          return ['restarted', 'closed'].includes(mark.role) && mark.dir === dir && mark.made === true;
+          return ['restarted', 'closed', 'migrated'].includes(mark.role) && mark.dir === dir && mark.made === true;
         } catch {
           return false;
         }

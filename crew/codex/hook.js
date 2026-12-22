@@ -7,6 +7,7 @@ const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
 const status = require('../hooks/status');
+const handover = require('../hooks/handover');
 const { instructions, startQuestion, request, selection } = require('./confirmation');
 const ROOT = path.dirname(__dirname);
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
@@ -22,6 +23,7 @@ const commands = [
   'doctor',
   'restart',
   'teleport',
+  'migrate',
   'name',
 ];
 function parse(prompt) {
@@ -97,6 +99,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
   const prompt = e.prompt.trim();
   const [cmd, arg] = parse(prompt) || [];
   const project = () => db.project(repoRoot(e.cwd));
+  let arrived = '';
   if (cmd === 'doctor')
     return (
       'CREW CODEX doctor: prompt hook active, Node ' +
@@ -144,6 +147,33 @@ function runPrompt(e, s, db, env, confirmed = false) {
     s = db.claim(task, false, true);
     s.cwd = e.cwd;
     pause.lift(s.dir);
+  } else if (cmd === 'migrate' && !s) {
+    const [task, closed, ...rest] = arg.split(/\s+/);
+    if ((closed && closed !== 'closed') || rest.length) throw Error('Expected $crew migrate <task>.');
+    const o = handover.offer('codex', task, e.cwd, env);
+    if (o.text) return 'CREW MIGRATE. Report this and stop. ' + o.text;
+    // A handover undone while the picker was open is asked about again, as what it is now.
+    if (!confirmed || (!o.ready && !closed))
+      return request(
+        db,
+        o.dir,
+        '$crew migrate ' + task + (o.ready ? '' : ' closed'),
+        'Take over Crew task ' +
+          task +
+          ' from Claude Code' +
+          (o.approved ? ' with its approved start' : '') +
+          (o.ready ? '?' : ', after checking that its Claude terminals are closed and its plan is yours?'),
+      );
+    let target;
+    try {
+      target = handover.move(o.dir, env);
+    } catch (error) {
+      return 'CREW STOP: Task ' + task + ' did not come over. ' + error.message + ' Report this. If $crew continue lists it now, it is taken up with $crew continue ' + task + '.';
+    }
+    s = db.claim(task, false);
+    s.cwd = e.cwd;
+    pause.lift(s.dir);
+    arrived = handover.ARRIVED(o, target);
   } else if (cmd === 'continue' && !s) {
     if (!arg) return 'Available Codex tasks: ' + project().list().join(', ') + '. Use $crew continue <name>.';
     s = db.claim(arg, false);
@@ -154,7 +184,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     if (cmd) throw Error('Start or continue a Codex task first.');
     return;
   }
-  let extra = '';
+  let extra = arrived;
   delete s.transfer;
   if (cmd === 'name') {
     if (!s.unnamed || !TASK_RE.test(arg)) throw Error('Expected a valid name for an unnamed task.');
@@ -193,6 +223,53 @@ function runPrompt(e, s, db, env, confirmed = false) {
     fs.rmSync(s.dir, { recursive: true });
     save(db.file, { detached: true });
     return 'Deleted only ' + s.dir;
+  } else if (cmd === 'migrate' && !arrived) {
+    if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew migrate to hand it to Claude Code.');
+    const why = handover.blocked(s.dir, env);
+    if (why) throw Error('Task ' + s.task + ' cannot change tool: ' + why);
+    const missing = outstanding(s, e.transcript_path);
+    const abandon = missing.length && arg === 'abandon';
+    if (!confirmed) {
+      if (!pause.pausedIn(s.dir)) pause.mark(s.dir);
+      return (
+        'CREW MIGRATE. The user moves task ' +
+        s.task +
+        ' to Claude Code. The task is paused. First send PAUSE to current workers and collect their replies. Then write ' +
+        path.join(s.dir, handover.NOTE) +
+        ' with apply_patch, new, in a patch of its own: ' +
+        handover.WHAT +
+        '. Only then ask. ' +
+        request(
+          db,
+          s.dir,
+          '$crew migrate' + (abandon ? ' abandon' : ''),
+          abandon
+            ? 'Hand Crew task ' + s.task + ' to Claude Code and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?'
+            : 'Hand Crew task ' + s.task + ' to Claude Code?',
+        )
+      );
+    }
+    if (!pause.pausedIn(s.dir) || !handover.written(s.dir))
+      // Said, not thrown: after a picker an error reaches the user only, and it is the lead that must write the file.
+      return 'CREW STOP: Not handed over. Write ' + path.join(s.dir, handover.NOTE) + ' after the pause, then tell the user to type $crew migrate again.';
+    if (missing.length && !abandon)
+      return request(
+        db,
+        s.dir,
+        '$crew migrate abandon',
+        'Hand Crew task ' + s.task + ' to Claude Code and abandon replies from ' + missing.join(', ') + ' after verifying work stopped?',
+      );
+    handover.letGo('codex', s.dir, s.cwd || e.cwd);
+    save(path.join(s.dir, '.owner.json'), {
+      released: true,
+      host: require('node:os').hostname(),
+      approved: s.approved,
+      brainstormed: s.brainstormed,
+      unnamed: s.unnamed,
+    });
+    // This session is free. Late calls of its old workers stay refused. The folder and checkout vouch for the task.
+    save(db.file, { detached: true, dir: s.dir, cwd: s.cwd || e.cwd });
+    return 'HANDED OVER. This session no longer leads ' + s.task + '. Tell the user: ' + handover.after('codex', s.dir, s.cwd || e.cwd) + '.';
   } else if (cmd === 'restart' || cmd === 'teleport') {
     if (cmd === 'restart' && arg && arg !== s.task + ' confirm') throw Error('Expected $crew restart.');
     const missing = outstanding(s, e.transcript_path);

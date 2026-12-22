@@ -128,7 +128,8 @@ function store(input, env) {
   function claim(task, create, incoming = false) {
     const repo = repoRoot(input.cwd);
     const dir = project(repo).locate(task, create);
-    if (!dir) throw Error('Unknown Codex task ' + task);
+    if (!dir)
+      throw Error('Unknown Codex task ' + task + (fs.existsSync(path.join(repo, '.crew', task)) ? '. Claude Code has one of that name. Use $crew migrate ' + task + '.' : ''));
     const owner = path.join(dir, '.owner.json'),
       old = read(owner);
     if (old?.closed) throw Error('Task closed. Use a new task for changes or $crew cleanup ' + task + '.');
