@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] });
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] });
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // 'remote': a terminal of `cmux ssh` (the lead runs on the far machine). 'local': a cmux tab.
@@ -37,12 +37,17 @@ function swarm(exec, pid) {
 
 // One split to the right of the lead's pane, running the attach; the focus stays with the lead.
 function open(kind, socket, env, exec) {
-  const attach = `exec tmux -L ${socket} attach`;
+  // The split's own shell may have another PATH than the lead.
+  const found = String(env.PATH || '').split(path.delimiter).map((d) => path.join(d, 'tmux')).find((f) => path.isAbsolute(f) && fs.existsSync(f));
+  const attach = `exec ${found ? `'${found.replace(/'/g, `'\\''`)}'` : 'tmux'} -L ${socket} attach`;
   if (kind === 'local') {
     exec(env.CMUX_BUNDLED_CLI_PATH || 'cmux', ['new-split', 'right', '--workspace', env.CMUX_WORKSPACE_ID, '--surface', env.CMUX_SURFACE_ID, '--command', attach, '--focus', 'false']);
     return;
   }
-  const cmux = (...args) => exec('cmux-tui', ['--socket', env.CMUX_TUI_SOCKET, ...args, '--json']);
+  // On a machine reached over ssh the program is in ~/.local/bin, which the lead's PATH may not have. cmux names it.
+  const own = path.join(env.HOME || os.homedir(), '.local', 'bin', 'cmux-tui');
+  const cli = env.CMUX_TUI_CLI || (fs.existsSync(own) ? own : 'cmux-tui');
+  const cmux = (...args) => exec(cli, ['--socket', env.CMUX_TUI_SOCKET, ...args, '--json']);
   const field = (json, key) => {
     const got = JSON.parse(json);
     const id = (got.value || got)[key];
@@ -50,9 +55,12 @@ function open(kind, socket, env, exec) {
     return id;
   };
   const pane = field(cmux('tab', field(cmux('terminal', env.CMUX_TUI_TERMINAL_ID, 'show'), 'tab_id'), 'show'), 'pane_id');
-  const term = field(cmux('pane', pane, 'split', '--right'), 'terminal_id');
-  cmux('terminal', term, 'write', '--text', `${attach}\n`);
-  cmux('pane', pane, 'focus');
+  const made = cmux('pane', pane, 'split', '--right');
+  cmux('terminal', field(made, 'terminal_id'), 'write', '--text', `${attach}\n`);
+  // cmux 2 leaves the focus where the user is; giving it to the lead would pull them out of another workspace.
+  try {
+    if (JSON.parse(cmux('pane', field(made, 'pane_id'), 'show')).focused) cmux('pane', pane, 'focus');
+  } catch {}
 }
 
 // Called after the team lead spawned a teammate. Returns the text for the lead, or ''.
@@ -75,6 +83,7 @@ function show(env, deps = {}) {
   fs.writeFileSync(marker, '');
   const byHand = `tmux -L ${found.socket} attach`;
   const kind = cmuxKind(env);
+  let why = '';
   if (kind) {
     try {
       open(kind, found.socket, env, exec);
@@ -83,11 +92,13 @@ function show(env, deps = {}) {
         `session). Tell the user in one line. Closing the split does not stop them, and this opens it again ` +
         `from any terminal on this machine: ${byHand}`
       );
-    } catch {}
+    } catch (e) {
+      why = ` The split next to this pane failed; tell the user that too: ${String(e.stderr || e.message).replace(/\s+/g, ' ').trim().slice(0, 200)}`;
+    }
   }
   return (
     `PANES: the engineer and QA run in a tmux session of their own, which no terminal shows yet. Tell the ` +
-    `user now, in one line, the command that shows them, typed in another terminal on this machine: ${byHand}`
+    `user now, in one line, the command that shows them, typed in another terminal on this machine: ${byHand}${why}`
   );
 }
 

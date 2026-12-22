@@ -1,3 +1,4 @@
+require('./test-tmp.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -1307,7 +1308,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1520,7 +1521,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1561,17 +1562,17 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
 const panes = require('./panes.js');
 // A fake machine: the hook (pid 300) runs under a shell (200) under the lead (100), whose swarm server is up.
-const machine = ({ clients = '', swarm = true, fail = null } = {}) => {
+const machine = ({ clients = '', swarm = true, fail = null, took = false } = {}) => {
   const calls = [];
   const exec = (cmd, args) => {
     calls.push([cmd, ...args].join(' '));
-    if (fail && cmd === fail) throw new Error('refused');
+    if (fail && cmd === fail) throw Object.assign(new Error('Command failed'), { stderr: 'cmux: refused\nfor a reason' });
     if (cmd === 'ps') return { 300: '200', 200: '100', 100: '1' }[args[args.length - 1]] || '1';
     if (cmd === 'tmux') {
       if (swarm && args[1] === 'claude-swarm-100') return clients;
@@ -1579,13 +1580,14 @@ const machine = ({ clients = '', swarm = true, fail = null } = {}) => {
     }
     if (args.includes('show') && args.includes('terminal')) return JSON.stringify({ tab_id: 'tab_1' });
     if (args.includes('show') && args.includes('tab')) return JSON.stringify({ pane_id: 'pane_1' });
+    if (args.includes('show') && args.includes('pane')) return JSON.stringify({ id: 'pane_2', focused: took });
     if (args.includes('split')) return JSON.stringify({ value: { pane_id: 'pane_2', terminal_id: 'term_2' } });
     return '{}';
   };
   return { calls, deps: { exec, pid: 300, wait: () => {}, tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-panes-')) } };
 };
-const LOCAL = { CMUX_SURFACE_ID: 'surface:7', CMUX_WORKSPACE_ID: 'workspace:3', CMUX_BUNDLED_CLI_PATH: '/app/cmux' };
-const REMOTE = { CMUX_TUI_TERMINAL_ID: 'term_1', CMUX_TUI_SOCKET: '/run/cmux.sock' };
+const LOCAL = { PATH: '', CMUX_SURFACE_ID: 'surface:7', CMUX_WORKSPACE_ID: 'workspace:3', CMUX_BUNDLED_CLI_PATH: '/app/cmux' };
+const REMOTE = { PATH: '', CMUX_TUI_TERMINAL_ID: 'term_1', CMUX_TUI_SOCKET: '/run/cmux.sock' };
 
 test('in local cmux a spawn opens one split attached to the teammates\' tmux server, without taking the focus', () => {
   const m = machine();
@@ -1599,7 +1601,7 @@ test('in local cmux a spawn opens one split attached to the teammates\' tmux ser
   assert.equal(m.calls.filter((c) => c.startsWith('/app/cmux')).length, 1);
 });
 
-test('over cmux ssh the split is made next to the lead\'s own pane, and the focus goes back to it', () => {
+test('over cmux ssh the split is made next to the lead\'s own pane, and the focus goes back only if the split took it', () => {
   const m = machine();
   assert.match(panes.show({ ...tenv, ...REMOTE }, m.deps), /^PANES: a split/);
   const cmux = m.calls.filter((c) => c.startsWith('cmux-tui')).map((c) => c.replace('cmux-tui --socket /run/cmux.sock ', ''));
@@ -1608,8 +1610,31 @@ test('over cmux ssh the split is made next to the lead\'s own pane, and the focu
     'tab tab_1 show --json',
     'pane pane_1 split --right --json',
     'terminal term_2 write --text exec tmux -L claude-swarm-100 attach\n --json',
-    'pane pane_1 focus --json',
+    'pane pane_2 show --json',
   ]);
+  const old = machine({ took: true });
+  panes.show({ ...tenv, ...REMOTE }, old.deps);
+  assert.equal(old.calls.at(-1), 'cmux-tui --socket /run/cmux.sock pane pane_1 focus --json');
+});
+
+test('on a builder the cmux program is found without the PATH: the one cmux names, else the one in ~/.local/bin', () => {
+  const named = machine();
+  assert.match(panes.show({ ...tenv, ...REMOTE, CMUX_TUI_CLI: '/opt/x/cmux-tui' }, named.deps), /^PANES: a split/);
+  assert.ok(named.calls.some((c) => c.startsWith('/opt/x/cmux-tui --socket /run/cmux.sock pane pane_1 split')));
+  const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-panes-home-'));
+  const own = path.join(HOME, '.local', 'bin', 'cmux-tui');
+  fs.mkdirSync(path.dirname(own), { recursive: true });
+  fs.writeFileSync(own, '');
+  const m = machine();
+  panes.show({ ...tenv, ...REMOTE, HOME }, m.deps);
+  assert.ok(m.calls.some((c) => c.startsWith(`${own} --socket`)));
+  // The split's shell may not find tmux either: it gets the path the lead's PATH leads to.
+  const bin = path.join(HOME, "it's bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'tmux'), '');
+  const t = machine();
+  panes.show({ ...tenv, ...REMOTE, HOME, PATH: `/nowhere:${bin}` }, t.deps);
+  assert.ok(t.calls.some((c) => c.includes(`exec '${HOME}/it'\\''s bin/tmux' -L claude-swarm-100 attach`)), t.calls.join('\n'));
 });
 
 test('nothing is opened inside tmux, when the teammates are already on show, or when they have no tmux server', () => {
@@ -1628,6 +1653,7 @@ test('outside cmux, or when cmux refuses, the lead gets the command for the user
     const text = panes.show({ ...tenv, ...env2 }, m.deps);
     assert.match(text, /^PANES: the engineer and QA run in a tmux session of their own/);
     assert.ok(text.includes('tmux -L claude-swarm-100 attach'));
+    assert.equal(/The split next to this pane failed; tell the user that too: cmux: refused for a reason$/.test(text), env2 === LOCAL, 'the reason is said, on one line');
   }
 });
 
@@ -1791,7 +1817,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -2013,7 +2039,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2233,7 +2259,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2715,7 +2741,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3139,7 +3165,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4305,7 +4331,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4884,7 +4910,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5102,7 +5128,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 // 0.28.1, after the final review.
@@ -6175,7 +6201,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.4.1');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
