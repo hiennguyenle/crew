@@ -64,6 +64,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `estimate-<role>.md` | each role | its own estimate of its open cards, one line each: `Part <n>: <hours>h (<low>-<high>h): <reason>` |
 | `estimate.md` | plugin | the latest `/crew:estimation`: the total, and every open card's hours and when it is ready |
 | `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
+| `handover.md` | lead | what the next lead cannot read elsewhere, written when the task moves between Claude Code and Codex (`/crew:migrate`, `$crew migrate`): the user's decisions that are not in the plan, what is open, the next step |
 | `cleanup-<role>.md` | engineer, qa (the lead, for one that is gone) | what it removed after the pass, how much space that freed, and what it kept and why (see "Clean up") |
 | `tmp/<role>/` | every role | its scratch files: drafts, temporary scripts, logs, downloads; deleted at clean-up |
 | `evidence/` | engineer, qa | what a report or a checklist cites as proof: a screenshot, a capture, a log; kept |

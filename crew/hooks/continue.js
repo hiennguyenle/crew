@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { TASK_RE, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest } = require('./role-hook.js');
+const { TASK_RE, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -485,7 +485,9 @@ function resolve(cwd, argText, sessionId, held, env) {
     }
     return {
       note:
-        `CREW CONTINUE: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} Show the user this ` +
+        `CREW CONTINUE: no task named "${arg.slice(0, 80)}" is stored for this repo. ${none} ` +
+        (TASK_RE.test(arg) && fs.existsSync(path.join(repoRoot(cwd), '.crew-codex', arg)) ? `Tell the user: Codex has a task of that name; /crew:migrate ${arg} takes it over from there. ` : '') +
+        `Show the user this ` +
         `list; a new task is started with /crew <task>, a stored one continued with /crew:continue <task>, and ` +
           `one that ran without crew is taken over with /crew:onboard <task>.\n${listing(tasks)}`,
     };

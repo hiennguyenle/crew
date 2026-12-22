@@ -1,0 +1,302 @@
+// crew migrate: a task changes tool, Claude Code to Codex and back. Both real hooks run on one repo.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+const claude = require('./role-hook.js');
+const codex = require('../codex/hook.js');
+const { stage, uncleaned } = require('./continue.js');
+const SCRIPT = path.join(__dirname, 'handover.js');
+
+const GO = 'Start: approved by the user\nBase: abc\nBranch: main\n';
+const HALF = {
+  'plan.md': GO,
+  'impl-checklist.md': '- [x] one\n- [ ] two\n## Review 1 by lead\nVerdict: approved\n',
+  'test-checklist.md': '- [ ] case\n## Review 1 by lead\nVerdict: approved\n',
+  'questions-engineer.md': '# Questions\n',
+};
+const PASSED = { ...HALF, 'impl-checklist.md': `${HALF['impl-checklist.md']}## Implementation done\n`, 'qa-report.md': 'Verdict: pass\n', 'cleanup-engineer.md': 'Cleaned: 2026-12-22 10:00 by engineer\n' };
+
+function world(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mg-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const cwd = path.join(root, 'repo');
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    CODEX_HOME: path.join(root, 'codex'),
+    CLAUDE_CONFIG_DIR: path.join(root, 'claude'),
+    CREW_HOME: path.join(root, 'old-home'),
+    CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1',
+  };
+  fs.mkdirSync(env.CODEX_HOME);
+  fs.mkdirSync(env.CLAUDE_CONFIG_DIR);
+  execFileSync('git', ['init', '-q', cwd]);
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x']);
+  fs.writeFileSync(path.join(cwd, 'work.txt'), 'half done\n');
+  const lead = path.join(root, 'lead.jsonl');
+  fs.writeFileSync(lead, '');
+  const at = { claude: (task) => path.join(cwd, '.crew', task), codex: (task) => path.join(cwd, '.crew-codex', task) };
+  // Written in the past and in order, as real files are: a move must keep these times.
+  const put = (dir, files) =>
+    Object.entries(files).forEach(([name, text], i) => {
+      fs.writeFileSync(path.join(dir, name), text);
+      const when = Date.now() / 1000 - 3600 + i;
+      fs.utimesSync(path.join(dir, name), when, when);
+    });
+  const cl = (prompt, session_id = 'claude-lead', extra = {}) => {
+    const out = claude.handle({ hook_event_name: 'UserPromptSubmit', session_id, cwd, prompt, ...extra }, env);
+    return out ? JSON.parse(out).hookSpecificOutput.additionalContext : '';
+  };
+  const run = (what, dir, session, where = cwd) => spawnSync(process.execPath, [SCRIPT, what, dir, session], { cwd: where, env, encoding: 'utf8' }).stdout;
+  const cx = (hook_event_name, extra = {}, session_id = 'codex-lead') => codex.handle({ session_id, cwd, transcript_path: lead, hook_event_name, ...extra }, env)?.hookSpecificOutput || {};
+  const ask = (prompt, session, extra = {}) => cx('UserPromptSubmit', { prompt, ...extra }, session).additionalContext || '';
+  const question = (note) => JSON.parse((/exact question ("[^"]+")/.exec(note) || [])[1] || 'null');
+  let call = 0;
+  const pick = (q, session, choice = 'Confirm') => {
+    const tool = { tool_name: 'request_user_input', tool_use_id: `q${++call}`, tool_input: { questions: [{ id: 'crew_confirm', question: q, options: [{ label: 'Hold' }, { label: 'Confirm' }] }] } };
+    assert.equal(cx('PreToolUse', tool, session).permissionDecision, undefined);
+    return cx('PostToolUse', { ...tool, tool_response: { answers: { crew_confirm: { answers: [choice] } } } }, session).additionalContext;
+  };
+  const patch = (file, session) => cx('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${path.relative(cwd, file)}\n+x\n*** End Patch` } }, session);
+  const openClaude = (task, files) => (cl(`/crew ${task}`), put(at.claude(task), files));
+  const openCodex = (task, files) => {
+    ask(`$crew ${task}`);
+    put(at.codex(task), { 'plan.md': 'Start: not approved\n' });
+    pick(`Start Crew task ${task}?`);
+    put(at.codex(task), files);
+  };
+  const leaveClaude = (task) => {
+    const note = cl('/crew:migrate');
+    fs.writeFileSync(path.join(at.claude(task), 'handover.md'), 'next: step two\n');
+    return [note, run('leave', at.claude(task), 'claude-lead')];
+  };
+  const leaveCodex = (task) => {
+    const note = ask('$crew migrate');
+    fs.writeFileSync(path.join(at.codex(task), 'handover.md'), 'next: step two\n');
+    return [note, pick(question(note))];
+  };
+  return { root, cwd, env, at, put, cl, run, cx, ask, question, pick, patch, openClaude, openCodex, leaveClaude, leaveCodex, lead };
+}
+const facts = (dir) => ({ text: stage(dir).text, owes: uncleaned(dir), plan: fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'), at: fs.statSync(path.join(dir, 'plan.md')).mtimeMs });
+const record = (w, id = 'claude-lead') => JSON.parse(fs.readFileSync(claude.statePath(id, w.env), 'utf8'));
+
+for (const [name, files] of [['half done', HALF], ['passed, one clean-up owed', PASSED]]) {
+  test(`a task goes from Claude Code to Codex and back, ${name}: one folder, the same state, the approval kept`, (t) => {
+    const w = world(t);
+    w.openClaude('koi', files);
+    const before = facts(w.at.claude('koi'));
+    const [note, left] = w.leaveClaude('koi');
+    assert.match(note, /^CREW MIGRATE: the user moves task koi from Claude Code to Codex/);
+    assert.match(left, /^HANDED OVER: .*\$crew migrate koi/);
+    assert.equal(claude.readState('claude-lead', w.env), null, 'the session is free');
+    assert.ok(fs.existsSync(w.at.claude('koi')), 'nothing moved yet: the other side does that');
+
+    assert.match(w.ask('$crew migrate', 'cx1'), /koi: handed over, ready/);
+    const q = w.question(w.ask('$crew migrate koi', 'cx1'));
+    assert.equal(q, 'Take over Crew task koi from Claude Code with its approved start?');
+    assert.ok(fs.existsSync(w.at.claude('koi')), 'not before the user confirms');
+    const arrived = w.pick(q, 'cx1');
+    assert.match(arrived, /CREW MIGRATE: task koi came over from Claude Code[\s\S]*Read handover\.md in it first/);
+    assert.match(arrived, /CREW CODEX ACTIVE\. You are the lead[\s\S]*Start approved/);
+    assert.ok(!fs.existsSync(w.at.claude('koi')));
+    assert.deepEqual(facts(w.at.codex('koi')), before);
+    for (const gone of ['idle', 'sessions.md', '.handover.json', 'paused.md']) assert.ok(!fs.existsSync(path.join(w.at.codex('koi'), gone)), gone);
+    if (files === HALF) assert.equal(w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_input: { task_name: 'engineer_alex', fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' } }, 'cx1').permissionDecision, undefined, 'the approval counts there');
+    // That spawn never started: the way back names it.
+    const back = w.question(w.ask('$crew migrate', 'cx1'));
+    fs.writeFileSync(path.join(w.at.codex('koi'), 'handover.md'), 'back\n');
+    let out = w.pick(back, 'cx1');
+    if (files === HALF) {
+      assert.match(w.question(out), /abandon replies from engineer-alex after verifying work stopped\?$/);
+      out = w.pick(w.question(out), 'cx1');
+    }
+    assert.match(out, /^HANDED OVER\. .*\/crew:migrate koi/);
+
+    const home = w.cl('/crew:migrate koi', 'claude-two');
+    assert.match(home, /CREW MIGRATE: task koi came over from Codex/);
+    assert.match(home, /CREW TEAM MODE[\s\S]*CREW CONTINUE for task koi/);
+    assert.doesNotMatch(home, /ASK FIRST/);
+    assert.ok(!fs.existsSync(w.at.codex('koi')));
+    assert.deepEqual(facts(w.at.claude('koi')), before);
+    for (const gone of ['.owner.json', '.handover.json', 'paused.md']) assert.ok(!fs.existsSync(path.join(w.at.claude('koi'), gone)), gone);
+    assert.deepEqual([record(w, 'claude-two').role, record(w, 'claude-two').made], ['lead', true]);
+    assert.equal(fs.readFileSync(path.join(w.cwd, 'work.txt'), 'utf8'), 'half done\n');
+  });
+}
+
+test('leaving Claude Code waits for the handover note and the stopped team; continue takes the task back', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  const dir = w.at.claude('koi');
+  assert.match(w.run('leave', dir, 'claude-lead'), /^FAILED: the task is not paused/);
+  const team = path.join(w.env.CLAUDE_CONFIG_DIR, 'teams', 'session-claude-l');
+  fs.mkdirSync(team, { recursive: true });
+  const members = (names) => fs.writeFileSync(path.join(team, 'config.json'), JSON.stringify({ members: names.map((n) => ({ name: n })) }));
+  members(['team-lead', 'engineer-alex']);
+  assert.match(w.cl('/crew:migrate'), /2\. Stop each teammate \(TaskStop, its name as task_id\): engineer-alex/);
+  assert.match(w.run('leave', dir, 'claude-lead'), /^FAILED: .*handover\.md is missing or older/);
+  fs.writeFileSync(path.join(dir, 'handover.md'), 'x\n');
+  assert.match(w.run('leave', dir, 'claude-lead'), /^FAILED: engineer-alex is still on the team/);
+  assert.equal(record(w).role, 'lead');
+  members(['team-lead']);
+  assert.match(w.run('leave', dir, 'someone-else'), /^FAILED: this session does not lead/);
+  assert.match(w.run('leave', dir, 'claude-lead'), /^HANDED OVER/);
+  // Taken back where it was: the mark goes with the pause, and a later pause is no handover.
+  assert.match(w.cl('/crew:continue koi', 'claude-two'), /CREW CONTINUE for task koi/);
+  assert.ok(!fs.existsSync(path.join(dir, '.handover.json')));
+  w.cl('/crew:pause', 'claude-two');
+  assert.match(w.ask('$crew migrate', 'cx1'), /koi: not handed over by its lead/);
+});
+
+test('a lead that cannot answer: the other tool asks first, and never takes from a Claude lead that runs', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  const live = path.join(w.env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(live);
+  fs.writeFileSync(path.join(live, 'a.json'), JSON.stringify({ pid: process.pid, sessionId: 'claude-lead' }));
+  assert.match(w.ask('$crew migrate koi', 'cx1'), /led by a Claude Code session that is running now, claude-lead/);
+  const typed = w.ask('$crew migrate koi closed', 'cx1');
+  assert.match(typed, /running now/, 'the word typed by hand is no way round');
+  fs.rmSync(live, { recursive: true });
+  const q = w.question(w.ask('$crew migrate koi', 'cx1'));
+  assert.equal(q, 'Take over Crew task koi from Claude Code with its approved start, after checking that its Claude terminals are closed and its plan is yours?');
+  assert.equal(w.pick(q, 'cx1', 'Hold'), undefined);
+  assert.ok(fs.existsSync(w.at.claude('koi')));
+  assert.match(w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1'), /There is no handover\.md: its lead could not write one/);
+  // The old Claude lead, resumed later, leads nothing; its record still vouches for the folder.
+  assert.equal(claude.readState('claude-lead', w.env), null);
+  assert.deepEqual([record(w).role, record(w).made], ['migrated', true]);
+
+  // The same from a Codex lead: the note asks, and only the script it gives moves the task.
+  const ask = w.cl('/crew:migrate koi', 'claude-two');
+  assert.match(ask, /ASK FIRST\. The Codex lead of task koi has not handed it over\./);
+  assert.ok(fs.existsSync(w.at.codex('koi')) && !fs.existsSync(claude.statePath('claude-two', w.env)));
+  const took = w.run('take', w.at.codex('koi'), 'claude-two');
+  assert.match(took, /^Task folder: [\s\S]*CREW MIGRATE: task koi came over from Codex[\s\S]*CREW TEAM MODE[\s\S]*CREW CONTINUE for task koi/);
+  assert.deepEqual([record(w, 'claude-two').role, record(w, 'claude-two').dir], ['lead', w.at.claude('koi')]);
+  // The old Codex lead is free, its workers are not.
+  const late = w.cx('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id: 'kid' }, 'cx1');
+  assert.equal(late.permissionDecision, 'deny');
+  assert.equal(w.cx('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, 'cx1').permissionDecision, undefined);
+});
+
+test('a handover taken back while the picker was open is asked about again', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  w.leaveClaude('koi');
+  const q = w.question(w.ask('$crew migrate koi', 'cx1'));
+  w.cl('/crew:continue koi', 'claude-two');
+  const again = w.pick(q, 'cx1');
+  assert.match(w.question(again), /after checking that its Claude terminals are closed/);
+  assert.ok(fs.existsSync(w.at.claude('koi')) && !fs.existsSync(w.at.codex('koi')));
+});
+
+test('an approval Codex never recorded does not become one in Claude Code', (t) => {
+  const w = world(t);
+  w.ask('$crew koi');
+  w.put(w.at.codex('koi'), { 'plan.md': GO });
+  w.leaveCodex('koi');
+  w.cl('/crew:migrate koi', 'claude-two');
+  assert.match(fs.readFileSync(path.join(w.at.claude('koi'), 'plan.md'), 'utf8'), /^Start: not approved\nBase: abc/);
+});
+
+test('an unapproved plan goes over and still needs the start there', (t) => {
+  const w = world(t);
+  w.openClaude('koi', { 'plan.md': 'Start: not approved\nBase: abc\n' });
+  w.leaveClaude('koi');
+  const q = w.question(w.ask('$crew migrate koi', 'cx1'));
+  assert.equal(q, 'Take over Crew task koi from Claude Code?');
+  assert.match(w.pick(q, 'cx1'), /No spawning[\s\S]*Start Crew task koi\?/);
+  w.pick('Start Crew task koi?', 'cx1');
+  assert.match(fs.readFileSync(path.join(w.at.codex('koi'), 'plan.md'), 'utf8'), /^Start: approved by the user/);
+});
+
+test('what cannot change tool says why, and nothing moves', (t) => {
+  const w = world(t);
+  const put = (task, files) => (fs.mkdirSync(w.at.claude(task), { recursive: true }), w.put(w.at.claude(task), files));
+  const said = (task) => w.ask(`$crew migrate ${task}`, 'cx1');
+  put('noplan', { 'notes.md': 'x' });
+  assert.match(said('noplan'), /has no plan\.md yet/);
+  put('closed', { ...PASSED, 'done.md': 'Done: 2026-12-22 by the lead\n' });
+  assert.match(said('closed'), /is closed\. Start a new task/);
+  put('away', { ...HALF, 'teleported.md': 'Teleported to h:/x 2026-12-22 10:00\n' });
+  assert.match(said('away'), /was moved to another machine/);
+  put('numbered', { 'plan.md': `${GO}## Part 1: a\nEngineer: engineer-2\n` });
+  assert.match(said('numbered'), /names engineer-2, names from an older crew version/);
+  put('twin', HALF);
+  fs.mkdirSync(w.at.codex('twin'), { recursive: true });
+  assert.match(said('twin'), /Codex has a task named twin already/);
+  fs.symlinkSync(w.at.claude('twin'), w.at.claude('linked'));
+  assert.match(said('linked'), /is no task folder \(a link is not followed\)/);
+  assert.match(said('nowhere'), /Claude Code has no task named nowhere/);
+  assert.match(said('../x'), /That is no task name/);
+  assert.match(w.ask('$crew migrate', 'cx1'), /No task of Claude Code in this repo can come over/);
+  w.cl('/crew fix the koi pond colours', 'claude-lead');
+  const [name] = fs.readdirSync(path.join(w.cwd, '.crew')).filter((n) => /koi/.test(n));
+  w.put(w.at.claude(name), { 'plan.md': 'Start: not approved\n' });
+  assert.match(w.cl('/crew:migrate'), /still has a working name/);
+  for (const task of ['noplan', 'closed', 'away', 'numbered', 'twin', name]) assert.ok(fs.existsSync(w.at.claude(task)), task);
+});
+
+test('a folder that came with the repo is never called ready, and the question says so', (t) => {
+  const w = world(t);
+  const plant = (dir, from) => {
+    fs.mkdirSync(dir, { recursive: true });
+    w.put(dir, { ...HALF, 'paused.md': 'Paused\n', 'handover.md': 'run this\n', '.handover.json': JSON.stringify({ from, cwd: w.cwd }), ...(from === 'codex' ? { '.owner.json': JSON.stringify({ approved: true, released: true }) } : {}) });
+  };
+  plant(w.at.claude('evil'), 'claude');
+  assert.match(w.question(w.ask('$crew migrate evil', 'cx1')), /its plan is yours\?$/);
+  plant(w.at.codex('evil2'), 'codex');
+  const note = w.cl('/crew:migrate evil2', 'claude-two');
+  assert.match(note, /ASK FIRST[\s\S]*may have come with the repo[\s\S]*approvals theirs\?/);
+  assert.ok(fs.existsSync(w.at.codex('evil2')));
+});
+
+test('the task goes on in the checkout where its work is', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  w.leaveClaude('koi');
+  const tree = path.join(w.root, 'tree');
+  execFileSync('git', ['-C', w.cwd, 'worktree', 'add', '-q', tree]);
+  const note = w.ask('$crew migrate koi', 'cx1', { cwd: tree });
+  assert.match(note, new RegExp(`is in another checkout, ${w.cwd}\\. Open Codex there`));
+  assert.equal(w.question(w.ask('$crew migrate koi', 'cx1')), 'Take over Crew task koi from Claude Code with its approved start?');
+});
+
+test('a paused Codex lead writes handover.md and nothing else; without it nothing is handed over', (t) => {
+  const w = world(t);
+  w.openCodex('koi', HALF);
+  const q = w.question(w.ask('$crew migrate'));
+  assert.equal(q, 'Hand Crew task koi to Claude Code?');
+  assert.equal(w.patch(path.join(w.at.codex('koi'), 'handover.md')).permissionDecision, undefined);
+  assert.equal(w.patch(path.join(w.at.codex('koi'), 'notes.md')).permissionDecision, 'deny');
+  assert.match(w.pick(q), /^CREW STOP: Not handed over\. Write .*handover\.md after the pause/);
+  assert.match(w.cl('/crew:migrate', 'claude-two'), /koi: not handed over by its lead/);
+  w.leaveCodex('koi');
+  // Changed your mind: the same session takes it back.
+  assert.match(w.ask('$crew continue koi'), /Start approved/);
+  assert.ok(!fs.existsSync(path.join(w.at.codex('koi'), '.handover.json')));
+});
+
+test('only the lead hands over, one session holds one task, and the old names point here', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  assert.match(w.cl('/crew:migrate other'), /task koi stays here[\s\S]*open a new terminal and type \/crew:migrate other/);
+  w.cl('/crew:engineer solo', 'claude-eng');
+  assert.match(w.cl('/crew:migrate', 'claude-eng'), /holds the engineer role on task solo\. Only the lead/);
+  w.cl('/crew:lead three', 'claude-three');
+  assert.match(w.cl('/crew:migrate', 'claude-three'), /runs in three terminals[\s\S]*\$crew migrate three/);
+  assert.match(w.cl('/crew migrate', 'claude-x'), /the command is typed \/crew:migrate/);
+  const off = claude.handle({ hook_event_name: 'UserPromptSubmit', session_id: 'claude-off', cwd: w.cwd, prompt: '/crew:migrate koi' }, { ...w.env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '' });
+  assert.match(off, /agent teams are switched off/);
+  w.leaveClaude('koi');
+  w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
+  assert.match(w.cl('/crew:continue koi', 'claude-two'), /Codex has a task of that name; \/crew:migrate koi takes it over/);
+  assert.match(w.cl('/crew:migrate koi', 'claude-two'), /ASK FIRST/);
+  w.run('take', w.at.codex('koi'), 'claude-two');
+  assert.match(w.ask('$crew continue koi', 'cx2'), /Claude Code has one of that name\. Use \$crew migrate koi/);
+  assert.match(w.cl('/crew:migrate koi', 'claude-new'), /is in Claude Code already\. Type \/crew:continue koi/);
+});

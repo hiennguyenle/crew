@@ -41,7 +41,8 @@ function mark(dir, now = new Date()) {
   return when;
 }
 
-const lift = (dir) => fs.rmSync(path.join(dir, FILE), { force: true });
+// A task handed over to the other tool (handover.js) is one that waits, paused: whoever goes on with it takes the mark off.
+const lift = (dir) => [FILE, '.handover.json'].forEach((f) => fs.rmSync(path.join(dir, f), { force: true }));
 
 // Whom the lead sends a notice to, and at which address: the team's members, or sessions.md in three terminals.
 function recipients(state, sessionId, env) {

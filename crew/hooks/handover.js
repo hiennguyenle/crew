@@ -1,0 +1,294 @@
+// /crew:migrate (Claude Code) and $crew migrate (Codex): a task changes tool on one machine, in one checkout.
+// The lead being left pauses the team, writes handover.md, stops everyone and lets the task go: a mark in the folder.
+// The session in the other tool then moves the folder into its own store and leads it. One rename: there is never a
+// second copy, the file times the close check compares stay as they are, and the product files are not touched.
+// Not to be confused with migrate.js, which converts a task from an older crew version (/crew:doctor).
+//   node handover.js leave <task folder> <lead session id>      run by a Claude lead, as its last call
+//   node handover.js take <Codex task folder> <session id>      run by a Claude session once the user said yes
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+
+const NOTE = 'handover.md';
+// Lives as long as the pause it belongs to: pause.js removes it when the pause ends, on either side.
+const MARK = '.handover.json';
+const SIDES = {
+  claude: { store: '.crew', name: 'Claude Code', migrate: '/crew:migrate', goOn: '/crew:continue', away: 'codex' },
+  codex: { store: '.crew-codex', name: 'Codex', migrate: '$crew migrate', goOn: '$crew continue', away: 'claude' },
+};
+const LIST_MAX = 20;
+const hook = () => require('./role-hook.js');
+const records = () => require('../codex/store.js');
+
+const json = (file) => {
+  try {
+    return fs.lstatSync(file).isFile() ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  } catch {
+    return null;
+  }
+};
+const there = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false }));
+const folder = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isDirectory());
+const codexHome = (env) => path.resolve(env.CODEX_HOME || path.join(env.HOME || os.homedir(), '.codex'), 'crew');
+// The checkout a session works in: a linked worktree has the same task folder and other product files.
+function checkout(cwd) {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+  } catch {
+    try {
+      return fs.realpathSync(cwd);
+    } catch {
+      return '';
+    }
+  }
+}
+
+// What a tool keeps about its sessions, outside the repo: [{ file, rec }].
+function sessionsOf(side, env) {
+  const dir = side === 'claude' ? path.dirname(hook().statePath('x', env)) : codexHome(env);
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  } catch {}
+  return names.map((f) => ({ file: path.join(dir, f), rec: json(path.join(dir, f)) })).filter(({ rec }) => rec && typeof rec === 'object');
+}
+// A session on this machine ran this folder's task, so its approvals did not arrive with a clone. In Claude Code a
+// session that merely joined such a folder has a record too: only one that made it ("made") counts.
+const known = (side, dir, env) => sessionsOf(side, env).some(({ rec }) => rec.dir === dir && (side === 'codex' || rec.made === true));
+// Where the work is: the checkout of the lead that let go, else of the last session that led the task.
+function workedIn(side, dir, env) {
+  const [led] = sessionsOf(side, env)
+    .filter(({ rec }) => rec.dir === dir && rec.cwd && (side === 'codex' || ['lead', 'migrated', 'restarted'].includes(rec.role)))
+    .sort((a, b) => fs.statSync(b.file).mtimeMs - fs.statSync(a.file).mtimeMs);
+  const cwd = (json(path.join(dir, MARK)) || {}).cwd || (led && led.rec.cwd);
+  return typeof cwd === 'string' && fs.existsSync(cwd) ? checkout(cwd) : '';
+}
+// The lead let go of it, and nobody took it up since.
+const ready = (side, dir, env) => (json(path.join(dir, MARK)) || {}).from === side && require('./pause.js').pausedIn(dir) && known(side, dir, env);
+// Codex keeps the user's approval in its own record, not in the plan's first line alone.
+const approvedIn = (side, dir) => require('./continue.js').stage(dir).approved && (side === 'claude' || (json(path.join(dir, '.owner.json')) || {}).approved === true);
+
+// Why this task cannot change tool; '' when it can. The words go to the user.
+function blocked(dir, env) {
+  const store = path.dirname(dir);
+  const from = path.basename(store) === SIDES.codex.store ? 'codex' : 'claude';
+  const { away } = SIDES[from];
+  const task = path.basename(dir);
+  const repo = path.dirname(store);
+  if (path.basename(store) !== SIDES[from].store) {
+    return `the files of task ${task} are in ${dir}, not in the repo's ${SIDES[from].store}. ${from === 'claude' ? 'Type /crew:doctor in its lead\'s terminal: it moves them there.' : 'A task kept outside the repo cannot change tool.'}`;
+  }
+  if (!folder(store) || !folder(dir)) return `${dir} is no task folder (a link is not followed).`;
+  if (there(path.join(dir, 'teleported.md'))) return `task ${task} was moved to another machine. It goes on there.`;
+  if (there(path.join(dir, '.incoming.json'))) return `task ${task} came from another machine and is not taken up yet. In Codex type $crew import ${task} first.`;
+  const plan = fs.lstatSync(path.join(dir, 'plan.md'), { throwIfNoEntry: false });
+  if (!plan || !plan.isFile()) return `task ${task} has no plan.md yet, so there is nothing to hand over. Start it in the other tool instead.`;
+  if (from === 'claude' ? hook().unnamedIn(dir) : (json(path.join(dir, '.owner.json')) || {}).unnamed) return `task ${task} still has a working name. Confirm its name first.`;
+  if (require('./continue.js').stage(dir).closed) return `task ${task} is closed. Start a new task in the other tool for what comes next.`;
+  const old = away === 'codex' ? hook().staffed(dir).filter((name) => /-\d$/.test(name)) : [];
+  if (old.length) return `its plan names ${old.join(' and ')}, names from an older crew version that Codex does not know. Type /crew:doctor in the lead's terminal: it converts them.`;
+  const taken = [
+    path.join(repo, SIDES[away].store, task),
+    away === 'claude' ? hook().oldTaskDir(repo, task, env) : path.join(codexHome(env), 'fallback', createHash('sha256').update(repo).digest('hex'), task),
+  ].find(there);
+  if (taken) return `${SIDES[away].name} has a task named ${task} already (${taken}). Remove or finish that one first; two tasks are never merged.`;
+  return '';
+}
+
+// handover.md, written since the pause began.
+function written(dir) {
+  try {
+    const note = fs.lstatSync(path.join(dir, NOTE));
+    return note.isFile() && note.size > 0 && note.mtimeMs >= fs.statSync(path.join(dir, 'paused.md')).mtimeMs;
+  } catch {
+    return false;
+  }
+}
+const WHAT =
+  `what the user decided or asked for that plan.md does not say, what is open with them, what you were about to do next, ` +
+  `commands that still run, and anything you learned that the files do not hold. The next lead has the task folder and none of this conversation`;
+
+const letGo = (side, dir, cwd) => records().save(path.join(dir, MARK), { from: side, cwd, at: new Date().toISOString() });
+const after = (side, dir, cwd) =>
+  `open ${SIDES[SIDES[side].away].name} in ${checkout(cwd) || path.dirname(path.dirname(dir))} and type  ${SIDES[SIDES[side].away].migrate} ${path.basename(dir)}  ` +
+  `(to go on here after all: ${SIDES[side].goOn} ${path.basename(dir)})`;
+
+// The task folder, from the other tool's store into this one's. Throws with the reason, and then nothing moved.
+function move(dir, env) {
+  const why = blocked(dir, env);
+  if (why) throw Error(why);
+  const from = path.basename(path.dirname(dir)) === SIDES.codex.store ? 'codex' : 'claude';
+  const to = SIDES[from].away;
+  const target = path.join(path.dirname(path.dirname(dir)), SIDES[to].store, path.basename(dir));
+  const approved = approvedIn(from, dir);
+  hook().crewIgnore(path.dirname(target));
+  // Before the rename: cut right after it, the task is one that $crew continue takes up.
+  if (to === 'codex') records().save(path.join(dir, '.owner.json'), { released: true, host: os.hostname(), approved, brainstormed: true, unnamed: false });
+  fs.renameSync(dir, target);
+  // The old side's sessions, its dashboard and its marks.
+  for (const name of ['idle', 'sessions.md', 'report.html', MARK, ...(to === 'claude' ? ['.owner.json'] : [])]) fs.rmSync(path.join(target, name), { recursive: true, force: true });
+  if (to === 'claude' && !approved) {
+    // Codex never counted this line as the user's approval; here it would.
+    const plan = path.join(target, 'plan.md');
+    const text = fs.readFileSync(plan, 'utf8');
+    if (/^Start: approved by the user/.test(text)) fs.writeFileSync(plan, text.replace(/^Start: approved by the user/, 'Start: not approved'));
+  }
+  // A Claude session that is resumed later must not lead a task that left (Codex sees by itself that it is gone).
+  if (from === 'claude') {
+    for (const { file, rec } of sessionsOf('claude', env)) if (rec.dir === dir && rec.role !== 'migrated') records().save(file, { role: 'migrated', task: rec.task, cwd: rec.cwd, dir, ...(rec.made === true ? { made: true } : {}) });
+  }
+  return target;
+}
+
+// What typing migrate <task> in this tool means: { text } for the user, or the task that can be taken.
+// ready: its lead let go of it. Otherwise the user must say that the old terminals are closed.
+function offer(to, task, cwd, env) {
+  const from = SIDES[to].away;
+  const repo = hook().repoRoot(cwd);
+  const store = path.join(repo, SIDES[from].store);
+  const list = () => {
+    let names = [];
+    try {
+      names = folder(store) ? fs.readdirSync(store).filter((n) => hook().TASK_RE.test(n) && folder(path.join(store, n))) : [];
+    } catch {}
+    const open = names.filter((n) => !blocked(path.join(store, n), env));
+    if (!open.length) return `No task of ${SIDES[from].name} in this repo can come over.`;
+    return [
+      `Tasks of ${SIDES[from].name} that can come over, with ${SIDES[to].migrate} <task>:`,
+      ...open.slice(0, LIST_MAX).map((n) => `  ${n}: ${ready(from, path.join(store, n), env) ? 'handed over, ready' : 'not handed over by its lead'}; ${require('./continue.js').stage(path.join(store, n)).text}`),
+      ...(open.length > LIST_MAX ? [`  and ${open.length - LIST_MAX} more`] : []),
+    ].join('\n');
+  };
+  if (!task) return { text: list() };
+  if (!hook().TASK_RE.test(task)) return { text: `That is no task name. ${list()}` };
+  const dir = path.join(store, task);
+  if (!there(dir)) {
+    if (there(path.join(repo, SIDES[to].store, task))) return { text: `Task ${task} is in ${SIDES[to].name} already. Type ${SIDES[to].goOn} ${task} to take it up.` };
+    return { text: `${SIDES[from].name} has no task named ${task} in this repo. ${list()}` };
+  }
+  const why = blocked(dir, env);
+  if (why) return { text: `Task ${task} cannot come over: ${why}` };
+  const work = workedIn(from, dir, env);
+  if (work && work !== checkout(cwd)) return { text: `The work of task ${task} is in another checkout, ${work}. Open ${SIDES[to].name} there and type ${SIDES[to].migrate} ${task}. Nothing was moved.` };
+  const isReady = ready(from, dir, env);
+  const busy = from === 'claude' && require('./continue.js').busyLead(dir, '', env);
+  if (busy) {
+    return {
+      text:
+        `Task ${task} is led by a Claude Code session that is running now, ${busy}. Two teams on one task would write over each other, so nothing was moved. ` +
+        `Type /crew:migrate in that terminal, or close it and its engineer and QA panes, then type ${SIDES[to].migrate} ${task} here again.`,
+    };
+  }
+  return { task, dir, from, ready: isReady, approved: approvedIn(from, dir) };
+}
+
+const ARRIVED = (o, target) =>
+  `CREW MIGRATE: task ${o.task} came over from ${SIDES[o.from].name}. Its folder is ${target} now: where a file of the task names a path under ${o.dir}, read this folder instead. ` +
+  `${fs.existsSync(path.join(target, NOTE)) ? `Read ${NOTE} in it first: the last lead wrote it for you.` : `There is no ${NOTE}: its lead could not write one. Ask the user what was decided that the files do not say.`} ` +
+  `Names of agents, tools or commands of ${SIDES[o.from].name} in those files do not apply here; the plan, the verdicts and the work do. Look at git status and the diff before you spawn anyone: work may be half done.`;
+
+// Claude Code: what /crew:migrate means in this session. { note }, or { task, dir, came } when this session takes the lead.
+function claudeNote(held, argText, input, env) {
+  const { teamMembers, nameRole, safeCwd } = hook();
+  const arg = String(argText || '').trim();
+  const head = 'CREW MIGRATE';
+  const sh = (t) => `'${String(t).replace(/'/g, `'\\''`)}'`;
+  const nothing = 'Take no role, spawn nobody and create nothing.';
+  if (held && held.role !== 'lead') return { note: `${head}: this session holds the ${held.role} role on task ${held.task}. Only the lead hands a task over. Do nothing. Tell the user to type /crew:migrate in the lead's terminal.` };
+  if (held) {
+    const { task, dir } = held;
+    const no = (why) => ({ note: `${head}: task ${task} stays here. Do nothing but tell the user why: ${why}` });
+    if (arg && arg !== task) return no(`this session leads ${task}, and one session holds one task. To take ${arg.slice(0, 80)} over from Codex they open a new terminal and type /crew:migrate ${arg.slice(0, 80)} there.`);
+    if (!fs.existsSync(dir)) return no(`the folder of task ${task} is gone (${dir}).`);
+    if (held.mode !== 'team') return no(`it runs in three terminals, which this session cannot stop. They close all three, then type $crew migrate ${task} in Codex, which asks them once and takes it from the files.`);
+    if (held.ask) return no(`its folder was not made on this machine, and the user has not said yet whether its plan and approvals are theirs. Ask that first.`);
+    const why = blocked(dir, env);
+    if (why) return no(why);
+    const pause = require('./pause.js').pauseNote(input.session_id, '', env).replace(/^CREW PAUSE: /, '');
+    const mates = teamMembers(input.session_id, env).filter((n) => nameRole(n));
+    return {
+      note: [
+        `${head}: the user moves task ${task} from Claude Code to Codex. First the pause: ${pause}`,
+        '',
+        mates.length ? `When every teammate has replied "paused" (or after a few minutes, they are held anyway):` : 'Then:',
+        `1. Write ${path.join(dir, NOTE)}, new: ${WHAT}.`,
+        mates.length ? `2. Stop each teammate (TaskStop, its name as task_id): ${mates.join(', ')}.` : '',
+        `${mates.length ? 3 : 2}. As your last tool call, run once with the Bash tool:`,
+        `  node ${sh(__filename)} leave ${sh(dir)} ${sh(input.session_id)}`,
+        `If it prints HANDED OVER: you no longer lead the task. Give the user its line and do nothing more on the task. If it prints FAILED: tell the user why and how to fix it; the task stays paused here.`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    };
+  }
+  if (env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS !== '1') {
+    return { note: `${head}: agent teams are switched off in this session (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is not 1), so it cannot lead a task that comes over. Nothing was moved. ${nothing} Tell the user: /crew:doctor sets it up after they confirm; then they start Claude Code again and type the command again.` };
+  }
+  const cwd = safeCwd(input.cwd) || process.cwd();
+  const o = offer('claude', arg, cwd, env);
+  if (o.text) return { note: `${head}: ${o.text}\n${nothing} Show the user the text above.` };
+  if (!o.ready) {
+    return {
+      note:
+        `${head}: ASK FIRST. The Codex lead of task ${o.task} has not handed it over${known('codex', o.dir, env) ? '' : ', and no Codex session of this machine is known to have run it, so its plan and approvals may have come with the repo'}. ` +
+        `Nothing was moved. Ask the user once, with AskUserQuestion: are the task's Codex session and every command it started closed${known('codex', o.dir, env) ? '' : ', and are this plan and its approvals theirs'}? ` +
+        `(If Codex can still answer, $crew migrate typed there is the better way: its lead writes down what it knows.) On a yes, run once with the Bash tool:\n` +
+        `  cd ${sh(cwd)} && node ${sh(__filename)} take ${sh(o.dir)} ${sh(input.session_id)}\nand work from what it prints. On a no, do nothing more. ${nothing}`,
+    };
+  }
+  try {
+    const target = move(o.dir, env);
+    return { task: o.task, dir: target, came: ARRIVED(o, target) };
+  } catch (e) {
+    return { note: `${head}: task ${o.task} did not come over: ${e.message} ${nothing} Tell the user why. If /crew:continue lists the task now, it moved before this failed: they type /crew:continue ${o.task}.` };
+  }
+}
+
+module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, blocked, written, letGo, after, move, offer, claudeNote };
+
+if (require.main === module) {
+  const { readState, statePath, teamMembers, nameRole, folderNote, teamBlock, repoRoot } = hook();
+  const env = process.env;
+  const [what, given, sessionId] = process.argv.slice(2);
+  const fail = (why) => {
+    process.stdout.write(`FAILED: ${why}\n`);
+    process.exit(1);
+  };
+  const dir = path.resolve(given || '');
+  const state = readState(sessionId, env);
+  try {
+    if (what === 'leave') {
+      if (!state || state.role !== 'lead' || state.mode !== 'team' || path.resolve(state.dir) !== dir) fail(`this session does not lead the task of ${dir} with a team.`);
+      const why = blocked(dir, env);
+      if (why) fail(why);
+      if (!require('./pause.js').pausedIn(dir)) fail('the task is not paused. The user types /crew:migrate again: it pauses the task first.');
+      if (!written(dir)) fail(`${path.join(dir, NOTE)} is missing or older than the pause. Write it (${WHAT}), then run this again.`);
+      const left = teamMembers(sessionId, env).filter((n) => nameRole(n));
+      if (left.length) fail(`${left.join(' and ')} ${left.length > 1 ? 'are' : 'is'} still on the team. Stop ${left.length > 1 ? 'them' : 'it'} (TaskStop), then run this again.`);
+      const cwd = state.cwd || path.dirname(path.dirname(dir));
+      letGo('claude', dir, cwd);
+      records().save(statePath(sessionId, env), { role: 'migrated', task: state.task, cwd, dir, made: true });
+      process.stdout.write(`HANDED OVER: this session no longer leads task ${state.task}. The user goes on in Codex: ${after('claude', dir, cwd)}.\n`);
+    } else if (what === 'take') {
+      const file = statePath(sessionId, env);
+      if (!file) fail('no session id was given.');
+      if (state) fail(`this session holds the ${state.role} role on task ${state.task} already.`);
+      if (path.basename(path.dirname(dir)) !== SIDES.codex.store || path.dirname(path.dirname(dir)) !== repoRoot(process.cwd())) fail(`${dir} is no Codex task folder of this repo.`);
+      const o = offer('claude', path.basename(dir), process.cwd(), env);
+      if (o.text) fail(o.text);
+      const target = move(dir, env);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      // The user said the plan is theirs, so the folder counts as made here. The title follows with the next prompt.
+      records().save(file, { role: 'lead', task: o.task, cwd: process.cwd(), dir: target, mode: 'team', made: true, retitle: true });
+      process.stdout.write(
+        `${folderNote(target, sessionId, true)}\n${ARRIVED(o, target)}\n${teamBlock(readState(sessionId, env))}\n` +
+          `${require('./pause.js').takeover(require('./continue.js').block(o.task, target, sessionId, env, false), target, sessionId)}\n`
+      );
+    } else fail('usage: node handover.js leave|take <task folder> <session id>');
+  } catch (e) {
+    fail(`${e.message} Nothing more was done.`);
+  }
+}
