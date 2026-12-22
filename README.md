@@ -1442,8 +1442,8 @@ The full rules the roles read are in `crew/RULES.md`.
   The models are `opus` (the newest one), `sonnet`, `haiku` and `fable`; the effort is
   `low`, `medium`, `high`, `xhigh` or `max`. The choice is a line of `plan.md`,
   `Teammates: sonnet high` or `Teammates: engineer opus high, qa sonnet medium`, so it
-  holds after a restart, a teleport and a new lead. Without the line they run on Opus 5.5
-  with medium effort. The plugin refuses a spawn with anything else than the line says.
+  holds after a restart, a teleport and a new lead. The default is Opus 5.5 with medium
+  effort, and it fills in what you leave open: `Teammates: high` is Opus 5.5 with high effort. The plugin refuses a spawn with anything else than the line says.
   You can change it at any time: tell the lead. A teammate that is running keeps its model
   until the lead stops it and spawns it again. Only the environment variable
   `CLAUDE_CODE_EFFORT_LEVEL` still wins: Claude Code puts it above everything.

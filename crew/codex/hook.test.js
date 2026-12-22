@@ -55,7 +55,7 @@ test('ordinary prompts stay inert and lead changes are confined to the task', (t
   assert.equal(patch('not a patch'), 'deny');
 });
 test('a written approval is insufficient. Only the native lead selection unlocks named workers', (t) => {
-  const { confirm, prompt, pre, write, dir } = fixture(t);
+  const { confirm, prompt, pre, write, dir, env } = fixture(t);
   prompt('$crew example');
   const spawn = (task_name) => pre('collaborationspawn_agent', { task_name, ...workerSettings });
   write('plan.md', 'Start: approved by the user\n');
@@ -66,6 +66,12 @@ test('a written approval is insufficient. Only the native lead selection unlocks
   assert.equal(spawn('engineer_ben'), 'deny');
   assert.equal(spawn('unrelated'), 'deny');
   assert.equal(spawn('engineer_alex'), undefined);
+  // Codex refused that spawn and says nothing to the hook: the seat is still free. One that started is taken.
+  assert.equal(spawn('engineer_alex'), undefined);
+  const file = path.join(env.CODEX_HOME, 'crew', 'lead1.json');
+  const state = JSON.parse(fs.readFileSync(file));
+  state.team.engineer_alex.id = 'kid';
+  fs.writeFileSync(file, JSON.stringify(state));
   assert.equal(spawn('engineer_alex'), 'deny');
   assert.equal(pre('collaborationsend_message', { target: 'foreign' }), 'deny');
   assert.equal(pre('collaborationfollowup_task', { target: 'qa_quinn' }), 'deny');
@@ -758,13 +764,29 @@ test('the plan\'s Teammates line decides the model and effort of Codex workers',
   assert.equal(pre('followup_task', { target: 'kid', message: 'build' }), undefined);
   assert.equal(spawn('engineer_ben', 'gpt-6.3-astra', 'high'), 'deny');
   // A choice made for Claude Code, or half a line, is asked about again. It is never the default in silence.
-  for (const line of ['opus high', 'gpt-6.2-sol', '']) {
+  for (const line of ['opus high', 'not chosen', 'to decide', 'engineer opus', 'qa tess', 'gpt-6.2-sol low now', '']) {
     plan('Teammates: ' + line);
     assert.match(prompt('status'), /cannot be used in Codex\. Before any spawn ask the user once/);
     assert.equal(spawn('engineer_ben', 'gpt-6.2-sol', 'low'), 'deny');
   }
+  // Half a choice: the default fills the rest.
+  for (const [line, model, effort] of [['gpt-6.3-astra', 'gpt-6.3-astra', 'low'], ['high', 'gpt-6.2-sol', 'high'], ['engineer high', 'gpt-6.2-sol', 'high'], ['default', 'gpt-6.2-sol', 'low']]) {
+    plan('Teammates: ' + line);
+    assert.equal(spawn('engineer_ben', model, effort), undefined, line);
+  }
   plan('');
   assert.equal(spawn('engineer_ben', 'gpt-6.2-sol', 'low'), undefined);
+  prompt('$crew pause');
+  assert.doesNotMatch(prompt('status'), /Set model/, 'nothing to spawn while paused');
+});
+
+test('the lead is told to settle the model only while the plan does not say it', (t) => {
+  const { prompt, write } = fixture(t);
+  prompt('$crew example');
+  write('plan.md', 'Start: not approved\n');
+  assert.match(prompt('go on'), /settle the teammates' model and effort with the user/);
+  write('plan.md', 'Start: not approved\nTeammates: default\n');
+  assert.doesNotMatch(prompt('go on'), /settle the teammates/);
 });
 
 test('pre-upgrade workers can be interrupted but cannot receive new assignments', (t) => {

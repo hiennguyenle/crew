@@ -212,7 +212,6 @@ test('a chosen model stays behind: the new lead asks, and no spawn passes with t
   w.openClaude('koi', { ...HALF, 'plan.md': `${GO}Teammates: opus high\n` });
   w.leaveClaude('koi');
   const note = w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
-  assert.match(note, /The "Teammates:" line of plan\.md names models of Claude Code: before a spawn, ask the user once/);
   assert.match(note, /"Teammates: opus high" in plan\.md cannot be used in Codex/);
   const spawn = (model, reasoning_effort) => w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_input: { task_name: 'engineer_alex', fork_turns: 'none', model, reasoning_effort } }, 'cx1').permissionDecision;
   assert.equal(spawn('gpt-6.2-sol', 'low'), 'deny');
@@ -445,4 +444,70 @@ test('a session that went on to another task still vouches for the one it handed
 test('$crew migrate with a sentence is a request, as before', (t) => {
   const w = world(t);
   assert.match(w.ask('$crew migrate the database to v2', 'cx1'), /Task folder: .*\/migrate-database/);
+});
+
+// A copy of a session (another account, a fork) names the one it was made from at the top of its transcript.
+const copyOf = (w, id, name) => {
+  const file = path.join(w.root, `${name}.jsonl`);
+  fs.writeFileSync(file, `${JSON.stringify({ type: 'derived-from', sessions: [{ id }] })}\n`);
+  return { transcript_path: file };
+};
+
+test('a copy of a session that let its task go gets no lead either, and is held off the task', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  w.leaveClaude('koi');
+  assert.match(w.cl('/crew:continue koi', 'claude-two'), /CREW TEAM MODE/);
+  // Known by the inherited title only: no transcript yet.
+  alive(w, 'claude-copy', 'koi-lead');
+  assert.equal(w.cl('thanks', 'claude-copy'), '');
+  assert.equal(claude.readState('claude-two', w.env).role, 'lead');
+  const from = copyOf(w, 'claude-lead', 'copy');
+  assert.match(w.cl('thanks', 'claude-copy', from), /task koi left this session/);
+  assert.deepEqual([record(w, 'claude-copy').role, record(w, 'claude-copy').made], ['migrated', undefined], 'it vouches for nothing');
+  assert.equal(claudeTool(w, 'claude-copy', 'Agent', { name: 'engineer-alex', subagent_type: 'crew:engineer', prompt: 'x' }), 'deny');
+  assert.equal(claude.readState('claude-two', w.env).role, 'lead', 'the lead keeps the task');
+  // A copy of the session that leads it now still takes it over.
+  assert.match(w.cl('go on', 'claude-three', copyOf(w, 'claude-two', 'copy2')), /CREW ROLE ACTIVE/);
+  assert.equal(claude.readState('claude-three', w.env).role, 'lead');
+});
+
+test('a session that /crew:restart released is told so and held off the task', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  fs.writeFileSync(claude.statePath('claude-lead', w.env), JSON.stringify({ role: 'restarted', task: 'koi', cwd: w.cwd, dir: w.at.claude('koi'), made: true }));
+  assert.match(w.cl('/crew:continue koi', 'claude-two'), /CREW TEAM MODE/);
+  assert.match(w.cl('thanks'), /task koi left this session: \/crew:restart released it to a new session/);
+  assert.equal(claudeTool(w, 'claude-lead', 'Agent', { name: 'qa-quinn', subagent_type: 'crew:qa', prompt: 'x' }), 'deny');
+});
+
+test('the freed session is told once, works on other things, and hears nothing about a task that is gone', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  w.leaveClaude('koi');
+  assert.match(w.cl('thanks'), /left this session/);
+  assert.equal(w.cl('and now something else'), '');
+  assert.equal(claudeTool(w, 'claude-lead', 'Write', { file_path: path.join(w.at.claude('koi'), 'before-crew-engineer-ben.md'), content: 'x' }), undefined, '/crew:onboard');
+  w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
+  const back = w.question(w.ask('$crew migrate', 'cx1'));
+  fs.writeFileSync(path.join(w.at.codex('koi'), 'handover.md'), 'x\n');
+  w.pick(back, 'cx1');
+  // Codex: once as well; its other subagents work, a Crew seat does not.
+  assert.match(w.ask('thanks', 'cx1'), /left this session.*\$crew continue koi/);
+  assert.equal(w.ask('and now something else', 'cx1'), '');
+  const spawn = (task_name) => w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_input: { task_name } }, 'cx1').permissionDecision;
+  assert.equal(spawn('qa_check'), undefined);
+  assert.equal(spawn('qa_quinn_2'), 'deny');
+  assert.equal(w.cx('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id: 'reviewer' }, 'cx1').permissionDecision, undefined);
+  fs.rmSync(w.at.codex('koi'), { recursive: true });
+  const start = claude.handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: 'claude-lead', cwd: w.cwd }, w.env);
+  assert.doesNotMatch(start || '', /left this session/);
+});
+
+test('$crew migrate with a word too many still means the task that exists', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  w.leaveClaude('koi');
+  assert.equal(w.question(w.ask('$crew migrate koi please', 'cx1')), 'Take over Crew task koi from Claude Code with its approved start?');
+  assert.deepEqual(fs.existsSync(path.join(w.cwd, '.crew-codex')), false);
 });

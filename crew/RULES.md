@@ -785,17 +785,23 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   old sessions, see "Onboard"). The plugin refuses to spawn the
   engineer or QA before that line is there, while the lead is in plan mode, and
   a second time under a name that is on the team. After the approval the lead
-  spawns both, each with the spawn request from its note, unchanged. The spawn is the
+  spawns both, each with the spawn request from its note, unchanged but for the model and
+  effort of a `Teammates:` line written after the note. The spawn is the
   role's first wake-up: it reads the rules, its role text and the task folder and does
   the step that is its own. The lead sends no plan notice after it.
 - **Model and effort.** The lead has its session's. The engineers and QA have what the
   user chose, in the request or when the lead suggested it before the start. It is a line
-  of `plan.md`, below the base lines: `Teammates: <model> <effort>`, or one entry per role
-  or name, `Teammates: engineer opus high, qa sonnet medium`. Without it the default
-  holds, Opus 5.5 with medium effort (Codex: `gpt-6.2-sol`, low). The plugin refuses a
-  spawn with anything else. When the user changes it later, the lead rewrites the line. A
-  running teammate keeps what it started with until it is stopped and spawned again: ask
-  the user whether to do that now, and do it between two steps, never in the middle of one.
+  of `plan.md`, below the base lines and above the first `## ` heading:
+  `Teammates: sonnet high`, or per role or name,
+  `Teammates: engineer opus high, qa sonnet medium`. A name beats its role, and a role
+  beats an entry for all. A model or an effort may stand alone, and the default fills the
+  other half: Opus 5.5, medium effort (Codex: `gpt-6.2-sol`, low). `Teammates: default` is
+  the user's choice of both; no line means that they were not asked. The plugin refuses a
+  spawn with anything else. When the user changes it later, the lead rewrites the line, on
+  an open task only. A running teammate keeps what it started with until it is stopped and
+  spawned again: ask the user whether to do that now, and do it between two steps, never
+  in the middle of one. (Codex cannot spawn a name twice: there the user types
+  `$crew restart`, then `$crew continue`.)
 - **A teammate's turn ending is not a notice.** Claude Code wakes the lead each
   time a teammate goes idle. That text hands nothing out and approves nothing. The
   lead re-reads the task folder; if no step is its own, it does nothing. A teammate
