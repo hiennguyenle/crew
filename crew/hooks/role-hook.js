@@ -401,15 +401,15 @@ function carryRole(input, env) {
   // The copy's transcript is written only after its first prompt; until then it is known by the name it inherited.
   const named = !from && own && /^(.+)-lead$/.exec(String(own.name || ''));
   const stored = named && TASK_RE.test(named[1]) ? fs.readdirSync(path.dirname(statePath('x', env))).map((f) => f.replace(/\.json$/, '')) : [];
-  // Once a session let this task go, the name says nothing: it may be a copy of that one. The transcript decides.
-  if (stored.length && !stored.some((id) => (leftTask(id, env) || {}).task === named[1])) {
+  if (stored.length) {
     const leads = stored
       .filter((id) => id !== input.session_id && SESSION_RE.test(id))
       .filter((id) => {
         const st = readState(id, env);
         return st && st.role === 'lead' && st.task === named[1];
       });
-    if (leads.length === 1) [from] = leads;
+    // Once a session let this very task go, the name says nothing: it may be a copy of that one. The transcript decides, after the first prompt.
+    if (leads.length === 1 && !stored.some((id) => (leftTask(id, env) || {}).dir === readState(leads[0], env).dir)) [from] = leads;
   }
   if (!from) return null;
   const wasRunning = running(from, env);
@@ -1913,7 +1913,17 @@ function onIdle(input, env) {
 function handle(input, env, deps = {}) {
   try {
     // A copy or fork takes its role over first; it is then told what a resumed session is told.
-    const carried = input.hook_event_name !== 'TeammateIdle' && carryRole(input, env);
+    const speaks = ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name);
+    let carried = input.hook_event_name !== 'TeammateIdle' && carryRole(input, env);
+    // Taken over on another event (a tool call), where nothing can be said: the next prompt says it.
+    const file = !input.agent_id && statePath(input.session_id, env);
+    const rec = file && (carried || speaks) ? rawRecord(input.session_id, env) : null;
+    if (carried && !speaks) fs.writeFileSync(file, JSON.stringify({ ...rec, carried: { from: carried.from, wasRunning: carried.wasRunning } }));
+    else if (!carried && rec && rec.carried && readState(input.session_id, env)) {
+      carried = { ...readState(input.session_id, env), ...rec.carried };
+      delete rec.carried;
+      fs.writeFileSync(file, JSON.stringify(rec));
+    }
     if (carried) {
       const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
       const copyLine = carried.wasRunning
@@ -1924,7 +1934,7 @@ function handle(input, env, deps = {}) {
       const note = start && start.replace(/\n/, `${copyLine}\n`);
       const both = input.hook_event_name === 'UserPromptSubmit' ? [note, text(onPrompt(input, env))].filter(Boolean).join('\n\n') : note;
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
-      if (both && ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name)) {
+      if (both && speaks) {
         return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
       }
     }

@@ -511,3 +511,29 @@ test('$crew migrate with a word too many still means the task that exists', (t) 
   assert.equal(w.question(w.ask('$crew migrate koi please', 'cx1')), 'Take over Crew task koi from Claude Code with its approved start?');
   assert.deepEqual(fs.existsSync(path.join(w.cwd, '.crew-codex')), false);
 });
+
+test('after a restart, a copy made for another account still takes the lead, and is told so', (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  const koi = w.at.claude('koi');
+  fs.writeFileSync(claude.statePath('claude-lead', w.env), JSON.stringify({ role: 'restarted', task: 'koi', cwd: w.cwd, dir: koi, made: true }));
+  w.cl('/crew:continue koi', 'claude-two');
+  alive(w, 'claude-two', 'koi-lead');
+  // The copy has no transcript at its first prompt; its first tool call finds one, and cannot say anything.
+  alive(w, 'claude-copy', 'koi-lead');
+  assert.equal(w.cl('go on', 'claude-copy'), '');
+  const from = copyOf(w, 'claude-two', 'copy');
+  claude.handle({ hook_event_name: 'PreToolUse', session_id: 'claude-copy', cwd: w.cwd, tool_name: 'Read', tool_input: { file_path: path.join(koi, 'plan.md') }, ...from }, w.env);
+  assert.equal(claude.readState('claude-copy', w.env).role, 'lead');
+  const out = JSON.parse(claude.handle({ hook_event_name: 'UserPromptSubmit', session_id: 'claude-copy', cwd: w.cwd, prompt: 'and now', ...from }, w.env)).hookSpecificOutput;
+  assert.equal(out.sessionTitle, 'koi-lead');
+  assert.match(out.additionalContext, /CREW ROLE ACTIVE[\s\S]*COPY: the session this one was copied from, claude-two, still runs/);
+  assert.doesNotMatch(w.cl('next', 'claude-copy', from), /COPY:/, 'once');
+
+  // The same name let go elsewhere (another repo) changes nothing for this one.
+  const v = world(t);
+  v.openClaude('koi', HALF);
+  fs.writeFileSync(claude.statePath('claude-old', v.env), JSON.stringify({ role: 'restarted', task: 'koi', cwd: '/elsewhere', dir: '/elsewhere/.crew/koi', made: true }));
+  alive(v, 'claude-copy', 'koi-lead');
+  assert.match(v.cl('go on', 'claude-copy'), /CREW ROLE ACTIVE/);
+});
