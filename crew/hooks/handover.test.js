@@ -207,6 +207,19 @@ test('an approval Codex never recorded does not become one in Claude Code', (t) 
   assert.match(fs.readFileSync(path.join(w.at.claude('koi'), 'plan.md'), 'utf8'), /^Start: not approved\nBase: abc/);
 });
 
+test('a chosen model stays behind: the new lead asks, and no spawn passes with the old line', (t) => {
+  const w = world(t);
+  w.openClaude('koi', { ...HALF, 'plan.md': `${GO}Teammates: opus high\n` });
+  w.leaveClaude('koi');
+  const note = w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
+  assert.match(note, /The "Teammates:" line of plan\.md names models of Claude Code: before a spawn, ask the user once/);
+  assert.match(note, /"Teammates: opus high" in plan\.md cannot be used in Codex/);
+  const spawn = (model, reasoning_effort) => w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_input: { task_name: 'engineer_alex', fork_turns: 'none', model, reasoning_effort } }, 'cx1').permissionDecision;
+  assert.equal(spawn('gpt-6.2-sol', 'low'), 'deny');
+  fs.writeFileSync(path.join(w.at.codex('koi'), 'plan.md'), `${GO}Teammates: gpt-6.2-sol high\n`);
+  assert.equal(spawn('gpt-6.2-sol', 'high'), undefined);
+});
+
 test('an unapproved plan goes over and still needs the start there', (t) => {
   const w = world(t);
   w.openClaude('koi', { 'plan.md': 'Start: not approved\nBase: abc\n' });

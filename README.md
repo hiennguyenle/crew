@@ -19,9 +19,10 @@ prompt hook delivery, Node, Crew version and availability of brainstorming. This
 does not test every hook or change settings. Allow enough native threads for the whole
 team. The full five-engineer, two-QA roster was probed with `-c agents.max_threads=8`.
 
-Every Codex engineer and QA worker uses `gpt-6.2-sol` with low reasoning effort.
-The lead keeps its selected model and effort. If upgrading with existing workers,
-stop their work and use `$crew restart` to rebuild the team with these settings.
+You choose the model and effort of the engineer and QA: say it in the request, or pick
+it when the lead suggests one before the start. The default is `gpt-6.2-sol` with low
+reasoning effort. The lead keeps its selected model and effort. If upgrading with workers
+from before 1.2.0, stop their work and use `$crew restart` to rebuild the team.
 
 Crew asks for decisions through Codex's native picker. Plan mode uses
 `request_user_input` and Default mode uses `request_user_input_async`.
@@ -267,7 +268,8 @@ session was started:
 
 1. The session becomes the lead. Say what you want built and work out the plan
    with it. Nobody else exists yet.
-2. When the plan is ready, the lead asks you to approve the start.
+2. When the plan is ready, the lead suggests a model and effort for the engineer and QA
+   (unless your request said it) and asks you to approve the start.
 3. After you approve, the lead spawns the engineer and QA. Each opens in its own
    pane of the same tmux window, and the flow runs as in the three-terminal way: same
    files, same gates, same reviews. Only the lead asks you anything.
@@ -290,7 +292,8 @@ copy of the file as it was, and touches nothing else. By hand it is:
 Then **start Claude Code again**. A session that was already running sees the new
 setting but still cannot make a team. Installing tmux and starting `claude` inside it
 stay with you; the doctor tells you when they are missing.
-- The engineer and QA run on Opus, from the plugin's agent definitions.
+- The engineer and QA run on the model and effort you choose, by default Opus 5.5 with
+  medium effort (see [Settings and limits](#settings-and-limits)).
 - They get the file tools, the shell and the message tool only: no other skills, MCP
   tools, web or subagents. Every other tool would add its listing to each of their
   calls (in a test, a teammate that had read nothing yet carried about 67K tokens
@@ -1298,7 +1301,8 @@ lists the tasks that can come over. A start you approved stays approved.
 
 **What stays as it is:** your code. Nothing is committed, pushed or stashed, so work that
 is half done is there for the new team. The plan, the checklists, the verdicts and the
-evidence move with the folder.
+evidence move with the folder. A choice of model for the teammates does not carry over,
+because the two tools have different models: the new lead asks you once.
 
 **What does not come along:** the conversation and what the teammates remember.
 `handover.md` is there for that.
@@ -1380,7 +1384,7 @@ the lead works it out while it plans.
 - **Coming back.** `/crew:continue` reads the team from `plan.md` and brings back only
   the engineers that still have open work.
 
-Each teammate is an Opus session, so a team of seven costs seven sessions. The
+Each teammate is a session of its own, so a team of seven costs seven sessions. The
 three-terminal way stays one engineer and one QA.
 
 ## What is enforced, and how
@@ -1432,10 +1436,16 @@ The full rules the roles read are in `crew/RULES.md`.
 ## Settings and limits
 
 - **Models and effort:** the lead runs on whatever model and effort its session has.
-  On a team (`/crew`), every engineer and QA runs on Opus 5.5 with medium effort,
-  whatever the lead's terminal or the machine's settings say: their definitions pin the
-  model, each spawn request carries `effort "medium"`, and the plugin refuses a spawn
-  without it or with a model of its own. Only the environment variable
+  On a team (`/crew`) you choose for the engineers and QA. Say it in the request
+  (`/crew fix the login bug, engineer on sonnet with high effort`), or wait: when the
+  requirements are clear the lead suggests a model and effort for this task, and you pick.
+  The models are `opus` (the newest one), `sonnet`, `haiku` and `fable`; the effort is
+  `low`, `medium`, `high`, `xhigh` or `max`. The choice is a line of `plan.md`,
+  `Teammates: sonnet high` or `Teammates: engineer opus high, qa sonnet medium`, so it
+  holds after a restart, a teleport and a new lead. Without the line they run on Opus 5.5
+  with medium effort. The plugin refuses a spawn with anything else than the line says.
+  You can change it at any time: tell the lead. A teammate that is running keeps its model
+  until the lead stops it and spawns it again. Only the environment variable
   `CLAUDE_CODE_EFFORT_LEVEL` still wins: Claude Code puts it above everything.
   In three terminals a role does not switch the model: the engineer and QA warn once
   when their session runs a different model from the one they expect.

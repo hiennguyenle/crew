@@ -45,10 +45,21 @@ that means for you:
   the task's name with AskUserQuestion (two or three suggestions, yours first), run
   the command of that line with their answer, and work from the folder and spawn
   requests it prints. Only then ask for the start.
+- **The teammates' model and effort.** You keep this session's; theirs the user chooses.
+  If the request or a later message says it ("engineer on sonnet, high effort"), that is
+  the choice: do not ask again. If not, suggest it once the requirements are clear and the
+  plan is ready, as one question in the dialog that asks for the name or the start: first
+  what you recommend for this task, with the reason in a few words (how hard, how risky,
+  how much of it), then the default, Opus 5.5 with medium effort, then a cheaper or a
+  stronger one. Models: `opus` (the newest), `sonnet`, `haiku`, `fable`; effort: `low`,
+  `medium`, `high`, `xhigh`, `max`. Write the choice into `plan.md`, below the base lines:
+  `Teammates: sonnet high`, or `Teammates: engineer opus high, qa sonnet medium`. For the
+  default write no line. Never choose for the user in silence.
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from
-  the note: name, `subagent_type`, effort and prompt, unchanged, and no model. Another teammate the
+  the note, unchanged, except that a `Teammates:` line in `plan.md` decides model and effort
+  (a request printed before that line was written does not have them). Another teammate the
   parts name (`engineer-ben`, `qa-tess`) is spawned the way the note's last line says.
   The plugin refuses a spawn before the approval is in `plan.md`, and a teammate
   beyond the first pair that the plan does not name. The spawn is each role's first wake-up, so you

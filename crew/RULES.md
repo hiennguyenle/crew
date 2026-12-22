@@ -734,8 +734,9 @@ get it approved. Where the skill and crew differ, crew wins:
 - **You build and run nothing.** No spike, no prototype, no mockup server: what must
   be tried first is a step for the engineer in the plan. Show a layout as text.
 - **The design approval is not the start.** When the user has approved the design, ask
-  for the task's name if it runs under a working name, and for the start; one question
-  dialog may carry both. Nobody is spawned before the start is approved.
+  for the task's name if it runs under a working name, for the teammates' model and
+  effort unless the user has said it, and for the start; one question
+  dialog may carry all three. Nobody is spawned before the start is approved.
 - **The skill's next step is not taken.** After the approval, invoke no planning or
   executing skill (`superpowers:writing-plans` and the like). The engineer writes the
   steps in `impl-checklist.md`, and you review them.
@@ -787,6 +788,14 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   spawns both, each with the spawn request from its note, unchanged. The spawn is the
   role's first wake-up: it reads the rules, its role text and the task folder and does
   the step that is its own. The lead sends no plan notice after it.
+- **Model and effort.** The lead has its session's. The engineers and QA have what the
+  user chose, in the request or when the lead suggested it before the start. It is a line
+  of `plan.md`, below the base lines: `Teammates: <model> <effort>`, or one entry per role
+  or name, `Teammates: engineer opus high, qa sonnet medium`. Without it the default
+  holds, Opus 5.5 with medium effort (Codex: `gpt-6.2-sol`, low). The plugin refuses a
+  spawn with anything else. When the user changes it later, the lead rewrites the line. A
+  running teammate keeps what it started with until it is stopped and spawned again: ask
+  the user whether to do that now, and do it between two steps, never in the middle of one.
 - **A teammate's turn ending is not a notice.** Claude Code wakes the lead each
   time a teammate goes idle. That text hands nothing out and approves nothing. The
   lead re-reads the task folder; if no step is its own, it does nothing. A teammate
