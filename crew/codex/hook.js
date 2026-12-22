@@ -164,14 +164,14 @@ function runPrompt(e, s, db, env, confirmed = false) {
       'Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing. ';
     if (!arg) return stop + 'The task needs a name first. Suggest two or three short ones made from this work (letters, digits, dot, dash, underscore) and tell the user to type $crew handoff <name>, the name alone. Write nothing yet.';
     const [name, adopt] = arg.split(' ');
-    const store = path.join(repoRoot(e.cwd), handover.SIDES.codex.store, TASK_RE.test(name) ? name : '');
+    const store = handover.named('codex', e.cwd, name);
     if (handover.draftBy(store) && !handover.drafts(store, e.session_id)) {
       if (!confirmed || !adopt)
         return request(db, store, '$crew handoff ' + name + ' adopt', 'Finish the hand-over of Crew task ' + name + ' here, after checking that the session that began it is closed?');
       handover.adoptDraft('codex', store, e.session_id, env);
       confirmed = false;
     }
-    arg = name;
+    arg = TASK_RE.test(name) ? path.basename(store) : name;
     const dir = handover.drafts(store, e.session_id) ? store : handover.openDraft('codex', arg, e.cwd, e.session_id, env);
     let why = handover.unfinished(dir).join('; ');
     if (confirmed && !why) {
@@ -266,11 +266,16 @@ function runPrompt(e, s, db, env, confirmed = false) {
     // The same for both: the lead writes down what the next one needs and lets the task go. Either tool may take it up.
     const to = cmd === 'migrate' ? 'Hand Crew task ' + s.task + ' to Claude Code' : 'Hand over Crew task ' + s.task;
     if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew ' + cmd + ' to hand it over.');
-    if (!fs.existsSync(path.join(s.dir, 'plan.md')))
+    if (!fs.existsSync(path.join(s.dir, 'plan.md'))) {
+      // The next lead goes through this draft with the user: neither the cut discussion nor a pause keeps it from being written.
+      pause.lift(s.dir);
+      s.brainstormed = true;
+      db.update(s);
       return (
         'CREW ' + cmd.toUpperCase() + ' STEPS. No plan.md yet, and the next lead starts from it. Write ' + path.join(s.dir, 'plan.md') + ' now with apply_patch, as far as this conversation got: first line "Start: not approved", ' +
-        'then the goal, the requirements, the decisions of the user, and what is open. Approve nothing. Then tell the user to type $crew ' + cmd + ' again.'
+        'then the goal, the requirements, the decisions of the user, and one line "TODO: ..." for each open point. Approve nothing. Then tell the user to type $crew ' + cmd + ' again.'
       );
+    }
     const why = handover.blocked(s.dir, env);
     if (why) throw Error('Task ' + s.task + ' cannot be handed over: ' + why);
     const missing = outstanding(s, e.transcript_path);

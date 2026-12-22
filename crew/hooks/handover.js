@@ -74,7 +74,22 @@ function workedIn(side, dir, env) {
 // The lead let go of it, and nobody took it up since.
 const ready = (side, dir, env) => (json(path.join(dir, MARK)) || {}).from === side && require('./pause.js').pausedIn(dir) && known(side, dir, env);
 // The session that is still writing this folder for /crew:handoff; '' for any other task. Nobody approved such a plan, whatever it says.
-const draftBy = (dir) => String((json(path.join(dir, MARK)) || {}).by || '');
+// The file may have come with a clone, and this goes into notes: nothing but a session id is passed on.
+const draftBy = (dir) => {
+  const by = folder(dir) && (json(path.join(dir, MARK)) || {}).by;
+  return by ? (typeof by === 'string' && hook().SESSION_RE.test(by) ? by : 'unknown') : '';
+};
+// Whatever the first line of the plan says, nobody approved it.
+function unapprove(dir) {
+  const plan = path.join(dir, 'plan.md');
+  if (fs.lstatSync(plan, { throwIfNoEntry: false })?.isFile() && require('./continue.js').stage(dir).approved) fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace(/^[^\n]*/, 'Start: not approved'));
+}
+// A session took the lead of a draft instead of finishing the hand-over: it is a task like any other now.
+function claimDraft(dir) {
+  if (!draftBy(dir)) return;
+  unapprove(dir);
+  fs.rmSync(path.join(dir, MARK), { force: true });
+}
 // Codex keeps the user's approval in its own record, not in the plan's first line alone.
 const approvedIn = (side, dir) => !draftBy(dir) && require('./continue.js').stage(dir).approved && (side === 'claude' || (json(path.join(dir, '.owner.json')) || {}).approved === true);
 
@@ -142,8 +157,15 @@ TODO: what is done, as facts, with the files changed.
 
 TODO: what is open, in order, and how to tell that it is done.
 `;
-// This session writes that folder now. The name exactly as it is on disk: a file system may ignore the case.
-const drafts = (dir, sessionId) => draftBy(dir) === sessionId && Boolean(sessionId) && fs.readdirSync(path.dirname(dir)).includes(path.basename(dir));
+// This session writes that folder now.
+const drafts = (dir, sessionId) => Boolean(sessionId) && draftBy(dir) === sessionId;
+// The folder of a typed name, spelled as on disk: a file system may ignore the case.
+function named(side, cwd, task) {
+  const store = path.join(hook().repoRoot(cwd), SIDES[side].store);
+  if (!hook().TASK_RE.test(task || '')) return store;
+  const names = there(path.join(store, task)) ? fs.readdirSync(store) : [];
+  return path.join(store, names.includes(task) ? task : names.find((n) => n.toLowerCase() === task.toLowerCase()) || task);
+}
 // Why this tool's own continue command does not take the task here; '' when it can.
 function notHere(side, dir, cwd) {
   const { name, goOn } = SIDES[side];
@@ -156,8 +178,8 @@ function notHere(side, dir, cwd) {
       `If it is gone, they type ${handoff} ${task} here: this session finishes it from the files.`
     );
   }
-  const at = (json(path.join(dir, MARK)) || {}).cwd;
-  const work = typeof at === 'string' && fs.existsSync(at) ? checkout(at) : '';
+  const at = hook().safeCwd((json(path.join(dir, MARK)) || {}).cwd);
+  const work = at && fs.existsSync(at) ? checkout(at) : '';
   return work && work !== checkout(cwd) ? `the work of task ${task} is in another checkout, ${work}. Nothing was changed. The user opens ${name} there and types ${goOn} ${task}.` : '';
 }
 // The user typed the hand-over's name in a session that did not begin it: that one is closed, and this one finishes.
@@ -177,12 +199,17 @@ function openDraft(side, task, cwd, sessionId, env) {
   if (there(dir) || (side === 'codex' && there(fallback(repo, task, env)))) throw taken();
   if (side === 'claude' && (!inRepo(repo, env) || there(oldTaskDir(repo, task, env)))) throw Error(`${path.join(repo, SIDES.claude.store)} cannot hold a task of that name (it is a link, the repo is the home folder, or an old task has the name).`);
   if (there(path.dirname(dir)) && !folder(path.dirname(dir))) throw Error(`${path.dirname(dir)} is no plain folder.`);
+  const cannot = (e) => Error(`${path.dirname(dir)} cannot be written (${e.message}), so there is no place for the files.`);
   try {
     crewIgnore(path.dirname(dir));
+  } catch (e) {
+    throw cannot(e);
+  }
+  try {
     fs.mkdirSync(dir);
   } catch (e) {
     // Two sessions at once: the other one has the name.
-    throw e.code === 'EEXIST' ? taken() : Error(`${path.dirname(dir)} cannot be written (${e.code || e.message}), so there is no place for the files.`);
+    throw e.code === 'EEXIST' ? taken() : cannot(e);
   }
   fs.writeFileSync(path.join(dir, 'plan.md'), DRAFT, { flag: 'wx' });
   const why = blocked(dir, env);
@@ -236,10 +263,11 @@ function closeDraft(side, dir, cwd, env) {
     }
   };
   const top = git(cwd, 'rev-parse', '--show-toplevel');
-  const changed = top === null ? '' : git(top, 'status', '--short');
+  const mute = top === null && there(path.join(path.dirname(path.dirname(dir)), '.git'));
+  const changed = top === null ? (mute ? null : '') : git(top, 'status', '--short');
   const lines = (changed || '').split('\n').filter(Boolean).map((l) => l.trim());
-  const base = top === null ? 'none (not a git repo)' : git(top, 'rev-parse', '--verify', '-q', 'HEAD') || 'none (no commit yet)';
-  const open = changed === null ? 'unknown, git status took too long: run it' : lines.length ? [...lines.slice(0, 100), ...(lines.length > 100 ? [`and ${lines.length - 100} more: run git status`] : [])].join(', ') : 'clean';
+  const base = mute ? 'unknown, git gave no answer: run git rev-parse HEAD' : top === null ? 'none (not a git repo)' : git(top, 'rev-parse', '--verify', '-q', 'HEAD') || 'none (no commit yet)';
+  const open = changed === null ? 'unknown, git status gave no answer: run it' : lines.length ? [...lines.slice(0, 100), ...(lines.length > 100 ? [`and ${lines.length - 100} more: run git status`] : [])].join(', ') : 'clean';
   const branch = top === null ? '' : git(top, 'rev-parse', '--abbrev-ref', 'HEAD');
   const file = path.join(dir, 'plan.md');
   const [first, ...rest] = fs.readFileSync(file, 'utf8').split(/\r?\n/);
@@ -278,8 +306,7 @@ function move(dir, env) {
   const approved = approvedIn(from, dir);
   hook().crewIgnore(path.dirname(target));
   // Both before the rename. A first line that nobody's approval stands behind must not read as one in the other tool.
-  const plan = path.join(dir, 'plan.md');
-  if (!approved && require('./continue.js').stage(dir).approved) fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace(/^[^\n]*/, 'Start: not approved'));
+  if (!approved) unapprove(dir);
   // Cut right after the rename, the task is one that $crew continue takes up.
   if (to === 'codex') records().save(path.join(dir, '.owner.json'), { released: true, host: os.hostname(), approved, brainstormed: true, unnamed: false });
   fs.renameSync(dir, target);
@@ -323,6 +350,8 @@ function offer(to, task, cwd, env) {
   if (why) return { text: `Task ${task} cannot come over: ${why}` };
   const work = workedIn(from, dir, env);
   if (work && work !== checkout(cwd)) return { text: `The work of task ${task} is in another checkout, ${work}. Open ${SIDES[to].name} there and type ${SIDES[to].migrate} ${task}. Nothing was moved.` };
+  const by = from === 'claude' && draftBy(dir);
+  if (by && require('./continue.js').running(by, env)) return { text: `Claude Code session ${by} is still writing the hand-over of task ${task}. Finish it there, or close that session first. Nothing was moved.` };
   const isReady = ready(from, dir, env);
   const busy =
     from === 'claude' &&
@@ -373,10 +402,12 @@ function claudeNote(cmd, held, argText, input, env) {
       };
     }
     if (!there(path.join(dir, 'plan.md'))) {
+      // The next lead goes through this draft with the user, so it does not wait for the discussion that was cut short.
+      fs.writeFileSync(hook().idleFile(dir, 'brainstormed'), '');
       return {
         note:
           `${head}: task ${task} has no plan.md yet, and the next lead starts from it. Write ${path.join(dir, 'plan.md')} now, as far as this conversation got: first line "Start: not approved", ` +
-          `then the goal, the requirements, the user's decisions, and what is open. Leave out what is not known, and approve nothing. Then tell the user to type /crew:${cmd} again.`,
+          `then the goal, the requirements, the user's decisions, and one line "TODO: ..." for each open point. Leave out what is not known, and approve nothing. Then tell the user to type /crew:${cmd} again.`,
       };
     }
     const why = blocked(dir, env);
@@ -443,7 +474,7 @@ function claudeNote(cmd, held, argText, input, env) {
   }
 }
 
-module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, drafts, draftBy, notHere, adoptDraft, openDraft, toWrite, unfinished, closeDraft, blocked, written, letGo, after, move, offer, claudeNote };
+module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, drafts, draftBy, named, claimDraft, notHere, adoptDraft, openDraft, toWrite, unfinished, closeDraft, blocked, written, letGo, after, move, offer, claudeNote };
 
 if (require.main === module) {
   const { readState, statePath, teamMembers, nameRole, folderNote, teamBlock, repoRoot, keepMark } = hook();
@@ -493,7 +524,7 @@ if (require.main === module) {
       const asked = json(askedFile(sessionId, env)) || {};
       if (!asked.handoff) fail('the user did not ask for this in this session. They type /crew:handoff here.');
       const cwd = process.cwd();
-      const draft = path.join(repoRoot(cwd), SIDES.claude.store, hook().TASK_RE.test(given || '') ? given : '');
+      const draft = named('claude', cwd, given);
       // The first run after the command was typed only says what to write: files of an earlier try may be out of date.
       if (asked.listed !== given || !drafts(draft, sessionId)) {
         const by = given && !drafts(draft, sessionId) && draftBy(draft);
@@ -510,7 +541,7 @@ if (require.main === module) {
         closeDraft('claude', draft, cwd, env);
         fs.rmSync(askedFile(sessionId, env), { force: true });
         keepMark(sessionId, draft, env);
-        records().save(file, { role: 'migrated', task: given, cwd, dir: draft, made: true });
+        records().save(file, { role: 'migrated', task: path.basename(draft), cwd, dir: draft, made: true });
         process.stdout.write(`HANDED OVER: task ${given} waits in ${draft}. This session is done with it: the user closes it, so that two sessions never change the same code. To go on, they type: ${after('claude', draft, cwd)}.\n`);
       }
     } else fail('usage: node handover.js leave|take <task folder> <session id>, or save <task name> <session id>');

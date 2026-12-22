@@ -621,8 +621,8 @@ const adoptOpen = (dir, adopt) =>
 // The plan says so itself, until the lead has completed it.
 const draftLine = (dir) =>
   !approvedIn(dir) && /^(Draft|TODO):/m.test(require('./continue.js').read(dir, 'plan.md') || '')
-    ? `DRAFT PLAN: a session that worked without crew wrote plan.md. Read it with the other files of the task, go through it with the user, ask what is open, ` +
-      `complete it as the rules say and take its "Draft:" line out, before you ask for the start.`
+    ? `DRAFT PLAN: plan.md is not complete: it has a "Draft:" or "TODO:" line. Read it with the other files of the task, go through it with the user, ask what is open, ` +
+      `complete it as the rules say and take those lines out, before you ask for the start.`
     : '';
 
 // Extra engineers onboarded onto a running team whose handover is written and who have not started.
@@ -1032,12 +1032,15 @@ function onPrompt(input, env) {
   }
   // Three terminals: a role that was laid off and is opened again waits.
   if (!team) extra += waitLine(cmd.role, dir);
+  // This session began a hand-over there (/crew:handoff) and leads the task after all.
+  const ownDraft = cmd.role === 'lead' && require('./handover.js').drafts(dir, input.session_id);
   // In the repo a task folder can arrive with a clone or a branch; in the old home only this user's sessions wrote.
   if (cmd.role === 'lead' && path.dirname(dir) === crew) {
     // Only a record of the session that made the folder vouches for it. One written when a session merely
     // joined does not: it is there before the user has answered. A session that already holds the task was asked.
     const vouched =
       made.fresh ||
+      ownDraft ||
       (held && held.dir === dir) ||
       list(path.dirname(file)).some((name) => {
         const state = readState(name.replace(/\.json$/, ''), env);
@@ -1077,7 +1080,8 @@ function onPrompt(input, env) {
   if (team && team.next && held.made && held.dir !== dir) {
     fs.writeFileSync(file.replace(/\.json$/, `.closed.${held.task}.json`), JSON.stringify({ role: 'closed', task: held.task, dir: held.dir, made: true }));
   }
-  const vouches = keepMark(input.session_id, dir, env) || made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
+  if (cmd.role === 'lead') require('./handover.js').claimDraft(dir);
+  const vouches = keepMark(input.session_id, dir, env) || made.fresh || ownDraft || (held && held.dir === dir && held.made) ? { made: true } : {};
   // The flag stays with the record: /crew <task> typed again by the adopting lead keeps it.
   const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
   fs.writeFileSync(
@@ -2017,7 +2021,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, handle };
+module.exports = { SESSION_RE, DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';
