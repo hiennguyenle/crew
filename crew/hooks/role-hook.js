@@ -414,7 +414,8 @@ function carryRole(input, env) {
   if (!from) return null;
   const wasRunning = running(from, env);
   try {
-    fs.renameSync(statePath(from, env), statePath(input.session_id, env));
+    // Tool calls sent together each run this: only the first may write, or the next one puts the old session's marker here.
+    fs.writeFileSync(statePath(input.session_id, env), fs.readFileSync(statePath(from, env)), { flag: 'wx' });
   } catch {
     return null;
   }
@@ -1919,12 +1920,13 @@ function handle(input, env, deps = {}) {
     // Taken over on another event (a tool call), where nothing can be said: the next prompt says it.
     const file = !input.agent_id && statePath(input.session_id, env);
     const rec = file && (carried || speaks) ? rawRecord(input.session_id, env) : null;
-    if (carried && !speaks) fs.writeFileSync(file, JSON.stringify({ ...rec, carried: { from: carried.from, wasRunning: carried.wasRunning } }));
-    else if (!carried && rec && rec.carried && readState(input.session_id, env)) {
-      carried = { ...readState(input.session_id, env), ...rec.carried };
-      delete rec.carried;
-      fs.writeFileSync(file, JSON.stringify(rec));
-    }
+    const { carried: untold, ...plain } = rec || {};
+    const own = untold && readState(input.session_id, env);
+    if (!carried && own) carried = { ...own, ...untold };
+    try {
+      if (carried && !speaks) fs.writeFileSync(file, JSON.stringify({ ...plain, carried: { from: carried.from, wasRunning: carried.wasRunning } }));
+      else if (own) fs.writeFileSync(file, JSON.stringify(plain));
+    } catch {}
     if (carried) {
       const text = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
       const copyLine = carried.wasRunning
@@ -1936,7 +1938,8 @@ function handle(input, env, deps = {}) {
       const both = input.hook_event_name === 'UserPromptSubmit' ? [note, text(onPrompt(input, env))].filter(Boolean).join('\n\n') : note;
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
       if (both && speaks) {
-        return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
+        const now = readState(input.session_id, env) || carried; // a crew command in this prompt may have opened another task
+        return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${now.task}-${now.role}`, additionalContext: both } });
       }
     }
     // A session that let its task go is free for other work. It is told once, and again on resume and compaction; a crew
