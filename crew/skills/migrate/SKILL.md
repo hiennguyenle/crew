@@ -30,16 +30,17 @@ the files for the rest; do not copy them.
 ## The note has the `CREW TEAM MODE` block
 
 The task came over from Codex and you lead it now, as the lead of an agent team. Read
-`handover.md` in the task folder first. Then go on as with `/crew:continue`: the section
+`handover.md` in the task folder first, if the note says it is for you. Then go on as with `/crew:continue`: the section
 "The note has the `CREW TEAM MODE` block" in `skills/continue/SKILL.md`, next to this
 skill's folder, step by step. The code may be half done: look at `git status` and the diff
 before you spawn anyone.
 
 ## The note starts with `CREW MIGRATE: ASK FIRST`
 
-The task's Codex lead did not hand it over. Ask the user the question of the note once,
-with AskUserQuestion. On a yes, run its command, once: what it prints is the note of the
-section above. On a no, or with no clear answer, do nothing.
+Something only the user knows is open: whether the old Codex session is closed, or whether
+this plan is theirs. Ask the question of the note once, with AskUserQuestion. On a yes, run
+its command, once, and go on as the note and the command's output say (a `CREW TEAM MODE`
+block is the section above). On a no, or with no clear answer, do nothing.
 
 ## Any other note
 

@@ -1305,9 +1305,14 @@ evidence move with the folder.
 
 **When the old lead cannot answer** (out of usage, crashed, closed): do step 2 only. The
 new session asks you once whether the old terminals are closed, and works from the files
-without a `handover.md`. It does not take a task from a Claude Code lead that is still
-running: type `/crew:migrate` there, or close that terminal first. Codex keeps running in
-the background after its terminal closes, so for a Codex lead only you can say.
+without a new `handover.md`. It does not take a task while a Claude Code session of it is
+still running: type `/crew:migrate` in the lead's terminal, or close the task's terminals
+first. (If Claude Code runs with `CLAUDE_CONFIG_DIR`, set it for Codex too, or Codex cannot
+see that and only asks.) Codex keeps running in the background after its terminal closes,
+so for a Codex lead only you can say.
+
+**The old session** has no role on the task any more. It is told so, and the plugin stops
+it from spawning a team for the task or writing into its folder.
 
 **What cannot move**, with the reason given and nothing changed: a task with no plan, with
 an unconfirmed name, closed, or moved to another machine; one whose name the other tool

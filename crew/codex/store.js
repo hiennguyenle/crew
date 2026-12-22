@@ -111,7 +111,7 @@ function store(input, env) {
     const dir = s.detached ? null : project(s.repo).locate(s.task);
     if (!dir) {
       // Keep a tombstone so late worker calls cannot become unrestricted.
-      if (!s.detached) save(file, { detached: true });
+      if (!s.detached) save(file, { detached: true, dir: s.dir, cwd: s.cwd, generation: s.generation });
       if (input.agent_id) throw Error('Worker task is gone.');
       if (!s.detached) input.detachedTask = s.task;
       return null;
@@ -148,6 +148,9 @@ function store(input, env) {
       throw Error('Another lead may still be active. Resume it or close it first.');
     if (fs.existsSync(path.join(dir, 'teleported.md'))) throw Error('Task moved to another host');
     const token = randomUUID();
+    // What this session led before. A task it let go keeps its record, which vouches for that folder.
+    const prev = read(file);
+    if (prev?.detached && prev.dir && prev.dir !== dir) save(file.replace(/\.json$/, '.left.' + path.basename(prev.dir) + '.json'), prev);
     const s = {
       repo,
       dir,
@@ -155,6 +158,8 @@ function store(input, env) {
       token,
       team: {},
       resumed: !create,
+      // Codex never frees a worker's name within a session, so its next team has other names.
+      generation: prev ? (prev.generation || 0) + 1 : 0,
       unnamed: !!old?.unnamed,
       approved: !!old?.approved,
       brainstormed: incoming || !!old?.brainstormed,

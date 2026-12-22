@@ -383,8 +383,9 @@ function derivedFrom(transcript) {
 // so its hooks stop it leading. Its teammates cannot be moved: they take orders only from the lead that spawned them.
 function carryRole(input, env) {
   if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
-  // A session whose task moved to a copy of it never takes it back: the copy leads.
-  if (movedTo(input.session_id, env)) return null;
+  // A session whose task moved to a copy of it never takes it back: the copy leads. Nor does one that let its task go
+  // (/crew:migrate, /crew:restart): it still has the title <task>-lead, which is no claim on the task.
+  if (movedTo(input.session_id, env) || ['migrated', 'restarted'].includes((rawRecord(input.session_id, env) || {}).role)) return null;
   const { running, sessionRecord } = require('./continue.js');
   const own = sessionRecord(input.session_id, env);
   // A fork run by claude -p or the SDK is a one-off: the task stays with the session it came from.
@@ -418,21 +419,45 @@ function carryRole(input, env) {
   return { ...state, from, wasRunning };
 }
 
-// A session whose task moved to a copy of it: { task, dir, to } from its marker record, or null.
-function movedTo(sessionId, env) {
-  const file = statePath(sessionId, env);
+// A session's stored record as it is, also one that is no role (a mark), or null.
+function rawRecord(sessionId, env) {
   try {
-    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return rec && rec.role === 'moved' && TASK_RE.test(String(rec.task)) && SESSION_RE.test(String(rec.to))
-      ? { task: rec.task, dir: String(rec.dir || ''), to: rec.to }
-      : null;
+    const rec = JSON.parse(fs.readFileSync(statePath(sessionId, env), 'utf8'));
+    return rec && typeof rec === 'object' && TASK_RE.test(String(rec.task)) ? rec : null;
   } catch {
     return null;
   }
 }
 
+// A session whose task moved to a copy of it: { task, dir, to } from its marker record, or null.
+function movedTo(sessionId, env) {
+  const rec = rawRecord(sessionId, env);
+  return rec && rec.role === 'moved' && SESSION_RE.test(String(rec.to)) ? { task: rec.task, dir: String(rec.dir || ''), to: rec.to } : null;
+}
+
+// A session whose task changed tool (handover.js), whether its lead handed it over or the other tool took it: { task, dir }, or null.
+function migratedFrom(sessionId, env) {
+  const rec = rawRecord(sessionId, env);
+  return rec && rec.role === 'migrated' ? { task: rec.task, dir: String(rec.dir || '') } : null;
+}
+
+// Before this session's record goes on to the task in dir. Its mark for a task that changed tool vouches for that folder:
+// it is kept beside the record, or, for the same folder, passed on. Returns whether this session vouches for dir by it.
+function keepMark(sessionId, dir, env) {
+  const rec = rawRecord(sessionId, env);
+  if (!rec || rec.role !== 'migrated' || rec.made !== true) return false;
+  if (rec.dir !== dir) fs.writeFileSync(statePath(sessionId, env).replace(/\.json$/, `.migrated.${rec.task}.json`), JSON.stringify(rec));
+  return rec.dir === dir;
+}
+
 // What the old session is told, on its prompts and on each lead action it tries.
-function movedNote({ task, to }) {
+function movedNote({ task, to, dir }) {
+  if (!to) {
+    return (
+      `CREW: task ${task} left this session: it was handed over, or taken over in Codex. This session has no role on it any more. Spawn no engineer or QA ` +
+      `for it, send its team nothing and write nothing in ${dir}. If the user wants it back here: /crew:continue ${task}, or /crew:migrate ${task} while Codex has it.`
+    );
+  }
   return (
     `Task ${task} moved to session ${to}, a copy of this one. Stop your teammates now, each with TaskStop (task_id its name), ` +
     `spawn nobody, send them nothing and write nothing in the task folder. Then tell the user to close this terminal: the copy leads the task.`
@@ -989,7 +1014,7 @@ function onPrompt(input, env) {
   if (team && team.next && held.made && held.dir !== dir) {
     fs.writeFileSync(file.replace(/\.json$/, `.closed.${held.task}.json`), JSON.stringify({ role: 'closed', task: held.task, dir: held.dir, made: true }));
   }
-  const vouches = made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
+  const vouches = keepMark(input.session_id, dir, env) || made.fresh || (held && held.dir === dir && held.made) ? { made: true } : {};
   // The flag stays with the record: /crew <task> typed again by the adopting lead keeps it.
   const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
   fs.writeFileSync(
@@ -1845,8 +1870,11 @@ function handle(input, env, deps = {}) {
         return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
       }
     }
-    // The old session of a task that moved to a copy: it is told so on every prompt and on every lead action.
-    const moved = !carried && !input.agent_id && ['UserPromptSubmit', 'PreToolUse'].includes(input.hook_event_name) && movedTo(input.session_id, env);
+    // The old session of a task that moved to a copy, or to the other tool: it is told so on every prompt and on every lead action.
+    // One whose task changed tool is free: a crew command typed there works, and it is told on resume and compaction too.
+    const migrated = !carried && !input.agent_id && !(input.hook_event_name === 'UserPromptSubmit' && /^\s*\/crew\b/.test(String(input.prompt))) && migratedFrom(input.session_id, env);
+    if (migrated && input.hook_event_name === 'SessionStart') return output('SessionStart', movedNote(migrated));
+    const moved = !carried && !input.agent_id && ['UserPromptSubmit', 'PreToolUse'].includes(input.hook_event_name) && (movedTo(input.session_id, env) || migrated);
     if (moved) {
       if (input.hook_event_name === 'UserPromptSubmit') return output('UserPromptSubmit', movedNote(moved));
       const call = input.tool_input || {};
@@ -1897,7 +1925,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, adoptOpen, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, adoptOpen, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';
