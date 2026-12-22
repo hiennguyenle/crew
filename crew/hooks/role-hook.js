@@ -385,18 +385,25 @@ function carryRole(input, env) {
   if (input.agent_id || !statePath(input.session_id, env) || readState(input.session_id, env)) return null;
   // A session whose task moved to a copy of it never takes it back: the copy leads. Nor does one that let its task go
   // (/crew:migrate, /crew:restart): it still has the title <task>-lead, which is no claim on the task.
-  if (movedTo(input.session_id, env) || ['migrated', 'restarted'].includes((rawRecord(input.session_id, env) || {}).role)) return null;
+  if (movedTo(input.session_id, env) || leftTask(input.session_id, env)) return null;
   const { running, sessionRecord } = require('./continue.js');
   const own = sessionRecord(input.session_id, env);
   // A fork run by claude -p or the SDK is a one-off: the task stays with the session it came from.
   if (own && typeof own.entrypoint === 'string' && own.entrypoint !== 'cli') return null;
-  let from = derivedFrom(input.transcript_path).find((id) => id !== input.session_id && readState(id, env));
+  const origins = derivedFrom(input.transcript_path).filter((id) => id !== input.session_id);
+  let from = origins.find((id) => readState(id, env));
+  // Nor does a copy of such a session: it is held off the task in the same way.
+  const gone = !from && origins.map((id) => leftTask(id, env)).find(Boolean);
+  if (gone) {
+    fs.writeFileSync(statePath(input.session_id, env), JSON.stringify(gone));
+    return null;
+  }
   // The copy's transcript is written only after its first prompt; until then it is known by the name it inherited.
   const named = !from && own && /^(.+)-lead$/.exec(String(own.name || ''));
-  if (named && TASK_RE.test(named[1])) {
-    const leads = fs
-      .readdirSync(path.dirname(statePath('x', env)))
-      .map((f) => f.replace(/\.json$/, ''))
+  const stored = named && TASK_RE.test(named[1]) ? fs.readdirSync(path.dirname(statePath('x', env))).map((f) => f.replace(/\.json$/, '')) : [];
+  // Once a session let this task go, the name says nothing: it may be a copy of that one. The transcript decides.
+  if (stored.length && !stored.some((id) => (leftTask(id, env) || {}).task === named[1])) {
+    const leads = stored
       .filter((id) => id !== input.session_id && SESSION_RE.test(id))
       .filter((id) => {
         const st = readState(id, env);
@@ -435,27 +442,33 @@ function movedTo(sessionId, env) {
   return rec && rec.role === 'moved' && SESSION_RE.test(String(rec.to)) ? { task: rec.task, dir: String(rec.dir || ''), to: rec.to } : null;
 }
 
-// A session whose task changed tool (handover.js), whether its lead handed it over or the other tool took it: { task, dir }, or null.
-function migratedFrom(sessionId, env) {
+// A session that let its task go: /crew:restart released it, or it changed tool (handover.js), handed over by its lead or
+// taken by the other tool. { role, task, cwd, dir }, or null.
+function leftTask(sessionId, env) {
   const rec = rawRecord(sessionId, env);
-  return rec && rec.role === 'migrated' ? { task: rec.task, dir: String(rec.dir || '') } : null;
+  return rec && ['migrated', 'restarted'].includes(rec.role) ? { role: rec.role, task: rec.task, cwd: rec.cwd, dir: String(rec.dir || '') } : null;
 }
+// The command that takes such a task up again; '' when its folder is in neither tool's store any more.
+const wayBack = ({ task, dir }) =>
+  fs.existsSync(dir) ? `/crew:continue ${task}` : fs.existsSync(path.join(path.dirname(path.dirname(dir)), '.crew-codex', task)) ? `/crew:migrate ${task}` : '';
 
-// Before this session's record goes on to the task in dir. Its mark for a task that changed tool vouches for that folder:
+// Before this session's record goes on to the task in dir. Its mark for a task it let go vouches for that folder:
 // it is kept beside the record, or, for the same folder, passed on. Returns whether this session vouches for dir by it.
 function keepMark(sessionId, dir, env) {
   const rec = rawRecord(sessionId, env);
-  if (!rec || rec.role !== 'migrated' || rec.made !== true) return false;
-  if (rec.dir !== dir) fs.writeFileSync(statePath(sessionId, env).replace(/\.json$/, `.migrated.${rec.task}.json`), JSON.stringify(rec));
+  if (!leftTask(sessionId, env) || rec.made !== true) return false;
+  if (rec.dir !== dir) fs.writeFileSync(statePath(sessionId, env).replace(/\.json$/, `.${rec.role}.${rec.task}.json`), JSON.stringify(rec));
   return rec.dir === dir;
 }
 
 // What the old session is told, on its prompts and on each lead action it tries.
-function movedNote({ task, to, dir }) {
+function movedNote({ role, task, to, dir }) {
   if (!to) {
+    const back = wayBack({ task, dir });
     return (
-      `CREW: task ${task} left this session: it was handed over, or taken over in Codex. This session has no role on it any more. Spawn no engineer or QA ` +
-      `for it, send its team nothing and write nothing in ${dir}. If the user wants it back here: /crew:continue ${task}, or /crew:migrate ${task} while Codex has it.`
+      `CREW: task ${task} left this session: ${role === 'restarted' ? '/crew:restart released it to a new session' : 'it was handed over, or taken over in Codex'}. ` +
+      `This session has no role on it any more. Spawn no engineer or QA for it, send its team nothing and write nothing in ${dir}. ` +
+      (back ? `If the user wants it back here: ${back}.` : 'Its folder is gone.')
     );
   }
   return (
@@ -542,24 +555,39 @@ const MATE_EFFORT = 'medium';
 // What the Agent tool takes. Codex has its own models (guards.js).
 const MATE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'];
 const MATE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-// The user's choice is plan.md's line "Teammates: <model> <effort>", or a list, "Teammates: engineer sonnet high, qa opus medium".
-// An entry may name one teammate (engineer-ben); the last entry that fits a teammate counts.
-// { model, effort }; {} when nothing is chosen for this one; { bad: <the line> } when an entry cannot be used in this tool.
-function mateChoice(dir, name, usable = (model, effort) => MATE_MODELS.includes(model) && MATE_EFFORTS.includes(effort)) {
+// The user's choice: plan.md's line "Teammates: ...", above its first "## " heading. null: no such line, so the user was not
+// asked yet. Read in the forms a lead writes it in (a list item, bold, any case): one that is overlooked runs the default in silence.
+function mateLine(dir) {
   let plan = '';
   try {
     plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
   } catch {}
-  const [, line] = /^Teammates:[ \t]*(.*)$/m.exec(plan) || [];
-  if (line === undefined) return {};
-  let choice = {};
-  for (const entry of line.trim().toLowerCase().split(',')) {
-    const [, who, model, effort] = /^\s*(?:((?:engineer|qa)(?:-[a-z]+)?)\s+)?([\w.-]+)\s+([a-z]+)\s*$/.exec(entry) || [];
-    if (!model || !usable(model, effort) || (who && !TEAMMATES.includes(who) && !nameRole(who))) return { bad: line.trim().slice(0, 200) };
-    if (!who || who === name || who === nameRole(name)) choice = { model, effort };
-  }
-  return choice;
+  const [, line] = /^[ \t>*+`_-]*Teammates[ \t*`_]*:[ \t*`_]*(.*?)[ \t\r*`_]*$/im.exec(plan.split(/^##\s/m)[0]) || [];
+  return line === undefined ? null : line.slice(0, 200);
 }
+// What one teammate runs on: { model, effort }, each only if chosen; { bad: <the line> } when it cannot be used in this tool.
+// "sonnet high", "sonnet", "high" and "default" are for all; "engineer opus high, qa default" per role; a name works too.
+// A name beats its role and a role beats an entry for all, whatever the order; what an entry leaves out comes from the weaker one.
+function mateChoice(dir, name, { known, efforts } = { known: (model) => MATE_MODELS.includes(model), efforts: MATE_EFFORTS }) {
+  const line = mateLine(dir);
+  if (line === null) return {};
+  const parts = [{}, {}, {}];
+  for (const entry of line.toLowerCase().split(',')) {
+    const words = entry.trim().split(/\s+/);
+    const who = words.length > 1 && (TEAMMATES.includes(words[0]) || nameRole(words[0])) ? words.shift() : '';
+    const plain = words[0] === 'default' && words.shift();
+    const effort = efforts.includes(words[words.length - 1]) ? words.pop() : undefined;
+    const model = words.shift();
+    if (words.length || !(plain || model || effort) || (model !== undefined && (plain || !known(model)))) return { bad: line };
+    const rank = who === name ? 2 : who === nameRole(name) ? 1 : who ? -1 : 0;
+    if (rank >= 0) Object.assign(parts[rank], plain ? { model: undefined, effort: undefined } : {}, model ? { model } : {}, effort ? { effort } : {});
+  }
+  return Object.assign({}, ...parts);
+}
+const badMates = (dir, bad) =>
+  `The line "Teammates: ${bad}" in ${path.join(dir, 'plan.md')} cannot be used here. It is the user's choice for the engineers and QA: ` +
+  `"Teammates: sonnet high", "Teammates: engineer opus high, qa sonnet medium", an effort alone ("Teammates: high"), or "Teammates: default". ` +
+  `Models: ${MATE_MODELS.join(', ')}. Effort: ${MATE_EFFORTS.join(', ')}. Correct the line if you know their choice; if not, ask them once with AskUserQuestion.`;
 // An extra engineer onboarded onto a running team (/crew:onboard again) is pointed at its own before-crew-<name>.md.
 function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
   const role = nameRole(name);
@@ -670,6 +698,7 @@ function nameLine({ task, dir }, sessionId, said = true) {
 
 function teamRequests({ task, dir, adopt = false }) {
   const request = (role) => spawnRequest({ task, dir, adopt }, TEAM_NAME[role]);
+  const { bad } = mateChoice(dir, TEAM_NAME.engineer);
   return (
     `CREW TEAM MODE. This session is the lead of task ${task} and of its ` +
     `agent team: your address is "team-lead". The engineer and QA are teammates you spawn yourself, ` +
@@ -677,10 +706,11 @@ function teamRequests({ task, dir, adopt = false }) {
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
-    `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given:\n` +
+    `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given (a "Teammates:" line written later decides model and effort):\n` +
     TEAMMATES.map(request).join('\n') +
     `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
-    `under its name, with that name in the line: Name on the team: <name>`
+    `under its name, with that name in the line: Name on the team: <name>` +
+    (bad === undefined ? '' : `\nTEAMMATES: ${badMates(dir, bad)} No spawn passes before that.`)
   );
 }
 
@@ -1694,18 +1724,13 @@ function onAgent(input, env) {
   }
   // Last, so that a spawn refused for another reason is not sent back twice.
   const { model, effort = MATE_EFFORT, bad } = mateChoice(state.dir, byName);
-  if (bad !== undefined) {
-    return deny(
-      `The line "Teammates: ${bad}" in ${path.join(state.dir, 'plan.md')} cannot be used here. It is the user's choice for the engineers and QA: ` +
-        `"Teammates: <model> <effort>", or one entry each, "Teammates: engineer sonnet high, qa opus medium". Models: ${MATE_MODELS.join(', ')}. ` +
-        `Effort: ${MATE_EFFORTS.join(', ')}. Correct the line if you know their choice; if not, ask them once with AskUserQuestion. Then spawn ${byName} with it.`
-    );
-  }
+  if (bad !== undefined) return deny(`${badMates(state.dir, bad)} Then spawn ${byName} with it.`);
   if (call.effort !== effort || (call.model || undefined) !== model) {
     return deny(
       (model
         ? `${byName} runs on ${model} with ${effort} effort: the user's choice, in plan.md's "Teammates:" line. `
-        : `The engineer and QA run on Opus 5.5 with ${effort} effort, whatever this session or this machine is set to, unless the user chose otherwise (plan.md's "Teammates:" line). `) +
+        : `${byName} runs on Opus 5.5 with ${effort} effort, whatever this session or this machine is set to: that is what plan.md says, or the default where it ` +
+          `says nothing. The user's choice of another is its line "Teammates: <model> <effort>", above the first "## " heading. `) +
         `Spawn ${byName} again, the same call with effort "${effort}" and ${model ? `model "${model}"` : 'no model parameter'}` +
         `${(call.model || undefined) !== model ? ` (this one had ${call.model ? `model "${call.model}"` : 'no model'})` : ''}${call.effort !== effort ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
     );
@@ -1903,11 +1928,19 @@ function handle(input, env, deps = {}) {
         return JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, sessionTitle: `${carried.task}-${carried.role}`, additionalContext: both } });
       }
     }
-    // The old session of a task that moved to a copy, or to the other tool: it is told so on every prompt and on every lead action.
-    // One whose task changed tool is free: a crew command typed there works, and it is told on resume and compaction too.
-    const migrated = !carried && !input.agent_id && !(input.hook_event_name === 'UserPromptSubmit' && /^\s*\/crew\b/.test(String(input.prompt))) && migratedFrom(input.session_id, env);
-    if (migrated && input.hook_event_name === 'SessionStart') return output('SessionStart', movedNote(migrated));
-    const moved = !carried && !input.agent_id && ['UserPromptSubmit', 'PreToolUse'].includes(input.hook_event_name) && (movedTo(input.session_id, env) || migrated);
+    // A session that let its task go is free for other work. It is told once, and again on resume and compaction; a crew
+    // command typed there works. Lead actions on that task stay refused, below.
+    const left = !carried && !input.agent_id && leftTask(input.session_id, env);
+    if (left && ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name) && !/^\s*\/crew\b/.test(String(input.prompt || ''))) {
+      const rec = rawRecord(input.session_id, env);
+      if (wayBack(left) && !(rec.told && input.hook_event_name === 'UserPromptSubmit')) {
+        fs.writeFileSync(statePath(input.session_id, env), JSON.stringify({ ...rec, told: true }));
+        return output(input.hook_event_name, movedNote(left));
+      }
+    }
+    // The old session of a task that moved to a copy: it is told so on every prompt and on every lead action.
+    const moved =
+      !carried && !input.agent_id && ['UserPromptSubmit', 'PreToolUse'].includes(input.hook_event_name) && (movedTo(input.session_id, env) || (input.hook_event_name === 'PreToolUse' && left));
     if (moved) {
       if (input.hook_event_name === 'UserPromptSubmit') return output('UserPromptSubmit', movedNote(moved));
       const call = input.tool_input || {};
@@ -1918,7 +1951,8 @@ function handle(input, env, deps = {}) {
           ? nameRole(call.name) || /^crew:(engineer|qa)$/.test(String(call.subagent_type || ''))
           : input.tool_name === 'SendMessage'
           ? Boolean(nameRole(call.to))
-          : WRITE_TOOLS.includes(input.tool_name) && inDir(raw);
+          : // What /crew:onboard has a session without a role write for the task's lead passes.
+            WRITE_TOOLS.includes(input.tool_name) && inDir(raw) && !(left && /^before-crew-[a-z-]+\.md$/.test(path.basename(raw)));
       if (lead) return deny(movedNote(moved));
     }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
@@ -1958,7 +1992,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, adoptOpen, keepMark, handle };
+module.exports = { DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';

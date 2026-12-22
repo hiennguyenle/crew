@@ -310,6 +310,6 @@ if (require.main === module) {
       );
     } else fail('usage: node handover.js leave|take <task folder> <session id>');
   } catch (e) {
-    fail(`${e.message} ${fs.existsSync(dir) ? 'Nothing was moved.' : `The folder is in the other tool's store already: the user types ${what === 'take' ? SIDES.claude.goOn : SIDES.codex.goOn} ${path.basename(dir)} to take it up.`}`);
+    fail(`${e.message} ${fs.existsSync(dir) ? 'Nothing was moved.' : `The folder has moved already: the user types ${SIDES.claude.goOn} ${path.basename(dir)} to take it up.`}`);
   }
 }

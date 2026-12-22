@@ -48,6 +48,13 @@ function live(pid) {
     throw e;
   }
 }
+// The ids of every worker this session led; null when one never reported its id. Codex may still run them.
+const retired = (s) => {
+  const ids = Object.values(s.team || {}).map((w) => w.id);
+  return s.retired === null || !ids.every(Boolean) ? null : [...(s.retired || []), ...ids];
+};
+// What stays of a session that leads no task any more: it is free, its old workers are not. dir and cwd vouch for the task.
+const detached = (s, dir = s.dir) => ({ detached: true, dir, cwd: s.cwd, generation: s.generation, retired: retired(s) });
 function store(input, env) {
   const sid = input.session_id;
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(sid || '')) throw Error('Missing Codex session ID');
@@ -110,9 +117,11 @@ function store(input, env) {
     if (!s) return null;
     const dir = s.detached ? null : project(s.repo).locate(s.task);
     if (!dir) {
-      // Keep a tombstone so late worker calls cannot become unrestricted.
-      if (!s.detached) save(file, { detached: true, dir: s.dir, cwd: s.cwd, generation: s.generation });
-      if (input.agent_id) throw Error('Worker task is gone.');
+      // Keep a tombstone so late worker calls cannot become unrestricted. The folder vanished: every worker is refused.
+      // After a release by the lead only its own old workers are.
+      const left = s.detached ? s : detached({ ...s, retired: null });
+      if (!s.detached) save(file, left);
+      if (input.agent_id && !(left.retired && !left.retired.includes(input.agent_id))) throw Error('Worker task is gone.');
       if (!s.detached) input.detachedTask = s.task;
       return null;
     }
@@ -160,6 +169,7 @@ function store(input, env) {
       resumed: !create,
       // Codex never frees a worker's name within a session, so its next team has other names.
       generation: prev ? (prev.generation || 0) + 1 : 0,
+      retired: !prev ? [] : prev.detached ? prev.retired || null : retired(prev),
       unnamed: !!old?.unnamed,
       approved: !!old?.approved,
       brainstormed: incoming || !!old?.brainstormed,
@@ -221,4 +231,4 @@ function store(input, env) {
   }
   return { home, db, file, cwd: input.cwd, project, load, claim, update, locked };
 }
-module.exports = { store, read, save, folder, within, live };
+module.exports = { detached, store, read, save, folder, within, live };

@@ -47,14 +47,18 @@ that means for you:
   requests it prints. Only then ask for the start.
 - **The teammates' model and effort.** You keep this session's; theirs the user chooses.
   If the request or a later message says it ("engineer on sonnet, high effort"), that is
-  the choice: do not ask again. If not, suggest it once the requirements are clear and the
-  plan is ready, as one question in the dialog that asks for the name or the start: first
-  what you recommend for this task, with the reason in a few words (how hard, how risky,
-  how much of it), then "Opus 5.5, medium (default)", spelled so because `opus` means
-  another one, the newest; then a cheaper or a stronger one. Models: `opus`, `sonnet`, `haiku`, `fable`; effort: `low`,
-  `medium`, `high`, `xhigh`, `max`. Write the choice into `plan.md`, below the base lines:
-  `Teammates: sonnet high`, or `Teammates: engineer opus high, qa sonnet medium`. For the
-  default write no line. Never choose for the user in silence.
+  the choice: do not ask again. A half they leave open (only a model, only an effort) is
+  the default's; say so when you ask for the start. If they said nothing, suggest it once
+  the requirements are clear and the plan is ready, as one question in the dialog that asks
+  for the name or the start: first what you recommend for this task, with the reason in a
+  few words (how hard, how risky, how much of it), then "Opus 5.5, medium (default)",
+  spelled so because `opus` means another one, the newest; then a cheaper or a stronger
+  one. Models: `opus`, `sonnet`, `haiku`, `fable`; effort: `low`, `medium`, `high`,
+  `xhigh`, `max`. Always write the choice into `plan.md`, below the base lines and above
+  the first `## ` heading: `Teammates: sonnet high`,
+  `Teammates: engineer opus high, qa sonnet medium`, `Teammates: high` (Opus 5.5 with high
+  effort) or `Teammates: default`. No line means that the user was not asked. Never choose
+  for the user in silence.
 - **The start.** When the plan is ready, ask the user once to approve the start. On
   approval, change the first line to `Start: approved by the user`, leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from

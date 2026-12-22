@@ -6986,22 +6986,47 @@ test('1.3.0: the "Teammates:" line of plan.md decides the model and effort of ea
   assert.match(why('engineer-alex', { effort: 'medium' }), /runs on sonnet with high effort: the user's choice[\s\S]*effort "high" and model "sonnet" \(this one had no model\) \(this one had effort "medium"\)/);
   assert.match(why('qa-quinn', { model: 'opus', effort: 'high' }), /this one had model "opus"/);
 
-  // One entry per role, one for a name; the last that fits counts, and who has none keeps the default.
-  plan('Teammates: Engineer Opus High, engineer-ben haiku low');
-  assert.equal(why('engineer-alex', { model: 'opus', effort: 'high' }), '');
-  assert.equal(why('engineer-ben', { model: 'haiku', effort: 'low' }), '');
-  assert.equal(why('qa-quinn', { effort: 'medium' }), '');
-  assert.match(why('qa-quinn', { model: 'opus', effort: 'high' }), /no model parameter/);
+  // A name beats its role and a role beats an entry for all, in any order; half a choice is filled by the weaker entry, then the default.
+  const runs = (line, name, model, effort) => {
+    plan(line);
+    assert.equal(why(name, { ...(model ? { model } : {}), effort }), '', `${line}: ${name}`);
+    assert.notEqual(why(name, { ...(model ? {} : { model: 'haiku' }), effort: effort === 'max' ? 'low' : 'max' }), '');
+  };
+  runs('Teammates: engineer-ben haiku low, Engineer Opus High', 'engineer-ben', 'haiku', 'low');
+  runs('Teammates: engineer-ben haiku low, Engineer Opus High', 'engineer-alex', 'opus', 'high');
+  runs('Teammates: engineer-ben haiku low, Engineer Opus High', 'qa-quinn', undefined, 'medium');
+  runs('Teammates: qa opus high, sonnet medium', 'qa-quinn', 'opus', 'high');
+  runs('Teammates: sonnet high, qa default', 'qa-quinn', undefined, 'medium');
+  runs('Teammates: sonnet, qa high', 'qa-quinn', 'sonnet', 'high');
+  runs('Teammates: sonnet, high', 'engineer-alex', 'sonnet', 'high');
+  runs('Teammates: high', 'engineer-alex', undefined, 'high');
+  runs('Teammates: engineer sonnet', 'engineer-alex', 'sonnet', 'medium');
+  runs('Teammates: default', 'engineer-alex', undefined, 'medium');
+  // As leads write it: a list item, bold, another case, CRLF.
+  for (const line of ['- Teammates: sonnet high', '**Teammates:** sonnet high', '**Teammates: sonnet high**', '`Teammates: sonnet high`', 'teammates : Sonnet High', ' Teammates: sonnet high\r']) runs(line, 'engineer-alex', 'sonnet', 'high');
 
-  // A line that cannot be used stops the spawn; it is never the default in silence.
-  for (const line of ['sonnet', 'high', 'gpt-6.2-sol low', 'sonnet huge', 'engineer sonnet high, qa', 'engineer-zed opus low', '']) {
+  // A line that cannot be used stops the spawn, and the lead's note says so first; it is never the default in silence.
+  for (const line of ['gpt-6.2-sol low', 'sonnet huge', 'engineer sonnet high, qa', 'engineer-zed opus low', 'sonnet high now', 'default sonnet', 'sonnet high,', '']) {
     plan(`Teammates: ${line}`);
     assert.match(why('engineer-alex', { effort: 'medium' }), /cannot be used here[\s\S]*ask them once with AskUserQuestion/, line);
     assert.match(head('engineer-alex'), /subagent_type "crew:engineer", effort "medium"/);
+    assert.match(require('./role-hook.js').teamBlock({ task: 'mate13', dir }), /TEAMMATES: The line [\s\S]*No spawn passes before that/);
   }
-  // The words elsewhere in the plan choose nothing.
-  plan('The Teammates: sonnet high line is explained in the rules.');
+  // The words elsewhere in the plan choose nothing: in a sentence, or below the first heading.
+  plan('The Teammates: sonnet high line is explained in the rules.\n\n## Notes\nTeammates: haiku low');
   assert.equal(why('engineer-alex', { effort: 'medium' }), '');
+});
+
+test('1.3.0: a task taken up before its start says whether the user was asked about the model', () => {
+  const { block } = require('./continue.js');
+  const dir = path.join(trepo, '.crew', 'mate13c');
+  fs.mkdirSync(dir, { recursive: true });
+  const said = (line) => {
+    fs.writeFileSync(path.join(dir, 'plan.md'), `Start: not approved\n${line}\n`);
+    return block('mate13c', dir, '13131313-cccc-4bbb-8ccc-000000000132', tenv, false);
+  };
+  assert.match(said(''), /has no "Teammates:" line, so before the start ask which model/);
+  assert.doesNotMatch(said('Teammates: default'), /so before the start ask which model/);
 });
 
 test('1.3.0: a lead that comes back gets the choice in its spawn requests, and the texts say how it is made', () => {

@@ -1,24 +1,27 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { staffed, nameRole, fileKey, laidOff, mateChoice } = require('../hooks/role-hook');
+const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
 const { stage, uncleaned, verdict, read } = require('../hooks/continue');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
 
-// Until the user chooses, in plan.md's "Teammates:" line (mateChoice). Codex itself refuses a model or effort it does not have.
-const DEFAULTS = { model: 'gpt-6.2-sol', effort: 'low' };
-const codexModel = (model) => !/^(opus|sonnet|haiku|fable|claude.*)$/.test(model);
+// The defaults hold where plan.md's "Teammates:" line chooses nothing (mateChoice). Codex itself refuses a model or effort it does not have.
+const CODEX = {
+  known: (model) => /^[\w.:/-]*[\d-][\w.:/-]*$/.test(model) && !/^(engineer|qa|opus|sonnet|haiku|fable|claude)\b/.test(model),
+  efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+};
 const workerSettings = (s, name) => {
-  const { bad, model, effort } = { ...DEFAULTS, ...mateChoice(s.dir, name, codexModel) };
+  const { bad, model = 'gpt-6.2-sol', effort = 'low' } = mateChoice(s.dir, name, CODEX);
   return bad === undefined ? { model, reasoning_effort: effort } : { bad };
 };
 function workerInstruction(s, names = seats(s)) {
+  if (!names.length) return '';
   const all = names.map((name) => ({ name, ...workerSettings(s, name) }));
   const bad = all.find((w) => w.bad !== undefined);
   if (bad)
     return (
       'The line "Teammates: ' + bad.bad + '" in plan.md cannot be used in Codex. Before any spawn ask the user once which Codex model and effort the teammates use, and write it as ' +
-      '"Teammates: <model> <effort>", or "Teammates: engineer <model> <effort>, qa <model> <effort>".'
+      '"Teammates: <model> <effort>", "Teammates: engineer <model> <effort>, qa <model> <effort>" or "Teammates: default".'
     );
   const set = (w) => 'model "' + w.model + '" and reasoning_effort "' + w.reasoning_effort + '"';
   if (all.length > 1 && new Set(all.map(set)).size === 1) return 'Set ' + set(all[0]) + ' for every Crew teammate.';
@@ -169,7 +172,8 @@ function guard(s, e) {
   if (/spawn_agent$|^Agent$/.test(tool)) {
     const key = input.task_name,
       name = seats(s).find((n) => address(s, n) === key);
-    if (!name || s.team[key]) return 'Unknown or duplicate seat. Use the exact assigned native name.';
+    // Only a worker that started holds its seat. Codex reports nothing back when it refuses a spawn (an unknown model), and refuses a real duplicate itself.
+    if (!name || s.team[key]?.id) return 'Unknown or duplicate seat. Use the exact assigned native name.';
     if (!s.approved || !stage(s.dir).approved || paused || stage(s.dir).closed || e.permission_mode === 'plan')
       return 'Approval required and task must be active.';
     if (input.fork_turns !== 'none') return 'Use fork_turns none.';
@@ -227,4 +231,4 @@ function outstanding(s, transcript) {
 function settled(s, transcript) {
   return outstanding(s, transcript).length === 0;
 }
-module.exports = { workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled };
+module.exports = { mateLine, workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled };

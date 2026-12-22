@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const { store, read, save, live, within } = require('./store');
-const { workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
+const { detached, store, read, save, live, within } = require('./store');
+const { mateLine, workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
 const { parseTeamCommand, repoRoot, TASK_RE } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
 const pause = require('../hooks/pause');
@@ -31,8 +31,6 @@ function parse(prompt) {
   if (!hit) return;
   const rest = hit[1].trim(),
     first = rest.split(/\s+/)[0];
-  // "migrate the database to v2" is a request; migrate takes one name, and "closed" only from a picker.
-  if (/^migrate\s+\S+\s+\S/.test(rest) && !/^migrate\s+\S+\s+closed$/.test(rest)) return ['start', rest];
   return commands.includes(first) ? [first, rest.slice(first.length).trim()] : ['start', rest];
 }
 function skill(home) {
@@ -81,12 +79,13 @@ function note(s) {
       ? 'Paused. No work.'
       : active
         ? 'Start approved. Spawn only missing named workers, fork_turns none. Reuse idle workers with followup_task.'
-        : 'No spawning. First plan line: Start: not approved. After design approval settle the teammates\' model and effort with the user, write the plan with it, then ' +
+        : 'No spawning. First plan line: Start: not approved. After design approval and writing the plan, ' +
+          (mateLine(s.dir) === null ? 'settle the teammates\' model and effort with the user and write the Teammates line, then ' : '') +
           instructions(startQuestion(s.task));
   return [
     'CREW CODEX ACTIVE. You are the lead. Follow ' + path.join(ROOT, 'codex/skills/crew/SKILL.md'),
     'Use request_user_input for every user decision and confirmation. In Default mode use request_user_input_async.',
-    workerInstruction(s),
+    stage(s.dir).closed || pause.pausedIn(s.dir) ? '' : workerInstruction(s),
     'Task folder: ' + s.dir,
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).join(', ') || 'none'),
@@ -99,8 +98,14 @@ function note(s) {
 }
 function runPrompt(e, s, db, env, confirmed = false) {
   const prompt = e.prompt.trim();
-  const [cmd, arg] = parse(prompt) || [];
+  let [cmd, arg] = parse(prompt) || [];
   const project = () => db.project(repoRoot(e.cwd));
+  if (cmd === 'migrate' && !s && /\s/.test(arg) && !/^\S+\s+closed$/.test(arg)) {
+    // "migrate koi please" means the task koi. "migrate the database to v2" is a request for a new one.
+    const [name] = arg.split(/\s+/);
+    const known = TASK_RE.test(name) && ['.crew', '.crew-codex'].some((store) => fs.existsSync(path.join(repoRoot(e.cwd), store, name)));
+    [cmd, arg] = known ? [cmd, name] : ['start', cmd + ' ' + arg];
+  }
   let arrived = '';
   if (cmd === 'doctor')
     return (
@@ -221,7 +226,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     if (!confirmed) return request(db, s.dir, '$crew cleanup ' + s.task, 'Delete Crew task ' + s.task + ' and its evidence?');
     if (!stage(s.dir).closed || !settled(s, e.transcript_path) || !ready(s)) throw Error('Only a closed, settled task may be deleted.');
     fs.rmSync(s.dir, { recursive: true });
-    save(db.file, { detached: true, generation: s.generation });
+    save(db.file, detached(s, ''));
     return 'Deleted only ' + s.dir;
   } else if (cmd === 'migrate' && !arrived) {
     if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew migrate to hand it to Claude Code.');
@@ -268,8 +273,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
       brainstormed: s.brainstormed,
       unnamed: s.unnamed,
     });
-    // This session is free. Late calls of its old workers stay refused. The folder and checkout vouch for the task.
-    save(db.file, { detached: true, dir: s.dir, cwd: s.cwd || e.cwd, generation: s.generation });
+    save(db.file, detached({ ...s, cwd: s.cwd || e.cwd }));
     return 'HANDED OVER. This session no longer leads ' + s.task + '. Tell the user: ' + handover.after('codex', s.dir, s.cwd || e.cwd) + '.';
   } else if (cmd === 'restart' || cmd === 'teleport') {
     if (cmd === 'restart' && arg && arg !== s.task + ' confirm') throw Error('Expected $crew restart.');
@@ -335,18 +339,24 @@ function runPrompt(e, s, db, env, confirmed = false) {
   db.update(s);
   return note(s) + '\n' + extra;
 }
-// For a session whose task went to Claude Code, or is gone: said with each prompt, and against a crew spawn or a patch in its folder.
-function leftNote(e, dir) {
+// For a session whose task went to Claude Code, or is gone: said once and on resume, and against a crew spawn or a patch in its folder.
+function leftNote(e, db) {
+  const rec = read(db.file);
+  const dir = rec?.detached && rec.dir;
+  if (!dir) return '';
   const input = e.tool_input || {};
   const files = [...String(input.command || '').matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
   const stray =
-    (e.tool_name === 'apply_patch' && dir && files.some(([, f]) => within(dir, path.resolve(fs.realpathSync.native(e.cwd), f.trim())))) ||
-    (/spawn_agent$/.test(e.tool_name || '') && /^(engineer|qa)_/.test(input.task_name || ''));
-  if (!dir || !(['UserPromptSubmit', 'SessionStart'].includes(e.hook_event_name) || (e.hook_event_name === 'PreToolUse' && stray))) return '';
+    (e.tool_name === 'apply_patch' && files.some(([, f]) => within(dir, path.resolve(fs.realpathSync.native(e.cwd), f.trim())))) ||
+    (/spawn_agent$/.test(e.tool_name || '') && /^(engineer_(alex|ben|cara|dan|emma)|qa_(quinn|tess))(_\d+)?$/.test(input.task_name || ''));
   const task = path.basename(dir);
+  const back = fs.existsSync(dir) ? '$crew continue ' + task : fs.existsSync(path.join(path.dirname(path.dirname(dir)), '.crew', task)) ? '$crew migrate ' + task : '';
+  const tell = back && (e.hook_event_name === 'SessionStart' || (e.hook_event_name === 'UserPromptSubmit' && !rec.told));
+  if (!tell && !(e.hook_event_name === 'PreToolUse' && stray)) return '';
+  if (tell) save(db.file, { ...rec, told: true });
   return (
     'CREW: task ' + task + ' left this session. You have no role on it any more. Spawn no Crew workers for it and write nothing in ' + dir +
-    '. If the user wants it back here: $crew continue ' + task + ', or $crew migrate ' + task + ' while Claude Code has it.'
+    (back ? '. If the user wants it back here: ' + back + '.' : '. Its folder is gone.')
   );
 }
 function handle(e, env = process.env) {
@@ -407,7 +417,7 @@ function handle(e, env = process.env) {
         db.update(s);
         return context('Transfer cancelled. Source paused. Use $crew continue or retry teleport.');
       }
-      const free = !s && !e.agent_id && !(kind === 'UserPromptSubmit' && parse(e.prompt)) && leftNote(e, read(db.file)?.dir);
+      const free = !s && !e.agent_id && !(kind === 'UserPromptSubmit' && parse(e.prompt)) && leftNote(e, db);
       const left = free && (kind === 'PreToolUse' ? deny(free) : context(free));
       if (e.detachedTask && !(kind === 'UserPromptSubmit' && parse(e.prompt)))
         return { systemMessage: 'Crew task ' + e.detachedTask + ' disappeared. Session detached.', ...left };

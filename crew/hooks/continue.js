@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { TASK_RE, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest } = require('./role-hook.js');
+const { TASK_RE, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -296,7 +296,8 @@ function block(task, dir, sessionId, env, taken = false) {
           ? ` Another teammate is spawned as the team note says (its name, also in the prompt line "Name on the team: <name>"); ` +
             `of the other engineers, only those marked "work open".`
           : '')
-      : `The start is not approved: spawn nobody, and carry on with the plan and the user as your role text says.`,
+      : `The start is not approved: spawn nobody, and carry on with the plan and the user as your role text says.` +
+        (mateLine(dir) === null ? ` plan.md has no "Teammates:" line, so before the start ask which model and effort the engineers and QA use ("Team mode", in the rules).` : ''),
   ].join('\n');
 }
 
