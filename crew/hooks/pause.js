@@ -77,7 +77,7 @@ const PAUSE_ASK =
 const HANDOVER_ASK = PAUSE_ASK.replace(
   '; reply with',
   ', and ending with "## For the next session": what the one who takes your place needs and your files do not say (how you build, run and ' +
-    'test, decisions and why, what you tried that failed, files with unfinished edits); reply with'
+    'test, decisions and why, what you tried that failed, files with unfinished edits; no password, token or key); reply with'
 );
 const CARRY_ASK = 'ask: carry on: the pause is over; read this file and your checklist again, and carry on where you stopped';
 

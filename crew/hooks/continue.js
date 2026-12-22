@@ -467,6 +467,10 @@ function resolve(cwd, argText, sessionId, held, env) {
   }
   const tasks = tasksOf(cwd, env);
   const none = 'Take no role, spawn nobody and create nothing.';
+  const take = ({ task, dir }) => {
+    const why = require('./handover.js').notHere('claude', dir, cwd);
+    return why ? { note: `CREW CONTINUE: ${why} ${none} Tell the user.` } : { task, dir };
+  };
   if (arg) {
     const found = TASK_RE.test(arg) && tasks.find((t) => t.task === arg);
     if (found && found.teleported) return { note: teleportedNote(found.task, found.dir) };
@@ -482,7 +486,7 @@ function resolve(cwd, argText, sessionId, held, env) {
             `and then type /crew:continue ${found.task} here again.`,
         };
       }
-      return { task: found.task, dir: found.dir };
+      return take(found);
     }
     return {
       note:
@@ -515,7 +519,7 @@ function resolve(cwd, argText, sessionId, held, env) {
           `ran without crew is not in it and is taken over with /crew:onboard <task>.\n${listing(tasks)}`,
       };
     }
-    return { task: pending[0].task, dir: pending[0].dir };
+    return take(pending[0]);
   }
   if (!tasks.length) return { note: `CREW CONTINUE: no crew tasks are stored for this repo. ${none} A task is started with /crew <task>.` };
   if (!pending.length) {

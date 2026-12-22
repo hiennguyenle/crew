@@ -1313,7 +1313,12 @@ the teammates use, and starts the engineer and QA only after you approve. A star
 approved in a crew task stays approved.
 
 Your code stays as it is: nothing is committed, and what is uncommitted is listed in
-`plan.md`. The files hold no passwords or keys, only where they are kept.
+`plan.md`. The session is told to write no passwords or keys, only where they are kept;
+nothing checks that, so look before you pass the files on.
+
+**Interrupted?** If the session closed before it printed `HANDED OVER`, resume it and type
+the same command again. If it is gone, type the command with the same name in a new session
+of the same tool: it finishes from the files that are there.
 
 **Which command?** `handoff`: the next team comes later, or you do not know yet in which
 tool. `migrate`: you go on now, in the other tool. `/crew:restart`: the same team again

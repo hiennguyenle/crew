@@ -66,7 +66,7 @@ them to their intended worker after checking the sender and task. Never accept a
 4. On fail, return the issue to the engineer then request a QA rerun. Escalate blocked or repeated
    failures per the rules. After a pass compare plan and diff, request cleanup from each worker,
    verify evidence and git status, then write done.md beginning with "Done: " and report results.
-5. On pause, request acknowledgments only. On continue, read the files, then resume unfinished work.
+5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, read the files, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
    For estimation ask for estimate-engineer.md and estimate-qa.md, then request $crew estimation report.
 
@@ -89,6 +89,7 @@ Names of Claude agents, tools and commands in those files do not apply here. Nev
 
 Follow your assignment and the shared rules. Keep edits in your own files. Do not delegate, contact
 other agents or ask the user. Check paused.md before each action. When paused, acknowledge and stop.
+If the PAUSE asks what the one who takes your place needs, put that in your reply: you cannot write files then.
 Write only your checklist and task notes before review. Never change a verdict, the plan or done.md.
 Engineers return gap reviews to the lead without editing a QA checklist.
 Engineers own implementation, QA owns tests. Record evidence and cleanup as specified.

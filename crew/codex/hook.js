@@ -106,11 +106,11 @@ function runPrompt(e, s, db, env, confirmed = false) {
   const prompt = e.prompt.trim();
   let [cmd, arg] = parse(prompt) || [];
   const project = () => db.project(repoRoot(e.cwd));
-  if (['migrate', 'handoff'].includes(cmd) && !s && /\s/.test(arg) && !(cmd === 'migrate' && /^\S+\s+closed$/.test(arg))) {
-    // "migrate koi please" means the task koi. "migrate the database to v2" is a request for a new one.
+  if (['migrate', 'handoff'].includes(cmd) && !s && !confirmed && /\s/.test(arg) && !(cmd === 'migrate' && /^\S+\s+closed$/.test(arg))) {
+    // "migrate koi please" means the task koi. "migrate the database to v2" is a request for a new one. A handoff opens no task to lead.
     const [name] = arg.split(/\s+/);
     const known = TASK_RE.test(name) && ['.crew', '.crew-codex'].some((store) => fs.existsSync(path.join(repoRoot(e.cwd), store, name)));
-    [cmd, arg] = known ? [cmd, name] : ['start', cmd + ' ' + arg];
+    [cmd, arg] = known ? [cmd, name] : cmd === 'handoff' ? [cmd, ''] : ['start', cmd + ' ' + arg];
   }
   let arrived = '';
   if (cmd === 'doctor')
@@ -162,9 +162,17 @@ function runPrompt(e, s, db, env, confirmed = false) {
   } else if (cmd === 'handoff' && !s) {
     const stop = 'CREW HANDOFF STEPS. The user hands this session\'s work over to a Crew team, which starts later from files you write now, here or in Claude Code. You take no Crew role. ' +
       'Finish the edit in hand. Start nothing new. Revert nothing. Commit nothing. ';
-    if (!arg) return stop + 'The task needs a name first. Suggest two or three short ones made from this work (letters, digits, dot, dash, underscore) and tell the user to type $crew handoff <name>. Write nothing yet.';
-    const store = path.join(repoRoot(e.cwd), handover.SIDES.codex.store, arg);
-    const dir = TASK_RE.test(arg) && handover.drafts(store, e.session_id) ? store : handover.openDraft('codex', arg, e.cwd, e.session_id, env);
+    if (!arg) return stop + 'The task needs a name first. Suggest two or three short ones made from this work (letters, digits, dot, dash, underscore) and tell the user to type $crew handoff <name>, the name alone. Write nothing yet.';
+    const [name, adopt] = arg.split(' ');
+    const store = path.join(repoRoot(e.cwd), handover.SIDES.codex.store, TASK_RE.test(name) ? name : '');
+    if (handover.draftBy(store) && !handover.drafts(store, e.session_id)) {
+      if (!confirmed || !adopt)
+        return request(db, store, '$crew handoff ' + name + ' adopt', 'Finish the hand-over of Crew task ' + name + ' here, after checking that the session that began it is closed?');
+      handover.adoptDraft('codex', store, e.session_id, env);
+      confirmed = false;
+    }
+    arg = name;
+    const dir = handover.drafts(store, e.session_id) ? store : handover.openDraft('codex', arg, e.cwd, e.session_id, env);
     let why = handover.unfinished(dir).join('; ');
     if (confirmed && !why) {
       handover.closeDraft('codex', dir, e.cwd, env);
@@ -176,7 +184,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     }
     return (
       stop + (confirmed ? 'Not handed over yet: ' + why + '. Correct that, then ask again. ' : '') + handover.toWrite(dir) +
-      '\nUse apply_patch. Only when all four are written, ask. If the user types anything before the picker is answered, the question is void: tell them to type $crew handoff ' + arg +
+      '\nUse apply_patch. Only when all four are written, ask. If something the next team needs is not known, ask the user first, in a picker of its own. If the user types anything before the picker is answered, the question is void: tell them to type $crew handoff ' + arg +
       ' again. On Hold nothing is handed over. ' + request(db, dir, '$crew handoff ' + arg, 'Hand this work over as Crew task ' + arg + '?', true)
     );
   } else if (cmd === 'migrate' && !s) {
@@ -258,6 +266,11 @@ function runPrompt(e, s, db, env, confirmed = false) {
     // The same for both: the lead writes down what the next one needs and lets the task go. Either tool may take it up.
     const to = cmd === 'migrate' ? 'Hand Crew task ' + s.task + ' to Claude Code' : 'Hand over Crew task ' + s.task;
     if (arg && arg !== s.task && arg !== 'abandon') throw Error('This lead already has ' + s.task + '. Use $crew ' + cmd + ' to hand it over.');
+    if (!fs.existsSync(path.join(s.dir, 'plan.md')))
+      return (
+        'CREW ' + cmd.toUpperCase() + ' STEPS. No plan.md yet, and the next lead starts from it. Write ' + path.join(s.dir, 'plan.md') + ' now with apply_patch, as far as this conversation got: first line "Start: not approved", ' +
+        'then the goal, the requirements, the decisions of the user, and what is open. Approve nothing. Then tell the user to type $crew ' + cmd + ' again.'
+      );
     const why = handover.blocked(s.dir, env);
     if (why) throw Error('Task ' + s.task + ' cannot be handed over: ' + why);
     const missing = outstanding(s, e.transcript_path);
@@ -370,7 +383,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
 function leftNote(e, db) {
   const rec = read(db.file);
   const dir = rec?.detached && rec.dir;
-  if (!dir) return '';
+  if (!dir || handover.drafts(dir, e.session_id)) return '';
   const input = e.tool_input || {};
   const files = [...String(input.command || '').matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
   const stray =

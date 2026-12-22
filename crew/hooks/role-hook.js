@@ -618,10 +618,11 @@ const adoptOpen = (dir, adopt) =>
   !isFile(path.join(dir, 'test-checklist.md'));
 
 // Its plan may be the draft of a session without crew (/crew:handoff): the requirements are in it, the lead's plan is not.
+// The plan says so itself, until the lead has completed it.
 const draftLine = (dir) =>
-  adoptOpen(dir) && !approvedIn(dir)
-    ? `DRAFT PLAN: a session that worked without crew wrote plan.md and the before-crew files. Read them and handover.md, go through the plan with the user, ` +
-      `ask what is open, and complete it as the rules say, before you ask for the start.`
+  !approvedIn(dir) && /^(Draft|TODO):/m.test(require('./continue.js').read(dir, 'plan.md') || '')
+    ? `DRAFT PLAN: a session that worked without crew wrote plan.md. Read it with the other files of the task, go through it with the user, ask what is open, ` +
+      `complete it as the rules say and take its "Draft:" line out, before you ask for the start.`
     : '';
 
 // Extra engineers onboarded onto a running team whose handover is written and who have not started.
@@ -1952,7 +1953,9 @@ function handle(input, env, deps = {}) {
     }
     // A session that let its task go is free for other work. It is told once, and again on resume and compaction; a crew
     // command typed there works. Lead actions on that task stay refused, below.
-    const left = !carried && !input.agent_id && leftTask(input.session_id, env);
+    const gone = !carried && !input.agent_id && leftTask(input.session_id, env);
+    // Unless it writes a new hand-over under the same name (/crew:handoff).
+    const left = gone && !require('./handover.js').drafts(gone.dir, input.session_id) ? gone : null;
     if (left && ['SessionStart', 'UserPromptSubmit'].includes(input.hook_event_name) && !/^\s*\/crew\b/.test(String(input.prompt || ''))) {
       const rec = rawRecord(input.session_id, env);
       if (wayBack(left) && !(rec.told && input.hook_event_name === 'UserPromptSubmit')) {
