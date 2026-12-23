@@ -115,6 +115,44 @@ function focusLine(dir) {
 }
 
 const pausedIn = (dir) => require('./pause.js').pausedIn(dir);
+
+// The lead's own steps that the files show as open, the most pressing first: a turn of the lead does not end on a
+// new one (role-hook.js). st: the task as status.js reads it. An answer, a review, a run QA could not make, the close.
+// key: the step as it stands now, so that the lead is sent back once for it and not in a loop.
+function owed(dir, st) {
+  if (st.stage === 'done' || pausedIn(dir) || fs.existsSync(path.join(dir, 'teleported.md'))) return [];
+  const step = (file, text, more = '') => {
+    let at = 0;
+    try {
+      at = fs.statSync(path.join(dir, file)).mtimeMs;
+    } catch {}
+    return { key: `${text.split(':')[0]} ${file} ${at}${more}`, text };
+  };
+  const steps = [
+    ...st.rows
+      .filter((r) => r.asks)
+      .map((r) =>
+        step(
+          r.asks,
+          `an answer: ${r.name} has a question without an answer in ${r.asks}. Answer it from plan.md; when the plan does not decide it, ask the user with AskUserQuestion. ` +
+            `Then append the answer and send the notice ("Questions", in the rules).`
+        )
+      ),
+    ...st.rows.filter((r) => r.due).map((r) => step(r.due, `a review: ${r.name} waits for your review of ${r.due}. Read it against plan.md, append your verdict and send the notice.`)),
+    ...st.rows
+      .filter((r) => r.role === 'qa' && r.progress === 'ran: blocked' && r.state !== 'working')
+      .map((r) => step('qa-report.md', `a blocked run: ${r.name} could not run the tests (qa-report.md says what it tried). Take it to the user with AskUserQuestion, then tell ${r.name} what they said.`)),
+  ];
+  if (st.stage === 'passed, not closed') {
+    // Whoever still owes its clean-up file and does not sit still is writing it: the lead waits for that. Once the
+    // files are there the close is a new step.
+    const owing = require('./continue.js').uncleaned(dir);
+    if (!st.rows.some((r) => owing.includes(r.name) && r.state !== 'idle'))
+      steps.push(step('qa-report.md', `the close: QA has passed and no change is open. Do the clean-up and the close ("Clean up" and "Close", in the rules).`, ` ${owing.join(',')}`));
+  }
+  return steps;
+}
+
 const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 const row = (name, text) => `${name.padEnd(7)}${text}`;
 
@@ -153,4 +191,4 @@ function progress(dir, rows = null) {
   ].join('\n');
 }
 
-module.exports = { parse, goalOf, ideas, count, takeLater, refusal, patchRefusal, startRefusal, openItems, focusLine, goalLines, progress };
+module.exports = { parse, goalOf, ideas, count, takeLater, refusal, patchRefusal, startRefusal, openItems, focusLine, owed, goalLines, progress };

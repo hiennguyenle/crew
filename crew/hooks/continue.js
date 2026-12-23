@@ -535,7 +535,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
