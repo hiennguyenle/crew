@@ -1457,6 +1457,16 @@ days, and nobody can say how far it is.
 - **The end.** When every item is ticked, QA has passed and no change is open, the lead
   closes the task. It shows you the Later list and asks which idea, if any, is the next
   task (`/crew:new-task` takes the list along). `done.md` is refused while an item is open.
+- **The lead stays on it.** When the lead ends a turn while a step of its own is open, the
+  plugin sends it back and names the step: a question of the engineer or QA without an
+  answer, a checklist that waits for its review, a run QA could not make, or the close
+  after the pass. It happens once for each step, so a lead that has to wait for you says
+  so and stops. A lead that waits for the engineer or QA is left alone, and so is a paused
+  task. A review is held only on a team: in three terminals the plugin cannot tell a
+  finished checklist from one that is still being written. This is Crew's own check, read
+  from the task files. Claude Code's `/goal` is not used for it: it judges from the
+  conversation and not from the files, you would have to type it in each lead session, and
+  every turn costs one more model call. Claude Code only.
 - **A task that already runs without a goal** (started before 1.5.0) is not stopped. At
   your next message, or at `/crew:continue`, the lead proposes a goal from the plan, ticks
   what is already proven, and sorts the changes nobody has started into this task and

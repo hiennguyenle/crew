@@ -1953,12 +1953,41 @@ function onRead(input, env) {
 }
 
 // The lead's turn ended: the user sees the progress block when it is not the one they saw last. The model does not.
+// The lead's turn ends while a step of its own is open: the reason that sends it back, or ''. Once for each step
+// as it stands (idle/owed keeps those it was sent back for, while they are open): a lead that cannot do one now stops
+// at its next try, and is still held to the others. Never a second lead of the task, and whatever goes wrong here,
+// the turn ends as before.
+function ownStep(state, st, sessionId, env) {
+  try {
+    const steps = goal.owed(state.dir, st);
+    if (!steps.length) return '';
+    const marks = steps.map((s) => `${sessionId} ${s.key}`);
+    const file = idleFile(state.dir, 'owed');
+    const told = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter((m) => marks.includes(m)) : [];
+    const step = steps[marks.findIndex((m) => !told.includes(m))];
+    if (!step) return '';
+    const others = require('./continue.js').otherLeads(state.dir, sessionId, env);
+    if (others.length && !(state.mode === 'team' && require('./status.js').leadOf(state.dir, env) === sessionId)) return '';
+    fs.writeFileSync(file, [...told, `${sessionId} ${step.key}`].join('\n'));
+    return (
+      `CREW: this turn does not end yet. On task ${state.task} a step of yours is open, ${step.text} ` +
+      `Do it now, and only your own part: never the engineer's or QA's. If the user told you to hold it, or it waits for something only they can give, ` +
+      `say so in one line and stop: you are not sent back twice for the same step.`
+    );
+  } catch {
+    return '';
+  }
+}
+
 function onStop(input, env) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || input.agent_id || !approvedIn(state.dir)) return '';
   const { status, team } = require('./status.js');
   // The files and the team record only: no tmux and no transcripts at the end of each turn.
-  const text = goal.progress(state.dir, status(state.dir, state.mode === 'team' ? { members: team(input.session_id, env) } : {}).rows);
+  const st = status(state.dir, state.mode === 'team' ? { members: team(input.session_id, env) } : {});
+  const back = ownStep(state, st, input.session_id, env);
+  if (back) return JSON.stringify({ decision: 'block', reason: back });
+  const text = goal.progress(state.dir, st.rows);
   const file = idleFile(state.dir, 'progress');
   if (!text || (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text)) return '';
   fs.writeFileSync(file, text);

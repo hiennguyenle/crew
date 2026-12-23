@@ -133,6 +133,143 @@ test('a turn of the lead ends with the progress block when it changed, and only 
   assert.ok(fs.existsSync(path.join(dir, 'idle', 'progress')));
 });
 
+// The lead's team as Claude Code records it: who works now (true) and who sits still (false).
+const teamOf = ({ env, id }, members) => {
+  const file = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${id.slice(0, 8)}`, 'config.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ members: [{ name: 'team-lead' }, ...Object.entries(members).map(([name, isActive], i) => ({ name, isActive, tmuxPaneId: `%${i + 1}` }))] }));
+};
+const STEPS = '- [ ] 1. a\n- [ ] 2. b\n';
+const CASES = '- [ ] T1 a\n\n## Review 1 by lead\nVerdict: approved\n';
+let clock = Date.now();
+// Written a second after the last one: a step is told apart by the time of its file.
+const later = (l, name, text) => {
+  l.put(name, text);
+  clock += 1000;
+  fs.utimesSync(path.join(l.dir, name), clock / 1000, clock / 1000);
+};
+
+test('a lead that stops on a question without an answer is sent back, once for each state of the file', () => {
+  const l = lead(GOAL);
+  teamOf(l, { 'engineer-alex': true, 'qa-quinn': false });
+  l.put('impl-checklist.md', BUILD);
+  l.put('test-checklist.md', CASES);
+  later(l, 'questions-engineer.md', '## Question 1\nQuestion: a or b?\n');
+  const out = l.send('Stop');
+  assert.equal(out.decision, 'block', 'also while the asker works on');
+  assert.match(out.reason, /^CREW: this turn does not end yet\. On task weather a step of yours is open, an answer: engineer-alex has a question without an answer in questions-engineer\.md\./);
+  assert.match(out.reason, /ask the user with AskUserQuestion[\s\S]*never the engineer's or QA's[\s\S]*not sent back twice for the same step\.$/);
+  assert.equal(out.systemMessage, undefined);
+  assert.match(l.send('Stop').systemMessage, /^Goal {3}The watch/m, 'the same step again: the turn ends, with the progress block');
+  assert.deepEqual(l.send('Stop'), {});
+  later(l, 'questions-engineer.md', '## Question 1\nQuestion: a or b?\nAnswer 1: a, from the plan\n\n## Question 2\nQuestion: c?\n');
+  assert.equal(l.send('Stop').decision, 'block', 'a new question');
+  later(l, 'questions-engineer.md', '## Question 1\nAnswer 1: a\n\n## Question 2\nAnswer 2: c\n');
+  assert.equal(l.send('Stop').decision, undefined);
+  // A question that stays open, because it waits for the user, does not take the other steps along.
+  later(l, 'questions-qa.md', '## Question 1\nQuestion: d?\n');
+  assert.match(l.send('Stop').reason, /an answer: qa-quinn/);
+  later(l, 'impl-checklist.md', `${BUILD}\n## Implementation done\n`);
+  later(l, 'plan.md', `${GOAL}\n## Change 1 (user, 2026-12-23): icons\nFor: 2\ny\n`);
+  later(l, 'impl-checklist.md', `${BUILD}\n## Implementation done\n\n## Change 1\n- [ ] icons\n`);
+  assert.equal(l.send('Stop').decision, undefined, 'the engineer works');
+  teamOf(l, { 'engineer-alex': false, 'qa-quinn': false });
+  assert.match(l.send('Stop').reason, /a review: engineer-alex waits for your review of impl-checklist\.md/, 'the question is still open');
+  assert.equal(l.send('Stop').decision, undefined, 'both were named once');
+  assert.equal(fs.readFileSync(path.join(l.dir, 'idle', 'owed'), 'utf8').split('\n').length, 2);
+});
+
+test('a lead is sent back to a review only when the author sits still, for steps, cases and the cases of a change', () => {
+  const l = lead(GOAL);
+  l.put('impl-checklist.md', STEPS);
+  assert.equal(l.send('Stop').decision, undefined, 'in three terminals nobody is known to sit still');
+  teamOf(l, { 'engineer-alex': true, 'qa-quinn': true });
+  assert.equal(l.send('Stop').decision, undefined, 'the engineer may still be writing them');
+  teamOf(l, { 'engineer-alex': false, 'qa-quinn': true });
+  assert.match(l.send('Stop').reason, /a review: engineer-alex waits for your review of impl-checklist\.md\. Read it against plan\.md, append your verdict and send the notice\./);
+  assert.equal(l.send('Stop').decision, undefined);
+  later(l, 'impl-checklist.md', `${STEPS}\n## Review 1 by lead\nVerdict: rejected\n`);
+  assert.equal(l.send('Stop').decision, undefined, 'rejected: the next step is the engineer\'s');
+  later(l, 'impl-checklist.md', BUILD);
+  later(l, 'test-checklist.md', '- [ ] T1 a\n');
+  assert.equal(l.send('Stop').decision, undefined, 'QA works');
+  teamOf(l, { 'engineer-alex': true, 'qa-quinn': false });
+  assert.match(l.send('Stop').reason, /a review: qa-quinn waits for your review of test-checklist\.md\./);
+  later(l, 'test-checklist.md', CASES);
+  assert.equal(l.send('Stop').decision, undefined);
+  // The change: the engineer's steps, then QA's cases, each with a review of its own.
+  teamOf(l, { 'engineer-alex': false, 'qa-quinn': false });
+  l.put('plan.md', `${GOAL}\n## Change 1 (user, 2026-12-23): icons\nFor: 2\nQA: needed\ny\n`);
+  assert.equal(l.send('Stop').decision, undefined, 'a change nobody has written steps for');
+  later(l, 'impl-checklist.md', `${BUILD}\n## Implementation done\n\n## Change 1\n- [ ] icons\n`);
+  assert.match(l.send('Stop').reason, /engineer-alex waits for your review of impl-checklist\.md/);
+  later(l, 'impl-checklist.md', `${BUILD}\n## Implementation done\n\n## Change 1\n- [ ] icons\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n`);
+  assert.equal(l.send('Stop').decision, undefined);
+  later(l, 'test-checklist.md', `${CASES}\n## Change 1\n- [ ] T2 icons\n`);
+  assert.match(l.send('Stop').reason, /qa-quinn waits for your review of test-checklist\.md/);
+  later(l, 'test-checklist.md', `${CASES}\n## Change 1\n- [ ] T2 icons\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n`);
+  assert.equal(l.send('Stop').decision, undefined);
+});
+
+test('a lead is sent back to a run QA could not make and to the close, and waits while a clean-up is written', () => {
+  const l = lead(GOAL.replace(/- \[ \]/g, '- [x]'));
+  teamOf(l, { 'engineer-alex': false, 'qa-quinn': false });
+  l.put('impl-checklist.md', `${BUILD}\n## Implementation done\n`);
+  l.put('test-checklist.md', CASES);
+  later(l, 'qa-report.md', 'Verdict: blocked\nNo test command.\n');
+  assert.match(l.send('Stop').reason, /a blocked run: qa-quinn could not run the tests \(qa-report\.md says what it tried\)\. Take it to the user with AskUserQuestion, then tell qa-quinn what they said\./);
+  assert.equal(l.send('Stop').decision, undefined, 'asked once: QA runs again with the answer');
+  later(l, 'qa-report.md', 'Verdict: fail\nT1 fails.\n');
+  assert.equal(l.send('Stop').decision, undefined, 'a failed run goes to the engineer');
+  later(l, 'qa-report.md', 'Verdict: pass\n');
+  assert.match(l.send('Stop').reason, /the close: QA has passed and no change is open\. Do the clean-up and the close \("Clean up" and "Close", in the rules\)\./);
+  assert.equal(l.send('Stop').decision, undefined);
+  // The same report: the teammates write their clean-up files, and then the close itself is due.
+  teamOf(l, { 'engineer-alex': true, 'qa-quinn': false });
+  assert.equal(l.send('Stop').decision, undefined, 'the engineer cleans up');
+  later(l, 'cleanup-engineer.md', 'Cleaned: now\n');
+  later(l, 'cleanup-qa.md', 'Cleaned: now\n');
+  teamOf(l, { 'engineer-alex': false, 'qa-quinn': false });
+  assert.match(l.send('Stop').reason, /the close:/, 'everything is there for the close');
+  assert.equal(l.send('Stop').decision, undefined);
+  later(l, 'done.md', 'Done: all of it\n');
+  assert.equal(status.status(l.dir).stage, 'done');
+  later(l, 'questions-qa.md', '## Question 1\nQuestion: left open?\n');
+  assert.equal(l.send('Stop').decision, undefined, 'closed: an old question holds nobody');
+});
+
+test('a lead is never sent back while the task is paused, moved or led by another session, nor before the start', () => {
+  const open = (plan = GOAL) => {
+    const l = lead(plan);
+    teamOf(l, { 'engineer-alex': false, 'qa-quinn': false });
+    l.put('impl-checklist.md', STEPS);
+    return l;
+  };
+  assert.equal(open().send('Stop').decision, 'block', 'the case itself');
+  const paused = open();
+  require('./pause.js').mark(paused.dir);
+  assert.equal(paused.send('Stop').decision, undefined, '/crew:pause, and with it /crew:restart, /crew:handoff and /crew:migrate');
+  const moved = open();
+  moved.put('teleported.md', 'Teleported to builder 2026-12-23 10:00\n');
+  assert.equal(moved.send('Stop').decision, undefined);
+  assert.deepEqual(open(GOAL.replace('approved by the user', 'not approved')).send('Stop'), {});
+  const sub = open();
+  assert.equal(handle({ hook_event_name: 'Stop', session_id: sub.id, cwd: sub.repo, agent_id: 'a1' }, sub.env), '', 'a subagent of the lead');
+  // Another session took the task over: the older lead is left alone, the newer one is held.
+  const two = open();
+  const next = '90a19999-aaaa-4bbb-8ccc-000000000000';
+  const record = (id) => path.join(two.env.CLAUDE_CONFIG_DIR, 'crew-roles', `${id}.json`);
+  fs.copyFileSync(record(two.id), record(next));
+  fs.utimesSync(record(next), (Date.now() + 60000) / 1000, (Date.now() + 60000) / 1000);
+  assert.equal(two.send('Stop').decision, undefined, 'not the live lead');
+  teamOf({ env: two.env, id: next }, { 'engineer-alex': false, 'qa-quinn': false });
+  assert.equal(JSON.parse(handle({ hook_event_name: 'Stop', session_id: next, cwd: two.repo }, two.env)).decision, 'block');
+  // Whatever goes wrong in the check, the turn ends as before.
+  const odd = open();
+  fs.mkdirSync(path.join(odd.dir, 'idle', 'owed'), { recursive: true });
+  assert.equal(odd.send('Stop').decision, undefined);
+});
+
 test('the status bar, the board, /crew:status and the dashboard carry the goal', () => {
   const { dir, put, say } = lead(GOAL);
   put('impl-checklist.md', BUILD);

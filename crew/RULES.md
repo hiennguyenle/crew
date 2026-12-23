@@ -245,6 +245,11 @@ Goal: <one sentence: what the user has when this task is done>
 - **Progress.** In Claude Code the plugin shows the user the goal, what is done and left,
   and what is worked on, after each turn of the lead in which that changed. The lead does
   not repeat it: it says what just happened and what it needs from the user.
+- **The lead's own step.** A question without an answer, a checklist whose author waits
+  for the review, a run QA could not make and the close after the pass are steps of the
+  lead, and its turn does not end on one. In Claude Code the plugin sends the lead back
+  and names the step, once for each. The lead does it then, or says in one line what it
+  waits for.
 
 A task from before 1.5.0 can run without a goal. The plugin asks its lead to propose one;
 `Goal: none` below the base lines says that the user wants none, and then every wish the

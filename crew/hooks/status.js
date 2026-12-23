@@ -191,11 +191,15 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
     }
     const mine = st.parts.filter((part) => part[role] === name);
     const work = !mine.length ? '' : mine.length === 1 ? `part ${mine[0].n} ${mine[0].title}`.trim() : `parts ${mine.map((part) => part.n).join(', ')}`;
-    const questions = read(dir, `questions-${fileKey(name)}.md`) || '';
+    const asks = `questions-${fileKey(name)}.md`;
+    const questions = read(dir, asks) || '';
     const count = (re) => (questions.match(re) || []).length;
     const asked = count(/^## Question \d+/gm) > count(/^Answer \d+:/gm);
     let progress = '';
     let review = false;
+    // The file the lead has to review now, for its own next step (goal.js): only of one that sits still, a file
+    // of one that works may be half written.
+    let due = '';
     let others = '';
     if (role === 'engineer') {
       const e = st.engineers.find((x) => x.name === name);
@@ -208,10 +212,15 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
       else if (e.list.verdict === 'approved') progress = e.list.boxes ? `building ${e.list.ticked}/${e.list.boxes}` : 'building';
       else progress = e.list.verdict === 'rejected' ? 'steps rejected' : 'steps written';
       review = state === 'idle' && (change ? change.state === 'steps not reviewed' : progress === 'steps written');
+      if (review) due = `${fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`}.md`;
     } else {
-      const cases = read(dir, fileKey(name) === 'qa' ? 'test-checklist.md' : `test-checklist-${name}.md`);
+      const file = fileKey(name) === 'qa' ? 'test-checklist.md' : `test-checklist-${name}.md`;
+      const cases = read(dir, file);
       const first = fileKey(name) === 'qa';
       const seenBy = cases === null ? null : verdict(cases);
+      // Its cases for an open change carry a review of their own, "(Change <n>)" in its heading.
+      const unseen = (n) => new RegExp(`^## Change ${n}\\b`, 'm').test(cases) && !new RegExp(`^## Review \\d+ by (?:lead|principal-engineer) \\(Change ${n}\\)`, 'm').test(cases);
+      if (state === 'idle' && cases !== null && (seenBy === 'not reviewed' || st.changes.some((c) => unseen(c.n)))) due = file;
       if (cases === null) progress = 'no cases yet';
       else if (first && st.result) progress = `ran: ${st.result}`;
       else if (!first && /^## Tests written[ \t]*$/m.test(cases)) progress = 'tests written';
@@ -225,7 +234,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
     // Whom its own last words name, when it sits still; else the gates' guess, as before.
     const named = act && !job && state !== 'working' && act.waits.length ? act.waits.join(', ') : '';
     const waits = state === 'working' ? '' : asked ? HOLDS_UP[1] : review ? HOLDS_UP[0] : job ? '' : named || others;
-    return { name, role, state, since, work, progress, waits, job, now: doing };
+    return { name, role, state, since, work, progress, waits, job, now: doing, asks: asked ? asks : '', due };
   });
   // A paused task says so first, whatever stage it stopped in (pause.js).
   const paused = require('./pause.js').pausedIn(dir);
