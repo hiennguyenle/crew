@@ -7,15 +7,19 @@ const path = require('node:path');
 const read = (dir, name) => require('./continue.js').read(dir, name);
 const APPROVED = 'Start: approved by the user';
 
+const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ').trim();
 function parse(plan) {
-  const text = plan || '';
-  const [, goal] = /^[ \t>*_-]*Goal[ \t*_]*:[ \t*_]*(.*?)[ \t\r*_]*$/m.exec(text.split(/^## /m)[0]) || [];
+  const text = (plan || '').replace(/\r\n/g, '\n');
+  // Either may go on over the next lines.
+  const [, goal] = /^[ \t>*_-]*Goal[ \t*_]*:(.*(?:\n(?![ \t]*$|#|(?:Start|Base commit|Uncommitted at start|Teammates|Keep):).*)*)/m.exec(text.split(/^## /m)[0]) || [];
   const [, list] = /^## Done when\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text) || [];
-  const boxes = [...(list || '').matchAll(/^[ \t]*[-*] \[([ xX])\][ \t]*(?:(\d+)[.):][ \t]*)?(.*\S)/gm)];
-  return { goal: goal || '', items: boxes.map(([, box, n, what], i) => ({ n: Number(n) || i + 1, done: box !== ' ', text: what })) };
+  // A box further in than the first one is a detail of its item.
+  const [indent] = /^[ \t]*(?=[-*] \[)/m.exec(list || '') || [''];
+  const boxes = [...(list || '').matchAll(new RegExp(`^${indent}[-*] \\[([ xX])\\][ \\t]*(?:(\\d+)[.):][ \\t]+)?(.*\\S(?:\\n[ \\t]+(?![ \\t]|[-*+] |\\d+[.)] ).*\\S)*)`, 'gm'))];
+  return { goal: oneLine(goal || '').replace(/^[*_ ]+|[*_ ]+$/g, ''), items: boxes.map(([, box, n, what], i) => ({ n: Number(n) || i + 1, done: box !== ' ', text: oneLine(what) })) };
 }
 const goalOf = (dir) => parse(read(dir, 'plan.md'));
-const ideas = (dir) => [...(read(dir, 'later.md') || '').matchAll(/^[-*] (.*\S)/gm)].map((m) => m[1]);
+const ideas = (dir) => [...(read(dir, 'later.md') || '').matchAll(/^(?:[-*+]|\d+[.)]) (.*\S)/gm)].map((m) => m[1]);
 const count = (list) => `${list.length} idea${list.length === 1 ? '' : 's'}`;
 
 // The Later list goes along to the next task: the old folder is deleted one day (/crew:cleanup).
@@ -45,8 +49,9 @@ function refusal(before, after) {
   const had = changes(before);
   for (const [n, body] of changes(after)) {
     if (had.has(n)) continue;
-    const [line, what] = /^For:[ \t]*(.*\S)/m.exec(body) || [];
-    const numbers = (what || '').match(/\d+/g) || [];
+    const [line, what] = /^[ \t>*_-]*For[ \t*_]*:[ \t*_]*(.*\S)/m.exec(body) || [];
+    // Only the numbers it starts with: "2, 3 (the 24 h soak)".
+    const numbers = (/^(?:items? )?#?\d+(?:(?: ?, ?| and | ?& ?| ?- ?)#?\d+)*/i.exec(what || '') || [''])[0].match(/\d+/g) || [];
     if (/^fix\b/i.test(what || '') || (numbers.length && numbers.every((x) => items.some((i) => i.n === Number(x))))) continue;
     return (
       `Change ${n} has ${line ? `the line "${line}", which names no "Done when" item of this plan` : 'no "For:" line'}. A change is in this task because the goal needs it ` +
@@ -57,8 +62,18 @@ function refusal(before, after) {
   return '';
 }
 
+// The same for a Codex patch, whose result nobody computes: its added lines stand for the new text.
+function patchRefusal(dir, patch) {
+  const before = read(dir, 'plan.md') || '';
+  const added = patch.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
+  const boxes = added.filter((l) => /^[-*] \[/.test(l)).join('\n');
+  return refusal(before, `${before.replace(/^## Done when\b.*$/m, (m) => `${m}\n${boxes}`)}\n${added.join('\n')}`);
+}
+
 // Why the start of this task cannot be approved as its plan stands (Codex, which writes the approval itself), or ''.
+// A task that came over from another host was approved there, maybe before goals existed (codex/store.js).
 function startRefusal(dir) {
+  if (fs.existsSync(path.join(dir, '.transferred'))) return '';
   const plan = read(dir, 'plan.md') || '';
   return refusal(plan, plan.replace(/^Start: not approved/, APPROVED));
 }
@@ -76,15 +91,18 @@ function openItems(dir) {
 // For the lead of a task that runs since before goals existed.
 function focusLine(dir) {
   const plan = read(dir, 'plan.md');
-  if ((plan || '').split('\n')[0].trim() !== APPROVED || parse(plan).goal || require('./continue.js').stage(dir).passed) return '';
+  const { goal, items } = parse(plan);
+  if ((plan || '').split('\n')[0].trim() !== APPROVED || /^none\b/i.test(goal) || (goal && items.length)) return '';
+  if (require('./continue.js').stage(dir).passed || pausedIn(dir)) return '';
   return (
-    `FOCUS: this task has no goal and no finish line, so the user cannot see how far it is or when it ends. Before you take on anything new, propose them from plan.md and the ` +
+    `FOCUS: this task has no ${goal ? '"Done when" items' : 'goal'} and no finish line, so the user cannot see how far it is or when it ends. Before you take on anything new, propose them from plan.md and the ` +
     `files ("The goal", in the rules): one "Goal:" sentence, 3 to 7 "Done when" items with those already proven ticked, and which of the changes that nobody has started ` +
     `belong to later.md. Ask the user once with AskUserQuestion to confirm (not again while they have not answered), then write it. Work that is under way goes on meanwhile. If they want no goal on this task, ` +
     `write "Goal: none" below the base lines.`
   );
 }
 
+const pausedIn = (dir) => require('./pause.js').pausedIn(dir);
 const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 const row = (name, text) => `${name.padEnd(7)}${text}`;
 
@@ -105,21 +123,22 @@ function goalLines(dir) {
 function progress(dir, rows = null) {
   const { cards } = require('./report.js').board(dir, { rows });
   const name = (c) => (c.label === 'The plan' ? 'the first build' : `${c.label.toLowerCase()} ${cut(c.title || '', 50)}`.trim());
-  const done = cards.filter((c) => c.column === 'done').sort((a, b) => a.rank - b.rank);
+  const done = cards.filter((c) => c.column === 'done');
   // Not started, or queued behind its engineer's earlier card.
   const next = cards.filter((c) => c.column === 'backlog' || (c.blocked && c.blocked.kind === 'task'));
   const who = (c) => (c.pill[0] === 'qa' ? (/^qa-/.test(c.qa || '') ? c.qa : 'qa-quinn') : c.engineer);
   const now = cards.filter((c) => !done.includes(c) && !next.includes(c)).map(
-    (c) => `${name(c)}: ${c.pill[1]}${c.boxes ? ` ${c.ticked}/${c.boxes}` : ''}${who(c) ? ` (${who(c)})` : ''}${c.blocked ? `, ${c.blocked.why}` : ''}`
+    (c) => `${name(c)}: ${c.pill[1]}${c.boxes && c.pill[0] !== 'qa' ? ` ${c.ticked}/${c.boxes}` : ''}${who(c) ? ` (${who(c)})` : ''}${c.blocked ? `, ${c.blocked.why}` : ''}`
   );
   const later = ideas(dir);
   return [
     ...goalLines(dir),
-    ...(cards.length ? [row('Work', `${done.length} of ${cards.length} done${done.length ? `, last: ${name(done[0])}` : ''}`)] : []),
+    ...(pausedIn(dir) ? [row('Paused', '/crew:continue goes on')] : []),
+    ...(cards.length ? [row('Work', `${done.length} of ${cards.length} done`)] : []),
     ...now.map((text, i) => row(i ? '' : 'Now', text)),
     ...(next.length ? [row('Next', next.map(name).join(' · '))] : []),
     ...(later.length ? [row('Later', `${count(later)}, not in this task`)] : []),
   ].join('\n');
 }
 
-module.exports = { parse, goalOf, ideas, count, takeLater, refusal, startRefusal, openItems, focusLine, goalLines, progress };
+module.exports = { parse, goalOf, ideas, count, takeLater, refusal, patchRefusal, startRefusal, openItems, focusLine, goalLines, progress };

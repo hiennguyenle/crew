@@ -2067,7 +2067,7 @@ test('before the start is approved the continue note tells nobody to be spawned'
 test('the texts give a change its files, key the engineer text on parts, and mark tests per change', () => {
   const rules = readPlugin('RULES.md');
   const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
-  assert.match(section, /## Change <n> \(user, <date>\)\nEngineer: <name>\nQA: <name> \| not needed \(<why>\)\nFiles: /);
+  assert.match(section, /## Change <n> \(user, <date>\): <title>\nEngineer: <name>\nQA: <name> \| not needed \(<why>\)\nFiles: /);
   assert.ok(section.includes('## Change <n> tests written'));
   assert.ok(!rules.includes('it comes from one of\n  those three'));
   assert.match(readPlugin('skills', 'engineer', 'SKILL.md'), /If the plan has parts \(`## Part <n>`\)/);

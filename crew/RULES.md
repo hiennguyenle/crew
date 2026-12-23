@@ -190,7 +190,8 @@ Goal: <one sentence: what the user has when this task is done>
 ```
 
 - **The lead writes them with the user**, 3 to 7 items, each a result the user would
-  recognise in at most ten words, never a step of the work. How it is checked goes below. The user approves them with the start; the plugin
+  recognise in at most ten words, never a step of the work. How it is checked belongs in the
+  design, not under the item. The user approves them with the start; the plugin
   refuses a start without them. `Goal:`, `## Done when` and `For:` stay in English,
   whatever language the plan is in: the plugin reads them.
 - **Ticking.** The lead ticks an item when `qa-report.md` or a checklist proves it, and
@@ -308,7 +309,7 @@ A `pause` notice hands out none either: it stops the work (see "Pause").
 A `joined` notice asks for no work. The lead checks that the sender's line is in
 `sessions.md` and tells the user in one line who joined, under which name, short id
 and session id. Before the start is approved that is all. Once the task is under way, the receiver
-also re-reads the task folder as for any notice.
+also reads what changed in the task folder, as for any notice.
 
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
@@ -320,8 +321,8 @@ Then end your turn. That is how the user spots a handoff that went nowhere.
 
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the
 send fails, or the session is not listed as reachable: tell the user which role's
-terminal to open and the command to run there (`/crew:<role> <task>`), and stop.
-Do not do the other role's step yourself. If the notice had a second recipient that
+terminal to open and the command to run there (`/crew:<role> <task>`). Do not do the
+other role's step yourself; carry on with what does not need it. If the notice had a second recipient that
 is reachable, still send that one. A reopened session reads the files, tells you it
 joined, and the flow carries on from there.
 
@@ -1004,7 +1005,7 @@ in the prompt line `Name on the team: <name>`.
 **Plan changes** name who does them:
 
 ```
-## Change <n> (user, <date>)
+## Change <n> (user, <date>): <title>
 Engineer: <name>
 QA: <name> | not needed (<why>)
 Files: <the files and folders this change may touch>

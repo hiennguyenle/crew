@@ -39,7 +39,7 @@ Open the link in the browser; the page reloads by itself when a task file change
 Goal   Slate is a supported device in cardinal and west.
 Done   2 of 4 · ✓ Both builds pass · ✓ Slate boots the image
 Left   ☐ Audio works on Slate · ☐ A 24 h soak without a crash
-Work   14 of 16 done, last: change 25 audio codec
+Work   14 of 16 done
 Now    change 26 mic gain: building 2/4 (engineer-alex)
 Later  5 ideas, not in this task
 ```

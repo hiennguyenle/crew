@@ -244,7 +244,8 @@ test('user confirmation is required for remote import and start approval is sepa
   const { confirm, dir, prompt, write, pre } = fixture(t);
   fs.mkdirSync(dir, { recursive: true });
   write('.incoming.json', '{"source":"host"}');
-  write('plan.md', PLAN.replace('not approved', 'approved by the user'));
+  // Approved on the other host before goals existed: it is not held here.
+  write('plan.md', 'Start: approved by the user\n');
   write('paused.md', 'paused');
   assert.match(prompt('$crew continue example'), /STOP/);
   assert.match(confirm('$crew import example confirm'), /ACTIVE/);
@@ -818,4 +819,21 @@ test('1.5.0: the start needs a goal and a finish line, and the close needs every
   assert.match(read(), /^Start: not approved/);
   write('plan.md', PLAN.replace('[x]', '[ ]').replace('not approved', 'approved by the user'));
   assert.equal(patch('*** Add File: .crew-codex/example/done.md\n+Done: now'), 'deny');
+});
+
+test('1.5.0: Codex holds a change to the goal, shows the progress and names the Later list', (t) => {
+  const { prompt, confirm, patch, write, start } = fixture(t);
+  prompt('$crew example');
+  write('plan.md', 'Start: not approved\n');
+  // Typed on a plan without a goal: told at once, and the next try works.
+  assert.match(prompt('approve start'), /no "Goal:" line/);
+  write('plan.md', PLAN.replace('[x]', '[ ]'));
+  assert.match(confirm('approve start'), /Start approved/);
+  const change = (line) => patch(`*** Update File: .crew-codex/example/plan.md\n@@\n+## Change 1 (user, today): theme\n+${line}\n+dark`);
+  assert.equal(change('QA: needed'), 'deny');
+  assert.equal(change('For: 7'), 'deny');
+  assert.equal(change('For: 1'), undefined);
+  assert.equal(change('- [ ] 2. A dark theme\n+For: 2'), undefined, 'with its new item in the same patch');
+  write('later.md', '- icons\n');
+  assert.match(prompt('$crew status'), /Goal   x\nDone   0 of 1\nLeft   ☐ y\nWork   0 of 1 done\n[\s\S]*Later  1 idea/);
 });

@@ -956,7 +956,7 @@ report http://localhost:8765/?k=3f9c1a…
 Goal   The watch face shows the phone's weather, also offline.
 Done   2 of 4 · ✓ It builds · ✓ It shows the weather the phone sends
 Left   ☐ It shows the last weather without the phone · ☐ Battery under 1% an hour
-Work   1 of 3 done, last: part 1 the face
+Work   1 of 3 done
 Now    change 1 offline cache: building 1/3 (engineer-alex)
 Next   change 2 battery measurement
 Later  2 ideas, not in this task
@@ -1572,7 +1572,7 @@ crew/
   .claude-plugin/plugin.json
   RULES.md                          the shared rules, read by every role
   skills/<role>/SKILL.md            the three role texts
-  hooks/hooks.json                  wires the hook to three events
+  hooks/hooks.json                  wires the hook to Claude Code's events
   hooks/role-hook.js                records the role, names the session, creates the
                                     task folder, restores the role, guards messages
   hooks/cleanup.js                  lists and deletes a task's stored files

@@ -117,7 +117,7 @@ test('the progress block: goal, what is done, left, now, next and later', () => 
   assert.match(text, /^Later {2}2 ideas, not in this task$/m);
   put('impl-checklist.md', `${BUILD}\n## Implementation done\n\n## Change 1\n- [x] a\n\n## Change 1 done\n`);
   put('qa-report.md', 'Verdict: pass\nChange 1: pass\n');
-  assert.match(progress(dir), /^Work {3}2 of 3 done, last: change 1 offline cache$/m);
+  assert.match(progress(dir), /^Work {3}2 of 3 done$/m);
 });
 
 test('a turn of the lead ends with the progress block when it changed, and only then', () => {
@@ -189,4 +189,43 @@ test('while QA tests, the progress block names QA', () => {
   fs.writeFileSync(path.join(dir, 'impl-checklist.md'), '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n\n## Implementation done\n');
   fs.writeFileSync(path.join(dir, 'test-checklist.md'), '- [ ] T1\n\n## Review 1 by lead\nVerdict: approved\n');
   assert.match(progress(dir), /^Now    the first build: QA testing.*\(qa-quinn\)$/m);
+});
+
+test('what a lead writes a little differently is read the same', () => {
+  const plan = (goal, items) => `Start: not approved\n${goal}\n\n## Done when\n${items}\n`;
+  // A goal and an item that go on over the next line, and a detail box under an item.
+  const p = parse(plan('Goal: The face shows the weather\nalso without the phone.\nTeammates: default', '- [x] 1. It reads\n  the weather\n  - [ ] sunny\n- [ ] 2. Battery'));
+  assert.equal(p.goal, 'The face shows the weather also without the phone.');
+  assert.deepEqual(p.items, [{ n: 1, done: true, text: 'It reads the weather' }, { n: 2, done: false, text: 'Battery' }]);
+  assert.deepEqual(parse(plan('Goal: x', '- [ ] 1.5 s cold start\n- [ ] 24:00 rollover')).items.map((i) => i.text), ['1.5 s cold start', '24:00 rollover']);
+  // Other numbers on the "For:" line are not items.
+  const before = plan('Goal: x', '- [ ] 1. a\n- [ ] 2. b');
+  for (const ok of ['2', '1, 2', '2 (user, 2026-12-23)', '2. It reads in 500 ms', 'item 2', '1 and 2', 'fix of change 9']) assert.equal(refusal(before, `${before}\n## Change 1\nFor: ${ok}\n`), '', ok);
+  assert.equal(refusal(before, `${before}\n## Change 1\n**For:** 2\n`), '');
+  for (const no of ['dark mode v2', '3', '1, 7']) assert.match(refusal(before, `${before}\n## Change 1\nFor: ${no}\n`), /names no "Done when" item/, no);
+});
+
+test('a paused task says so, a goal without items is asked about, and a failed change is not the first build', () => {
+  const { focusLine } = require('./goal.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-more-'));
+  const put = (files) => { for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), t); };
+  const OK = '\n## Review 1 by lead\nVerdict: approved\n\n';
+  put({ 'plan.md': 'Start: approved by the user\nGoal: x\n', 'impl-checklist.md': `- [x] 1. a\n${OK}## Implementation done\n` });
+  assert.match(focusLine(dir), /no "Done when" items/);
+  put({ 'plan.md': 'Start: approved by the user\nGoal: none\n' });
+  assert.equal(focusLine(dir), '');
+  put({
+    'plan.md': 'Start: approved by the user\n\n## Change 1: cache\nx\n',
+    'impl-checklist.md': `- [x] 1. a\n${OK}## Implementation done\n\n## Change 1\n- [x] a\n- [x] b\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n\n## Change 1 done\n`,
+    'test-checklist.md': `- [ ] T1\n${OK}## Change 1\n- [ ] T2\n- [ ] T3\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n`,
+  });
+  assert.match(progress(dir), /change 1 cache: QA testing \(qa-quinn\)/, 'no count of the engineer\'s steps while QA tests');
+  put({ 'qa-report.md': 'Verdict: fail\n' });
+  const later = Date.now() / 1000 + 60;
+  fs.utimesSync(path.join(dir, 'qa-report.md'), later, later);
+  assert.match(progress(dir), /^Work {3}1 of 2 done\nNow {4}change 1 cache: QA failed/m);
+  assert.match(focusLine(dir), /^FOCUS/);
+  put({ 'paused.md': 'Paused: now\n' });
+  assert.equal(focusLine(dir), '');
+  assert.match(progress(dir), /^Paused \/crew:continue goes on$/m);
 });

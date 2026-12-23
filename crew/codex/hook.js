@@ -65,6 +65,10 @@ function approved(s) {
   fs.writeFileSync(plan, text.replace(/^Start: not approved/, 'Start: approved by the user'));
   s.approved = true;
 }
+const deleteQuestion = (task, dir) => {
+  const later = goal.ideas(dir);
+  return 'Delete Crew task ' + task + ' and its evidence' + (later.length ? ', with ' + goal.count(later) + ' in later.md' : '') + '?';
+};
 function note(s) {
   const active = s.approved && stage(s.dir).approved;
   const names = seats(s)
@@ -94,6 +98,8 @@ function note(s) {
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).filter((key) => s.team[key].id).join(', ') || 'none'),
     first,
+    goal.focusLine(s.dir),
+    !active && goal.ideas(s.dir).length ? 'later.md came along from the last task (' + goal.count(goal.ideas(s.dir)) + '): take out the ones this task does.' : '',
     draftLine(s.dir),
     adoptOpen(s.dir)
       ? 'A session without Crew did the work so far. Before the first spawn ask the user in the picker whether that session is closed. ' +
@@ -132,7 +138,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     const dir = project().locate(task);
     if (!dir || !read(path.join(dir, '.owner.json'))?.closed || !stage(dir).closed || !ready({ dir, approved: true }))
       throw Error('Only a released, closed task may be deleted.');
-    if (!confirmed) return request(db, dir, '$crew cleanup ' + task, 'Delete Crew task ' + task + ' and its evidence?');
+    if (!confirmed) return request(db, dir, '$crew cleanup ' + task, deleteQuestion(task, dir));
     fs.rmSync(dir, { recursive: true });
     return 'Deleted only ' + dir;
   }
@@ -251,7 +257,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     extra = 'Read existing files and continue only outstanding work. Notify current workers.';
   } else if (cmd === 'status') {
     const board = status.status(s.dir, { members: Object.values(s.team).filter((w) => w.id).map((w) => ({ name: w.name, isActive: w.active })) });
-    extra = status.board(board) + '\n' + require('../hooks/report').page({ dir: s.dir, mode: 'codex' }, null, env);
+    extra = status.board({ ...board, goal: goal.progress(s.dir, board.rows).split('\n') }) + '\n' + require('../hooks/report').page({ dir: s.dir, mode: 'codex' }, null, env);
   } else if (cmd === 'standup' || cmd === 'estimation') {
     extra =
       'Request ' +
@@ -263,7 +269,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
     if (cmd === 'estimation' && arg === 'report')
       extra = require('../hooks/estimate').combine(s.dir, null, {}, new Date(), Object.values(s.team));
   } else if (cmd === 'cleanup') {
-    if (!confirmed) return request(db, s.dir, '$crew cleanup ' + s.task, 'Delete Crew task ' + s.task + ' and its evidence?');
+    if (!confirmed) return request(db, s.dir, '$crew cleanup ' + s.task, deleteQuestion(s.task, s.dir));
     if (!stage(s.dir).closed || !settled(s, e.transcript_path) || !ready(s)) throw Error('Only a closed, settled task may be deleted.');
     fs.rmSync(s.dir, { recursive: true });
     save(db.file, detached(s, ''));
@@ -384,6 +390,8 @@ function runPrompt(e, s, db, env, confirmed = false) {
       extra = 'Run only this confirmed handoff command: node ' + quote(path.join(__dirname, 'transfer.js')) + ' ' + quote(e.session_id);
     }
   } else if (!cmd && /^approve start$/i.test(prompt) && !s.approved) {
+    const no = goal.startRefusal(s.dir);
+    if (no) throw Error(no);
     if (!confirmed) return request(db, s.dir, prompt, startQuestion(s.task));
     approved(s);
   }

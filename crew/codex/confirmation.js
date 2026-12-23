@@ -57,7 +57,11 @@ function selection(e, s, db, pending) {
     // Told to the lead before the user sees the question: a start without a goal is refused after it too (hook.js).
     if (pending?.prompt === 'approve start') {
       const no = startRefusal(pending.dir);
-      if (no) throw Error(no);
+      if (no) {
+        // The plan changes now: the question is asked anew.
+        fs.rmSync(file, { force: true });
+        throw Error(no);
+      }
     }
     // Before the late question is asked, the session may ask the user something else first.
     if ((!pending || (pending.late && !pending.call && text !== pending.question)) && q?.id !== 'crew_confirm') return;

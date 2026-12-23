@@ -66,7 +66,7 @@ plan it and hand it on, even when the user asks you directly ("build it", "flash
   nothing this task built is a line in `later.md`, and you say so in one line.
 - What the goal does need is a plan change (Plan changes, in the rules): clear it with the
   user, and when its scope is open ("check if it is ok", "adjust what is needed") ask
-  before you write. Then append `## Change <n> (user, <date>)` to `plan.md` and send the engineer, and QA
+  before you write. Then append `## Change <n> (user, <date>)`, with its `For:` line, to `plan.md` and send the engineer, and QA
   when it is needed, the `plan change <n>` notice.
 
 ## What you do

@@ -202,7 +202,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
   for (const s of planParts) {
     const m = /^(Change|Part) (\d+)\b([^\n]*)$/.exec(s.heading);
     if (m) blocks.push({ kind: m[1].toLowerCase(), n: Number(m[2]), rest: m[3], head: s, extra: [] });
-    else if (blocks.length) blocks[blocks.length - 1].extra.push(s);
+    else if (blocks.length && !/^Later \(was change /.test(s.heading)) blocks[blocks.length - 1].extra.push(s);
     else intro.push(s);
   }
   const mtime = (f) => { try { return fs.statSync(path.join(dir, f)).mtimeMs; } catch { return 0; } };
@@ -232,12 +232,14 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     'steps approved': ['building', 'building', 'progress'],
     'done, QA not passed': ['qa', 'QA testing', 'progress'],
   };
+  // A run that failed with a built change in it is that change's, not the first build's.
+  const changeFailed = st.result !== 'pass' && st.changes.some((c) => c.state === 'done, QA not passed' && mtime('qa-report.md') > mtime(listOf(c.engineer)));
   // Done first: the checklist's last Verdict: line may be a later change's review.
   const partState = (list) =>
     !list
       ? PILL['no steps yet']
       : list.done
-        ? st.result === 'pass'
+        ? st.result === 'pass' || changeFailed
           ? ['done', 'done', 'done']
           : st.result
             ? ['rejected', st.result === 'fail' ? 'QA failed' : 'QA blocked', 'progress']
@@ -279,7 +281,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     if (seen.has(b.n)) continue;
     seen.add(b.n);
     const items = byChange.get(b.n) || [];
-    const t = ticks(items);
+    const t = ticks(items.filter((i) => /^impl-checklist/.test(i.file)));
     const c = open.get(b.n);
     let [cls, text, column] = c ? PILL[c.state] || ['review', c.state, 'progress'] : ['done', 'done', 'done'];
     // A change built, whose QA run failed or was blocked after it: back with its engineer, not In review.

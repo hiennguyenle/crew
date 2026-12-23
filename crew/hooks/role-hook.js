@@ -1847,7 +1847,7 @@ const written = (call, text) =>
   typeof call.content === 'string'
     ? call.content
     : (call.edits || [call]).reduce(
-        (now, { old_string: from, new_string: to, replace_all: all }) => (from ? (all ? now.split(from).join(to) : now.replace(from, () => to)) : now),
+        (now, { old_string: from, new_string: to, replace_all: all }) => (from ? (all ? now.split(from).join(to) : now.replace(from, () => to)) : now || to),
         text
       );
 
@@ -1936,7 +1936,9 @@ function onSpawned(input, env) {
 function onStop(input, env) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || input.agent_id || !approvedIn(state.dir)) return '';
-  const text = goal.progress(state.dir, require('./status.js').own(state, input.session_id, env).rows);
+  const { status, team } = require('./status.js');
+  // The files and the team record only: no tmux and no transcripts at the end of each turn.
+  const text = goal.progress(state.dir, status(state.dir, state.mode === 'team' ? { members: team(input.session_id, env) } : {}).rows);
   const file = idleFile(state.dir, 'progress');
   if (!text || (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text)) return '';
   fs.writeFileSync(file, text);
