@@ -136,7 +136,13 @@ function taskFiles(dir) {
     .readdirSync(dir)
     .filter((name) => name.endsWith('.md') && name !== 'plan.md' && name !== 'sessions.md')
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-    .map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), 'utf8') }));
+    .flatMap((name) => {
+      try {
+        return [{ name, text: fs.readFileSync(path.join(dir, name), 'utf8') }];
+      } catch {
+        return []; // a folder or a dead link of that name: the rest is still shown
+      }
+    });
 }
 
 const fold = (s, live = false) =>

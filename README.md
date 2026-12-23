@@ -537,8 +537,10 @@ instead, its brief: `idle/brief-lead.md`, `idle/brief-engineer.md`, `idle/brief-
   shell command (Claude Code cuts that at about 30,000 characters a command). The rules tell each role to keep long output in `evidence/` and to write
   the path and the result in its report.
 
-Nothing to do for a task that already runs: the next `/crew:continue`, or the next restart
-of its lead, uses the brief. On Codex the sessions print the same page with a command from
+A task from before 1.6.0 gets its briefs from its files as they are: at the next
+`/crew:continue` or restart of its lead, or with `/crew:doctor` in the lead's terminal, which
+also stops a team that still runs on the old rules and brings it back on the new ones. The
+lead's own session keeps what it had read before: `/compact` there clears it. On Codex the sessions print the same page with a command from
 their note; there the size is held, and the refusal of large files is not.
 
 ## Coming back to a task
@@ -571,6 +573,10 @@ lists and run it again. What it converts in the task:
   gave the extra engineers and the second QA, become today's (`lead`, `engineer-ben`,
   `engineer-cara`, `engineer-dan`, `engineer-emma`, `qa-tess`): in the task's files, in
   the names of its files and in the plugin's role records.
+- **Notes that are read whole.** A team from before 1.6.0 still reads the whole task folder.
+  It gets [briefs](#the-brief-a-long-task-stays-small) instead: a `Notes:` line says how
+  large the folder is and how little each role reads of it from now on. The notes themselves
+  are not changed.
 - **Links.** A link inside the task folder is copied as the same link: its target is
   never read or copied, and a relative link keeps its exact text. A task folder that is
   itself a link is not the plugin's to move.

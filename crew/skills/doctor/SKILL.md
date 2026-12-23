@@ -11,8 +11,9 @@ This command takes no role.
   need a switch in the settings, a setting for panes, and a terminal that can show
   panes. The doctor can add the two settings itself.
 - **The task.** In the lead's terminal the doctor also checks the task. A task started
-  on an older crew version may have its folder in the old place, or carry names the
-  rules no longer use. The doctor converts it while it is running: the engineer and QA
+  on an older crew version may have its folder in the old place, carry names the
+  rules no longer use, or have a team that still reads everything in it instead of a
+  short brief. The doctor converts it while it is running: the engineer and QA
   are paused and stopped, the plugin's script converts the files, and the team comes
   back on the new layout.
 
@@ -37,6 +38,8 @@ not run: tell the user and stop.
    1. Tell the user what will change, from the note:
       - where the folder goes, or why it stays;
       - which files get a new name, and in which files names are replaced;
+      - from a `Notes:` line: how large the folder is and how little each role reads of
+        it from now on; the notes themselves stay as they are;
       - that links in the folder are copied as the same links;
       - that the engineer and QA are paused, stopped and brought back;
       - that no backup is kept once the conversion is complete.

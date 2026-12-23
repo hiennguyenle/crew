@@ -1423,6 +1423,7 @@ function taskPart(sessionId, env) {
         found.stays === migrate.IN_REPO
           ? `Task ${state.task}: current.`
           : `Task ${state.task}: current. Its folder stays where it is (${found.stays}), and its files carry no old name.`,
+        require('./brief.js').sizes(state.dir),
       ],
     };
   }

@@ -2,7 +2,8 @@
 // The conversion /crew:doctor runs: brings a task from an older crew version to the current layout. It moves the task
 // folder from the old home (~/.crew/<repo>/<task>/, before 0.22.0) into <repo>/.crew/<task>/, and
 // converts the lead's old role name (before 0.20.0) and the numbered teammate names (0.19.0) in the
-// task's files and role records. The lead runs it once its teammates are paused and stopped.
+// task's files and role records. A role that has no brief yet (before 1.6.0) gets one: its session still goes by rules
+// that have it read everything. The lead runs it once its teammates are paused and stopped.
 //
 // The converted folder is built next to the task and compared with it before anything moves. Two
 // renames then swap it in: the original is set aside, the copy takes the task's name. The original is
@@ -13,7 +14,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, teamBlock } = require('./role-hook.js');
+const { statePath, readState, teamMembers, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, teamBlock, nameRole, rosterOf } = require('./role-hook.js');
+const brief = require('./brief.js');
 
 // Old name -> today's name.
 const NAMES = {
@@ -215,6 +217,18 @@ function look(sessionId, env, paused = true) {
     return { refuse: `a file in the task folder cannot be read (${e.code || 'error'})` };
   }
   const records = stale(at, sessionId, env);
+  // Who goes by the rules from before the briefs: the lead, and a teammate that runs now. Once they are stopped nobody
+  // can say who ran, so each one the plan names counts.
+  let notes = '';
+  if (exists(at.O) && !require('./continue.js').stage(at.O).closed) {
+    const roster = rosterOf(at.O);
+    const there = paused
+      ? brief.readers(at.O)
+      : at.state.mode === 'team'
+        ? on(sessionId).filter(nameRole)
+        : ['engineer', 'qa'].filter((role) => roster && roster.entries[role]);
+    if (brief.without(at.O, ['lead', ...there]).length) notes = brief.sizes(at.O);
+  }
   return {
     task: at.task,
     from: at.O,
@@ -226,8 +240,9 @@ function look(sessionId, env, paused = true) {
     replaced: found.replaced,
     unnamed: found.unnamed,
     records,
+    notes,
     cut,
-    nothing: at.O === at.T && !found.renames.length && !found.writes.length && !records.length && !cut,
+    nothing: at.O === at.T && !found.renames.length && !found.writes.length && !records.length && !notes && !cut,
   };
 }
 
@@ -360,13 +375,14 @@ function convert(sessionId, env) {
   if (!at) return { refuse: 'this session does not hold the lead role on a crew task' };
   const { O, T, S, A } = at;
   if (linked(O)) return { refuse: LINK };
-  const blank = { task: at.task, from: O, to: T, stays: at.stays, renames: [], kept: [], pairs: [], replaced: [], unnamed: 0, records: [], cut: true, nothing: false };
+  const blank = { notes: '', task: at.task, from: O, to: T, stays: at.stays, renames: [], kept: [], pairs: [], replaced: [], unnamed: 0, records: [], cut: true, nothing: false };
   const end = (was, vouch) => {
     try {
       finish(at, sessionId, env, vouch);
     } catch (e) {
       return { partial: e.message, dir: T, was };
     }
+    for (const who of brief.readers(T)) brief.write(T, who);
     return { done: true, dir: T, was };
   };
   const crew = path.dirname(T);
@@ -426,6 +442,7 @@ function describe(found) {
     ...found.pairs.map((old) => `Left alone: ${old} (the plan also names ${NAMES[old]}: two teammates, not one under two names)`),
     ...found.replaced.slice(0, SHOWN).map((r) => `Replaced: ${r.file} ${r.count}`),
     ...(more ? [`and ${more} more file${more === 1 ? '' : 's'}`] : []),
+    ...(found.notes ? [found.notes] : []),
     `Role records: ${found.records.length}`,
     ...(found.cut ? ['A run was cut before it finished: this run finishes it.'] : []),
   ];
@@ -471,6 +488,7 @@ function after(result, sessionId, env) {
     `Task folder: ${result.dir}`,
     'This is the task folder from now on. Read the rules and your role text again, then your brief (idle/brief-<role>.md in it).',
     ...describe(was).slice(2),
+    ...(was.notes ? ['Tell the user: this session still holds what it read under the old rules. /compact, typed here once the team is back, clears that, and the brief says where the task stands.'] : []),
     ...(teamed
       ? team(was.task, result.dir, sessionId, env)
       : [

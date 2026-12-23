@@ -131,7 +131,8 @@ function runPrompt(e, s, db, env, confirmed = false) {
       require('../.codex-plugin/plugin.json').version +
       '. ' +
       (loadSkill(db.home) ? 'Brainstorming found.' : 'Brainstorming unavailable.') +
-      ' Check hook trust and agents.max_threads before starting. No settings changed.'
+      ' Check hook trust and agents.max_threads before starting. No settings changed.' +
+      (s && fs.existsSync(s.dir) ? ' Task ' + s.task + '. ' + require('../hooks/brief.js').sizes(s.dir) : '')
     );
   if (cmd === 'cleanup' && arg && !/^[A-Za-z0-9._-]+(?: confirm)?$/.test(arg)) throw Error('Expected $crew cleanup <task>.');
   if (cmd === 'cleanup' && arg && arg.split(/\s+/)[0] !== s?.task) {

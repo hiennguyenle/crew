@@ -1308,7 +1308,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1521,7 +1521,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1562,7 +1562,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1817,7 +1817,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -2039,7 +2039,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2259,7 +2259,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2741,7 +2741,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3165,7 +3165,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -3548,9 +3548,15 @@ const mteam = (id, names) => {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ members: names.map((name) => ({ name })) }));
 };
+// Every role of the task has opened its brief, as since 1.6.0.
+const briefed = (dir) => {
+  const brief = require('./brief.js');
+  for (const who of brief.readers(dir)) brief.write(dir, who);
+};
 // An old task with a lead on it; returns the lead's session id.
 const mtask = (name, files = { 'plan.md': APPROVED }, { dir = mOld(name), extra = {} } = {}) => {
   put(dir, files);
+  briefed(dir);
   const id = mid();
   mrec(id, name, dir, extra);
   return id;
@@ -3638,6 +3644,7 @@ test('0.24.0: names are converted where the folder is when it cannot move', () =
   const linked = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mig-link-')));
   fs.symlinkSync(os.tmpdir(), path.join(linked, '.crew'));
   const dir = put(oldTaskDir(linked, 'mg-linked', env), { 'plan.md': APPROVED });
+  briefed(dir);
   const id = mid();
   fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'mg-linked', cwd: linked, dir }));
   const stuck = migrate().look(id, env);
@@ -3709,7 +3716,7 @@ const snap = (dir) =>
   Object.fromEntries(
     fs
       .readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((e) => e.isFile())
+      .filter((e) => e.isFile() && !/^brief-/.test(e.name))
       .map((e) => [path.relative(dir, path.join(e.parentPath, e.name)), fs.readFileSync(path.join(e.parentPath, e.name), 'utf8')])
   );
 const OLD_FILES = {
@@ -4204,6 +4211,68 @@ test('0.24.0: a task in the current layout is told so', () => {
   assert.match(mnote(id), /^Task mg-fine: current\.$/m);
 });
 
+test('1.6.1: a team that still reads the whole folder is converted: paused, stopped, and back with a brief each; the notes stay', () => {
+  const files = { 'plan.md': `${APPROVED}## Change 1: x\ny\n`, 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n${'log line\n'.repeat(200_000)}`, 'test-checklist.md': `- [ ] T1\n${OK}` };
+  const id = mtask('mg-notes', files, { dir: mNew('mg-notes'), extra: { mode: 'team' } });
+  const dir = mNew('mg-notes');
+  const idle = path.join(dir, 'idle');
+  const names = () => fs.readdirSync(idle).filter((f) => f.startsWith('brief-')).sort();
+  assert.match(mnote(id), /^Task mg-notes: current\.\nNotes: \d+ files, 1\.8 MB in the task folder\. Each role reads its brief instead of them: lead \d+ KB, engineer-alex \d+ KB, qa-quinn \d+ KB\. The files stay as they are\.$/m);
+  // From before 1.6.0: nobody has a brief.
+  fs.rmSync(idle, { recursive: true });
+  mteam(id, ['team-lead', 'engineer-alex', 'qa-quinn']);
+  const note = mnote(id);
+  assert.match(note, /^Task mg-notes: TO CONVERT\. This session holds the lead role, as the lead of a team\.$/m);
+  assert.match(note, /^Notes: \d+ files, 1\.8 MB in the task folder\./m);
+  assert.match(note, /^engineer-alex: address "engineer-alex"\. Send it this notice, unchanged:$/m);
+  assert.match(note, /^NOT PASSED: /m);
+  assert.ok(note.length < 9800, `${note.length}`);
+  assert.equal(fs.existsSync(idle), false, 'the note changes nothing');
+  const before = snap(dir);
+  assert.match(mrun(id, '--apply').stdout, /still on the team/);
+  mteam(id, ['team-lead']);
+  const out = mrun(id, '--apply').stdout;
+  assert.match(out, /^CREW MIGRATE done for task mg-notes\.$/m);
+  assert.match(out, /Read the rules and your role text again, then your brief/);
+  assert.match(out, /^Tell the user: this session still holds what it read under the old rules\. \/compact, typed here/m);
+  assert.match(out, /^Spawn now: engineer-alex/m);
+  assert.deepEqual(snap(dir), before);
+  assert.deepEqual(names(), ['brief-engineer.md', 'brief-lead.md', 'brief-qa.md']);
+  assert.match(mnote(id), /^Task mg-notes: current\.$/m);
+  // The lead has its brief (a compaction gave it one), a teammate that runs since before does not.
+  fs.rmSync(path.join(idle, 'brief-qa.md'));
+  assert.match(mnote(id), /^Task mg-notes: current\.$/m, 'QA does not run');
+  mteam(id, ['team-lead', 'qa-quinn']);
+  assert.match(mnote(id), /^Task mg-notes: TO CONVERT\./m);
+  mteam(id, ['team-lead']);
+  assert.match(mrun(id, '--apply').stdout, /^CREW MIGRATE done for task mg-notes\.$/m);
+  assert.deepEqual(names(), ['brief-engineer.md', 'brief-lead.md', 'brief-qa.md']);
+  // The same for one that had not written its checklist yet: it was stopped, so it must come back.
+  fs.rmSync(path.join(dir, 'test-checklist.md'));
+  fs.rmSync(path.join(idle, 'brief-qa.md'));
+  mteam(id, ['team-lead', 'qa-quinn']);
+  assert.match(mnote(id), /^Task mg-notes: TO CONVERT\./m);
+  mteam(id, ['team-lead']);
+  assert.match(mrun(id, '--apply').stdout, /^Spawn now: .*qa-quinn/m);
+  assert.ok(names().includes('brief-qa.md'));
+  // A folder or a dead link with a note's name takes neither the brief nor the doctor's note away.
+  fs.mkdirSync(path.join(dir, 'notes.md'));
+  fs.symlinkSync('/nowhere/x', path.join(dir, 'x.md'));
+  assert.match(mnote(id), /^Notes: .*lead \d+ KB[\s\S]*PASSED: [^\n]*$/m);
+});
+
+test('1.6.1: in three terminals a joined role without a brief is converted too, and a closed task is left alone', () => {
+  const files = { 'plan.md': APPROVED, 'impl-checklist.md': STEPS, 'sessions.md': 'lead: mg-n3-lead [aaa111]\nengineer: mg-n3-engineer [bbb222]\n' };
+  const id = mtask('mg-n3', files, { dir: mNew('mg-n3') });
+  assert.match(mnote(id), /^Task mg-n3: current\.$/m);
+  fs.rmSync(path.join(mNew('mg-n3'), 'idle', 'brief-engineer.md'));
+  assert.match(mnote(id), /^Task mg-n3: TO CONVERT\. This session holds the lead role\.$/m);
+  const closed = mtask('mg-shut', { 'plan.md': APPROVED, 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': OK, 'qa-report.md': 'Verdict: pass\n' }, { dir: mNew('mg-shut') });
+  put(mNew('mg-shut'), { 'done.md': 'Done: 2026-12-23 10:00 by the lead\n' });
+  fs.rmSync(path.join(mNew('mg-shut'), 'idle'), { recursive: true });
+  assert.match(mnote(closed), /^Task mg-shut: current\.$/m);
+});
+
 test('0.24.0: the command prints what it would do, and with --apply does it and says whom to spawn', () => {
   const id = mtask('mg-cli', { ...OLD_FILES, 'impl-checklist.md': STEPS + OK, 'impl-checklist-engineer-2.md': `- [ ] a\n${OK}` }, { extra: { mode: 'team' } });
   const dry = mrun(id);
@@ -4330,7 +4399,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -4417,7 +4486,7 @@ test('0.24.0: a file named in another case is renamed with the rest', () => {
   const id = mtask('mg-upper', { 'plan.md': `${APPROVED}Engineer: engineer-2\n`, 'Impl-Checklist-Engineer-2.md': '- [ ] a\n' });
   assert.deepEqual(migrate().look(id, env).renames, [{ from: 'Impl-Checklist-Engineer-2.md', to: 'impl-checklist-engineer-ben.md' }]);
   assert.equal(migrate().apply(id, env).done, true);
-  assert.deepEqual(fs.readdirSync(mNew('mg-upper')).sort(), ['impl-checklist-engineer-ben.md', 'plan.md']);
+  assert.deepEqual(fs.readdirSync(mNew('mg-upper')).sort(), ['idle', 'impl-checklist-engineer-ben.md', 'plan.md']);
 });
 
 test('0.24.0: two runs at once do not convert the same task', () => {
@@ -4909,7 +4978,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5127,7 +5196,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 // 0.28.1, after the final review.
@@ -6067,7 +6136,7 @@ test('0.34.0: a task with links converts, and each link keeps its text', () => {
 test('0.34.0: the doctor passes only when the machine and the lead\'s task are current', () => {
   const good = denv({ env: ON, teammateMode: 'auto' }, { ...ON, TMUX: '/tmp/t,1,0' }, ['git', 'tmux', 'claude']);
   assert.match(dnote(good).additionalContext.split('\n').at(-1), /^PASSED: this machine is current\.$/);
-  put(mNew('doc-cur'), NEW_FILES);
+  briefed(put(mNew('doc-cur'), NEW_FILES));
   fs.mkdirSync(path.dirname(statePath('doc-cur-lead', good)), { recursive: true });
   fs.writeFileSync(statePath('doc-cur-lead', good), JSON.stringify({ role: 'lead', task: 'doc-cur', cwd: mrepo, dir: mNew('doc-cur') }));
   const passed = dnote(good, 'doc-cur-lead', { cwd: mrepo }).additionalContext.split('\n');
@@ -6200,7 +6269,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.6.1');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
