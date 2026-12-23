@@ -178,9 +178,15 @@ function crewHome(env) {
 
 // The repo a folder belongs to. For a linked worktree this is the main checkout, so
 // sessions in different worktrees of one repo share the same task folder.
+// Asked once per process: on a busy machine each git call can take seconds, and the hook has a time limit (hooks.json).
+const roots = new Map();
 function repoRoot(cwd) {
+  if (!roots.has(cwd)) roots.set(cwd, findRoot(cwd));
+  return roots.get(cwd);
+}
+function findRoot(cwd) {
   const git = (...args) =>
-    execFileSync('git', ['-C', cwd, 'rev-parse', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+    execFileSync('git', ['-C', cwd, 'rev-parse', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 }).trim();
   try {
     const common = git('--path-format=absolute', '--git-common-dir');
     if (path.basename(common) === '.git') return path.dirname(common);

@@ -9,7 +9,9 @@ Continue a crew task. $ARGUMENTS
 
 A note from the plugin stands above this text. It starts with `CREW CONTINUE`, or with
 `Task folder:` and has a block starting `CREW CONTINUE for task`. Work only from that
-note. If it is missing, the plugin's hook did not run: tell the user and stop.
+note. If it is missing, the plugin's hook did not run or was cut off by its time limit (a
+busy machine). Tell the user to type the same command once more, and to type
+`/crew:doctor` if the note is missing again, and stop.
 
 ## The note starts with `CREW CONTINUE: the pause of task`
 
