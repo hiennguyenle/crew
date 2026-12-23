@@ -344,7 +344,7 @@ test('the visualize skill and the command lists', () => {
   assert.equal(readState(id, env), null);
 });
 
-const { diff, say } = require('./office.client.js');
+const { diff, say, layout, clip, short, window4 } = require('./office.client.js');
 // A scene with nothing in it, and a notice from engineer-alex to the lead s seconds from T0.
 const sc = (more) => ({ now: T0, closed: false, paused: '', goal: { items: [] }, cards: [], lead: { pose: 'desk' }, people: [], notices: [], needs: 0, ...more });
 const nt = (id, s) => ({ id, from: 'engineer-alex', to: 'lead', text: id, at: T0 + s * 1000 });
@@ -396,4 +396,39 @@ test('diff: cards, ticks, poses, pause and close; a burst is instant; a new face
   assert.equal(say({ kind: 'tick', n: 3, text: 'mic is named' }), 'Goal item 3 is done: mic is named');
   assert.deepEqual(['paused', 'resumed', 'closed'].map((kind) => say({ kind })), ['The task is paused', 'The task goes on', 'The task is closed']);
   assert.equal(say({ kind: 'pose', who: 'lead' }), '');
+});
+
+test('layout: three desks to a row, and the room grows with the team', () => {
+  const team = (n) => Array.from({ length: n }, (_, i) => ({ name: `p${i}`, role: 'engineer' }));
+  const two = layout(team(2));
+  assert.deepEqual([two.width, two.height], [480, 230]);
+  assert.equal(two.desks.p0.y, two.desks.p1.y);
+  const seven = layout(team(7)); // the largest team
+  assert.equal(seven.height, 230 + 2 * 64);
+  assert.equal(seven.you.y, two.you.y + 2 * 64);
+  const spots = Object.values(seven.desks);
+  assert.equal(new Set(spots.map((d) => `${d.x},${d.y}`)).size, 7, 'no two desks on one spot');
+  assert.equal(new Set(spots.map((d) => d.y)).size, 3);
+  assert.ok(spots.every((d) => d.x >= 160 && d.x + 92 <= 480), "right of the lead's corner, inside the room");
+  assert.equal(new Set(seven.coffee.map((c) => `${c.x},${c.y}`)).size, 7, 'a place at the coffee corner for each');
+  assert.ok(seven.coffee.every((c) => c.x + 32 <= seven.you.x && c.y === seven.you.y), 'the coffee corner ends before YOU');
+  // Nobody at all, and more than any team has: still a room.
+  assert.equal(layout([]).height, 230);
+  assert.equal(layout(team(12)).height, 230 + 3 * 64);
+});
+
+test('the page\'s small texts: a cut label, a desk\'s name, the four goal items the board shows', () => {
+  assert.equal(clip('building 1/2', 12), 'building 1/2');
+  assert.equal(clip('building 1/2 · Bash: make', 12), 'building 1/…');
+  assert.equal(clip(null, 5), '');
+  assert.deepEqual(['engineer-alex', 'qa-quinn', 'engineer-2', 'qa-2', 'lead'].map(short), ['ALEX', 'QUINN', 'ENG 2', 'QA 2', 'LEAD']);
+  const items = (done) => done.map((d, i) => ({ n: i + 1, done: d, text: `item ${i + 1}` }));
+  const shown = (done) => window4(items(done)).map((i) => i.n);
+  assert.deepEqual(shown([true, false]), [1, 2]);
+  // More than four: the last one done, then the open ones; a tick just given stays in sight.
+  assert.deepEqual(shown([true, true, false, false, false, false]), [2, 3, 4, 5]);
+  assert.deepEqual(shown([true, true, true, false, false, false]), [3, 4, 5, 6]);
+  assert.deepEqual(shown([false, false, false, false, false, false]), [1, 2, 3, 4]);
+  assert.deepEqual(shown([true, true, true, true, true, true]), [3, 4, 5, 6]);
+  assert.deepEqual(window4(undefined), []);
 });
