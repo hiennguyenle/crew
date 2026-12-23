@@ -182,3 +182,11 @@ test('the rules, the role texts and the Codex prompt carry the goal', () => {
   for (const f of [['skills', 'lead', 'SKILL.md'], ['skills', 'crew', 'SKILL.md'], ['skills', 'continue', 'SKILL.md'], ['codex', 'skills', 'crew', 'SKILL.md']]) assert.match(text(...f), /later\.md/, f.join('/'));
   for (const role of ['engineer', 'qa']) assert.match(text('agents', `${role}.md`), /under `## Noticed`/, role);
 });
+
+test('while QA tests, the progress block names QA', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-qa-'));
+  fs.writeFileSync(path.join(dir, 'plan.md'), 'Start: approved by the user\n');
+  fs.writeFileSync(path.join(dir, 'impl-checklist.md'), '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n\n## Implementation done\n');
+  fs.writeFileSync(path.join(dir, 'test-checklist.md'), '- [ ] T1\n\n## Review 1 by lead\nVerdict: approved\n');
+  assert.match(progress(dir), /^Now    the first build: QA testing.*\(qa-quinn\)$/m);
+});

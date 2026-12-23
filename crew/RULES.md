@@ -190,7 +190,7 @@ Goal: <one sentence: what the user has when this task is done>
 ```
 
 - **The lead writes them with the user**, 3 to 7 items, each a result the user would
-  recognise, never a step of the work. The user approves them with the start; the plugin
+  recognise in at most ten words, never a step of the work. How it is checked goes below. The user approves them with the start; the plugin
   refuses a start without them. `Goal:`, `## Done when` and `For:` stay in English,
   whatever language the plan is in: the plugin reads them.
 - **Ticking.** The lead ticks an item when `qa-report.md` or a checklist proves it, and

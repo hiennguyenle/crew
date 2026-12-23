@@ -108,8 +108,9 @@ function progress(dir, rows = null) {
   const done = cards.filter((c) => c.column === 'done').sort((a, b) => a.rank - b.rank);
   // Not started, or queued behind its engineer's earlier card.
   const next = cards.filter((c) => c.column === 'backlog' || (c.blocked && c.blocked.kind === 'task'));
+  const who = (c) => (c.pill[0] === 'qa' ? (/^qa-/.test(c.qa || '') ? c.qa : 'qa-quinn') : c.engineer);
   const now = cards.filter((c) => !done.includes(c) && !next.includes(c)).map(
-    (c) => `${name(c)}: ${c.pill[1]}${c.boxes ? ` ${c.ticked}/${c.boxes}` : ''}${c.engineer ? ` (${c.engineer})` : ''}${c.blocked ? `, ${c.blocked.why}` : ''}`
+    (c) => `${name(c)}: ${c.pill[1]}${c.boxes ? ` ${c.ticked}/${c.boxes}` : ''}${who(c) ? ` (${who(c)})` : ''}${c.blocked ? `, ${c.blocked.why}` : ''}`
   );
   const later = ideas(dir);
   return [
