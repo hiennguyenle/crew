@@ -1,6 +1,6 @@
 # The crew office: `/crew:visualize`
 
-Date: 2026-12-23. Target release: Crew 1.8.0. Status: waiting for the user's approval.
+Date: 2026-12-23. Target release: Crew 1.8.0. Status: approved by the user on 2026-12-23; the whip was added on the user's request the same day.
 
 ## Intent
 
@@ -338,6 +338,9 @@ The one thing on the page that the user does, not the task.
 - The one whipped jumps, then hurries for 6 s: a faster bob and sweat drops. Somebody asleep
   (`rest`) only jumps. Somebody `away`, or on its way to deliver a notice, cannot be whipped, and
   neither can anybody while YOU is still on the way.
+- Because the picture now holds buttons, it is a `group` for a screen reader, not an `img` (an
+  image's children are hidden from it). An `away` character is no button: no stop for the Tab key
+  (`tabindex="-1"`) and `aria-hidden`, until somebody sits there again.
 - **(call)** It is a joke of the page alone. Nothing is sent: the page still makes one kind of
   request, the scene. Poses, places and labels keep coming from the task, so nobody looks busier
   in the data than it is. The line under the scene says so each time:

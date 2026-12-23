@@ -109,7 +109,7 @@ function page(sc) {
 <style>${ASSET('office.css')}</style></head><body>
 <header><h1 id="task"></h1><span id="stage"></span><a class="btn" href="/" onclick="this.href='/'+location.search">Status</a></header>
 <div id="lost" hidden>The page lost its server. Type /crew:visualize (in Codex: $crew visualize) in the lead's terminal for a new link.</div>
-<main><svg id="office" role="img" aria-label="The crew's office"></svg></main>
+<main><svg id="office" role="group" aria-label="The crew's office"></svg></main>
 <p id="said" aria-live="polite"></p>
 <script>window.CREW_OFFICE=${json};</script>
 <script>${ASSET('office.client.js')}</script>

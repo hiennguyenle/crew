@@ -103,7 +103,7 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and what is blocking. Reads the task files only. | any |
-| `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: it reads only and costs no model turn. See [The office](#the-office). | any |
+| `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: the page only reads, and watching it costs no model turn. See [The office](#the-office). | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
@@ -1214,7 +1214,7 @@ what the sessions last did:
 | Somebody sits still at the desk | It is idle, or done with its part. |
 | Somebody stands at the coffee corner | It waits for somebody else. The label at its desk says for whom. |
 | A `?` beside a head | It asked a question that only you can answer. |
-| The lead stands next to YOU with a `!` | An answer is needed from you. The tab's title counts the open questions, like `(1) battery-fix: crew office`, so you notice it from another tab. |
+| The lead stands next to YOU with a `!` | An answer is needed from you. The tab's title counts who waits for your answer, like `(1) battery-fix: crew office`, so you notice it from another tab. |
 | A sheet lies in front of the lead | A checklist waits for the lead's review. |
 | Somebody walks over to a colleague and a bubble shows | A notice was just sent. The bubble holds its real one-line text. |
 | An empty desk with a dark screen | That teammate is laid off, gone, or not started yet. |

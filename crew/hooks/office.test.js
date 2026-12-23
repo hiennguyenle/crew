@@ -482,3 +482,105 @@ test('scene: the files\' part is kept while neither the task files nor a wait ch
     fs.readFileSync = real;
   }
 });
+
+// A stand-in for the browser, enough to run office.client.js as the page does: elements that keep their
+// attributes, children and listeners, and a clock that the test moves.
+class El {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], parentNode: null, attrs: {}, style: {}, listeners: {}, hidden: false, text: '' });
+    const toggle = (c, on) => {
+      const list = (this.attrs.class || '').split(' ').filter((x) => x && x !== c);
+      this.attrs.class = (on ? [...list, c] : list).join(' ');
+    };
+    this.classList = { add: (c) => toggle(c, true), remove: (c) => toggle(c, false), toggle };
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); this.children.push(c); c.parentNode = this; return c; }
+  removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; }
+  get firstChild() { return this.children[0] || null; }
+  set textContent(v) { this.children = []; this.text = String(v); }
+  get textContent() { return this.text + this.children.filter((c) => c.tag !== 'title').map((c) => c.textContent).join(''); }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  fire(type, event = {}) { (this.listeners[type] || []).forEach((fn) => fn({ preventDefault() {}, ...event })); }
+  getBoundingClientRect() { return {}; }
+  getContext() { return { fillRect() {} }; }
+  toDataURL() { return 'data:,'; }
+  all(out = []) { out.push(this); this.children.forEach((c) => c.all(out)); return out; }
+}
+
+// The page's script on a first scene. answers: what the next polls get (a scene, or nothing: no answer).
+function browser(first, { still = false } = {}) {
+  const ids = Object.fromEntries(['office', 'said', 'lost', 'task', 'stage'].map((id) => [id, new El(id)]));
+  ids.lost.hidden = true;
+  let now = T0;
+  const timers = [];
+  const answers = [];
+  const errors = [];
+  const box = {
+    document: { getElementById: (id) => ids[id], createElementNS: (ns, tag) => new El(tag), createElement: (tag) => new El(tag), title: '' },
+    location: { search: '?k=x' },
+    matchMedia: () => ({ matches: still }),
+    setTimeout: (fn, ms = 0) => timers.push({ at: now + ms, fn }),
+    setInterval: (fn, ms) => timers.push({ at: now + ms, fn, every: ms }),
+    Date: { now: () => now },
+    fetch: () => (answers.length ? Promise.resolve({ ok: true, json: () => Promise.resolve(answers.shift()) }) : Promise.reject(new Error('no answer'))),
+    CREW_OFFICE: first,
+  };
+  box.window = box;
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, 'office.client.js'), 'utf8'), box);
+  // Moves the clock: every timer that is due runs in its order, and what it awaited settles.
+  const pass = async (ms) => {
+    for (const until = now + ms; ; ) {
+      const next = timers.filter((t) => t.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!next) { now = until; break; }
+      now = next.at;
+      if (next.every) next.at += next.every;
+      else timers.splice(timers.indexOf(next), 1);
+      try { next.fn(); } catch (e) { errors.push(e); }
+      await new Promise((r) => setImmediate(r));
+    }
+  };
+  const buttons = () => Object.fromEntries(ids.office.all().filter((n) => n.attrs.role === 'button').map((n) => [n.attrs['aria-label'], n]));
+  return { ...ids, answers, errors, pass, buttons, title: () => box.document.title };
+}
+
+const ROOM = (people, more = {}) => ({
+  task: 'weather', stage: 'building', closed: false, paused: '', now: T0, needs: 0, goal: { text: 'It rains.', items: [{ n: 1, done: false, text: 'It builds' }] },
+  cards: [{ id: 'change-1', mark: '1', label: 'Change 1', title: 'Rain', at: 'engineer-alex' }], lead: { pose: 'desk', label: '' }, notices: [],
+  people: people.map(([name, pose, label = '']) => ({ name, role: name.split('-')[0], pose, label })), ...more,
+});
+
+test('the page in a browser: somebody at an empty desk is no button, and the whip reaches the others', async () => {
+  // The picture holds buttons: an image's children would be hidden from a screen reader.
+  assert.match(office.page(office.scene(lead(PLAN).dir)), /<svg id="office" role="group" aria-label="The crew's office"><\/svg>/);
+  const hintLine = 'Click somebody to walk over and crack the whip.';
+  const b = browser(ROOM([['engineer-alex', 'typing', 'building 1/2'], ['engineer-cara', 'away', 'laid off'], ['qa-quinn', 'coffee', 'waits for engineer-alex']]));
+  assert.deepEqual(Object.keys(b.buttons()).sort(), ['Crack the whip at ALEX', 'Crack the whip at CARA', 'Crack the whip at QUINN', 'Crack the whip at the lead']);
+  const { 'Crack the whip at ALEX': alex, 'Crack the whip at CARA': cara } = b.buttons();
+  assert.deepEqual([alex.attrs.tabindex, alex.attrs['aria-hidden']], ['0', undefined]);
+  // Nobody is at CARA's desk: no stop for the Tab key, nothing for a screen reader, and Enter does nothing.
+  assert.deepEqual([cara.attrs.tabindex, cara.attrs['aria-hidden']], ['-1', 'true']);
+  cara.fire('keydown', { key: 'Enter' });
+  await b.pass(3000);
+  assert.equal(b.said.textContent, hintLine);
+  // ALEX: YOU walks over, the whip cracks, the line says it is for fun, and the lash is gone again.
+  alex.fire('click');
+  await b.pass(1000);
+  assert.equal(b.said.textContent, hintLine, 'YOU is still on the way');
+  await b.pass(500);
+  assert.equal(b.said.textContent, whipSay('engineer-alex'));
+  assert.ok(b.office.all().some((n) => n.text === 'CRACK!'));
+  await b.pass(2200);
+  assert.ok(!b.office.all().some((n) => n.text === 'CRACK!'));
+  // CARA is back at the desk: a button again. BEN joins: the room is built anew, with a button more.
+  b.answers.push(ROOM([['engineer-alex', 'typing'], ['engineer-cara', 'desk'], ['qa-quinn', 'coffee']], { now: T0 + 8000 }));
+  await b.pass(4000);
+  const back = b.buttons()['Crack the whip at CARA'];
+  assert.deepEqual([back.attrs.tabindex, back.attrs['aria-hidden']], ['0', undefined]);
+  b.answers.push(ROOM([['engineer-alex', 'typing'], ['engineer-ben', 'typing'], ['engineer-cara', 'desk'], ['qa-quinn', 'coffee']], { now: T0 + 12000 }));
+  await b.pass(4000);
+  assert.equal(Object.keys(b.buttons()).length, 5);
+  assert.deepEqual(b.errors, []);
+});

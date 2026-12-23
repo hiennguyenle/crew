@@ -454,6 +454,10 @@ if (typeof document !== 'undefined')
       s.target = t;
       look(s);
       s.g.setAttribute('class', 'who' + (name === 'away' ? ' gone' : ''));
+      // Nobody at the desk: no stop for the Tab key, and nothing for a screen reader.
+      s.g.setAttribute('tabindex', name === 'away' ? -1 : 0);
+      if (name === 'away') s.g.setAttribute('aria-hidden', 'true');
+      else s.g.removeAttribute('aria-hidden');
       show(s.cup, name === 'coffee');
       show(s.zzz, name === 'rest');
       s.mark.setAttribute('class', name === 'you' ? 'flash' : '');
