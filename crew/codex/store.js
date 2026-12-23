@@ -164,6 +164,7 @@ function store(input, env) {
       const text = fs.readFileSync(plan, 'utf8');
       if (!/^Start: approved by the user\r?($|\n)/.test(text)) throw Error('Expected a transferred plan');
       fs.writeFileSync(plan, text.replace(/^Start: approved by the user/, 'Start: not approved'));
+      fs.writeFileSync(path.join(dir, '.transferred'), '');
       fs.unlinkSync(marker);
     }
     if (!create && !old && !incoming) throw Error('Missing owner record. Refusing to take over this folder.');

@@ -61,6 +61,11 @@
     $('paused').hidden = !data.paused;
     $('paused').textContent = '⏸ Paused since ' + data.paused + '. Every engineer and QA waits; /crew:continue in the lead\u2019s terminal goes on.';
     document.body.classList.toggle('is-paused', Boolean(data.paused));
+    $('goal').hidden = !data.items.length && !data.later.length;
+    $('goal').innerHTML = (data.items.length ? '<b>' + esc(data.goal) + '</b><ul>' + data.items.map(function (i) {
+      return '<li class="' + (i.done ? 'ok' : '') + '">' + (i.done ? '✓ ' : '☐ ') + esc(i.text) + '</li>';
+    }).join('') + '</ul>' : '') +
+      (data.later.length ? '<small title="' + esc(data.later.join('\n')) + '">Later, not in this task: ' + data.later.length + '</small>' : '');
     $('team').innerHTML = data.team.map(function (m) {
       return '<div class="mate' + (m.you ? ' you' : '') + '"><div class="top"><span class="dot ' + esc(m.dot) + '"></span>' + esc(m.name) +
         '<span class="st">' + esc(m.label) + '</span></div><div class="now" title="' + esc(m.now) + '">' + esc(m.now || ' ') + '</div></div>';

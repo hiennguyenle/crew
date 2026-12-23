@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { TASK_RE } = require('../hooks/role-hook');
+const { startRefusal } = require('../hooks/goal');
 const { read, save } = require('./store');
 
 const startQuestion = (task) => 'Start Crew task ' + task + '?';
@@ -52,6 +53,15 @@ function selection(e, s, db, pending) {
     }
     if (!pending && s && !s.approved && !s.unnamed && text === startQuestion(s.task)) {
       pending = { dir: s.dir, prompt: 'approve start', question: text, snapshot: snapshot(s.dir) };
+    }
+    // Told to the lead before the user sees the question: a start without a goal is refused after it too (hook.js).
+    if (pending?.prompt === 'approve start') {
+      const no = startRefusal(pending.dir);
+      if (no) {
+        // The plan changes now: the question is asked anew.
+        fs.rmSync(file, { force: true });
+        throw Error(no);
+      }
     }
     // Before the late question is asked, the session may ask the user something else first.
     if ((!pending || (pending.late && !pending.call && text !== pending.question)) && q?.id !== 'crew_confirm') return;

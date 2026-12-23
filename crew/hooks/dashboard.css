@@ -58,3 +58,4 @@ li.box{list-style:none;margin-left:-1.2em}
 body.is-paused .dot.working,body.is-paused .dot.running{animation:none}
 .estimate{margin:10px 20px 0;padding:8px 14px;border-radius:8px;background:var(--t-blue);color:var(--blue);border:1px solid var(--blue);font-weight:600}
 .card .est{color:var(--blue);font-weight:600}
+.goal{padding:12px 20px 0}.goal ul{list-style:none;margin:6px 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}.goal li,.goal small{color:var(--mute)}.goal li.ok{color:var(--green)}

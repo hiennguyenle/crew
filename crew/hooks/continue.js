@@ -49,7 +49,7 @@ function closedIn(dir) {
     const done = fs.statSync(path.join(dir, 'done.md'));
     // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
     const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest;
+    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir);
   } catch {
     return false;
   }
@@ -170,7 +170,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
-      ...(passed ? [closed ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
+      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : 'no done.md'})`] : []),
       ...(teleported ? [`teleported to ${teleported}`] : []),
     ].join('; '),
   };
@@ -281,13 +281,15 @@ function block(task, dir, sessionId, env, taken = false) {
         : `${name}: not on the team, all its work done. Do not spawn it until something comes back to it.`;
     }),
     ...ask,
+    ...[require('./goal.js').focusLine(dir)].filter(Boolean),
     `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     passed
       ? `The task has passed: spawn nobody but a role marked "clean-up not done" above. If done.md is not in the task folder, check the diff, have those roles clean up, ` +
         `then write it and give the closing report ("Clean up" and "Close", in the rules). What the user asks ` +
-        `for from here on is a plan change ("Plan changes" in the rules): only then spawn who the change names.`
+        `for from here on goes by "The goal" in the rules: a fix of what the task built is a plan change ("Plan changes"), and only then spawn who it names; ` +
+        `anything else is for later.md or the next task (/crew:new-task).`
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +

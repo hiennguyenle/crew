@@ -164,11 +164,11 @@ const ticks = (items) => {
 const ASSET = (name) => fs.readFileSync(path.join(__dirname, name), 'utf8');
 
 // A card's title: the heading after "Change N" / "Part N", unless that is only a parenthesis
-// like "(user, 2026-12-09)"; then the first body line that is not an Engineer:, QA: or Files: line.
+// like "(user, 2026-12-09)"; then the first body line that is not one of the plan's "Name:" lines.
 function titleOf(rest, body) {
   const head = rest.replace(/^[:\s—-]+/, '').trim();
   if (head && !/^\([^)]*\)$/.test(head)) return head.replace(/^\([^)]*\)\s*[:—-]?\s*/, '') || head;
-  const line = body.split('\n').map((l) => l.replace(/^[\s#>*-]+/, '').trim()).find((l) => l && !/^(Engineer|QA|Files|Start|Base commit):/i.test(l));
+  const line = body.split('\n').map((l) => l.replace(/^[\s#>*-]+/, '').trim()).find((l) => l && !/^(Engineer|QA|Files|For|Start|Base commit|Uncommitted at start|Teammates|Goal):/i.test(l));
   const t = (line || '').replace(/\*\*/g, '').replace(/`/g, '');
   return t.length > 90 ? `${t.slice(0, 89)}…` : t || '(no text)';
 }
@@ -202,7 +202,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
   for (const s of planParts) {
     const m = /^(Change|Part) (\d+)\b([^\n]*)$/.exec(s.heading);
     if (m) blocks.push({ kind: m[1].toLowerCase(), n: Number(m[2]), rest: m[3], head: s, extra: [] });
-    else if (blocks.length) blocks[blocks.length - 1].extra.push(s);
+    else if (blocks.length && !/^Later \(was change /.test(s.heading)) blocks[blocks.length - 1].extra.push(s);
     else intro.push(s);
   }
   const mtime = (f) => { try { return fs.statSync(path.join(dir, f)).mtimeMs; } catch { return 0; } };
@@ -232,12 +232,15 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     'steps approved': ['building', 'building', 'progress'],
     'done, QA not passed': ['qa', 'QA testing', 'progress'],
   };
+  // Once the first build has passed (a change passed, or a clean-up was written), a run that failed with a built change in it is that change's.
+  const passedOnce = /^Change \d+: pass/m.test(require('./continue.js').read(dir, 'qa-report.md') || '') || fs.readdirSync(dir).some((f) => /^(cleanup-.*|done)\.md$/.test(f));
+  const changeFailed = passedOnce && st.result !== 'pass' && st.changes.some((c) => c.state === 'done, QA not passed' && mtime('qa-report.md') > mtime(listOf(c.engineer)));
   // Done first: the checklist's last Verdict: line may be a later change's review.
   const partState = (list) =>
     !list
       ? PILL['no steps yet']
       : list.done
-        ? st.result === 'pass'
+        ? st.result === 'pass' || changeFailed
           ? ['done', 'done', 'done']
           : st.result
             ? ['rejected', st.result === 'fail' ? 'QA failed' : 'QA blocked', 'progress']
@@ -279,7 +282,7 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     if (seen.has(b.n)) continue;
     seen.add(b.n);
     const items = byChange.get(b.n) || [];
-    const t = ticks(items);
+    const t = ticks(items.filter((i) => /^impl-checklist/.test(i.file)));
     const c = open.get(b.n);
     let [cls, text, column] = c ? PILL[c.state] || ['review', c.state, 'progress'] : ['done', 'done', 'done'];
     // A change built, whose QA run failed or was blocked after it: back with its engineer, not In review.
@@ -359,6 +362,8 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     paused: require('./pause.js').pausedIn(dir) ? require('./pause.js').since(dir) || 'now' : '',
     needs: team.filter((m) => m.you).length,
     needsCard,
+    ...require('./goal.js').parse(plan),
+    later: require('./goal.js').ideas(dir),
     team: team.map(({ waits, ...m }) => m),
     cards,
     plan: intro.map((s) => (s.heading ? `<h4>${esc(s.heading)}</h4>\n${markdown(s.body)}` : markdown(s.body))).join('\n'),
@@ -380,6 +385,7 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 <div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button><span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
 <div class="paused" id="paused" hidden></div>
 <div class="estimate" id="estimate" hidden></div>
+<div class="goal" id="goal" hidden></div>
 <div class="team" id="team"></div>
 <main class="board">
 <section class="col" data-col="backlog"><h2>Backlog <span class="n"></span></h2><div class="cards"></div></section>

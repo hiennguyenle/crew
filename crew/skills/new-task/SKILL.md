@@ -19,7 +19,8 @@ missing, the plugin's hook did not run: tell the user and stop.
 3. Nobody is on the team now: the plugin opens a new task only after every engineer and
    QA of the old one is stopped.
 4. Keep what this conversation taught you about the code and the user as background.
-   Carry nothing else over: the old plan, its approvals, its checklists and its
+   If the note says that the Later list came along, it is `later.md` in the new folder:
+   show it, and take out what the new task does. Carry nothing else over: the old plan, its approvals, its checklists and its
    `qa-report.md` belong to the closed task. Never write to its folder.
 5. If the note has a `TASK NAME:` line, the task runs under a working name: follow that
    line (the user confirms the name before the start).

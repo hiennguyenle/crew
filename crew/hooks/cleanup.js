@@ -8,6 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const goal = require('./goal.js');
 const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState } = require('./role-hook.js');
 
 function list(dir) {
@@ -110,6 +111,7 @@ function describe(info) {
     ...(info.twin ? [`Also: ${info.twin} (the same task name in the other place; it is left alone, and listed once the folder above is removed)`] : []),
     `Total: ${human(info.bytes)} in ${info.files.length} file${info.files.length === 1 ? '' : 's'}, plus ${n} role record${n === 1 ? '' : 's'}.`,
     `Status: ${statusOf(info)}.`,
+    ...(goal.ideas(info.dir).length ? [`Later list: ${goal.count(goal.ideas(info.dir))} in later.md that this task did not do. They go with the folder: name them to the user.`] : []),
   ].join('\n');
 }
 

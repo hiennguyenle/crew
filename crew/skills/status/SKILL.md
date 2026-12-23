@@ -1,6 +1,6 @@
 ---
 name: status
-description: Where this session's crew task stands - the report page (a live link to open in the browser, or report.html) and a three-line summary from the lead - goal, done, blocking. Reads only; asks no teammate.
+description: Where this session's crew task stands - the report page (a live link to open in the browser, or report.html), the progress block (goal, done, left, now, next, later) and what is blocking. Reads only; asks no teammate.
 disable-model-invocation: true
 ---
 
@@ -22,23 +22,27 @@ asked; `/crew:standup` is the command for that.
    `plan.md` yet, say that in one line and stop.
 2. Give the lines under `Report page:` first, unchanged. The page holds the whole plan,
    change by change, so do not list the items here.
-3. Read `plan.md` up to its first `## Change` heading, as it is now. What you remember
-   does not count.
-4. Then three lines:
-   - **Goal**: one or two sentences from the plan: what the task is for.
-   - **Done**: the stage, and from the note's `Changes:` line how many plan changes are
-     done out of how many (the total less the open ones). QA's part is done only when
-     `qa-report.md` starts with `Verdict: pass`. Never guess done.
-   - **Blocking**: whoever the note says waits for whom, with the open change if there
-     is one. Put anything only the user can answer first. If nothing waits, say so.
+3. Then the block under `Progress:`, unchanged, in a code block. The plugin built it from the
+   task files.
+4. Then one line, **Blocking**: whoever the note says waits for whom, with the open change
+   if there is one. Put anything only the user can answer first. If nothing waits, say so.
+   If the note has no goal in the block, add that the task has none and offer to set it
+   ("The goal", in the rules).
 
 The answer has this form:
 
-```
+````
 report http://localhost:8765/?k=3f9c1a0b7d2e4f6a8b9c0d1e2f3a4b5c
 Open the link in the browser; the page reloads by itself when a task file changes. From another machine, forward the port first (ssh -L 8765:127.0.0.1:8765 builder-105; an editor's port forwarding, like VS Code Remote's, does it by itself).
 
-Goal: Slate as a supported device in cardinal and west device.
-Done: building · 14 of 29 changes done · QA: cases approved
-Blocking: engineer-alex waits for your answer on change 26; QA waits for engineer-alex.
 ```
+Goal   Slate is a supported device in cardinal and west.
+Done   2 of 4 · ✓ Both builds pass · ✓ Slate boots the image
+Left   ☐ Audio works on Slate · ☐ A 24 h soak without a crash
+Work   14 of 16 done
+Now    change 26 mic gain: building 2/4 (engineer-alex)
+Later  5 ideas, not in this task
+```
+
+Blocking: engineer-alex waits for your answer on change 26; QA waits for engineer-alex.
+````

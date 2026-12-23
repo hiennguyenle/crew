@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
 const { stage, uncleaned, verdict, read } = require('../hooks/continue');
 const { pausedIn } = require('../hooks/pause');
@@ -145,7 +146,13 @@ function checkFile(s, m, file, command) {
     if (base === 'qa-report.md' && m?.name !== 'qa-quinn') return 'Only qa-quinn writes the report.';
     if (m && ['plan.md', 'paused.md', 'done.md', 'teleported.md'].includes(base)) return 'Lead only.';
     if (!m && base === 'plan.md' && s.skill && !s.brainstormed) return 'Load the full brainstorming skill first.';
+    if (!m && file === path.join(s.dir, 'plan.md')) {
+      const no = patchRefusal(s.dir, command);
+      if (no) return no;
+    }
     if (!m && base === 'done.md') {
+      const open = openItems(s.dir);
+      if (open) return open;
       if (!ready(s)) return 'Finish implementation, QA and cleanup first.';
     }
     return;
