@@ -376,12 +376,12 @@ stay with you; the doctor tells you when they are missing.
 | 1 | Plan | lead, with you | `plan.md`, first line `Start: not approved` | Describe the task, shape the plan |
 | 2 | Start | you | first line becomes `Start: approved by the user` | **Approve the start** |
 | 3 | Implementation checklist | engineer | `impl-checklist.md` | — |
-| 4 | Review | lead | verdict appended to `impl-checklist.md` | Asked only after two rejections |
+| 4 | Review | lead | verdict appended to `impl-checklist.md` | Asked only after two rejections in a row |
 | 5 | Test checklist | QA, with gaps from the engineer | `test-checklist.md` | — |
-| 6 | Review | lead | verdict appended to `test-checklist.md` | Asked only after two rejections |
+| 6 | Review | lead | verdict appended to `test-checklist.md` | Asked only after two rejections in a row |
 | 7 | Build | engineer | product code; `## Implementation done` in `impl-checklist.md` | — |
 | 8 | Tests | QA | test code, in the repo's own test framework | — |
-| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | The lead asks you on `blocked`, or after two failed runs |
+| 9 | Verify | QA | `qa-report.md`, first line `Verdict: pass`, `fail` or `blocked` | The lead asks you on `blocked`, or after two failed runs in a row on the same piece of work |
 | 10 | Close | lead | reads the report and the diff | Read the final report |
 
 The gates that are never skipped:
@@ -890,7 +890,7 @@ you with questions. Every question to you appears in the lead's terminal.
 - **The lead answers** from the plan without asking anyone when the plan decides
   it. Only when it does not does the lead ask you, in its own terminal, and it
   records your decision in the plan.
-- **QA's dead ends** (tests that cannot be run, two failed runs) also go to the
+- **QA's dead ends** (tests that cannot be run, two failed runs in a row on the same piece of work) also go to the
   lead, who brings them to you.
 
 The plugin blocks the question dialog in the engineer's and QA's sessions, so this

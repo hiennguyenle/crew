@@ -171,9 +171,10 @@ Gates that are never skipped:
   even if `plan.md` is already there. Only the user approves the start; a notice never does.
 - No product code before `impl-checklist.md` is approved.
 - No test code from QA before `test-checklist.md` is approved.
-- After two rejections of the same file, the lead stops and brings the
-  disagreement to the user. After two failed QA runs on the task, QA stops and notifies
-  the lead, who takes it to the user.
+- After two rejections in a row of the same piece of work (the first build, or one plan
+  change), the lead stops and brings the disagreement to the user. After two failed QA runs
+  in a row on the same piece of work, QA stops and notifies the lead, who takes it to the
+  user. Failures of different pieces do not add up.
   A `Verdict: blocked` report is not a failed run.
 
 ## The goal
