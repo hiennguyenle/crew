@@ -442,3 +442,43 @@ test('the whip: its line says whom and that it is only for fun, and the page sen
   assert.deepEqual(client.match(/fetch\([^,)]*/g), ["fetch('/office/data' + location.search"]);
   assert.ok(!/XMLHttpRequest|sendBeacon|WebSocket|method:/.test(client));
 });
+
+test('1.8.0: the README has the command and its section', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  assert.match(readme, /^\| `\/crew:visualize` \| none \| /m);
+  assert.match(readme, /^## The office$/m);
+  assert.ok(readme.includes('- [The office](#the-office)'));
+  assert.match(readme, /\$crew visualize/);
+  assert.equal(require('../.claude-plugin/plugin.json').version, '1.8.0');
+  assert.equal(require('../.codex-plugin/plugin.json').version, '1.8.0');
+});
+
+test('scene: the files\' part is kept while neither the task files nor a wait changes', () => {
+  const l = lead(PLAN);
+  const rows = [row('engineer-alex', { state: 'working', now: 'Bash: make' }), row('qa-quinn')];
+  const first = scene(l.dir, { rows, now: T0 });
+  const real = fs.readFileSync;
+  let reads = 0;
+  fs.readFileSync = function (file, ...rest) {
+    if (String(file).startsWith(l.dir)) reads += 1;
+    return real.call(fs, file, ...rest);
+  };
+  try {
+    // Only what a teammate does changed: nothing in the folder is read again, and the pose still follows.
+    const again = scene(l.dir, { rows: [row('engineer-alex', { state: 'idle' }), row('qa-quinn')], now: T0 + 4000 });
+    assert.equal(reads, 0);
+    assert.deepEqual(again.cards, first.cards);
+    assert.deepEqual([again.people[0].pose, again.now], ['desk', T0 + 4000]);
+    // A wait decides where a card lies and what is needed of the user: read again.
+    assert.equal(scene(l.dir, { rows: [row('engineer-alex', { waits: 'an answer' }), row('qa-quinn')], now: T0 }).needs, 1);
+    assert.ok(reads > 0);
+    assert.equal(scene(l.dir, { rows, now: T0 }).needs, 0);
+    // A task file changed: read again.
+    reads = 0;
+    l.put('plan.md', PLAN.replace('- [ ] 2.', '- [x] 2.'));
+    assert.deepEqual(scene(l.dir, { rows, now: T0 }).goal.items.map((i) => i.done), [true, true]);
+    assert.ok(reads > 0);
+  } finally {
+    fs.readFileSync = real;
+  }
+});

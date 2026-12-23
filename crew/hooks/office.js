@@ -38,14 +38,31 @@ function poseOf(r) {
   return ['desk', r.progress || (r.state === 'idle' ? 'idle' : '')];
 }
 
+// What the task files say, for a scene: the board's data, whether the lead closed the task, who is staffed.
+// The last answer is kept while no task file changed and nobody's wait did (of the rows, the board's cards
+// go by name, role and wait alone): a page asks every 4 s, and a task of weeks takes half a second to read.
+let kept = null;
+function files(dir, rows) {
+  const report = require('./report.js');
+  const version = report.version(dir);
+  const key = `${dir}\n${version}\n${(rows || []).map((r) => `${r.name}:${r.role}:${r.waits}`).join(',')}`;
+  // No version: the folder cannot be read, and the read below says so.
+  if (kept && version && kept.key === key) return kept.value;
+  const value = {
+    b: report.board(dir, { rows }),
+    closed: Boolean(require('./continue.js').stage(dir).closed),
+    staff: require('./role-hook.js').staffed(dir),
+  };
+  kept = { key, value };
+  return value;
+}
+
 // rows: status.js's rows, or null; acts: each teammate's activity (a Map), or null; lead: the lead's own
 // activity, or null; now: the clock the page goes by.
 function scene(dir, { rows = null, acts = null, lead = null, now = Date.now() } = {}) {
-  const { staffed, nameRole } = require('./role-hook.js');
-  const b = require('./report.js').board(dir, { rows, now });
-  const closed = Boolean(require('./continue.js').stage(dir).closed);
+  const { nameRole } = require('./role-hook.js');
+  const { b, closed, staff } = files(dir, rows);
   const paused = b.paused || '';
-  const staff = staffed(dir);
   // A closed task cheers, a paused one rests, whatever each one was doing.
   const all = closed ? 'cheer' : paused ? 'rest' : '';
   const people = staff.map((name) => {
