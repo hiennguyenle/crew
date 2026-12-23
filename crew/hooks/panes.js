@@ -19,6 +19,13 @@ function cmuxKind(env) {
   return null;
 }
 
+// cmux 2's program with its socket. On a machine reached over ssh it is in ~/.local/bin, which the lead's PATH may
+// not have. cmux names it.
+function cmuxCli(env) {
+  const own = path.join(env.HOME || os.homedir(), '.local', 'bin', 'cmux-tui');
+  return [env.CMUX_TUI_CLI || (fs.existsSync(own) ? own : 'cmux-tui'), '--socket', env.CMUX_TUI_SOCKET];
+}
+
 // The lead is an ancestor of the hook's process, and its teammates' server carries its pid.
 function swarm(exec, pid) {
   for (let i = 0; i < 6 && pid > 1; i++) {
@@ -44,10 +51,8 @@ function open(kind, socket, env, exec) {
     exec(env.CMUX_BUNDLED_CLI_PATH || 'cmux', ['new-split', 'right', '--workspace', env.CMUX_WORKSPACE_ID, '--surface', env.CMUX_SURFACE_ID, '--command', attach, '--focus', 'false']);
     return;
   }
-  // On a machine reached over ssh the program is in ~/.local/bin, which the lead's PATH may not have. cmux names it.
-  const own = path.join(env.HOME || os.homedir(), '.local', 'bin', 'cmux-tui');
-  const cli = env.CMUX_TUI_CLI || (fs.existsSync(own) ? own : 'cmux-tui');
-  const cmux = (...args) => exec(cli, ['--socket', env.CMUX_TUI_SOCKET, ...args, '--json']);
+  const [cli, ...at] = cmuxCli(env);
+  const cmux = (...args) => exec(cli, [...at, ...args, '--json']);
   const field = (json, key) => {
     const got = JSON.parse(json);
     const id = (got.value || got)[key];
@@ -123,4 +128,4 @@ function showBoard(env, dir, sessionId, deps = {}) {
     : '';
 }
 
-module.exports = { show, showBoard, cmuxKind };
+module.exports = { show, showBoard, cmuxKind, cmuxCli };
