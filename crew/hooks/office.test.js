@@ -343,3 +343,57 @@ test('the visualize skill and the command lists', () => {
   handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: repo, prompt: '/crew visualize' }, env);
   assert.equal(readState(id, env), null);
 });
+
+const { diff, say } = require('./office.client.js');
+// A scene with nothing in it, and a notice from engineer-alex to the lead s seconds from T0.
+const sc = (more) => ({ now: T0, closed: false, paused: '', goal: { items: [] }, cards: [], lead: { pose: 'desk' }, people: [], notices: [], needs: 0, ...more });
+const nt = (id, s) => ({ id, from: 'engineer-alex', to: 'lead', text: id, at: T0 + s * 1000 });
+
+test('diff: the first scene plays nothing and remembers the newest notice', () => {
+  assert.deepEqual(diff(null, sc({ notices: [nt('a', -30), nt('b', -5)] }), 0), { events: [], seen: T0 - 5000 });
+  assert.deepEqual(diff(null, sc(), 0), { events: [], seen: 0 });
+});
+
+test('diff: notices play once, only fresh ones, three at most', () => {
+  const one = diff(sc(), sc({ notices: [nt('a', -10)] }), 0);
+  assert.deepEqual(one.events, [{ kind: 'notice', from: 'engineer-alex', to: 'lead', text: 'a' }]);
+  assert.deepEqual(diff(sc(), sc({ notices: [nt('a', -10)] }), one.seen).events, []);
+  const old = diff(sc(), sc({ notices: [nt('a', -61)] }), 0);
+  assert.deepEqual([old.events, old.seen], [[], T0 - 61000]);
+  const five = diff(sc(), sc({ notices: [1, 2, 3, 4, 5].map((i) => nt(`n${i}`, -10 + i)) }), 0);
+  assert.deepEqual(five.events.map((e) => e.text), ['n3', 'n4', 'n5']);
+  assert.equal(five.seen, T0 - 5000);
+  // The seen mark never goes back, and a scene without the fields a scene has plays nothing.
+  assert.equal(diff(sc(), sc({ notices: [nt('a', -10)] }), T0).seen, T0);
+  assert.deepEqual(diff(sc(), { now: T0 }, 7), { events: [], seen: 7 });
+});
+
+test('diff: cards, ticks, poses, pause and close; a burst is instant; a new face is no event', () => {
+  const card = (id, at) => ({ id, mark: id, label: `Change ${id}`, title: '', at });
+  const a = sc({ cards: [card('1', 'stack')], goal: { items: [{ n: 1, done: false, text: 'boots' }] }, people: [{ name: 'engineer-alex', pose: 'desk' }] });
+  const b = sc({
+    cards: [card('1', 'engineer-alex'), card('2', 'stack')],
+    goal: { items: [{ n: 1, done: true, text: 'boots' }] },
+    people: [{ name: 'engineer-alex', pose: 'typing' }, { name: 'engineer-3', pose: 'desk' }],
+    lead: { pose: 'review' },
+    paused: 'now',
+  });
+  assert.deepEqual(diff(a, b, 0).events, [
+    { kind: 'card', id: '1', mark: '1', label: 'Change 1', from: 'stack', to: 'engineer-alex', instant: false },
+    { kind: 'tick', n: 1, text: 'boots' },
+    { kind: 'pose', who: 'lead', from: 'desk', to: 'review' },
+    { kind: 'pose', who: 'engineer-alex', from: 'desk', to: 'typing' },
+    { kind: 'paused' },
+  ]);
+  assert.deepEqual(diff(b, sc({ ...a, closed: true }), 0).events.map((e) => e.kind), ['resumed', 'card', 'pose', 'pose', 'closed']);
+  const many = (at) => sc({ cards: [1, 2, 3, 4, 5, 6].map((i) => card(String(i), at)) });
+  assert.ok(diff(many('stack'), many('done'), 0).events.every((e) => e.instant === true));
+  assert.equal(diff(many('stack'), many('done'), 0).events.length, 6);
+  assert.equal(say({ kind: 'notice', from: 'engineer-alex', to: 'lead', text: 'steps ready' }), 'engineer-alex → lead: steps ready');
+  assert.equal(say({ kind: 'card', label: 'Change 12', to: 'done' }), 'Change 12 is done');
+  assert.equal(say({ kind: 'card', label: 'Change 12', to: 'qa-quinn' }), 'Change 12 is with qa-quinn');
+  assert.equal(say({ kind: 'card', label: 'Change 12', to: 'stack' }), 'Change 12 is back in the stack');
+  assert.equal(say({ kind: 'tick', n: 3, text: 'mic is named' }), 'Goal item 3 is done: mic is named');
+  assert.deepEqual(['paused', 'resumed', 'closed'].map((kind) => say({ kind })), ['The task is paused', 'The task goes on', 'The task is closed']);
+  assert.equal(say({ kind: 'pose', who: 'lead' }), '');
+});
