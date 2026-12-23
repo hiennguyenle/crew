@@ -45,21 +45,26 @@ function refusal(before, after) {
       `Write them, show them to the user when you ask for the start, then write the approval.`
     );
   }
-  if (!items.length) return '';
+  if (!goal || !items.length) return '';
   const had = changes(before);
   for (const [n, body] of changes(after)) {
-    if (had.has(n)) continue;
-    const [line, what] = /^[ \t>*_-]*For[ \t*_]*:[ \t*_]*(.*\S)/m.exec(body) || [];
-    // Only the numbers it starts with: "2, 3 (the 24 h soak)".
-    const numbers = (/^(?:items? )?#?\d+(?:(?: ?, ?| and | ?& ?| ?- ?)#?\d+)*/i.exec(what || '') || [''])[0].match(/\d+/g) || [];
-    if (/^fix\b/i.test(what || '') || (numbers.length && numbers.every((x) => items.some((i) => i.n === Number(x))))) continue;
-    return (
-      `Change ${n} has ${line ? `the line "${line}", which names no "Done when" item of this plan` : 'no "For:" line'}. A change is in this task because the goal needs it ` +
-      `("For: <number of the Done when item>") or because it corrects what this task built ("For: fix of change 2"). A wish that is neither goes to ` +
-      `later.md, and you tell the user so in one line. If the user has said that they want it in this task, add its result to "## Done when" first and name that item.`
-    );
+    const no = had.has(n) ? '' : aimless(n, body, items);
+    if (no) return no;
   }
   return '';
+}
+
+// What is wrong with the "For:" line of a change, or ''.
+function aimless(n, body, items) {
+  const [line, what] = /^[ \t>*_-]*For[ \t*_]*:[ \t*_]*(.*\S)/m.exec(body) || [];
+  // Only the numbers it starts with: "2, 3 (the 24 h soak)".
+  const numbers = (/^(?:items? )?#?\d+(?:(?: ?, ?| and | ?& ?| ?- ?)#?\d+)*/i.exec(what || '') || [''])[0].match(/\d+/g) || [];
+  if (/^fix\b/i.test(what || '') || (numbers.length && numbers.every((x) => items.some((i) => i.n === Number(x))))) return '';
+  return (
+    `Change ${n} has ${line ? `the line "${line}", which names no "Done when" item of this plan` : 'no "For:" line'}. A change is in this task because the goal needs it ` +
+    `("For: <number of the Done when item>") or because it corrects what this task built ("For: fix of change 2"). A wish that is neither goes to ` +
+    `later.md, and you tell the user so in one line. If the user has said that they want it in this task, add its result to "## Done when" first and name that item.`
+  );
 }
 
 // The same for a Codex patch, whose result nobody computes: its added lines stand for the new text.
@@ -78,22 +83,29 @@ function startRefusal(dir) {
   return refusal(plan, plan.replace(/^Start: not approved/, APPROVED));
 }
 
-// Why done.md is refused, or ''.
+// Why done.md is refused, and does not close the task when it was written all the same (continue.js), or ''.
 function openItems(dir) {
-  const left = goalOf(dir).items.filter((i) => !i.done);
-  if (!left.length) return '';
+  const { goal, items } = goalOf(dir);
+  const left = items.filter((i) => !i.done);
+  if (!goal || !left.length) return '';
   return (
     `${left.length} "Done when" item${left.length === 1 ? ' is' : 's are'} open: ${left.map((i) => `${i.n}. ${i.text}`).join(', ')}. Tick each one that qa-report.md or a checklist ` +
     `proves. One that is not proven is a plan change; one the user no longer wants is taken out on their word.`
   );
 }
 
-// For the lead of a task that runs since before goals existed.
+// For the lead of a task that runs since before goals existed, or whose plan got a change past the check (written through the shell).
 function focusLine(dir) {
   const plan = read(dir, 'plan.md');
   const { goal, items } = parse(plan);
-  if ((plan || '').split('\n')[0].trim() !== APPROVED || /^none\b/i.test(goal) || (goal && items.length)) return '';
-  if (require('./continue.js').stage(dir).passed || pausedIn(dir)) return '';
+  if ((plan || '').split('\n')[0].trim() !== APPROVED || /^none\b/i.test(goal)) return '';
+  const st = require('./continue.js').stage(dir);
+  if (st.passed || pausedIn(dir)) return '';
+  if (goal && items.length) {
+    const bodies = changes(plan);
+    const no = st.changes.filter((c) => c.state === 'no steps yet').map((c) => aimless(c.n, bodies.get(String(c.n)) || '', items)).find(Boolean);
+    return no ? `FOCUS: ${no}` : '';
+  }
   return (
     `FOCUS: this task has no ${goal ? '"Done when" items' : 'goal'} and no finish line, so the user cannot see how far it is or when it ends. Before you take on anything new, propose them from plan.md and the ` +
     `files ("The goal", in the rules): one "Goal:" sentence, 3 to 7 "Done when" items with those already proven ticked, and which of the changes that nobody has started ` +

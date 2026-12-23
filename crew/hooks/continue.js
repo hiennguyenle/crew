@@ -49,7 +49,7 @@ function closedIn(dir) {
     const done = fs.statSync(path.join(dir, 'done.md'));
     // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
     const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest;
+    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir);
   } catch {
     return false;
   }
@@ -170,7 +170,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
-      ...(passed ? [closed ? 'closed by the lead (done.md)' : 'not closed by the lead (no done.md)'] : []),
+      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : 'no done.md'})`] : []),
       ...(teleported ? [`teleported to ${teleported}`] : []),
     ].join('; '),
   };

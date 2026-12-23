@@ -223,9 +223,31 @@ test('a paused task says so, a goal without items is asked about, and a failed c
   put({ 'qa-report.md': 'Verdict: fail\n' });
   const later = Date.now() / 1000 + 60;
   fs.utimesSync(path.join(dir, 'qa-report.md'), later, later);
+  assert.match(progress(dir), /^Work {3}0 of 2 done/m, 'nothing says that the first build ever passed');
+  put({ 'cleanup-engineer.md': 'Cleaned: now\n' });
   assert.match(progress(dir), /^Work {3}1 of 2 done\nNow {4}change 1 cache: QA failed/m);
   assert.match(focusLine(dir), /^FOCUS/);
   put({ 'paused.md': 'Paused: now\n' });
   assert.equal(focusLine(dir), '');
   assert.match(progress(dir), /^Paused \/crew:continue goes on$/m);
+});
+
+test('files written through the shell, past the check of the file tools, are held by what they say', () => {
+  const { focusLine } = require('./goal.js');
+  const { stage } = require('./continue.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-shell-'));
+  const put = (files) => { for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), t); };
+  const OK = '\n## Review 1 by lead\nVerdict: approved\n\n';
+  const plan = (box) => `Start: approved by the user\nGoal: x\n\n## Done when\n- [x] 1. a\n- [${box}] 2. b\n`;
+  put({ 'plan.md': plan(' '), 'impl-checklist.md': `- [x] 1. a\n${OK}## Implementation done\n`, 'test-checklist.md': `- [ ] T1\n${OK}`, 'qa-report.md': 'Verdict: pass\n', 'done.md': 'Done: now by the lead\n' });
+  assert.equal(stage(dir).passed, true);
+  assert.equal(stage(dir).closed, false, 'an open item: done.md does not close it');
+  assert.match(stage(dir).text, /not closed by the lead \("Done when" items open\)/);
+  put({ 'plan.md': plan('x'), 'done.md': 'Done: now by the lead\n' });
+  assert.equal(stage(dir).closed, true);
+  // A change that says no item, until its engineer has steps for it.
+  put({ 'plan.md': `${plan('x')}\n## Change 1 (user, today): dark theme\nQA: needed\nx\n` });
+  assert.match(focusLine(dir), /^FOCUS: Change 1 has no "For:" line/);
+  put({ 'plan.md': `${plan('x')}\n## Change 1 (user, today): b again\nFor: 2\nx\n` });
+  assert.equal(focusLine(dir), '');
 });

@@ -232,8 +232,9 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
     'steps approved': ['building', 'building', 'progress'],
     'done, QA not passed': ['qa', 'QA testing', 'progress'],
   };
-  // A run that failed with a built change in it is that change's, not the first build's.
-  const changeFailed = st.result !== 'pass' && st.changes.some((c) => c.state === 'done, QA not passed' && mtime('qa-report.md') > mtime(listOf(c.engineer)));
+  // Once the first build has passed (a change passed, or a clean-up was written), a run that failed with a built change in it is that change's.
+  const passedOnce = /^Change \d+: pass/m.test(require('./continue.js').read(dir, 'qa-report.md') || '') || fs.readdirSync(dir).some((f) => /^(cleanup-.*|done)\.md$/.test(f));
+  const changeFailed = passedOnce && st.result !== 'pass' && st.changes.some((c) => c.state === 'done, QA not passed' && mtime('qa-report.md') > mtime(listOf(c.engineer)));
   // Done first: the checklist's last Verdict: line may be a later change's review.
   const partState = (list) =>
     !list

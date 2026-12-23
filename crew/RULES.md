@@ -192,7 +192,8 @@ Goal: <one sentence: what the user has when this task is done>
 - **The lead writes them with the user**, 3 to 7 items, each a result the user would
   recognise in at most ten words, never a step of the work. How it is checked belongs in the
   design, not under the item. The user approves them with the start; the plugin
-  refuses a start without them. `Goal:`, `## Done when` and `For:` stay in English,
+  refuses a start without them. Write `plan.md` and `done.md` with the file tools, never
+  through the shell: that is where the plugin checks them. `Goal:`, `## Done when` and `For:` stay in English,
   whatever language the plan is in: the plugin reads them.
 - **Ticking.** The lead ticks an item when `qa-report.md` or a checklist proves it, and
   not before.

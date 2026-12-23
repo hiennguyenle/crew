@@ -1496,7 +1496,8 @@ Checked by the plugin's hook, in code:
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the lead is in plan mode, or a second time under a name that is on the team.
 - The lead cannot write the start approval into a plan without a goal and "Done when"
-  items, a new plan change without its `For:` line, or `done.md` while an item is open.
+  items, a new plan change without its `For:` line, or `done.md` while an item is open. Written through the shell instead,
+  such a `done.md` does not close the task, and the lead is told about such a change.
 - Team mode: a team has at most 5 engineers and 2 QA, under fixed names, and a
   teammate beyond the first pair (`engineer-ben`, `qa-tess`) is spawned only when a
   part or a plan change in `plan.md` names it.
