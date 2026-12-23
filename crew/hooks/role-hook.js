@@ -86,7 +86,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff', 'visualize'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -848,6 +848,9 @@ function onPrompt(input, env) {
   // /crew:status is no role: it gets the report page and a note with where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
+  // /crew:visualize is no role either: it gets the link of the office page.
+  const office = /^\/crew:visualize(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
+  if (office) return output('UserPromptSubmit', require('./office.js').note(input.session_id, office[1], env));
   // /crew:pause holds the lead's task: the lead sends the pause notices, the hook holds everyone (pause.js).
   const halt = /^\/crew:pause(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (halt) return output('UserPromptSubmit', require('./pause.js').pauseNote(input.session_id, halt[1], env));

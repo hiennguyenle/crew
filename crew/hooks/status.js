@@ -355,11 +355,9 @@ function reportPage(state, sessionId, env) {
   }
 }
 
-// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
-// words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
-function note(sessionId, argText, env) {
-  const kind = 'status';
-  const head = 'CREW STATUS';
+// Why this session gets nothing of /crew:<kind> (it is not the lead of the task meant, or the folder is gone),
+// under the note's head; null when it is the task's lead. For /crew:status and /crew:visualize.
+function refused(sessionId, argText, env, kind, head) {
   const state = readState(sessionId, env);
   if (!state) {
     return `${head}: this session holds no crew role, so it has no task. Report nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.`;
@@ -380,6 +378,16 @@ function note(sessionId, argText, env) {
   if (!fs.existsSync(state.dir)) {
     return `${head}: the folder of task ${state.task} is gone (${state.dir}), so there is nothing to report. Create nothing. Tell the user.`;
   }
+  return null;
+}
+
+// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
+// words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
+function note(sessionId, argText, env) {
+  const head = 'CREW STATUS';
+  const no = refused(sessionId, argText, env, 'status', head);
+  if (no) return no;
+  const state = readState(sessionId, env);
   const teamed = state.mode === 'team';
   const st = own(state, sessionId, env);
   const names = filesOf(state.dir);
@@ -492,4 +500,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, own, board, line, frame, note };
+module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note };

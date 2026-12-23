@@ -91,7 +91,7 @@ function page(sc) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(sc.task)}: crew office</title>
 <style>${ASSET('office.css')}</style></head><body>
 <header><h1 id="task"></h1><span id="stage"></span><a class="btn" href="/" onclick="this.href='/'+location.search">Status</a></header>
-<div id="lost" hidden>The page lost its server. Type /crew:visualize in the lead's terminal for a new link.</div>
+<div id="lost" hidden>The page lost its server. Type /crew:visualize (in Codex: $crew visualize) in the lead's terminal for a new link.</div>
 <main><svg id="office" role="img" aria-label="The crew's office"></svg></main>
 <p id="said" aria-live="polite"></p>
 <script>window.CREW_OFFICE=${json};</script>
@@ -100,4 +100,42 @@ function page(sc) {
 `;
 }
 
-module.exports = { place, scene, page };
+// The lines under "Office page:" for the lead of state's task: the link of a page server that has the
+// office and a key, started now when none is running. A server from before 1.8.0, or one without a key,
+// cannot serve it: a new one takes its place (the old one ends by itself within a minute).
+function lines(state, env, { start = require('./report.js').start } = {}) {
+  const report = require('./report.js');
+  const codex = state.mode === 'codex';
+  const cmd = (name) => (codex ? `$crew ${name}` : `/crew:${name}`);
+  if ((env || {}).CREW_REPORT === 'file') return ['The office needs the live page, and CREW_REPORT=file keeps pages off the network: there is no office with that setting.'];
+  const fits = (r) => Boolean(r && r.office && r.key);
+  const link = (r) => `office http://localhost:${r.port}/office?k=${r.key}`;
+  const before = report.liveRecord(state.dir);
+  if (fits(before)) return [link(before), report.open(before.port)];
+  start(state.dir, codex, fits);
+  const now = report.liveRecord(state.dir);
+  if (!fits(now)) return ['The office could not be served: no page server could be started.'];
+  return [
+    link(now),
+    report.open(now.port),
+    `It stops after 30 minutes with no page open; ${cmd('visualize')} starts it again.`,
+    ...(before ? [`An older page server of this task was replaced: a status page that was open needs its new link from ${cmd('status')}.`] : []),
+  ];
+}
+
+const GIVE = 'Give the lines under "Office page:" unchanged, then one line saying what the page shows. Write no file, send no notice, start no step.';
+// For a lead whose folder exists: the note's body. Also what Codex's $crew visualize answers.
+function body(state, env, deps) {
+  if (!fs.existsSync(path.join(state.dir, 'plan.md'))) return `CREW OFFICE: task ${state.task} has no plan.md yet. The office opens once the plan exists. Say that in one line and stop.`;
+  return [`CREW OFFICE for task ${state.task}.`, 'Office page:', ...lines(state, env, deps), GIVE].join('\n');
+}
+
+// The text the hook puts in front of /crew:visualize.
+function note(sessionId, argText, env, deps) {
+  const { refused } = require('./status.js');
+  const no = refused(sessionId, argText, env, 'visualize', 'CREW OFFICE');
+  if (no) return no;
+  return body(require('./role-hook.js').readState(sessionId, env), env, deps);
+}
+
+module.exports = { place, scene, page, lines, body, note };

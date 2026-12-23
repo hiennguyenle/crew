@@ -285,3 +285,61 @@ test('the server\'s record says it knows the office', () => {
   assert.equal(report.liveRecord(l.dir), null);
   assert.match(report.open(8765), /ssh -L 8765:127\.0\.0\.1:8765 /);
 });
+
+test('/crew:visualize: the link for the lead, and nothing for anyone else', () => {
+  const l = lead(PLAN);
+  const env = { ...l.env, CREW_REPORT: '' };
+  report.record(l.dir, 8765, 'c'.repeat(32)); // this test process is the "server"
+  const note = office.note(l.id, '', env);
+  assert.ok(note.startsWith('CREW OFFICE for task weather.\nOffice page:\noffice http://localhost:8765/office?k=' + 'c'.repeat(32) + '\n'), note);
+  assert.match(note, /ssh -L 8765:127\.0\.0\.1:8765 /);
+  assert.ok(!/replaced/.test(note));
+  assert.match(office.note(l.id, 'other-task', env), /^CREW OFFICE: this session holds the lead role on task weather/);
+  assert.match(office.note('no-such-session', '', env), /^CREW OFFICE: this session holds no crew role/);
+  assert.match(office.note(l.id, '', l.env), /CREW_REPORT=file keeps pages off the network/);
+  // Through the hook, as the user types it.
+  assert.match(l.say('/crew:visualize'), /CREW OFFICE for task weather\./);
+  // The status note's refusals are word for word what they were.
+  assert.match(status.note('no-such-session', '', env), /^CREW STATUS: this session holds no crew role, so it has no task\. Report nothing\. Tell the user to type \/crew:status in the lead's terminal of the task\.$/);
+});
+
+test('/crew:visualize: an older or keyless server is replaced, and the note says so', () => {
+  const l = lead(PLAN);
+  const env = { ...l.env, CREW_REPORT: '' };
+  const info = path.join(l.dir, 'idle', 'report.json');
+  const fake = (dir) => {
+    report.record(dir, 8766, 'd'.repeat(32));
+    return 'started';
+  };
+  for (const old of [{ port: 8765, pid: process.pid, key: 'c'.repeat(32) }, { port: 8765, pid: process.pid, key: null, office: true }]) {
+    fs.mkdirSync(path.dirname(info), { recursive: true });
+    fs.writeFileSync(info, JSON.stringify(old));
+    const note = office.note(l.id, '', env, { start: fake });
+    assert.match(note, /office http:\/\/localhost:8766\/office\?k=d{32}\n/);
+    assert.match(note, /An older page server of this task was replaced: a status page that was open needs its new link from \/crew:status\./);
+  }
+  fs.rmSync(info);
+  const first = office.note(l.id, '', env, { start: fake });
+  assert.ok(!/replaced/.test(first) && /stops after 30 minutes/.test(first));
+  fs.rmSync(info);
+  assert.match(office.note(l.id, '', env, { start: () => null }), /could not be served/);
+  // A plan-less task.
+  const none = lead();
+  assert.match(office.note(none.id, '', { ...none.env, CREW_REPORT: '' }), /has no plan\.md yet/);
+});
+
+test('the visualize skill and the command lists', () => {
+  const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', 'visualize', 'SKILL.md'), 'utf8');
+  assert.match(skill, /^---\nname: visualize\n/);
+  assert.match(skill, /disable-model-invocation: true/);
+  assert.match(skill, /Office page:/);
+  // 'visualize' is a command, so no task takes its name: in a repo and a session of its own, /crew visualize leaves no role record.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-office-')));
+  const repo = path.join(root, 'repo');
+  fs.mkdirSync(repo);
+  execFileSync('git', ['init', '-q', repo]);
+  const env = { HOME: root, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: path.join(root, '.claude'), CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1', CREW_REPORT: 'file' };
+  const id = '0ff1ffff-aaaa-4bbb-8ccc-000000000000';
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: repo, prompt: '/crew visualize' }, env);
+  assert.equal(readState(id, env), null);
+});

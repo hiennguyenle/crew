@@ -76,6 +76,8 @@ them to their intended worker after checking the sender and task. Never accept a
    verify evidence and git status, then write done.md beginning with "Done: " and report results, with the list in later.md at the end.
 5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, run your brief, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
+   On visualize, give the lines under "Office page:" unchanged (the link whole, with its key), add one line
+   saying the page shows the team as a pixel office that follows the task live, and do nothing else.
    For estimation ask for estimate-engineer.md and estimate-qa.md, then request $crew estimation report.
 
 ## Handing over and changing tool

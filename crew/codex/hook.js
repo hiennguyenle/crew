@@ -19,6 +19,7 @@ const commands = [
   'cleanup',
   'new-task',
   'status',
+  'visualize',
   'standup',
   'estimation',
   'doctor',
@@ -260,6 +261,8 @@ function runPrompt(e, s, db, env, confirmed = false) {
   } else if (cmd === 'status') {
     const board = status.status(s.dir, { members: Object.values(s.team).filter((w) => w.id).map((w) => ({ name: w.name, isActive: w.active })) });
     extra = status.board({ ...board, goal: goal.progress(s.dir, board.rows).split('\n') }) + '\n' + require('../hooks/report').page({ dir: s.dir, mode: 'codex' }, null, env);
+  } else if (cmd === 'visualize') {
+    extra = require('../hooks/office').body({ dir: s.dir, task: s.task, mode: 'codex' }, env);
   } else if (cmd === 'standup' || cmd === 'estimation') {
     extra =
       'Request ' +
