@@ -106,11 +106,23 @@ function transcripts(projectDir, teamName) {
 }
 
 // What each teammate does now, from its transcript. The lead's record names the cwd, and so its project folder.
-function activities(dir, sessionId, env, now = Date.now()) {
+// Claude Code's project folder of the lead's session, where its record and its teammates' are. null: not known.
+function projectOf(sessionId, env) {
   const state = sessionId && readState(sessionId, env);
-  if (!state || typeof state.cwd !== 'string') return new Map();
+  if (!state || typeof state.cwd !== 'string') return null;
   const home = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  const project = path.join(home, 'projects', state.cwd.replace(/[^A-Za-z0-9]/g, '-'));
+  return path.join(home, 'projects', state.cwd.replace(/[^A-Za-z0-9]/g, '-'));
+}
+
+// The lead's own record, read the same way: for the office (office.js). null when there is none to read.
+function leadActivity(dir, sessionId, env, now = Date.now()) {
+  const project = projectOf(sessionId, env);
+  return project ? activity(path.join(project, `${sessionId}.jsonl`), [...staffed(dir), 'user'], now) : null;
+}
+
+function activities(dir, sessionId, env, now = Date.now()) {
+  const project = projectOf(sessionId, env);
+  if (!project) return new Map();
   const names = [...staffed(dir), 'lead', 'user'];
   const found = new Map();
   for (const [name, file] of transcripts(project, `session-${sessionId.slice(0, 8)}`)) {
@@ -309,9 +321,11 @@ const current = (dir, sessionId, env) => {
   if (sessionId === null && (env.CREW_CODEX === '1' || path.basename(path.dirname(dir)) === '.crew-codex')) {
     const members = require('../codex/store').read(path.join(dir, '.owner.json'))?.members || [];
     const activity = new Map(members.map(m => [m.name, { last: { what: m.activity || '' }, said: '', waits: [] }]));
-    return status(dir, { members, activities: activity });
+    return { ...status(dir, { members, activities: activity }), acts: activity, lead: null };
   }
-  return status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId), activities: activities(dir, sessionId, env) });
+  // acts and lead: what the sessions' records say, for the office (office.js).
+  const acts = activities(dir, sessionId, env);
+  return { ...status(dir, { members: team(sessionId, env), panes: livePanes(dir, sessionId), activities: acts }), acts, lead: leadActivity(dir, sessionId, env) };
 };
 // For a lead's own session. Only a team lead has teammates: Claude Code keeps a team file for every session,
 // the lead alone in it, and a three-terminal task would read "not spawned" from that.
@@ -341,11 +355,9 @@ function reportPage(state, sessionId, env) {
   }
 }
 
-// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
-// words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
-function note(sessionId, argText, env) {
-  const kind = 'status';
-  const head = 'CREW STATUS';
+// Why this session gets nothing of /crew:<kind> (it is not the lead of the task meant, or the folder is gone),
+// under the note's head; null when it is the task's lead. For /crew:status and /crew:visualize.
+function refused(sessionId, argText, env, kind, head) {
   const state = readState(sessionId, env);
   if (!state) {
     return `${head}: this session holds no crew role, so it has no task. Report nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.`;
@@ -366,6 +378,16 @@ function note(sessionId, argText, env) {
   if (!fs.existsSync(state.dir)) {
     return `${head}: the folder of task ${state.task} is gone (${state.dir}), so there is nothing to report. Create nothing. Tell the user.`;
   }
+  return null;
+}
+
+// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
+// words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
+function note(sessionId, argText, env) {
+  const head = 'CREW STATUS';
+  const no = refused(sessionId, argText, env, 'status', head);
+  if (no) return no;
+  const state = readState(sessionId, env);
   const teamed = state.mode === 'team';
   const st = own(state, sessionId, env);
   const names = filesOf(state.dir);
@@ -410,7 +432,7 @@ if (require.main === module) {
     if (!once) {
       const report = require('./report.js');
       report
-        .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, key })
+        .serve(dir, { rows: () => current(dir, leadOf(dir, process.env), process.env).rows, state: () => current(dir, leadOf(dir, process.env), process.env), key })
         .then(({ port }) => {
           // record goes through idleFile, which removes a link in the way, so nothing is written through it.
           report.record(dir, port, key);
@@ -457,8 +479,9 @@ if (require.main === module) {
     });
     for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
     const idleMs = Number(process.env.CREW_REPORT_IDLE_MS) || 30 * 60 * 1000;
+    const serving = () => current(dir, process.env.CREW_CODEX === '1' ? null : leadOf(dir, process.env), process.env);
     report
-      .serve(dir, { rows: () => current(dir, process.env.CREW_CODEX === '1' ? null : leadOf(dir, process.env), process.env).rows, key, onHit: () => (last = Date.now()) })
+      .serve(dir, { rows: () => serving().rows, state: serving, key, onHit: () => (last = Date.now()) })
       .then(({ port }) => {
         report.record(dir, port, key);
         // Ends too when its record is gone or another server's: nobody is given its link any more.
@@ -477,4 +500,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, status, current, own, board, line, frame, note };
+module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note };

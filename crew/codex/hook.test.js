@@ -395,10 +395,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.7.0 packages keep distinct hook and skill entry points', () => {
+test('1.8.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.7.0');
+  assert.equal(codex.version, '1.8.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -855,4 +855,13 @@ test('the brief command of the note prints the page for the lead and for each wo
   assert.match(run('lead'), /^# Brief for lead on task example/);
   for (const name of [...names, 'engineer_alex_2']) assert.match(run(name), new RegExp('^# Brief for ' + name.split('_')[0] + ' on task example'));
   assert.ok(run('engineer_alex').includes(dir));
+});
+test('1.8.0: $crew visualize gives the office lines, and no task takes that name', (t) => {
+  const { start, env, cwd, transcript_path } = fixture(t);
+  // CREW_REPORT=file: no page server is started from a test.
+  const typed = (prompt) => handle({ session_id: 'lead1', cwd, transcript_path, hook_event_name: 'UserPromptSubmit', prompt }, { ...env, CREW_REPORT: 'file' })?.hookSpecificOutput?.additionalContext;
+  typed('$crew visualize');
+  assert.ok(!fs.existsSync(path.join(cwd, '.crew-codex', 'visualize')), 'visualize is a command, not a task name');
+  start();
+  assert.match(typed('$crew visualize'), /CREW OFFICE for task example\.\nOffice page:\nThe office needs the live page, and CREW_REPORT=file keeps pages off the network: there is no office with that setting\.\nGive the lines under "Office page:" unchanged/);
 });

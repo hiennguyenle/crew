@@ -381,7 +381,8 @@ function board(dir, { rows = null, now = Date.now() } = {}) {
 }
 
 // The page: the dashboard with its data in it. live: it asks /data again and redraws in place.
-function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
+// office: the server has the office page too (a keyed one, serve()): the header links to it.
+function report(dir, { rows = null, now = Date.now(), live = false, office = false } = {}) {
   const data = board(dir, { rows, now });
   // In a <script>, "<" as <: no file text can end the script.
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -391,7 +392,7 @@ function report(dir, { rows = null, now = Date.now(), live = false } = {}) {
 <style>${ASSET('dashboard.css')}</style></head><body>
 <header><h1 id="task"></h1><span class="stage" id="stage"></span>
 <div class="bar"><div class="track"><div class="fill" id="fill"></div></div><small id="count"></small></div>
-<div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button><span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
+<div class="tools"><button class="needs" id="needs" hidden></button><button class="btn" id="plan-btn">Plan</button><button class="btn" id="notes-btn" hidden>Notes</button>${office ? `<a class="btn" href="/office" onclick="this.href='/office'+location.search">Office</a>` : ''}<span class="built" id="built"></span><button class="btn" id="theme" title="Light or dark">◐</button></div></header>
 <div class="paused" id="paused" hidden></div>
 <div class="estimate" id="estimate" hidden></div>
 <div class="goal" id="goal" hidden></div>
@@ -449,7 +450,17 @@ const same = (a, b) => {
 // it answers only a request whose ?k= is the key, under any Host (a forwarded port may have another number) (the page's reloads and polls keep the link's
 // query; no cookie, which a browser would also send to every other port of the host); without one, only
 // 127.0.0.1 under this machine's own names. onHit runs for each request that passed the check.
-function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, onHit = () => {} } = {}) {
+// state: what the office needs besides the rows (status.js's current(): rows, acts, lead); the office is
+// served only with a key.
+function serve(dir, { port = 8765, last = 8784, rows = () => null, state = null, key = null, onHit = () => {} } = {}) {
+  const scene = () => {
+    // A state that cannot be read leaves what the task files say.
+    let st = {};
+    try {
+      st = (state ? state() : { rows: rows() }) || {};
+    } catch {}
+    return require('./office.js').scene(dir, { rows: st.rows || null, acts: st.acts || null, lead: st.lead || null });
+  };
   const server = http.createServer((req, res) => {
     const send = (code, type, body) => {
       res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -465,7 +476,9 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, o
         if (!own.includes(String(req.headers.host).toLowerCase())) return send(403, 'text/plain', 'forbidden');
       }
       onHit();
-      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true }));
+      if (url === '/') send(200, 'text/html; charset=utf-8', report(dir, { rows: rowsFor(() => ({ rows: rows() })), live: true, office: Boolean(key) }));
+      else if (key && url === '/office') send(200, 'text/html; charset=utf-8', require('./office.js').page(scene()));
+      else if (key && url === '/office/data') send(200, 'application/json; charset=utf-8', JSON.stringify(scene()));
       else if (url === '/data') send(200, 'application/json; charset=utf-8', JSON.stringify(board(dir, { rows: rowsFor(() => ({ rows: rows() })) })));
       else if (url === '/version') send(200, 'text/plain', version(dir));
       else send(404, 'text/plain', 'not found');
@@ -489,15 +502,20 @@ function serve(dir, { port = 8765, last = 8784, rows = () => null, key = null, o
 }
 
 // A process serving the live page (the board, or status.js --serve) wrote its port here; a dead pid means it is gone.
-function liveAddress(dir) {
+// office: it serves the office page too (1.8.0); a server started before that wrote no such field.
+function liveRecord(dir) {
   try {
-    const { port, pid, key } = JSON.parse(fs.readFileSync(path.join(dir, 'idle', 'report.json'), 'utf8'));
+    const { port, pid, key, office } = JSON.parse(fs.readFileSync(path.join(dir, 'idle', 'report.json'), 'utf8'));
     if (!Number.isInteger(port) || !Number.isInteger(pid)) return null;
     process.kill(pid, 0);
-    return address(port, typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : null);
+    return { port, key: typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : null, office: office === true };
   } catch {
     return null;
   }
+}
+function liveAddress(dir) {
+  const live = liveRecord(dir);
+  return live && address(live.port, live.key);
 }
 
 // What the serving process writes: the key is the page's password, so the file is the user's alone.
@@ -505,18 +523,19 @@ function record(dir, port, key) {
   const file = require('./role-hook.js').idleFile(dir, 'report.json');
   // Made new each time, so an older file's wider mode never holds the key.
   fs.rmSync(file, { force: true });
-  fs.writeFileSync(file, JSON.stringify({ port, pid: process.pid, key }), { mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(file, JSON.stringify({ port, pid: process.pid, key, office: true }), { mode: 0o600, flag: 'wx' });
 }
 
 // No process serves the page: start status.js --serve in the background, and wait up to 3 s for its address.
-function start(dir, codex) {
+// fit: which record counts as the new server's (the office waits for one that replaced an older server's).
+function start(dir, codex, fit = () => true) {
   try {
     const child = require('node:child_process').spawn(process.execPath, [path.join(__dirname, 'status.js'), '--serve', dir], { detached: true, stdio: 'ignore', env: codex ? { ...process.env, CREW_CODEX: '1' } : process.env });
     child.unref();
     const until = Date.now() + 3000;
     while (Date.now() < until) {
-      const live = liveAddress(dir);
-      if (live) return live;
+      const live = liveRecord(dir);
+      if (live && fit(live)) return address(live.port, live.key);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   } catch {}
@@ -543,7 +562,7 @@ function page(state, sessionId, env) {
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 
-module.exports = { sections, changeOf, place, taskFiles, markdown, board, titleOf, report, version, serve, address, record, page };
+module.exports = { sections, changeOf, place, taskFiles, markdown, board, titleOf, report, version, serve, address, record, page, esc, liveRecord, start, open: OPEN };
 
 if (require.main === module) {
   const dir = process.argv[2];

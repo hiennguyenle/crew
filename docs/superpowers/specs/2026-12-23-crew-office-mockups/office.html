@@ -1,0 +1,249 @@
+<style>
+  .vz3-cards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .vz3-strip { background: #2b3157; display: flex; justify-content: space-around; align-items: flex-end; padding: 14px 6px 0; aspect-ratio: auto; border-bottom: 10px solid #443962; }
+  .vz3-strip figure { margin: 0; text-align: center; }
+  .vz3-strip img { width: 70px; height: 91px; image-rendering: pixelated; display: block; }
+  .vz3-strip figcaption { font: 700 9px ui-monospace, Menlo, monospace; color: #cfd3ff; letter-spacing: 0.06em; padding: 3px 0 5px; }
+  .vz3-wrap { max-width: 1040px; margin-top: 1.5rem; }
+  .vz3-svg { width: 100%; display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .vz3-svg image { image-rendering: pixelated; }
+  @keyframes vz3-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.3; } }
+  @keyframes vz3-hop { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-1px); } }
+  @keyframes vz3-fly { 0% { transform: translateX(0); opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(132px); opacity: 0; } }
+  @keyframes vz3-steam { 0% { transform: translateY(0); opacity: 0.9; } 100% { transform: translateY(-9px); opacity: 0; } }
+  @keyframes vz3-drift { 0% { transform: translateX(-6px); } 100% { transform: translateX(22px); } }
+  .vz3-blink { animation: vz3-blink 1s steps(1) infinite; }
+  .vz3-hop { animation: vz3-hop 0.36s steps(1) infinite; }
+  .vz3-fly { animation: vz3-fly 3s steps(18) infinite; }
+  .vz3-steam { animation: vz3-steam 1.6s steps(5) infinite; }
+  .vz3-cloud { animation: vz3-drift 9s steps(14) infinite alternate; }
+  .vz3-l1 { animation: vz3-blink 0.7s steps(1) infinite; }
+  .vz3-l2 { animation: vz3-blink 0.9s steps(1) infinite 0.3s; }
+  @media (prefers-reduced-motion: reduce) { .vz3-svg * { animation: none !important; } }
+</style>
+
+<h2>New avatars: which crew do you want in the office?</h2>
+<p class="subtitle">Four styles for the same four seats: lead, alex (engineer), quinn (QA) and you. Click a style and the office below switches to it. The task stack now sits by the lead's desk.</p>
+
+<div class="cards vz3-cards">
+  <div class="card" data-choice="folk" onclick="vz3Pick('folk')">
+    <div class="card-image vz3-strip" data-style="folk"></div>
+    <div class="card-body"><h3>1. Office folk</h3><p>People with a trademark each: the lead's glasses and tie, alex's headphones, quinn's lab coat and magnifier, your beanie and mug.</p></div>
+  </div>
+  <div class="card" data-choice="bots" onclick="vz3Pick('bots')">
+    <div class="card-image vz3-strip" data-style="bots"></div>
+    <div class="card-body"><h3>2. Bots</h3><p>The agents are small robots with screen faces. You are the only human in the room.</p></div>
+  </div>
+  <div class="card" data-choice="critters" onclick="vz3Pick('critters')">
+    <div class="card-image vz3-strip" data-style="critters"></div>
+    <div class="card-body"><h3>3. Critters</h3><p>A cat leads, a fox builds, a bunny tests, and you are the bear. Each wears a scarf in its role's color.</p></div>
+  </div>
+  <div class="card" data-choice="quest" onclick="vz3Pick('quest')">
+    <div class="card-image vz3-strip" data-style="quest"></div>
+    <div class="card-body"><h3>4. Quest party</h3><p>The task as an adventure: a wizard leads, a builder with a hammer, a detective tests, and you wear the crown and give the quests.</p></div>
+  </div>
+</div>
+
+<div class="vz3-wrap">
+  <div class="mockup">
+    <div class="mockup-header" id="vz3-title">Office preview: Office folk</div>
+    <div class="mockup-body" style="padding:0">
+      <svg class="vz3-svg" viewBox="0 0 400 230" shape-rendering="crispEdges" role="img" aria-label="Pixel office with the chosen avatars: the lead with a stack of task cards, alex building card 12, quinn waiting, a box of finished cards, and you">
+        <defs>
+          <pattern id="vz3-floor" width="32" height="32" patternUnits="userSpaceOnUse">
+            <rect width="32" height="32" fill="#4a3f6b"/><rect width="16" height="16" fill="#443962"/><rect x="16" y="16" width="16" height="16" fill="#443962"/>
+          </pattern>
+        </defs>
+        <rect width="400" height="136" fill="#2b3157"/>
+        <rect y="130" width="400" height="6" fill="#1f2442"/>
+        <rect y="136" width="400" height="94" fill="url(#vz3-floor)"/>
+        <!-- window -->
+        <rect x="18" y="16" width="60" height="44" fill="#e8e3d3"/><rect x="22" y="20" width="52" height="36" fill="#7ec8f2"/>
+        <g class="vz3-cloud"><rect x="28" y="28" width="14" height="4" fill="#fff"/><rect x="32" y="24" width="8" height="4" fill="#fff"/></g>
+        <rect x="47" y="20" width="2" height="36" fill="#e8e3d3"/>
+        <!-- goal board -->
+        <rect x="128" y="8" width="136" height="76" fill="#7a6a4f"/><rect x="131" y="11" width="130" height="70" fill="#e8e3d3"/>
+        <text x="138" y="24" font-size="8" font-weight="700" fill="#2b3157">GOAL</text>
+        <text x="254" y="24" font-size="8" text-anchor="end" fill="#6b6350">2 of 3</text>
+        <text x="138" y="37" font-size="7.5" fill="#2f7a3d">✓ image boots</text>
+        <text x="138" y="48" font-size="7.5" fill="#2f7a3d">✓ gain is clamped</text>
+        <text x="138" y="59" font-size="7.5" fill="#6b6350">☐ mic is named</text>
+        <rect x="138" y="66" width="116" height="7" fill="#c9c2ad"/><rect x="138" y="66" width="77" height="7" fill="#3f9b4f"/>
+        <!-- done box -->
+        <rect x="296" y="96" width="14" height="10" fill="#1b1b2a"/><rect x="297" y="97" width="12" height="8" fill="#8fd49b"/><text x="303" y="104" font-size="6.5" text-anchor="middle" fill="#14401f">10</text>
+        <rect x="312" y="93" width="14" height="10" fill="#1b1b2a"/><rect x="313" y="94" width="12" height="8" fill="#8fd49b"/><text x="319" y="101" font-size="6.5" text-anchor="middle" fill="#14401f">11</text>
+        <rect x="290" y="104" width="44" height="26" fill="#7d4f2a"/><rect x="292" y="106" width="40" height="22" fill="#a8703f"/>
+        <text x="312" y="121" font-size="7.5" font-weight="700" text-anchor="middle" fill="#fff4dc">DONE 2</text>
+        <!-- plant -->
+        <rect x="372" y="118" width="12" height="12" fill="#b5653a"/>
+        <rect x="374" y="104" width="4" height="14" fill="#3f9b4f"/><rect x="378" y="98" width="4" height="20" fill="#56b866"/><rect x="370" y="108" width="4" height="10" fill="#56b866"/>
+
+        <!-- lead, behind the desk -->
+        <image id="vz3-lead" x="36" y="122" width="32" height="41.6"/>
+        <rect x="76" y="136" width="24" height="18" fill="#1b1b2a"/><rect x="78" y="138" width="20" height="13" fill="#0c2b1e"/>
+        <rect class="vz3-l1" x="80" y="141" width="12" height="2" fill="#56d364"/><rect class="vz3-l2" x="80" y="145" width="16" height="2" fill="#56d364"/>
+        <rect x="28" y="154" width="78" height="8" fill="#a8703f"/><rect x="28" y="162" width="78" height="4" fill="#7d4f2a"/>
+        <rect x="32" y="166" width="4" height="20" fill="#7d4f2a"/><rect x="98" y="166" width="4" height="20" fill="#7d4f2a"/>
+        <text x="60" y="200" font-size="8" font-weight="700" text-anchor="middle" fill="#d9c8ff">LEAD</text>
+        <text x="60" y="210" font-size="7" text-anchor="middle" fill="#b9bfe6">reviewing</text>
+
+        <!-- the task stack by the lead -->
+        <rect x="122" y="154" width="26" height="11" fill="#1b1b2a"/><rect x="123" y="155" width="24" height="9" fill="#cfc7ae"/>
+        <rect x="120" y="149" width="26" height="11" fill="#1b1b2a"/><rect x="121" y="150" width="24" height="9" fill="#e0d9c2"/>
+        <rect x="118" y="143" width="26" height="12" fill="#1b1b2a"/><rect x="119" y="144" width="24" height="10" fill="#fffbe8"/>
+        <text x="131" y="152.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#2b3157">13</text>
+        <rect x="114" y="165" width="40" height="6" fill="#a8703f"/><rect x="118" y="171" width="4" height="15" fill="#7d4f2a"/><rect x="146" y="171" width="4" height="15" fill="#7d4f2a"/>
+        <text x="134" y="200" font-size="8" font-weight="700" text-anchor="middle" fill="#ffe9a8">NEXT 3</text>
+        <text x="134" y="210" font-size="7" text-anchor="middle" fill="#b9bfe6">13 14 15</text>
+
+        <!-- bubble -->
+        <rect x="34" y="92" width="92" height="18" fill="#1b1b2a"/><rect x="36" y="94" width="88" height="14" fill="#fff"/>
+        <rect x="48" y="110" width="6" height="4" fill="#1b1b2a"/><rect x="50" y="108" width="2" height="4" fill="#fff"/>
+        <text x="80" y="104.5" font-size="8" text-anchor="middle" fill="#1b1b2a">steps approved!</text>
+        <!-- note that travels to alex -->
+        <g class="vz3-fly"><rect x="108" y="124" width="10" height="8" fill="#1b1b2a"/><rect x="109" y="125" width="8" height="6" fill="#ffe066"/><rect x="111" y="127" width="4" height="1" fill="#1b1b2a"/></g>
+
+        <!-- alex, behind the desk, card 12 on it -->
+        <g class="vz3-hop"><image id="vz3-alex" x="250" y="122" width="32" height="41.6"/></g>
+        <rect x="306" y="136" width="24" height="18" fill="#1b1b2a"/><rect x="308" y="138" width="20" height="13" fill="#0c1f3a"/>
+        <rect class="vz3-l2" x="310" y="141" width="14" height="2" fill="#79c0ff"/><rect class="vz3-l1" x="310" y="145" width="9" height="2" fill="#79c0ff"/>
+        <g class="vz3-blink"><rect x="285" y="143" width="18" height="11" fill="#1b1b2a"/></g>
+        <rect x="286" y="144" width="16" height="9" fill="#ffd866"/><text x="294" y="151.5" font-size="7" font-weight="700" text-anchor="middle" fill="#3d2b00">12</text>
+        <rect x="244" y="154" width="92" height="8" fill="#a8703f"/><rect x="244" y="162" width="92" height="4" fill="#7d4f2a"/>
+        <rect x="248" y="166" width="4" height="20" fill="#7d4f2a"/><rect x="328" y="166" width="4" height="20" fill="#7d4f2a"/>
+        <text x="290" y="200" font-size="8" font-weight="700" text-anchor="middle" fill="#a5d0ff">ALEX</text>
+        <text x="290" y="210" font-size="7" text-anchor="middle" fill="#9fe6a0">building 12: 1/2</text>
+
+        <!-- quinn -->
+        <image id="vz3-quinn" x="180" y="152" width="32" height="41.6"/>
+        <rect x="216" y="181" width="6" height="7" fill="#fff"/><rect x="222" y="183" width="2" height="3" fill="#fff"/>
+        <rect class="vz3-steam" x="218" y="176" width="2" height="3" fill="#dfe6ff"/>
+        <text x="198" y="204" font-size="8" font-weight="700" text-anchor="middle" fill="#a8f0b4">QUINN</text>
+        <text x="198" y="214" font-size="7" text-anchor="middle" fill="#ffd27a">waits for alex</text>
+        <!-- you -->
+        <image id="vz3-you" x="348" y="152" width="32" height="41.6"/>
+        <text x="364" y="204" font-size="8" font-weight="700" text-anchor="middle" fill="#ffc9a3">YOU</text>
+        <text x="364" y="214" font-size="7" text-anchor="middle" fill="#b9bfe6">watching</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var W = 20, H = 26;
+  var PAL = { o: '#1b1b2a', s: '#f6cfa6', e: '#1b1b2a', b: '#f29a8a', m: '#b5523d', w: '#ffffff', W: '#cfd8e3', p: '#2f3556', g: '#c9d1d9', G: '#30363d', l: '#bfe6ff', n: '#7d4f2a', y: '#ffd866', Y: '#d9a520', r: '#e5534b', k: '#0d1117', M: '#c9d1d9', N: '#8b949e', i: '#f7a8b8' };
+  var HUMAN = [
+    '....oooooooo....', '...ohhhhhhhho...', '..ohhHHhhhhhho..', '..ohhhhhhhhhho..', '..ohhhsssshhho..', '..ohssssssssho..',
+    '..ossessssesso..', '..ossessssesso..', '..osbssssssbso..', '..ossssmmsssso..', '...osssssssso...', '....oooooooo....',
+    '...occcccccco...', '..ocCccccccCco..', '..ocCccccccCco..', '..osCccccccCso..', '..oopppppppoo..'.replace('ppppppp', 'pppppppp'),
+    '...opppoopppo...', '...opppoopppo...', '...oooo..oooo...'
+  ];
+  var BOT = [
+    '.......aa.......', '.......oo.......', '...oooooooooo...', '..oMMMMMMMMMMo..', '..oMkkkkkkkkMo..', '.ooMkakkkkakMoo.', '.ooMkakkkkakMoo.',
+    '..oMkkkkkkkkMo..', '..oMkkaaaakkMo..', '..oMkkkkkkkkMo..', '..oNNNNNNNNNNo..', '...oooooooooo...', '......oNNo......', '..oooooooooooo..',
+    '.oMoccccccccoMo.', '.oMocyccccccoMo.', '.oMoccccccccoMo.', '.oNoCCCCCCCCoNo.', '.oooooooooooooo.', '....oNNo.oNNo...', '...ooooo.ooooo..'
+  ];
+  var CRIT = [
+    '................', '................', '.....oooooo.....', '...ooAAAAAAoo...', '..oAAAAAAAAAAo..', '.oAAAAAAAAAAAAo.', '.oAAeAAAAAAeAAo.', '.oAAeAAAAAAeAAo.',
+    '.oAbAAAnnAAAbAo.', '.oAAAAmAAmAAAAo.', '..oAAAAmmAAAAo..', '...oooooooooo...', '...occcccccco...', '..oAAAcCAAAAAo..', '..oAAWWWWWWAAo..',
+    '..oAAWWWWWWAAo..', '..oAAAWWWWAAAo..', '..oAAAooooAAAo..', '..ooooo..ooooo..'
+  ];
+  function col(x, from, to, ch) { var out = []; for (var y = from; y <= to; y++) out.push([x, y, ch]); return out; }
+  var MAGNIFIER = [[15, 9, 'gg'], [14, 10, 'gllg'], [14, 11, 'gllg'], [15, 12, 'gg'], [14, 12, 'n'], [14, 13, 'n'], [14, 14, 'n']];
+  var HELD = [[-1, 13, 'ooo'], [-2, 14, 'owwwo'], [-2, 15, 'owwwo'], [-1, 16, 'ooo']];
+
+  var folkYou = { base: HUMAN, oy: 4, blink: 's', pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94' },
+    patches: [[7, -2, 'oo'], [6, -1, 'owwo'], [4, 1, 'xxxxxxxx'], [3, 2, 'xxxxxxxxxx'], [3, 3, 'XXXXXXXXXX'], [0, 11, 'g'], [-1, 10, 'g']].concat(HELD) };
+
+  var STYLES = {
+    folk: { name: 'Office folk',
+      lead: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#3b2a55', H: '#5d478a', c: '#a371f7', C: '#7d4fd6' },
+        patches: [[3, 4, 'hhhhhssssh'], [3, 5, 'hhsssssssh'], [3, 6, 'sGGGssGGGs'], [3, 7, 'sGeGGGGeGs'], [3, 8, 'sGGGssGGGs'], [6, 12, 'wrrw'], [7, 13, 'rr'], [7, 14, 'rr'], [7, 15, 'rr']] },
+      alex: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#7a4b2a', H: '#a06a3c', c: '#58a6ff', C: '#2f7fd6', x: '#30363d', X: '#8b949e' },
+        patches: [[4, 1, 'xxxxxxxx'], [3, 2, 'x'], [12, 2, 'x'], [3, 3, 'x'], [12, 3, 'x'], [3, 4, 'x'], [12, 4, 'x'], [4, 4, 'hshhsshh'], [1, 4, 'oo'], [13, 4, 'oo'],
+          [1, 5, 'oX'], [13, 5, 'Xo'], [1, 6, 'oX'], [13, 6, 'Xo'], [1, 7, 'oX'], [13, 7, 'Xo'], [1, 8, 'oX'], [13, 8, 'Xo'], [1, 9, 'oo'], [13, 9, 'oo'],
+          [6, 13, 'w'], [9, 13, 'w'], [6, 14, 'w'], [9, 14, 'w'], [6, 15, 'CCCC']] },
+      quinn: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#d9682f', H: '#f08c4a', c: '#3fb950', C: '#2a8a3b' },
+        patches: [[3, 4, 'hhhhsshhhh'], [14, 2, 'oo'], [13, 3, 'hHo'], [13, 4, 'hho'], [13, 5, 'oho'], [14, 6, 'oo'],
+          [4, 12, 'wwwccwww'], [3, 13, 'wWwwccwwWw'], [3, 14, 'wWwwccwwWw'], [3, 15, 'sWwwccwwWs'], [4, 16, 'wwppppww']].concat(MAGNIFIER) },
+      you: folkYou },
+    bots: { name: 'Bots',
+      lead: { base: BOT, oy: 3, pal: { a: '#d2b4ff', c: '#a371f7', C: '#7d4fd6' },
+        patches: [[4, 5, 'kaakkaak'], [4, 6, 'kkkkkkkk'], [4, 8, 'kkkaakkk'], [7, 14, 'rr'], [7, 15, 'rr'], [7, 16, 'rr']] },
+      alex: { base: BOT, oy: 3, pal: { a: '#9fd2ff', c: '#58a6ff', C: '#2f7fd6' },
+        patches: [[4, 5, 'kakkkkak'], [4, 6, 'akakkaka'], [4, 8, 'kakkkkak'], [4, 9, 'kkaaaakk'], [14, 10, 'g.g'], [14, 11, 'ggg'], [15, 12, 'g'], [15, 13, 'g']] },
+      quinn: { base: BOT, oy: 3, pal: { a: '#7ee787', c: '#3fb950', C: '#2a8a3b' },
+        patches: [[4, 5, 'kkaaaakk'], [4, 6, 'kkawwakk'], [4, 7, 'kkaaaakk'], [4, 8, 'kkkkkkkk'], [4, 9, 'kkkaakkk'], [6, -1, 'a  a'], [6, 0, 'oaao'],
+          [10, 14, 'w'], [9, 15, 'w'], [8, 16, 'w'], [7, 17, 'w'], [6, 16, 'w']] },
+      you: folkYou },
+    critters: { name: 'Critters',
+      lead: { base: CRIT, oy: 5, blink: 'A', pal: { A: '#cdbdf2', D: '#a58be0', c: '#7d4fd6', C: '#5a37a8', W: '#f4eeff' },
+        patches: [[3, 1, 'o'], [12, 1, 'o'], [2, 2, 'oAo'], [11, 2, 'oAo'], [2, 3, 'oAiA'], [10, 3, 'AiAo'], [7, 3, 'DD'], [7, 4, 'DD']] },
+      alex: { base: CRIT, oy: 5, blink: 'A', pal: { A: '#f0883e', D: '#c96a22', c: '#58a6ff', C: '#2f7fd6', W: '#fff4dc', i: '#fff4dc' },
+        patches: [[2, 0, 'o'], [13, 0, 'o'], [1, 1, 'oko'], [12, 1, 'oko'], [1, 2, 'oAAo'], [11, 2, 'oAAo'], [1, 3, 'oAiAA'], [10, 3, 'AAiAo'],
+          [5, 8, 'WWnnWW'], [4, 9, 'WWmWWmWW'], [5, 10, 'WWmmWW'], [14, 14, 'oo'], [14, 15, 'AAo'], [14, 16, 'AWo'], [14, 17, 'oo']] },
+      quinn: { base: CRIT, oy: 5, blink: 'A', pal: { A: '#f4f1ea', D: '#d8d2c4', c: '#3fb950', C: '#2a8a3b', W: '#ffffff' },
+        patches: [[4, -3, 'oo'], [10, -3, 'oo'], [3, -2, 'oAio'], [9, -2, 'oiAo'], [3, -1, 'oAio'], [9, -1, 'oiAo'], [3, 0, 'oAio'], [9, 0, 'oiAo'], [3, 1, 'oAio'], [9, 1, 'oiAo'],
+          [3, 2, 'oAiooooiAo'], [3, 3, 'oAAAAAAAAo'], [7, 10, 'ww']] },
+      you: { base: CRIT, oy: 5, blink: 'A', pal: { A: '#b07a4a', D: '#8a5a34', c: '#f0883e', C: '#c96a22', W: '#f3dfc3', i: '#e9b98a' },
+        patches: [[2, 1, 'ooo'], [11, 1, 'ooo'], [1, 2, 'oAiAo'], [10, 2, 'oAiAo'], [1, 3, 'oAAA'], [11, 3, 'AAAo'], [5, 8, 'WWnnWW'], [5, 9, 'WmWWmW'], [6, 10, 'WmmW']] } },
+    quest: { name: 'Quest party',
+      lead: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#e8e8f0', H: '#ffffff', c: '#a371f7', C: '#7d4fd6', x: '#7d4fd6', X: '#5a37a8' },
+        patches: [[7, -4, 'oo'], [6, -3, 'oxxo'], [6, -2, 'oxxo'], [5, -1, 'oxxxxo'], [4, 0, 'oxxyxxxo'], [3, 1, 'oxxxxxxxxo'], [0, 1, 'ooo'], [13, 1, 'ooo'],
+          [0, 2, 'oXXXXXXXXXXXXXXo'], [0, 3, 'ooo'], [13, 3, 'ooo'], [3, 8, 'wbssssssbw'], [3, 9, 'wwwwmmwwww'], [4, 10, 'wwwwwwww'], [6, 12, 'wwww'], [7, 13, 'ww'],
+          [4, 16, 'cccccccc'], [4, 17, 'cCccccCc'], [4, 18, 'cCccccCc'], [-2, 4, 'wy'], [-2, 5, 'yy']].concat(col(-1, 6, 19, 'n')) },
+      alex: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#7a4b2a', H: '#a06a3c', c: '#58a6ff', C: '#2f7fd6' },
+        patches: [[3, 1, 'oyyyyyyyyo'], [2, 2, 'oyywwyyyyyyo'], [1, 3, 'oYYYYYYYYYYYYo'], [1, 4, 'oo'], [13, 4, 'oo'], [5, 13, 'CCCCCC'], [5, 14, 'CyCCyC'], [5, 15, 'CCCCCC'],
+          [14, 8, 'ggg'], [14, 9, 'ggg']].concat(col(15, 10, 14, 'n')) },
+      quinn: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#d9682f', H: '#f08c4a', c: '#3fb950', C: '#2a8a3b', x: '#b59a62', X: '#8a7444' },
+        patches: [[3, 1, 'oxxxxxxxxo'], [2, 2, '.okkkkkkkko.'], [0, 3, 'oXXXXXXXXXXXXXXo'], [0, 4, 'ooo'], [13, 4, 'ooo'], [5, 12, 'CccccC'], [7, 13, 'CC']].concat(MAGNIFIER) },
+      you: { base: HUMAN, oy: 4, blink: 's', pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22' },
+        patches: [[4, -2, 'o  oo  o'], [3, -1, 'oyooyyooyo'], [3, 0, 'oyyyyyyyyo'], [3, 1, 'oyryyyyryo']].concat(HELD) } }
+  };
+
+  function url(sp, blink) {
+    var g = [], x, y;
+    for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push('.'); }
+    sp.base.forEach(function (row, by) { for (var i = 0; i < row.length; i++) if (g[by + sp.oy]) g[by + sp.oy][i + 2] = row[i]; });
+    sp.patches.forEach(function (p) {
+      for (var i = 0; i < p[2].length; i++) {
+        var ch = p[2][i], gx = p[0] + i + 2, gy = p[1] + sp.oy;
+        if (ch !== ' ' && g[gy] && gx >= 0 && gx < W) g[gy][gx] = ch;
+      }
+    });
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var ch = g[y][x];
+      if (blink && ch === 'e' && sp.blink) ch = sp.blink;
+      var color = sp.pal[ch] || PAL[ch];
+      if (ch === '.' || !color) continue;
+      c.fillStyle = color; c.fillRect(x, y, 1, 1);
+    }
+    return cv.toDataURL();
+  }
+
+  var ROLES = ['lead', 'alex', 'quinn', 'you'];
+  var frames = {}, shown = [], current = 'folk';
+  Object.keys(STYLES).forEach(function (key) {
+    frames[key] = {};
+    ROLES.forEach(function (role) { frames[key][role] = [url(STYLES[key][role], false), url(STYLES[key][role], true)]; });
+    var strip = document.querySelector('.vz3-strip[data-style="' + key + '"]');
+    ROLES.forEach(function (role) {
+      var fig = document.createElement('figure'), img = document.createElement('img'), cap = document.createElement('figcaption');
+      img.src = frames[key][role][0]; img.alt = STYLES[key].name + ': ' + role; cap.textContent = role.toUpperCase();
+      fig.appendChild(img); fig.appendChild(cap); strip.appendChild(fig);
+      shown.push({ set: function (u) { img.src = u; }, key: key, role: role });
+    });
+  });
+  ROLES.forEach(function (role) {
+    var el = document.getElementById('vz3-' + role);
+    shown.push({ set: function (u) { el.setAttribute('href', u); }, role: role, office: true });
+  });
+  function paint(blink) { shown.forEach(function (s) { s.set(frames[s.office ? current : s.key][s.role][blink ? 1 : 0]); }); }
+  window.vz3Pick = function (key) { current = key; document.getElementById('vz3-title').textContent = 'Office preview: ' + STYLES[key].name; paint(false); };
+  paint(false);
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(function () { paint(true); setTimeout(function () { paint(false); }, 170); }, 2900);
+})();
+</script>

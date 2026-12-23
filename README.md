@@ -35,7 +35,7 @@ Typing `approve start` or appending `confirm` to an older command only requests 
 2. Approve the design, then choose **Confirm** in the separate start question.
    Leave Plan mode before worker dispatch. The lead assigns native engineers
    and QA. Review, repair, rerun and cleanup follow [Crew rules](crew/RULES.md).
-3. Use `$crew status` for the dashboard, `$crew standup` for blockers and
+3. Use `$crew status` for the dashboard, `$crew visualize` for [the office](#the-office), `$crew standup` for blockers and
    `$crew estimation` then `$crew estimation report` for estimates.
 4. Use `$crew pause` and `$crew continue`. Running commands can finish. To restart,
    use `$crew restart`, exit the old CLI, reopen in the same checkout and use
@@ -103,6 +103,7 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and what is blocking. Reads the task files only. | any |
+| `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: the page only reads, and watching it costs no model turn. See [The office](#the-office). | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
@@ -140,6 +141,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Status: ask the lead](#status-ask-the-lead)
 - [See the progress](#see-the-progress)
 - [The dashboard](#the-dashboard)
+- [The office](#the-office)
 - [Pausing a task](#pausing-a-task)
 - [Estimation: when will it be done?](#estimation-when-will-it-be-done)
 - [Teleporting a task to another host](#teleporting-a-task-to-another-host)
@@ -1189,6 +1191,57 @@ from the link. The key is new each time a server starts, and it is kept in
 `idle/report.json`, which only you can read. To have `/crew:status` start no server, set
 `CREW_REPORT=file`: `/crew:status` then writes `report.html` and gives the `scp` line.
 
+## The office
+
+The same task as a small pixel-art office, to keep open in a tab and glance at. Type
+`/crew:visualize` in the lead's terminal (`$crew visualize` in Codex):
+
+```
+office http://localhost:8765/office?k=3f9c1a…
+```
+
+It is served by the dashboard's own server, with the same key and the same `ssh -L` line
+for a task on another machine, and each of the two pages has a button to the other. The
+page asks for the task's state every 4 seconds. It costs no model turn, writes nothing and
+sends nothing to the team.
+
+Nobody in the room acts at random. Every place and pose comes from the task files and from
+what the sessions last did:
+
+| You see | It means |
+|---|---|
+| Somebody bobs at the desk, the screen flickers | It works right now. The label under the name is its real progress. |
+| Somebody sits still at the desk | It is idle, or done with its part. |
+| Somebody stands at the coffee corner | It waits for somebody else. The label at its desk says for whom. |
+| A `?` beside a head | It asked a question that only you can answer. |
+| The lead stands next to YOU with a `!` | An answer is needed from you. The tab's title counts who waits for your answer, like `(1) battery-fix: crew office`, so you notice it from another tab. |
+| A sheet lies in front of the lead | A checklist waits for the lead's review. |
+| Somebody walks over to a colleague and a bubble shows | A notice was just sent. The bubble holds its real one-line text. |
+| An empty desk with a dark screen | That teammate is laid off, gone, or not started yet. |
+| A card flies | A part or a change of the plan moved: from the NEXT stack by the lead to an engineer's desk, on to QA's desk, and into the DONE box when it passed. |
+| A tick blinks on the wall | An item of the goal's "Done when" list was just reached. |
+| The lights dim, everybody sleeps | The task is paused. |
+| Confetti, everybody jumps | The lead closed the task. |
+
+Under the room, one line says in words the last thing that happened.
+
+**The whip.** You are in the room too, at the front, with a leather whip. Click anybody (or
+move to it with Tab and press Enter): you walk over and crack the whip, and the one you hit
+jumps and hurries for a few seconds. It is a joke of the page alone. Nothing is sent to the
+team, and the labels keep saying what the task files say.
+
+What to know:
+
+- **Three terminals show less.** Without a team there are no session records to read: nobody
+  types or walks over to a colleague. The cards, the goal, the questions, the pause and the
+  close still show. **Codex** shows who works and who waits, but no notices.
+- **`CREW_REPORT=file`** keeps pages off the network, so there is no office with it.
+- **Right after an update of the plugin**, the first `/crew:visualize` of a task replaces a
+  page server that an older version started. A dashboard that was open on that one needs its
+  new link from `/crew:status`.
+- With "reduce motion" set in the system, nobody walks or jumps: places switch at once, and
+  the bubbles and the line of text still show.
+
 
 ## Pausing a task
 
@@ -1644,17 +1697,22 @@ crew/
   hooks/report.js                   the dashboard: its data, the page, report.html
   hooks/dashboard.client.js         the dashboard's script in the browser
   hooks/dashboard.css               its look, light and dark
+  hooks/office.js                   /crew:visualize: the office's scene, its page, the note
+  hooks/office.client.js            the office in the browser: the room, the crew, what moves
+  hooks/office.css                  the frame around it and its motions
   hooks/seat.js                     a three-terminal lead's panes in tmux: open, peek, type
   hooks/onboard.js                  finds a running team lead's name for an outside session (/crew:onboard)
   skills/continue/SKILL.md          the continue command
   skills/cleanup/SKILL.md           the cleanup command
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
+  skills/visualize/SKILL.md         the visualize command
   skills/onboard/SKILL.md           the onboard command
   skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
   hooks/brief.test.js               tests for brief.js, on a task of weeks
   hooks/goal.test.js                tests for goal.js and the hooks that use it
+  hooks/office.test.js              tests for the office, from the session records to what moves on the page
   hooks/test-tmp.js                 one temporary folder per test file, removed at its end
   hooks/role-hook.test.js
 ```

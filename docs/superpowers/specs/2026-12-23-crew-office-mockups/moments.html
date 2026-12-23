@@ -1,0 +1,112 @@
+<style>
+  .vz4-cards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .vz4-cards .card-image { aspect-ratio: auto; padding: 0; background: #2b3157; }
+  .vz4-cards svg { width: 100%; display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .vz4-cards image { image-rendering: pixelated; }
+  @keyframes vz4-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.25; } }
+  @keyframes vz4-hop { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-1px); } }
+  @keyframes vz4-jump { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-4px); } }
+  @keyframes vz4-steam { 0% { transform: translateY(0); opacity: 0.9; } 100% { transform: translateY(-8px); opacity: 0; } }
+  @keyframes vz4-walk { 0%, 10% { transform: translateX(0); } 45%, 80% { transform: translateX(56px); } 100% { transform: translateX(0); } }
+  @keyframes vz4-pass { 0%, 15% { transform: translate(0, 0); opacity: 1; } 50% { transform: translate(40px, -12px); opacity: 1; } 85% { transform: translate(80px, 8px); opacity: 1; } 100% { transform: translate(80px, 14px); opacity: 0; } }
+  @keyframes vz4-fall { 0% { transform: translateY(-10px); opacity: 1; } 100% { transform: translateY(100px); opacity: 0.2; } }
+  .vz4-blink { animation: vz4-blink 0.9s steps(1) infinite; }
+  .vz4-hop { animation: vz4-hop 0.36s steps(1) infinite; }
+  .vz4-jump { animation: vz4-jump 0.5s steps(1) infinite; }
+  .vz4-steam { animation: vz4-steam 1.6s steps(5) infinite; }
+  .vz4-walk { animation: vz4-walk 5s steps(40) infinite; }
+  .vz4-pass { animation: vz4-pass 3.2s steps(32) infinite; }
+  .vz4-fall { animation: vz4-fall 2.4s steps(24) infinite; }
+  .vz4-l1 { animation: vz4-blink 0.7s steps(1) infinite; }
+  .vz4-l2 { animation: vz4-blink 0.9s steps(1) infinite 0.3s; }
+  @media (prefers-reduced-motion: reduce) { .vz4-cards svg * { animation: none !important; } }
+</style>
+
+<h2>What the office does: six moments</h2>
+<p class="subtitle">Nobody acts at random. Each pose comes from what the task files and the teammates' sessions say right now.</p>
+
+<div class="cards vz4-cards" id="vz4"></div>
+
+<script>
+(function () {
+  var W = 20, H = 26;
+  var PAL = { o: '#1b1b2a', s: '#f6cfa6', e: '#1b1b2a', b: '#f29a8a', m: '#b5523d', w: '#ffffff', W: '#cfd8e3', p: '#2f3556', g: '#c9d1d9', G: '#30363d', l: '#bfe6ff', n: '#7d4f2a', r: '#e5534b' };
+  var HUMAN = [
+    '....oooooooo....', '...ohhhhhhhho...', '..ohhHHhhhhhho..', '..ohhhhhhhhhho..', '..ohhhsssshhho..', '..ohssssssssho..',
+    '..ossessssesso..', '..ossessssesso..', '..osbssssssbso..', '..ossssmmsssso..', '...osssssssso...', '....oooooooo....',
+    '...occcccccco...', '..ocCccccccCco..', '..ocCccccccCco..', '..osCccccccCso..', '..ooppppppppoo..',
+    '...opppoopppo...', '...opppoopppo...', '...oooo..oooo...'
+  ];
+  var FOLK = {
+    lead: { pal: { h: '#3b2a55', H: '#5d478a', c: '#a371f7', C: '#7d4fd6' },
+      patches: [[3, 4, 'hhhhhssssh'], [3, 5, 'hhsssssssh'], [3, 6, 'sGGGssGGGs'], [3, 7, 'sGeGGGGeGs'], [3, 8, 'sGGGssGGGs'], [6, 12, 'wrrw'], [7, 13, 'rr'], [7, 14, 'rr'], [7, 15, 'rr']] },
+    alex: { pal: { h: '#7a4b2a', H: '#a06a3c', c: '#58a6ff', C: '#2f7fd6', x: '#30363d', X: '#8b949e' },
+      patches: [[4, 1, 'xxxxxxxx'], [3, 2, 'x'], [12, 2, 'x'], [3, 3, 'x'], [12, 3, 'x'], [3, 4, 'x'], [12, 4, 'x'], [4, 4, 'hshhsshh'], [1, 4, 'oo'], [13, 4, 'oo'],
+        [1, 5, 'oX'], [13, 5, 'Xo'], [1, 6, 'oX'], [13, 6, 'Xo'], [1, 7, 'oX'], [13, 7, 'Xo'], [1, 8, 'oX'], [13, 8, 'Xo'], [1, 9, 'oo'], [13, 9, 'oo'],
+        [6, 13, 'w'], [9, 13, 'w'], [6, 14, 'w'], [9, 14, 'w'], [6, 15, 'CCCC']] },
+    quinn: { pal: { h: '#d9682f', H: '#f08c4a', c: '#3fb950', C: '#2a8a3b' },
+      patches: [[3, 4, 'hhhhsshhhh'], [14, 2, 'oo'], [13, 3, 'hHo'], [13, 4, 'hho'], [13, 5, 'oho'], [14, 6, 'oo'],
+        [4, 12, 'wwwccwww'], [3, 13, 'wWwwccwwWw'], [3, 14, 'wWwwccwwWw'], [3, 15, 'sWwwccwwWs'], [4, 16, 'wwppppww'],
+        [15, 9, 'gg'], [14, 10, 'gllg'], [14, 11, 'gllg'], [15, 12, 'gg'], [14, 12, 'n'], [14, 13, 'n'], [14, 14, 'n']] },
+    you: { pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94' },
+      patches: [[7, -2, 'oo'], [6, -1, 'owwo'], [4, 1, 'xxxxxxxx'], [3, 2, 'xxxxxxxxxx'], [3, 3, 'XXXXXXXXXX'], [-1, 13, 'ooo'], [-2, 14, 'owwwo'], [-2, 15, 'owwwo'], [-1, 16, 'ooo']] }
+  };
+  function url(sp) {
+    var g = [], x, y;
+    for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push('.'); }
+    HUMAN.forEach(function (row, by) { for (var i = 0; i < row.length; i++) g[by + 4][i + 2] = row[i]; });
+    sp.patches.forEach(function (p) {
+      for (var i = 0; i < p[2].length; i++) { var gx = p[0] + i + 2, gy = p[1] + 4; if (g[gy] && gx >= 0 && gx < W) g[gy][gx] = p[2][i]; }
+    });
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var color = sp.pal[g[y][x]] || PAL[g[y][x]];
+      if (color) { c.fillStyle = color; c.fillRect(x, y, 1, 1); }
+    }
+    return cv.toDataURL();
+  }
+  var S = {}; Object.keys(FOLK).forEach(function (k) { S[k] = url(FOLK[k]); });
+
+  function P(who, x, y, cls, delay) { return '<g class="' + (cls || '') + '"' + (delay ? ' style="animation-delay:' + delay + 's"' : '') + '><image href="' + S[who] + '" x="' + x + '" y="' + y + '" width="30" height="39"/></g>'; }
+  function R(x, y, w, h, f, cls, delay) { return '<rect' + (cls ? ' class="' + cls + '"' : '') + (delay ? ' style="animation-delay:' + delay + 's"' : '') + ' x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + f + '"/>'; }
+  function T(x, y, s, f, size, bold, anchor, cls) { return '<text' + (cls ? ' class="' + cls + '"' : '') + ' x="' + x + '" y="' + y + '" font-size="' + (size || 7) + '" text-anchor="' + (anchor || 'middle') + '" fill="' + f + '"' + (bold ? ' font-weight="700"' : '') + '>' + s + '</text>'; }
+  function desk(x, w) { return R(x, 80, w, 6, '#a8703f') + R(x, 86, w, 3, '#7d4f2a') + R(x + 3, 89, 3, 15, '#7d4f2a') + R(x + w - 6, 89, 3, 15, '#7d4f2a'); }
+  function monitor(x, f, l) { return R(x, 64, 22, 16, '#1b1b2a') + R(x + 2, 66, 18, 11, f) + R(x + 4, 68, 10, 2, l, 'vz4-l1') + R(x + 4, 72, 13, 2, l, 'vz4-l2'); }
+  function card(x, y, s, f, ink) { return R(x, y, 16, 10, '#1b1b2a') + R(x + 1, y + 1, 14, 8, f) + T(x + 8, y + 7.5, s, ink, 6.5, true); }
+  function bubble(x, y, w, s) { return R(x, y, w, 15, '#1b1b2a') + R(x + 2, y + 2, w - 4, 11, '#fff') + R(x + 9, y + 15, 5, 3, '#1b1b2a') + R(x + 11, y + 13, 2, 3, '#fff') + T(x + w / 2, y + 10.5, s, '#1b1b2a', 7, true); }
+  function name(x, s, f, sub, subf) { return T(x, 112, s, f, 7.5, true) + (sub ? T(x, 119.5, sub, subf || '#b9bfe6', 6.5) : ''); }
+  function scene(inner) { return '<svg viewBox="0 0 200 123" shape-rendering="crispEdges">' + R(0, 0, 200, 74, '#2b3157') + R(0, 70, 200, 4, '#1f2442') + R(0, 74, 200, 49, '#463b66') + inner + '</svg>'; }
+
+  var confetti = '';
+  ['#ffd866', '#58a6ff', '#f0883e', '#a371f7', '#3fb950', '#ff7b72', '#ffd866', '#58a6ff', '#f0883e', '#a371f7', '#3fb950', '#ff7b72'].forEach(function (c, i) {
+    confetti += R(12 + i * 16, 4 + (i % 3) * 5, 3, 3, c, 'vz4-fall', (i * 0.37) % 2.4);
+  });
+
+  var MOMENTS = [
+    ['Working', 'Sits at the desk and types, the screen flickers, and the card being built lies by the keyboard. The label under the name is the real progress.',
+      P('alex', 58, 50, 'vz4-hop') + monitor(110, '#0c1f3a', '#79c0ff') + card(90, 70, '12', '#ffd866', '#3d2b00') + desk(44, 104) + name(96, 'ALEX', '#a5d0ff', 'building 12: 1 of 2 steps', '#9fe6a0')],
+    ['Waiting', 'Leaves the desk for the coffee corner. The label says who it waits for.',
+      P('quinn', 72, 65) + R(134, 64, 14, 20, '#30363d') + R(137, 67, 8, 4, '#79c0ff') + R(139, 75, 4, 9, '#1b1b2a') + R(118, 77, 6, 7, '#fff') + R(124, 79, 2, 3, '#fff') + R(120, 72, 2, 3, '#dfe6ff', 'vz4-steam')
+        + R(110, 84, 42, 4, '#a8703f') + R(113, 88, 3, 16, '#7d4f2a') + R(146, 88, 3, 16, '#7d4f2a') + name(87, 'QUINN', '#a8f0b4', 'waits for alex', '#ffd27a')],
+    ['A message', 'The sender walks over to the receiver and says the real one-line message in a bubble.',
+      P('alex', 142, 50) + monitor(172, '#0c1f3a', '#79c0ff') + desk(138, 60) + '<g class="vz4-walk">' + P('lead', 22, 65, 'vz4-hop') + bubble(4, 46, 88, '12: steps approved') + '</g>' + name(168, 'ALEX', '#a5d0ff')],
+    ['Needs you', 'The asker shows a "?", the lead walks to you with a "!", and the browser tab title counts the open questions, so you notice it from another tab.',
+      R(6, 6, 78, 13, '#1b1b2a') + R(7, 7, 76, 11, '#30363d') + T(45, 15.5, '(1) crew office', '#ffd866', 6.5, true)
+        + P('quinn', 18, 65) + bubble(24, 46, 22, '?') + P('lead', 108, 65) + '<g class="vz4-blink">' + bubble(114, 46, 22, '!') + '</g>' + P('you', 150, 65)
+        + name(33, 'QUINN', '#a8f0b4', 'asked a question', '#ffd27a') + name(123, 'LEAD', '#d9c8ff') + name(165, 'YOU', '#ffc9a3', 'answer needed', '#ffd27a')],
+    ['A change passes', 'The card flies from QA\'s desk into the DONE box, and a goal item gets its tick on the wall. A rejected card goes back to the engineer\'s desk instead.',
+      R(100, 8, 90, 40, '#7a6a4f') + R(102, 10, 86, 36, '#e8e3d3') + T(107, 21, '✓ image boots', '#2f7a3d', 6.5, false, 'start') + T(107, 30, '✓ gain is clamped', '#2f7a3d', 6.5, false, 'start') + T(107, 39, '✓ mic is named', '#2f7a3d', 6.5, true, 'start', 'vz4-blink')
+        + P('quinn', 20, 50) + monitor(52, '#0c2b1e', '#56d364') + desk(14, 70)
+        + R(150, 78, 38, 26, '#7d4f2a') + R(152, 80, 34, 22, '#a8703f') + T(169, 94, 'DONE', '#fff4dc', 7, true)
+        + '<g class="vz4-pass">' + card(78, 66, '12', '#8fd49b', '#14401f') + '</g>' + name(49, 'QUINN', '#a8f0b4', '12 passed', '#9fe6a0')],
+    ['Task closed', 'Everybody cheers under confetti. Paused is the opposite: the lights dim and everyone rests until the task is continued.',
+      R(50, 12, 100, 22, '#1b1b2a') + R(52, 14, 96, 18, '#3f9b4f') + T(100, 27, 'TASK DONE!', '#fff', 9, true)
+        + P('lead', 26, 65, 'vz4-jump') + P('alex', 66, 65, 'vz4-jump', 0.12) + P('quinn', 106, 65, 'vz4-jump', 0.25) + P('you', 146, 65, 'vz4-jump', 0.37) + confetti
+        + T(100, 116, 'goal 3 of 3 · 5 changes done', '#b9bfe6', 6.5)]
+  ];
+  document.getElementById('vz4').innerHTML = MOMENTS.map(function (m) {
+    return '<div class="card"><div class="card-image">' + scene(m[2]) + '</div><div class="card-body"><h3>' + m[0] + '</h3><p>' + m[1] + '</p></div></div>';
+  }).join('');
+})();
+</script>
