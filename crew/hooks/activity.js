@@ -40,7 +40,17 @@ function named(text, names) {
     .map((x) => x.name);
 }
 
+// What a notice says in a line: its summary, else what it asks, else its first line.
+function noticeText(input) {
+  if (typeof input.summary === 'string' && input.summary.trim()) return cut(input.summary, 60);
+  if (typeof input.message !== 'string') return '';
+  const [, ask] = /^ask:[ \t]*(.+)$/m.exec(input.message) || [];
+  return cut(ask || input.message.split('\n').find((l) => l.trim()) || '', 60);
+}
+
 // file: the transcript; names: staff names plus 'lead' and 'user'. null when the file cannot be read.
+// notices: the SendMessage calls in the tail, oldest first; asking: its last call asks the user and has no
+// answer yet; at: the time of its newest record.
 function activity(file, names, now = Date.now()) {
   let lines;
   try {
@@ -50,6 +60,11 @@ function activity(file, names, now = Date.now()) {
   }
   const uses = new Map();
   const jobs = new Map();
+  // For the office (office.js): the notices sent, the tool calls that got a result, the newest call and record.
+  const notices = new Map();
+  const answered = new Set();
+  let lastUse = null;
+  let newest = 0;
   let last = null;
   let said = '';
   for (const line of lines) {
@@ -61,6 +76,7 @@ function activity(file, names, now = Date.now()) {
     }
     if (!d || typeof d !== 'object') continue;
     const time = Date.parse(d.timestamp) || 0;
+    if (time > newest) newest = time;
     const content = d.message && d.message.content;
     const ended = (text) => {
       for (const [, id] of String(text).matchAll(/<task-id>([^<]+)<\/task-id>/g)) jobs.delete(id);
@@ -70,9 +86,20 @@ function activity(file, names, now = Date.now()) {
     if (!Array.isArray(content)) continue;
     for (const b of content) {
       if (!b) continue;
+      if (b.type === 'tool_result') {
+        answered.add(b.tool_use_id);
+        // A notice the plugin's hook refused was never delivered.
+        if (b.is_error) notices.delete(b.tool_use_id);
+      }
       if (b.type === 'tool_use' && d.type === 'assistant') {
         const input = b.input || {};
         uses.set(b.id, { input, time });
+        lastUse = { id: b.id, name: b.name };
+        // Claude Code may write a call a second time, on a record without a time: the first one counts.
+        if (b.name === 'SendMessage' && time && typeof input.to === 'string' && !notices.has(b.id)) {
+          const text = noticeText(input);
+          if (text) notices.set(b.id, { id: b.id, to: input.to === 'team-lead' ? 'lead' : input.to, text, at: time });
+        }
         last = {
           what: cut(b.name === 'Bash' ? `Bash: ${input.command || ''}` : b.name === 'SendMessage' ? `SendMessage → ${input.to || '?'}` : b.name, 60),
           at: time,
@@ -89,7 +116,8 @@ function activity(file, names, now = Date.now()) {
     }
   }
   const running = [...jobs.values()].filter((j) => j.since <= now).sort((a, b) => b.since - a.since);
-  return { job: running[0] || null, last, said, waits: said ? named(said, names) : [] };
+  const asking = Boolean(lastUse && lastUse.name === 'AskUserQuestion' && !answered.has(lastUse.id));
+  return { job: running[0] || null, last, said, waits: said ? named(said, names) : [], notices: [...notices.values()], asking, at: newest };
 }
 
 module.exports = { activity };
