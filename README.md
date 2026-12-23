@@ -1247,12 +1247,19 @@ the lead's terminal of a team:
 1. The task is paused, as with `/crew:pause`: each engineer and QA writes where it
    stopped in its standup file and replies "paused".
 2. The lead stops each teammate.
-3. Inside tmux, a few seconds later the lead's pane is replaced by a fresh
-   `claude '/crew:continue <task>'`, which runs the new version. That lead takes the task
-   over, ends the pause and spawns the engineer and QA again; they carry on from the task
-   files. You type nothing. The new sessions start without the old conversations: what
-   matters is in the task files.
-4. Outside tmux, the lead gives you two steps: type `/exit`, then run the line it prints.
+3. A few seconds later the lead's own terminal starts a fresh
+   `claude '/crew:continue <task>'`, which runs the new version. You type nothing. In tmux
+   the pane is replaced; in cmux 2 (a tab on this machine or a `cmux ssh` terminal) the old
+   `claude` is ended and the new one is started at the same shell prompt. That lead takes the
+   task over, ends the pause and spawns the engineer and QA again; they carry on from the
+   task files. The new sessions start without the old conversations: what matters is in the
+   task files.
+4. The new lead gets the options you started the old one with, `--model`,
+   `--permission-mode` and `--dangerously-skip-permissions` among them. The lead names
+   the ones it kept and the ones it could not. In tmux on a Mac, options that come after the
+   prompt or hold more than one word are not kept.
+5. In any other terminal nothing can type for you. The lead gives you two steps: type
+   `/exit`, then run the line it prints.
 
 A task in three terminals is not restarted this way: in each terminal type `/exit`, then
 `claude --resume <that session's id>` (the id is in `/status`); each one rejoins by itself.
