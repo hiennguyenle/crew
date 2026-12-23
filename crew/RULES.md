@@ -76,6 +76,32 @@ Sessions in different worktrees of the same repo get the same task folder.
 Files hold the content. Messages between sessions only point at files (the reply of an
 onboarding may carry its file: see "Onboard").
 
+## The brief
+
+Nobody reads the task folder through. A task that runs for weeks holds megabytes, more than
+any session can, and most of it is finished. **Read your brief instead:
+`idle/brief-<role>.md` in the task folder** (`brief-lead.md`, `brief-engineer.md`,
+`brief-qa.md`; any other engineer or QA has its name there, `brief-engineer-ben.md`). The
+plugin builds it anew each time you open it, on at most one page: where the task stands,
+your open work with its reviews, the open questions, the plan, QA's last report, and each
+finished change as one line with its place. The files are the truth; the brief is the way in.
+
+- **When:** all of it when you join, resume, are spawned or carry on, and after a compaction.
+  On a notice only its first part: what moves comes first, and its second line says how many
+  lines that is. A small task is in it whole.
+- **More of something:** the brief names a file and its lines. Read those lines (`offset`,
+  `limit`), at most 500 at a time. The plugin refuses a large task file read whole.
+- **You do not know where it is:** search the folder's `*.md` for a few words, with a limit
+  on the hits. A finished change is read only when your step touches the same code.
+- **Before you approve or judge something,** read all of that piece: the brief may show its
+  start only, and says where the rest is.
+- **Write short, so that others can read it.** A result is one line and the path of its
+  proof. A log, a command's output or a diff goes to `evidence/`, never into a `.md` file
+  beyond the 20 lines that prove the point. Do not repeat what another task file says: name
+  it. `standup-<role>.md` holds the last standup only.
+- `evidence/` and `tmp/` are never read through: open only the file a report names, by
+  searching it or from its last lines.
+
 ## Joining
 
 1. The task folder already exists: the role command created it and gave you its path.
@@ -107,7 +133,7 @@ onboarding may carry its file: see "Onboard").
    in `sessions.md` or cannot be reached, tell the user to start the lead first
    (`/crew:lead <task>`) and wait; your line in `sessions.md` is
    enough for the lead to find you when it joins.
-5. Read every file in the task folder and work out where the flow stands. The files
+5. Read your brief ("The brief") and work out where the flow stands. The files
    say whose turn it is, not the notices: a notice you missed while your terminal was
    closed still counts if the file it pointed at is there.
 6. If the task is already under way (`plan.md` carries `Start: approved by the user`),
@@ -300,10 +326,9 @@ ask: <one line saying what the receiver should do next>
 
 It carries no opinion of the work. The receiver reads the file and judges for itself.
 
-A notice is a wake-up. The files say where the flow stands. On any notice, read the file it
-names and every other file of the task folder that changed since you last read it (`ls -lt`
-shows them), and do the step that is now yours. If nothing is yours, do nothing. Read the
-whole folder when you join, resume, or no longer have it.
+A notice is a wake-up. The files say where the flow stands. On any notice, open the first part of
+your brief again ("The brief"), read what the notice points at where the brief does not show all of it,
+and do the step that is now yours. If nothing is yours, do nothing.
 
 The three standup notices are the exception: they hand out no step (see "Standup").
 A `pause` notice hands out none either: it stops the work (see "Pause").
@@ -311,7 +336,7 @@ A `pause` notice hands out none either: it stops the work (see "Pause").
 A `joined` notice asks for no work. The lead checks that the sender's line is in
 `sessions.md` and tells the user in one line who joined, under which name, short id
 and session id. Before the start is approved that is all. Once the task is under way, the receiver
-also reads what changed in the task folder, as for any notice.
+also opens its brief, as for any notice.
 
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
@@ -480,10 +505,10 @@ The lead sends each role one notice with `file: <that role's standup file>` and
 5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
    says `ask: carry on`. One exception: a second pause notice that asks for
    `## For the next session` (the task is handed over after all) is answered as above.
-   On `carry on` read that file and your checklist again and carry on where
+   On `carry on` read that file and your brief again and carry on where
    you stopped. After the doctor's pause, when your session is opened again, or a new
    one is opened in your place, the pause is over (while `paused.md` exists it is not:
-   wait for `carry on`): read the rules and the task folder again, and carry on
+   wait for `carry on`): read the rules and your brief again, and carry on
    from your checklist and that file.
 
 A `paused` notice is never answered.
@@ -595,7 +620,7 @@ written there:
   role command there (`/crew:<role> <task>`), and it joins as in "Joining".
 - `peek` shows the last lines of the pane: whether the role works, is stuck, or waits.
 - `type` types one line and Enter: the role command, or a short nudge such as
-  "read the task folder and carry on". It types only into an empty input line, and
+  "read your brief and carry on". It types only into an empty input line, and
   never a text that reads as an answer to a choice (a number, yes or no). Crew notices
   still go by the message tool.
 - A pane that asks the user something (a permission prompt, a choice, a yes/no) is the
@@ -845,7 +870,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   a second time under a name that is on the team. After the approval the lead
   spawns both, each with the spawn request from its note, unchanged but for the model and
   effort of a `Teammates:` line written after the note. The spawn is the
-  role's first wake-up: it reads the rules, its role text and the task folder and does
+  role's first wake-up: it reads the rules, its role text and its brief and does
   the step that is its own. The lead sends no plan notice after it.
 - **Model and effort.** The lead has its session's. The engineers and QA have what the
   user chose, in the request or when the lead suggested it before the start. It is a line
@@ -862,7 +887,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   `$crew restart`, then `$crew continue`.)
 - **A teammate's turn ending is not a notice.** Claude Code wakes the lead each
   time a teammate goes idle. That text hands nothing out and approves nothing. The
-  lead reads what changed in the task folder; if no step is its own, it ends its turn
+  lead opens its brief; if no step is its own, it ends its turn
   without a report. A teammate ends every turn by saying in one to three plain sentences
   what it did, what came of it and what it waits for: Claude Code sends that text to the
   lead, and the details are in the task files.
@@ -874,8 +899,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   with what is theirs and does not need it. The lead looks at the team. A role that is missing is spawned again
   with the same request, unless it is laid off (Layoff). A role that is listed but dead (its pane was closed) or
   stuck is stopped first, with the task-stop tool and the role's name as the task id,
-  and then spawned once. The new one reads the task folder and carries on from the
-  files. Nobody does another role's step.
+  and then spawned once. The new one reads its brief and carries on from there. Nobody does another role's step.
 - **After the lead's terminal was closed.** `/crew:continue`, typed in a new
   session in the repo, makes that session the lead of a stored task: it takes the
   task up from its files, keeps `plan.md` and every approval the files carry, and
@@ -991,7 +1015,7 @@ in the prompt line `Name on the team: <name>`.
 - Only `qa-quinn` runs, and only when the tree is at rest: the checklist of every engineer
   that owns a part carries `## Implementation done`, and every plan change whose
   steps are approved carries its done marker. An engineer that finishes notifies
-  `qa-quinn`, the QA of its part and `team-lead`; `qa-quinn` re-reads the files and waits while
+  `qa-quinn`, the QA of its part and `team-lead`; `qa-quinn` opens its brief and waits while
   another engineer is still open.
 - `qa-tess` writes its cases and, after its checklist is approved, its test code. When
   the tests are in the repo it appends `## Tests written` to its checklist (for a plan

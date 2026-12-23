@@ -74,8 +74,8 @@ not run: tell the user and stop.
         The task files are whole. When the user says the cause is gone, run the same
         command again; it finishes what is left. Until it says done, start no step.
    6. Read what it printed. The `Task folder:` line is the task folder from now on: use
-      that path and no other. Read the rules and your role text again, then the task
-      files.
+      that path and no other. Read the rules and your role text again, then your
+      brief (`idle/brief-<role>.md` in it).
    7. **Carry on.** After `Spawn now:`, spawn each name in that line with its spawn
       request from the output, unchanged. After `Spawn nobody:`, spawn nobody. In three
       terminals, give the user the commands the output names for opening the engineer

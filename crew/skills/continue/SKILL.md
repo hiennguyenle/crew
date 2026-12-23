@@ -37,7 +37,7 @@ agent team. The task is not new: its files say where it stands.
    your role text, `skills/lead/SKILL.md`, at the paths the note gives.
    Wherever the role text says `$ARGUMENTS`, read the task the note names. "Team
    mode" wins wherever another text differs.
-2. Read every file in the task folder. Change nothing yet. `plan.md` is kept: keep its
+2. Read your brief, `idle/brief-lead.md` in the task folder, not the folder. Change nothing yet. `plan.md` is kept: keep its
    first three lines, write no new plan over it, and never ask again for an approval
    the files already carry (the start, a checklist verdict, the QA verdict).
 3. Tell the user in two or three lines where the task stands and what happens next.
@@ -52,8 +52,8 @@ agent team. The task is not new: its files say where it stands.
    spawn request from the note, unchanged: it carries the model and effort the user chose. Do not
    spawn a role that is on the team. Another teammate the plan names (`engineer-ben`,
    `qa-tess`) is spawned the way the team note's last line says; of those engineers,
-   spawn only the ones the note marks "work open". The spawn is that role's wake-up: it reads the
-   task folder and does its next step, so you send no notice after it. It has no
+   spawn only the ones the note marks "work open". The spawn is that role's wake-up: it reads its
+   brief and does its next step, so you send no notice after it. It has no
    memory of the earlier session; what it needs is in the files.
    The start is not approved: spawn nobody, and carry on with the plan and the user
    as your role text says.

@@ -88,7 +88,7 @@ const PAUSE_ASK =
   'notice "ask: paused: <one line>"; then wait';
 // Before a hand-over (handover.js) nobody comes back: what only this teammate knows goes into the file too.
 const HANDOVER_ASK = PAUSE_ASK.replace('; reply with', `, and ending with ${NEXT}; reply with`);
-const CARRY_ASK = 'ask: carry on: the pause is over; read this file and your checklist again, and carry on where you stopped';
+const CARRY_ASK = 'ask: carry on: the pause is over; read this file and your brief again, and carry on where you stopped';
 
 // The note in front of /crew:pause.
 function pauseNote(sessionId, argText, env, now = new Date(), ask = PAUSE_ASK) {
@@ -130,7 +130,7 @@ function resumeNote(state, sessionId, env) {
   if (state.mode === 'team' && !who.length) return null;
   const lines = [`CREW CONTINUE: the pause of task ${state.task} is over (${path.join(state.dir, FILE)} removed). Nothing is spawned or taken over: this session keeps leading.`];
   if (skippedLine(who)) lines.push(skippedLine(who).replace('the plugin still holds them', 'they are no longer held'));
-  if (!who.length) lines.push('Nobody else can be told. Read the task folder and carry on from where it stands.');
+  if (!who.length) lines.push('Nobody else can be told. Open your brief (idle/brief-lead.md in the task folder) and carry on from where it stands.');
   else {
     lines.push('Send each of these one notice, unchanged:');
     for (const r of who) lines.push(`${r.name}: address "${r.to}".`, ...notice(state, r, CARRY_ASK));
