@@ -1,7 +1,7 @@
 {
   "name": "crew",
   "description": "Plan with a lead, build with native Codex engineers and verify with QA.",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "author": { "name": "hiennguyenle" },
   "license": "MIT",
   "skills": "./codex/skills/",

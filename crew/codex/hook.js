@@ -5,6 +5,7 @@ const { detached, store, read, save, live, within } = require('./store');
 const { mateLine, workerInstruction, checklist, dispatchResult, ready, guard, bind, member, seats, address, outstanding, settled } = require('./guards');
 const { parseTeamCommand, repoRoot, TASK_RE, adoptOpen, draftLine } = require('../hooks/role-hook');
 const { stage } = require('../hooks/continue');
+const goal = require('../hooks/goal');
 const pause = require('../hooks/pause');
 const status = require('../hooks/status');
 const handover = require('../hooks/handover');
@@ -59,6 +60,8 @@ function approved(s) {
   if (s.skill && !s.brainstormed) throw Error('Complete brainstorming first.');
   const text = fs.readFileSync(plan, 'utf8');
   if (!/^Start: not approved\r?(\n|$)/.test(text)) throw Error('The first line must be Start: not approved.');
+  const no = goal.startRefusal(s.dir);
+  if (no) throw Error(no);
   fs.writeFileSync(plan, text.replace(/^Start: not approved/, 'Start: approved by the user'));
   s.approved = true;
 }
@@ -80,7 +83,7 @@ function note(s) {
       ? 'Paused. No work.'
       : active
         ? 'Start approved. Spawn only missing named workers, fork_turns none. Reuse idle workers with followup_task.'
-        : 'No spawning. First plan line: Start: not approved. After design approval and writing the plan, ' +
+        : 'No spawning. First plan line: Start: not approved. The plan needs a "Goal:" line and "## Done when" items ("The goal", in RULES.md): without them the start is refused. After design approval and writing the plan, ' +
           (mateLine(s.dir) === null ? 'settle the teammates\' model and effort with the user and write the Teammates line, then ' : '') +
           instructions(startQuestion(s.task));
   return [
@@ -145,7 +148,10 @@ function runPrompt(e, s, db, env, confirmed = false) {
     next.unnamed = !!request;
     next.skill = loadSkill(db.home);
     next.cwd = e.cwd;
-    if (s) save(path.join(s.dir, '.owner.json'), { closed: true, approved: true, token: s.token });
+    if (s) {
+      save(path.join(s.dir, '.owner.json'), { closed: true, approved: true, token: s.token });
+      goal.takeLater(s.dir, next.dir);
+    }
     s = next;
   } else if (cmd === 'import') {
     const [task, confirm, ...rest] = arg.split(/\s+/);

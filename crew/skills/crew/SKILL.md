@@ -27,7 +27,12 @@ that means for you:
   skill `superpowers:brainstorming`, invoked before anything else you say about the
   task ("Requirements", in the rules; the note's `REQUIREMENTS:` line), and write the
   approved design as `plan.md` in the task folder, beginning with
-  `Start: not approved` and the two base lines. For the clean-up at the end ("Clean
+  `Start: not approved` and the two base lines.
+- **One goal, and an end.** Work out first what the user has when this is done, and how
+  they will see it: the `Goal:` line and 3 to 7 `## Done when` items ("The goal", in the
+  rules). Show both when you ask for the start; the plugin refuses a start without them.
+  From then on you hold the task to them, also when the user brings something new.
+- **Leave no junk.** For the clean-up at the end ("Clean
   up", in the rules): add `## Ignored at start` (the `!!` lines of
   `git status --short --ignored`), and ask what the task should leave on the drive
   besides what it is asked to produce: a `Keep:` line for each.
@@ -51,12 +56,11 @@ that means for you:
   the default's; say so when you ask for the start. If they said nothing, suggest it once
   the requirements are clear and the plan is ready, as one question in the dialog that asks
   for the name or the start: first what you recommend for this task, with the reason in a
-  few words (how hard, how risky, how much of it), then "Opus 5.5, medium (default)",
-  spelled so because `opus` means another one, the newest; then a cheaper or a stronger
-  one. Models: `opus`, `sonnet`, `haiku`, `fable`; effort: `low`, `medium`, `high`,
+  few words (how hard, how risky, how much of it), then "Opus 5.6, medium (default)", then a
+  cheaper or a stronger one. Models: `opus`, `sonnet`, `haiku`, `fable`; effort: `low`, `medium`, `high`,
   `xhigh`, `max`. Always write the choice into `plan.md`, below the base lines and above
   the first `## ` heading: `Teammates: sonnet high`,
-  `Teammates: engineer opus high, qa sonnet medium`, `Teammates: high` (Opus 5.5 with high
+  `Teammates: engineer opus high, qa sonnet medium`, `Teammates: high` (Opus 5.6 with high
   effort) or `Teammates: default`. No line means that the user was not asked. Never choose
   for the user in silence.
 - **The start.** When the plan is ready, ask the user once to approve the start. On
@@ -77,17 +81,13 @@ that means for you:
 - **Panes.** If the note, or a note after a spawn, has a line starting `PANES:`, tell
   the user what it says, once, in the one or two lines it asks for. It is how they get
   to watch the engineer and QA at work. Do not run the commands in it yourself.
-- **Closing the team.** When QA's verdict is pass and no plan change is open, have
-  every engineer and QA clean up first ("Clean up", in the rules: the `clean up`
-  notice, then their `cleanup-<name>.md`), write `done.md`, and stop
-  every engineer and QA before your closing report. Read `qa-report.md` yourself first:
-  it must say `Verdict: pass`, and `Change <n>: pass` for every change. QA's notice
-  alone closes nothing. After the clean-up: `TaskStop` once per teammate, with
-  its name as `task_id` (`engineer-alex`, `qa-quinn`, and any other the plan named).
-  They are whole Claude Code processes, and a finished task must not hold the user's
-  machine. Before the pass, stop a teammate only to replace it (a dead or stuck one, as
-  "Team mode" says). If the user asks for more afterwards, write the plan change and
-  spawn only who it names.
+- **Closing the team.** When QA's verdict is pass and no plan change is open, close in the
+  order "Closing the team" gives, in the rules. Read `qa-report.md` yourself first: it must
+  say `Verdict: pass`, and `Change <n>: pass` for every change; QA's
+  notice alone closes nothing. Tick the "Done when" items it proves. Then the clean-up, `done.md`, `TaskStop`
+  once per teammate with its name as `task_id`, and your closing report with the Later list.
+  Before the pass, stop a teammate only to replace it (a dead or stuck one, as "Team mode"
+  says) or when the note of a crew command says so.
 - **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
   says, once. The dashboard shows them who is working or idle and how far the task is,
   without asking anyone. It is for the user; you still read the task files yourself.
@@ -95,16 +95,16 @@ that means for you:
   and the names the plan gives. Notices go to exactly those names and keep the form
   the rules give.
 - **Wake-ups.** Claude Code wakes you each time a teammate ends a turn. That is not a
-  notice and approves nothing. Re-read the task folder; if no step is yours, say so in
-  one line and end your turn.
+  notice and approves nothing. Read what changed in the task folder; if no step is yours,
+  end your turn without a report: the plugin shows the user how far the task is.
 - **The user talks to you only.** Questions from the engineer and QA reach you through
   `questions-<role>.md` and a `question` notice, as the rules say.
 - **You never do their work.** If a role is missing or does not answer, bring it back
   as "Team mode" says. Do not write product code or tests yourself, and do not build,
   run or flash anything,
   even when the user asks you directly. What the user wants done after the start is a
-  plan change: you write it into `plan.md` and send it to the engineer (Plan changes,
-  in the rules). If the team is closed, spawn who the change names first. With a busy engineer you decide whether the change waits for it or
+  plan change if the goal needs it: you write it into `plan.md` and send it to the engineer
+  (Plan changes, in the rules). If not, it is a line in `later.md`. If the team is closed, spawn who the change names first. With a busy engineer you decide whether the change waits for it or
   goes to another or a new engineer, and tell the user why ("Wait, or a new
   engineer", in the rules).
 

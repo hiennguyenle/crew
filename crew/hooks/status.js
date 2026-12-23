@@ -16,6 +16,7 @@ const { execFileSync } = require('node:child_process');
 const { statePath, readState, staffed, nameRole, fileKey, laidOff } = require('./role-hook.js');
 const { stage, read, verdict } = require('./continue.js');
 const { activity } = require('./activity.js');
+const goal = require('./goal.js');
 
 const HOLDS_UP = ["the lead's review", 'an answer'];
 
@@ -228,7 +229,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
   });
   // A paused task says so first, whatever stage it stopped in (pause.js).
   const paused = require('./pause.js').pausedIn(dir);
-  return { task: path.basename(dir), stage: paused ? `paused (${word})` : word, rows, changes: st.changes };
+  return { task: path.basename(dir), stage: paused ? `paused (${word})` : word, rows, changes: st.changes, goal: goal.goalLines(dir), items: goal.goalOf(dir).items };
 }
 
 const two = (n) => String(n).padStart(2, '0');
@@ -256,7 +257,7 @@ function board(st, now = Date.now(), color = false, url = '') {
   const text = table.map((cells) => cells.map((cell, i) => (i < cells.length - 1 ? cell.padEnd(width(i)) : cell)).join('').trimEnd());
   const rows = text.slice(0, st.rows.length).map((line, i) => (color && HOLDS_UP.includes(st.rows[i].waits) ? `\x1b[33m${line}\x1b[0m` : line));
   const changes = text.slice(st.rows.length);
-  return [`crew ${st.task} · ${st.stage}  ${clock(now, true)}`, ...(url ? [url] : []), '', ...rows, ...(changes.length ? ['', ...changes] : [])].join('\n');
+  return [`crew ${st.task} · ${st.stage}  ${clock(now, true)}`, ...(url ? [url] : []), ...st.goal, '', ...rows, ...(changes.length ? ['', ...changes] : [])].join('\n');
 }
 
 // The status-bar line: the same, short. An idle teammate shows the clock time it stopped: the bar is not redrawn every second.
@@ -278,7 +279,8 @@ function line(st, now = Date.now()) {
       if (r.job) return `${short(r.name)} ⏳ ${ago(now - r.job.since)}`;
       return [short(r.name), mark, what, r.since === null ? '' : clock(r.since)].filter(Boolean).join(' ');
     });
-  return [`${st.task} ${st.stage}`, ...cells].join(' · ');
+  const far = st.goal.length ? [`goal ${st.items.filter((i) => i.done).length}/${st.items.length}`] : [];
+  return [`${st.task} ${st.stage}`, ...far, ...cells].join(' · ');
 }
 
 // One draw of the board: over the last one, line by line (no flicker), never more lines than the pane
@@ -362,7 +364,7 @@ function note(sessionId, argText, env) {
     `${head} for task ${state.task}. This session holds the lead role${teamed ? ', as the lead of a team' : ''}.`,
     `Task folder: ${state.dir}`,
     `Stage: ${st.stage}`,
-    ...(names.includes('plan.md') ? [`Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`, ...reportPage(state, sessionId, env)] : []),
+    ...(names.includes('plan.md') ? [`Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`, ...reportPage(state, sessionId, env), 'Progress:', goal.progress(state.dir, st.rows)] : []),
     ...st.rows.map((r) => {
       const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
       return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;

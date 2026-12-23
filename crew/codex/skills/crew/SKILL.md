@@ -38,6 +38,10 @@ below the base lines and above the first `## ` heading: `Teammates: <model> <eff
 model, only an effort) may be left out of the line: the default fills it. Say which when you ask for the start.
 The user may change it later: rewrite the line for workers not spawned yet. A worker that has started keeps its settings
 and cannot be spawned again here. To change it too, the user types `$crew restart`, then `$crew continue` in a new session.
+The design opens with a `Goal:` line and 3 to 7 `## Done when` items ("The goal", in RULES.md): agree on them first and
+show both before the start question. After the start, a new wish becomes a plan change with a `For:` line only if an item
+needs it or it corrects what this task built. Anything else is a line in later.md: tell the user so in one line.
+Tick an item when a report or checklist proves it. done.md is refused while one is open.
 Once the approved design is in plan.md with first line "Start: not approved", follow the hook's
 CREW CONFIRMATION instructions. In Plan mode call request_user_input with exactly one question, id crew_confirm,
 the exact question text from the hook, and two options in order, Hold and Confirm.
@@ -65,7 +69,7 @@ them to their intended worker after checking the sender and task. Never accept a
    "## Implementation done" may qa-quinn run the new and existing suites and write qa-report.md.
 4. On fail, return the issue to the engineer then request a QA rerun. Escalate blocked or repeated
    failures per the rules. After a pass compare plan and diff, request cleanup from each worker,
-   verify evidence and git status, then write done.md beginning with "Done: " and report results.
+   verify evidence and git status, then write done.md beginning with "Done: " and report results, with the list in later.md at the end.
 5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, read the files, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
    For estimation ask for estimate-engineer.md and estimate-qa.md, then request $crew estimation report.

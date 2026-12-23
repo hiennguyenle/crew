@@ -21,6 +21,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const goal = require('./goal.js');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
@@ -622,7 +623,7 @@ const adoptOpen = (dir, adopt) =>
 const draftLine = (dir) =>
   !approvedIn(dir) && /^(Draft|TODO):/m.test(require('./continue.js').read(dir, 'plan.md') || '')
     ? `DRAFT PLAN: plan.md is not complete: it has a "Draft:" or "TODO:" line. Read it with the other files of the task, go through it with the user, ask what is open, ` +
-      `complete it as the rules say and take those lines out, before you ask for the start.`
+      `complete it as the rules say (its "Goal:" line and "Done when" items too) and take those lines out, before you ask for the start.`
     : '';
 
 // Extra engineers onboarded onto a running team whose handover is written and who have not started.
@@ -678,13 +679,14 @@ function newTaskRefusal(held, members) {
 }
 
 // What the lead keeps and what it leaves when it opens the next task in the same session.
-function newTaskLine(old, task) {
+function newTaskLine(old, task, later) {
   return (
     `\nCREW NEW TASK: task ${old.task} is closed and stays as it is (${old.dir}): read it when it helps, never write to it. This session ` +
     `now leads task ${task}, in the same conversation. What you learned here (the code, the user's decisions and preferences) is background. ` +
     `The old plan, its approvals and its checklists are not: the new task gets its own requirements, its own plan.md ("Start: not approved" ` +
     `first) and its own start approval from the user. The rules and your role text are the same files: read them again only if you no longer have them.` +
-    ` Tell the user in one line that ${old.task} is closed and ${task} is open, then begin with the requirements.`
+    ` Tell the user in one line that ${old.task} is closed and ${task} is open, then begin with the requirements.` +
+    (later.length ? ` The Later list of ${old.task} came along as later.md in the new folder (${goal.count(later)}): take out the ones this task does.` : '')
   );
 }
 
@@ -784,9 +786,9 @@ const plannerNote = (task) =>
   `CREW: you are the lead of task ${task}. You plan, review and report; you do none of the ` +
   `work, even when the user asks you directly. If this message asks for anything that changes the ` +
   `checkout, a build, a device or a dependency, or that runs the product, its tests, a profiler or a ` +
-  `measurement, "just to check" included: do not do it, and do not hand it to a subagent. Clear it with ` +
-  `the user (ask first when the scope is open), write it into plan.md (after the start: as a plan change, ` +
-  `"Plan changes" in the rules) and notify the engineer, who does it. Reading code, history and the task ` +
+  `measurement, "just to check" included: do not do it, and do not hand it to a subagent. After the start, sort it by the ` +
+  `goal ("The goal" in the rules): needed for it, or a fix, is a plan change (ask first when the scope is open) that you write into plan.md ` +
+  `and the engineer does; anything else is a line in later.md, and you say so. Reading code, history and the task ` +
   `files to plan or review is yours.`;
 
 // An adoption keeps the session's memory, so its way on is a resume, never a new session.
@@ -919,7 +921,7 @@ function onPrompt(input, env) {
     // The user can start the skill themselves: that is the lead's invocation too.
     if (!input.agent_id && plansAnew(held) && /^\s*\/(superpowers:)?brainstorming(?=\s|$)/.test(String(input.prompt))) fs.writeFileSync(idleFile(held.dir, 'brainstormed'), '');
     const lead = held && held.role === 'lead' && typed;
-    const note = [lead ? plannerNote(held.task) : '', lead ? requirementsLine(held, env) : '', close].filter(Boolean).join('\n');
+    const note = [lead ? plannerNote(held.task) : '', lead ? requirementsLine(held, env) : '', lead ? goal.focusLine(held.dir) : '', close].filter(Boolean).join('\n');
     return note ? output('UserPromptSubmit', note) : '';
   }
   // A name given to /crew:new-task is a new one: a task that exists is continued, never opened again as new.
@@ -1015,7 +1017,7 @@ function onPrompt(input, env) {
   if (resumed && resumed.came) extra += `\n${resumed.came}`;
   if (team && team.request) fs.writeFileSync(idleFile(dir, 'unnamed'), team.silent ? 'silent' : '');
   if (team && unnamedIn(dir)) extra += nameLine({ task: cmd.task, dir }, input.session_id, !silentIn(dir));
-  if (team && team.next) extra += newTaskLine(held, cmd.task);
+  if (team && team.next) extra += newTaskLine(held, cmd.task, goal.takeLater(held.dir, dir));
   const need = team && !resumed ? requirementsLine({ role: 'lead', mode: 'team', dir, adopt: Boolean(cmd.adopt) }, env) : '';
   if (need) extra += `\n${need}`;
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
@@ -1315,7 +1317,7 @@ function onSessionStart(input, env) {
   // Claude Code caps injected hook text at 10,000 characters. Past that, the role text is pointed at, not cut.
   return output(
     'SessionStart',
-    text.length <= 9800 ? text : `${header}\n\n${role === 'lead' ? 'You plan. You never do the work. ' : ''}Your role text is too long to repeat here. Read it now, before anything else: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})`
+    text.length <= 9800 && !input.short ? text : `${header}\n\n${role === 'lead' ? 'You plan. You never do the work. ' : ''}Your role text is too long to repeat here. Read it now, before anything else: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})`
   );
 }
 
@@ -1744,7 +1746,7 @@ function onAgent(input, env) {
     return deny(
       (model
         ? `${byName} runs on ${model} with ${effort} effort: the user's choice, in plan.md's "Teammates:" line. `
-        : `${byName} runs on Opus 5.5 with ${effort} effort, whatever this session or this machine is set to: that is what plan.md says, or the default where it ` +
+        : `${byName} runs on Opus 5.6 with ${effort} effort, whatever this session or this machine is set to: that is what plan.md says, or the default where it ` +
           `says nothing. The user's choice of another is its line "Teammates: <model> <effort>", above the first "## " heading. `) +
         `Spawn ${byName} again, the same call with effort "${effort}" and ${model ? `model "${model}"` : 'no model parameter'}` +
         `${(call.model || undefined) !== model ? ` (this one had ${call.model ? `model "${call.model}"` : 'no model'})` : ''}${call.effort !== effort ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
@@ -1822,9 +1824,11 @@ function closeNote(state) {
   // A paused task closes nothing: the pause says to start no step.
   if (!st.passed || st.closed || require('./pause.js').pausedIn(state.dir)) return '';
   const owe = require('./continue.js').uncleaned(state.dir);
+  const later = goal.ideas(state.dir);
   return (
     `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
-    `anything else: read qa-report.md and the diff against plan.md. If they do not match, write a plan change instead and tell the user. If they match` +
+    `anything else: read qa-report.md and the diff against plan.md, and tick each "Done when" item they prove. If they do not match the plan, or an item is not proven, ` +
+    `write a plan change instead and tell the user. If they match` +
     (owe.length
       ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once: ` +
         `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
@@ -1833,9 +1837,19 @@ function closeNote(state) {
       : `,`) +
     ` write ${path.join(state.dir, 'done.md')} with the first line "Done: <date> <time> by the lead", then what was built, what was tested, what was ` +
     `cleaned up (space freed, what was kept and why) and what is left open` +
-    `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report.`
+    `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report.` +
+    (later.length ? ` It ends with the Later list, ${goal.count(later)} in later.md: ask the user which one, if any, is the next task (/crew:new-task).` : '')
   );
 }
+
+// The file as a write tool's call would leave it.
+const written = (call, text) =>
+  typeof call.content === 'string'
+    ? call.content
+    : (call.edits || [call]).reduce(
+        (now, { old_string: from, new_string: to, replace_all: all }) => (from ? (all ? now.split(from).join(to) : now.replace(from, () => to)) : now),
+        text
+      );
 
 function onWrite(input, env) {
   const state = readState(input.session_id, env);
@@ -1855,8 +1869,16 @@ function onWrite(input, env) {
         `and first write ${path.join(state.dir, 'idle', 'no-brainstorming-skill')} with one line saying so.`
     );
   }
-  // The close waits for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
+  // The start needs a goal and a finish line, and a new plan change says what it is for (goal.js).
+  if (file === path.join(real(state.dir), 'plan.md')) {
+    const before = require('./continue.js').read(state.dir, 'plan.md');
+    const no = goal.refusal(before, written(call, before || ''));
+    if (no) return deny(no);
+  }
+  // The close waits for the finish line, then for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
   if (file === path.join(real(state.dir), 'done.md')) {
+    const open = goal.openItems(state.dir);
+    if (open) return deny(`Task ${state.task} is not closed yet: ${open}`);
     const owe = require('./continue.js').uncleaned(state.dir);
     if (owe.length) {
       return deny(
@@ -1882,7 +1904,7 @@ function onWrite(input, env) {
       `and writes only in the task folder (${state.dir}); so does any subagent of its own. ${raw.slice(0, 300)} ` +
       `is not the lead's to change, even when the user asks directly. Do not make the change another ` +
       `way (a shell command, a script, a subagent). Write what is wanted into plan.md (after the start: as a ` +
-      `plan change, "Plan changes" in the rules) and notify the engineer` +
+      `plan change, "Plan changes" in the rules, if the goal needs it, else as a line in later.md) and notify the engineer` +
       `${state.mode === 'team' ? ' (by the name plan.md gives it)' : ''}, who makes it.`
   );
 }
@@ -1908,6 +1930,17 @@ function onSpawned(input, env) {
   };
   const text = [quiet(() => panes.show(env)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
+}
+
+// The lead's turn ended: the user sees the progress block when it is not the one they saw last. The model does not.
+function onStop(input, env) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role !== 'lead' || input.agent_id || !approvedIn(state.dir)) return '';
+  const text = goal.progress(state.dir, require('./status.js').own(state, input.session_id, env).rows);
+  const file = idleFile(state.dir, 'progress');
+  if (!text || (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text)) return '';
+  fs.writeFileSync(file, text);
+  return JSON.stringify({ systemMessage: `${state.task}\n${text}` });
 }
 
 // A teammate's turn ended: the event runs in the teammate's own session and names its team, which
@@ -1946,9 +1979,11 @@ function handle(input, env, deps = {}) {
         ? `\nCOPY: the session this one was copied from, ${carried.from}, still runs with its own engineer and QA. They cannot be moved here: ` +
           `spawn your own now (if you cannot, tell the user to type /crew:continue here: it spawns them), and tell the user once to close that terminal and its engineer and QA panes. It has been told to stop its teammates.`
         : '';
-      const start = text(onSessionStart({ ...input, source: 'resume' }, env));
-      const note = start && start.replace(/\n/, `${copyLine}\n`);
-      const both = input.hook_event_name === 'UserPromptSubmit' ? [note, text(onPrompt(input, env))].filter(Boolean).join('\n\n') : note;
+      const start = (short) => text(onSessionStart({ ...input, source: 'resume', short }, env)).replace(/\n/, `${copyLine}\n`);
+      const note = start(false);
+      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env)) : '';
+      // Together they can pass the cap that each one keeps: then the role text is pointed at.
+      const both = [note.length + said.length > 9800 ? start(true) : note, said].filter(Boolean).join('\n\n');
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
       if (both && speaks) {
         const now = readState(input.session_id, env) || carried; // a crew command in this prompt may have opened another task
@@ -1985,6 +2020,7 @@ function handle(input, env, deps = {}) {
       if (lead) return deny(movedNote(moved));
     }
     if (input.hook_event_name === 'TeammateIdle') return onIdle(input, env);
+    if (input.hook_event_name === 'Stop') return onStop(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') {
       const reply = onPrompt(input, env);
       const twin = twinNote(input, env, deps);

@@ -99,10 +99,10 @@ Two ways to start a task:
 |---|---|---|---|
 | `/crew <task>` | Main session and team lead | The lead below, in team mode: it spawns the engineer and QA after you approve the start. Type a request instead of a name (`/crew review the watchface \`Goldfish Bowl\` ...`) and the lead takes it as your first message, under a working name made from it (a phrase in quotes or backticks first, else its first words that say something; accents dropped; `task` when no word is usable; `-2` if that task exists). When the requirements are clear and the plan is ready, the lead asks you for the task's name (two or three suggestions, or type your own: one word of letters, digits, dot, dash and underscore) and renames the task and its folder before it asks for the start; the session takes its new title, `<name>-lead`, with your next message. Nobody is spawned under a working name, whichever session leads the task. | any |
 | `/crew:lead <task>` | Main session | Defines the task with you, writes the plan, reviews both checklists, reports at the end. Plans only: writes no code and runs nothing. | any |
-| `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.5 |
-| `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.5 |
+| `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.6 |
+| `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the goal, what is done and what is blocking in three lines. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and what is blocking. Reads the task files only. | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
 | `/crew:teleport [host] [path]` | none | In the lead's terminal: moves the task to another machine over ssh and starts its lead there. See [Teleporting a task to another host](#teleporting-a-task-to-another-host). | any |
@@ -146,6 +146,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [The next task in the same session](#the-next-task-in-the-same-session)
 - [Handing work over to a team that comes later](#handing-work-over-to-a-team-that-comes-later)
 - [Moving a task between Claude Code and Codex](#moving-a-task-between-claude-code-and-codex)
+- [The goal and the Later list](#the-goal-and-the-later-list)
 - [Asking for more after the start](#asking-for-more-after-the-start)
 - [More than one engineer and QA](#more-than-one-engineer-and-qa)
 - [What is enforced, and how](#what-is-enforced-and-how)
@@ -224,9 +225,9 @@ Open three terminals in your repo, in this order, all in the same permission mod
 # 1. the main session
 claude                              # then type: /crew:lead battery-fix
 # 2. the engineer
-claude --model claude-opus-5-5      # then type: /crew:engineer battery-fix
+claude --model claude-opus-5-6      # then type: /crew:engineer battery-fix
 # 3. QA
-claude --model claude-opus-5-5      # then type: /crew:qa battery-fix
+claude --model claude-opus-5-6      # then type: /crew:qa battery-fix
 ```
 
 1. In the lead's terminal, say what you want built and work out the plan with it.
@@ -298,7 +299,7 @@ copy of the file as it was, and touches nothing else. By hand it is:
 Then **start Claude Code again**. A session that was already running sees the new
 setting but still cannot make a team. Installing tmux and starting `claude` inside it
 stay with you; the doctor tells you when they are missing.
-- The engineer and QA run on the model and effort you choose, by default Opus 5.5 with
+- The engineer and QA run on the model and effort you choose, by default Opus 5.6 with
   medium effort (see [Settings and limits](#settings-and-limits)).
 - They get the file tools, the shell and the message tool only: no other skills, MCP
   tools, web or subagents. Every other tool would add its listing to each of their
@@ -422,6 +423,7 @@ In the repo's top folder, in a folder git ignores:
   impl-checklist.md   the engineer's steps and the lead's verdicts
   test-checklist.md   QA's cases, the engineer's gaps, the lead's verdicts
   qa-report.md        what QA ran and the result
+  later.md            wishes the goal does not need, kept for a later task
   questions-<role>.md the engineer's and QA's questions, with the lead's answers
   standup-<role>.md   each role's report from the latest standup
   standup.md          the lead's summary of the latest standup
@@ -946,23 +948,32 @@ Type this in the lead's terminal at any time:
 /crew:status
 ```
 
-You get the dashboard's link first, then three lines from the lead:
+You get the dashboard's link first, then the progress block and what blocks the task:
 
 ```
 report http://localhost:8765/?k=3f9c1a…
 
-Goal: close the roadmap item "run npm install, commit the lockfile, CI green".
-Done: building · 2 of 4 changes done · QA: cases approved
+Goal   The watch face shows the phone's weather, also offline.
+Done   2 of 4 · ✓ It builds · ✓ It shows the weather the phone sends
+Left   ☐ It shows the last weather without the phone · ☐ Battery under 1% an hour
+Work   1 of 3 done, last: part 1 the face
+Now    change 1 offline cache: building 1/3 (engineer-alex)
+Next   change 2 battery measurement
+Later  2 ideas, not in this task
+
 Blocking: QA waits for engineer-alex.
 ```
 
 - **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
   your browser. If no board serves it, `/crew:status` starts the server in the
   background. It costs no model turn. The page holds the plan change by change.
-- **The three lines.** The goal comes from the plan. Done is the stage and how many plan
-  changes are done. Blocking is who waits for whom, with anything only you can answer
-  first. A change is done only when a file shows it, and QA's part only when
-  `Verdict: pass` is in `qa-report.md`.
+- **The block.** The plugin builds it from the task files. `Done` and `Left` are the
+  "Done when" items of [the goal](#the-goal-and-the-later-list), `Work` counts the parts
+  and plan changes, `Now` is what is being worked on, `Next` what waits its turn.
+- **You see it without asking.** In Claude Code the same block appears under the lead's
+  turn whenever it changed: something was finished, new work started, or something waits
+  for you. It costs no model turn. In Codex, type `$crew status`.
+- **Blocking** is who waits for whom, with anything only you can answer first.
 - **It interrupts nobody.** No engineer or QA is asked, and the lead writes no file and
   approves nothing. For each role's own words, hold a standup.
 - **No task name.** The lead reports on its own task. Typed in the engineer's or QA's
@@ -1065,6 +1076,8 @@ terminal for its link.
  └────────────────┘ └────────────────┘ └───────────────────────┘ └────────────────┘ └────────────────┘
 ```
 
+- **The goal** stands under the header: its sentence, each "Done when" item with a tick
+  once it is proven, and how many ideas wait in the Later list.
 - **Cards.** Every `## Part N` and `## Change N` of the plan is a card (a plan with no
   parts has one card, "The plan", for its first build). The column comes from the task
   files:
@@ -1385,11 +1398,35 @@ uses already; one still in crew's old place or with names from an older crew ver
 tool there). A task in three terminals is not handed over by its lead: close the three
 terminals, then do step 2.
 
+## The goal and the Later list
+
+A task has one goal and an end. Without them a task that takes in every new wish runs for
+days, and nobody can say how far it is.
+
+- **The goal.** `plan.md` carries `Goal:`, one sentence, and `## Done when`, 3 to 7 results
+  that can be checked. You approve both with the start. The plugin refuses a start without
+  them.
+- **Progress** is how many of those items are proven. The lead ticks one only when QA's
+  report or a checklist shows it.
+- **A new wish** is sorted by the goal. The goal needs it, or it corrects what this task
+  built: it joins the task as a plan change, with a line `For: <item>` or `For: fix of
+  change 2`. The plugin refuses a change without that line. Anything else goes to
+  `later.md`, and the lead tells you so in one line. If you want it in this task all the
+  same, say so: the lead adds it to "Done when", and you see the finish line move.
+- **The end.** When every item is ticked, QA has passed and no change is open, the lead
+  closes the task. It shows you the Later list and asks which idea, if any, is the next
+  task (`/crew:new-task` takes the list along). `done.md` is refused while an item is open.
+- **A task that already runs without a goal** (started before 1.5.0) is not stopped. At
+  your next message, or at `/crew:continue`, the lead proposes a goal from the plan, ticks
+  what is already proven, and sorts the changes nobody has started into this task and
+  Later. You confirm once. If you want no goal there, say so (`Goal: none`).
+
 ## Asking for more after the start
 
-The lead plans and never does the work, also when you ask it directly. Whatever
-you ask it for after the start ("build the profiler image and flash it", "also handle
-the empty list") becomes a plan change:
+The lead plans and never does the work, also when you ask it directly. What you ask it
+for after the start ("build the profiler image and flash it", "also handle the empty
+list") becomes a plan change when it serves [the goal](#the-goal-and-the-later-list), and
+an entry in the Later list when it does not:
 
 1. The lead clears it with you by reading and asking. It does not build, run or
    edit anything to find out: if a fact needs a run, that run is the change.
@@ -1458,6 +1495,8 @@ Checked by the plugin's hook, in code:
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the lead is in plan mode, or a second time under a name that is on the team.
+- The lead cannot write the start approval into a plan without a goal and "Done when"
+  items, a new plan change without its `For:` line, or `done.md` while an item is open.
 - Team mode: a team has at most 5 engineers and 2 QA, under fixed names, and a
   teammate beyond the first pair (`engineer-ben`, `qa-tess`) is spawned only when a
   part or a plan change in `plan.md` names it.
@@ -1502,8 +1541,8 @@ The full rules the roles read are in `crew/RULES.md`.
   The models are `opus` (the newest one), `sonnet`, `haiku` and `fable`; the effort is
   `low`, `medium`, `high`, `xhigh` or `max`. The choice is a line of `plan.md`,
   `Teammates: sonnet high` or `Teammates: engineer opus high, qa sonnet medium`, so it
-  holds after a restart, a teleport and a new lead. The default is Opus 5.5 with medium
-  effort, and it fills in what you leave open: `Teammates: high` is Opus 5.5 with high effort. The plugin refuses a spawn with anything else than the line says.
+  holds after a restart, a teleport and a new lead. The default is Opus 5.6 with medium
+  effort, and it fills in what you leave open: `Teammates: high` is Opus 5.6 with high effort. The plugin refuses a spawn with anything else than the line says.
   You can change it at any time: tell the lead. A teammate that is running keeps its model
   until the lead stops it and spawns it again. Only the environment variable
   `CLAUDE_CODE_EFFORT_LEVEL` still wins: Claude Code puts it above everything.
@@ -1541,6 +1580,7 @@ crew/
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status
+  hooks/goal.js                     the goal, the finish line, the Later list and the progress block
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
   hooks/teleport.js                 /crew:teleport: the move to another host over ssh
@@ -1559,6 +1599,7 @@ crew/
   skills/onboard/SKILL.md           the onboard command
   skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
+  hooks/goal.test.js                tests for goal.js and the hooks that use it
   hooks/test-tmp.js                 one temporary folder per test file, removed at its end
   hooks/role-hook.test.js
 ```

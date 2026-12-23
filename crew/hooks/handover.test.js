@@ -20,6 +20,9 @@ const HALF = {
 };
 const PASSED = { ...HALF, 'impl-checklist.md': `${HALF['impl-checklist.md']}## Implementation done\n`, 'qa-report.md': 'Verdict: pass\n', 'cleanup-engineer.md': 'Cleaned: 2026-12-22 10:00 by engineer\n' };
 
+// The start needs a goal and a finish line (goal.js).
+const GOAL = 'Goal: x\n\n## Done when\n- [x] 1. y\n';
+
 function world(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-mg-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -49,7 +52,9 @@ function world(t) {
     });
   const cl = (prompt, session_id = 'claude-lead', extra = {}) => {
     const out = claude.handle({ hook_event_name: 'UserPromptSubmit', session_id, cwd, prompt, ...extra }, env);
-    return out ? JSON.parse(out).hookSpecificOutput.additionalContext : '';
+    const note = (out && JSON.parse(out).hookSpecificOutput.additionalContext) || '';
+    assert.ok(note.length <= 10_000, `Claude Code cuts a note at 10,000 characters: ${note.length}`);
+    return note;
   };
   const run = (what, dir, session, where = cwd) => spawnSync(process.execPath, [SCRIPT, what, dir, session], { cwd: where, env, encoding: 'utf8' }).stdout;
   const cx = (hook_event_name, extra = {}, session_id = 'codex-lead') => codex.handle({ session_id, cwd, transcript_path: lead, hook_event_name, ...extra }, env)?.hookSpecificOutput || {};
@@ -65,7 +70,7 @@ function world(t) {
   const openClaude = (task, files) => (cl(`/crew ${task}`), put(at.claude(task), files));
   const openCodex = (task, files) => {
     ask(`$crew ${task}`);
-    put(at.codex(task), { 'plan.md': 'Start: not approved\n' });
+    put(at.codex(task), { 'plan.md': `Start: not approved\n${GOAL}` });
     pick(`Start Crew task ${task}?`);
     put(at.codex(task), files);
   };
@@ -241,7 +246,7 @@ test('a choice that is valid in both tools is asked about again too, and a Codex
 
 test('an unapproved plan goes over and still needs the start there', (t) => {
   const w = world(t);
-  w.openClaude('koi', { 'plan.md': 'Start: not approved\nBase: abc\n' });
+  w.openClaude('koi', { 'plan.md': `Start: not approved\nBase: abc\n${GOAL}` });
   w.leaveClaude('koi');
   const q = w.question(w.ask('$crew migrate koi', 'cx1'));
   assert.equal(q, 'Take over Crew task koi from Claude Code?');
@@ -683,6 +688,8 @@ for (const [who, { from, leave, plain }] of Object.entries(SOURCES)) {
         const spawn = () => w.cx('PreToolUse', { tool_name: 'spawn_agent', tool_use_id: 'x', tool_input: { task_name: 'engineer_alex', fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' } }, 'next').permissionDecision;
         assert.equal(spawn(), plain ? 'deny' : undefined, 'the start');
         if (plain) {
+          // The next lead agrees on the goal with the user first.
+          fs.writeFileSync(path.join(dir, 'plan.md'), fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').replace(/\n\n/, () => `\n${GOAL}\n`));
           w.pick('Start Crew task koi?', 'next');
           assert.equal(spawn(), undefined);
         }

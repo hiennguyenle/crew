@@ -281,13 +281,15 @@ function block(task, dir, sessionId, env, taken = false) {
         : `${name}: not on the team, all its work done. Do not spawn it until something comes back to it.`;
     }),
     ...ask,
+    ...[require('./goal.js').focusLine(dir)].filter(Boolean),
     `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     passed
       ? `The task has passed: spawn nobody but a role marked "clean-up not done" above. If done.md is not in the task folder, check the diff, have those roles clean up, ` +
         `then write it and give the closing report ("Clean up" and "Close", in the rules). What the user asks ` +
-        `for from here on is a plan change ("Plan changes" in the rules): only then spawn who the change names.`
+        `for from here on goes by "The goal" in the rules: a fix of what the task built is a plan change ("Plan changes"), and only then spawn who it names; ` +
+        `anything else is for later.md or the next task (/crew:new-task).`
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
         `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +

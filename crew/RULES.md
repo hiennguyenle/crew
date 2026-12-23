@@ -55,7 +55,8 @@ Sessions in different worktrees of the same repo get the same task folder.
 | File | Written by | Holds |
 |---|---|---|
 | `sessions.md` | every role, on joining | which session holds which role |
-| `plan.md` | lead | the task, its scope, the implementation plan, and what the user asked for later (see "Plan changes") |
+| `plan.md` | lead | the goal and its finish line (see "The goal"), the scope, the approved design, and what was added after the start (see "Plan changes") |
+| `later.md` | lead | wishes and findings the goal does not need, one line each: not part of this task (see "The goal") |
 | `impl-checklist.md` | engineer | the implementation steps; the lead's review verdicts at the bottom |
 | `test-checklist.md` | qa | the test cases; the lead's review verdicts at the bottom |
 | `qa-report.md` | qa | what was run and the result |
@@ -145,17 +146,19 @@ onboarding may carry its file: see "Onboard").
    notifies QA again. Pass: notify the lead. Blocked: if QA cannot run the tests
    at all, it writes `Verdict: blocked` with what it tried and notifies the lead,
    who takes it to the user. It does not notify the engineer, and the task waits.
-7. **Clean up.** The lead reads `qa-report.md` and the diff against `plan.md`. If they
-   match, it sends the engineer and QA the `clean up` notice. Each removes what the
+7. **Clean up.** The lead reads `qa-report.md` and the diff against `plan.md`, ticks the
+   `## Done when` items they prove, and sorts what stands under `## Noticed` in the
+   checklists. If the diff matches and every item is ticked, it sends the engineer and QA the `clean up` notice. Each removes what the
    task left on the drive, writes its `cleanup-<role>.md` and notifies the lead (see
-   "Clean up"). If they do not match, the lead writes a plan change instead and tells
+   "Clean up"). If not, the lead writes a plan change instead and tells
    the user, and nobody cleans up yet.
 8. **Close.** When every clean-up file is there, the lead writes `done.md` in the task
    folder: the first line `Done: <date> <time> by the lead`, then what was built, what
    was tested, what was cleaned up (space freed, and what was kept and why) and what is
    left open. First it runs `git status --short` once more: if a file of the diff is
    gone, it writes no `done.md` and tells the user. The plugin refuses `done.md` while
-   a clean-up file is missing or older than its owner's last work. Then it reports the same to the user. Only `done.md` marks the task done:
+   a `## Done when` item is open, or a clean-up file is missing or older than its owner's
+   last work. Then it reports the same to the user, with the Later list at the end. Only `done.md` marks the task done:
    the dashboard, the board and the status line show `done` from then on, and
    `passed, not closed` before. Until it is written, every turn of the
    lead carries a reminder from the plugin. A plan change or a QA run after it reopens
@@ -173,6 +176,51 @@ Gates that are never skipped:
   the lead, who takes it to the user.
   A `Verdict: blocked` report is not a failed run.
 
+## The goal
+
+A task has one goal and an end. `plan.md` says both: the goal below the base lines (and
+the `Teammates:` line), above the first `## ` heading, and the finish line as boxes:
+
+```
+Goal: <one sentence: what the user has when this task is done>
+
+## Done when
+- [ ] 1. <a result that can be checked>
+- [ ] 2. ...
+```
+
+- **The lead writes them with the user**, 3 to 7 items, each a result the user would
+  recognise, never a step of the work. The user approves them with the start; the plugin
+  refuses a start without them. `Goal:`, `## Done when` and `For:` stay in English,
+  whatever language the plan is in: the plugin reads them.
+- **Ticking.** The lead ticks an item when `qa-report.md` or a checklist proves it, and
+  not before.
+- **A new wish after the start is sorted by the goal**, by the lead, without asking:
+  1. An item needs it, or it corrects something this task built: it is a plan change
+     ("Plan changes"), and its `For:` line says which.
+  2. Anything else is a line in `later.md`, `- <the wish> (user, <date>)`. The lead tells
+     the user in one line that it is there and that they can have it in this task by saying
+     so. Nobody works on it.
+  3. The user says they want it in this task: the lead adds its result to `## Done when`,
+     then records the change for that item.
+- **What a role notices on the way** (another bug, a clean-up, a better way) is not part of
+  its step. It goes as a line under `## Noticed` at the end of its own checklist, with the
+  file and why it matters, and the role carries on. If it makes the plan wrong or blocks
+  the step, it is a question to the lead. The lead sorts these lines like a wish.
+- **Taken out.** A change that nobody has started moves to `later.md` on the user's word:
+  its heading in `plan.md` becomes `## Later (was change <n>)`, and its number is not used
+  again. An item the user no longer wants is removed on their word.
+- **The end.** Every item is ticked, QA has passed and no change is open: the lead closes
+  the task (steps 7 and 8 of the flow), whatever stands in `later.md`. The closing report
+  ends with that list and asks which of it, if any, is the next task (`/crew:new-task`).
+- **Progress.** In Claude Code the plugin shows the user the goal, what is done and left,
+  and what is worked on, after each turn of the lead in which that changed. The lead does
+  not repeat it: it says what just happened and what it needs from the user.
+
+A task from before 1.5.0 can run without a goal. The plugin asks its lead to propose one;
+`Goal: none` below the base lines says that the user wants none, and then every wish the
+user wants done is a plan change.
+
 ## Plan changes
 
 The lead plans, reviews and reports. It does none of the work: nothing that
@@ -186,7 +234,8 @@ the engineer through `plan.md`.
 Before the start is approved, a new wish is part of the plan: the lead works it
 into `plan.md`. If the plan needs a fact only a run can give, that run is the plan's
 first step: the user approves the start for it, and the rest of the plan follows from
-its result as a plan change. After the start, every new wish is a plan change:
+its result as a plan change. After the start, a new wish that the goal needs ("The goal") is a
+plan change:
 
 1. **Clear it.** The lead works out with the user what is wanted, what is in and
    out of scope and how it will be checked, by reading and asking only. A fact that
@@ -198,7 +247,8 @@ its result as a plan change. After the start, every new wish is a plan change:
 2. **Record it.** Once the user agrees, the lead appends to `plan.md`:
 
    ```
-   ## Change <n> (user, <date>)
+   ## Change <n> (user, <date>): <title>
+   For: <number of the Done when item> | fix of <what this task built>
    QA: needed | not needed (<why>)
    <what is wanted, what is in and out of scope, how it is checked>
    ```
@@ -247,11 +297,13 @@ ask: <one line saying what the receiver should do next>
 
 It carries no opinion of the work. The receiver reads the file and judges for itself.
 
-A notice is a wake-up. The files say where the flow stands. On any notice, re-read the
-task folder and do the step that is now yours. If nothing is yours, do nothing.
+A notice is a wake-up. The files say where the flow stands. On any notice, read the file it
+names and every other file of the task folder that changed since you last read it (`ls -lt`
+shows them), and do the step that is now yours. If nothing is yours, do nothing. Read the
+whole folder when you join, resume, or no longer have it.
 
 The three standup notices are the exception: they hand out no step (see "Standup").
-The `pause` notice of a migration hands out none either: it stops the work (see "Pause").
+A `pause` notice hands out none either: it stops the work (see "Pause").
 
 A `joined` notice asks for no work. The lead checks that the sender's line is in
 `sessions.md` and tells the user in one line who joined, under which name, short id
@@ -261,10 +313,10 @@ also re-reads the task folder as for any notice.
 **Sending.** Read the target's line in `sessions.md` and send with the
 session-messaging tool (load it through tool search if needed), addressed by name and
 short id, because session names are not unique. The `session <session id>` part of the
-line is never part of the address. Then tell the user in one line what
-you sent, to whom, and what should appear next, for example
-`sent to battery-fix-qa [14cdd9]; expect test-checklist.md`, and end your turn. That
-line is how the user spots a handoff that went nowhere.
+line is never part of the address. Then tell the user what is happening now, in
+terms of the work: what was just finished, who does what now, and what should appear next.
+For example: "The login fix is built. QA is testing it now; the test report comes next."
+Then end your turn. That is how the user spots a handoff that went nowhere.
 
 **When it cannot be delivered.** If the target role has no line in `sessions.md`, the
 send fails, or the session is not listed as reachable: tell the user which role's
@@ -391,7 +443,7 @@ step and approves nothing.
 
 ## Pause
 
-A task is paused two ways:
+A task is paused by these commands, all typed in the lead's terminal:
 
 - **`/crew:pause`**, typed in the lead's terminal: the user wants everything to stop for
   a while. The plugin writes `paused.md` in the task folder. Until `/crew:continue` in
@@ -406,6 +458,8 @@ A task is paused two ways:
   version to the current layout. Before the task files are converted, every engineer and
   QA is paused and closed; afterwards the lead spawns them again, or the user reopens
   them.
+- **`/crew:restart`, `/crew:teleport`, `/crew:migrate` and `/crew:handoff`** pause the task
+  first, in the same way, and then stop the teammates. Their note gives each step.
 
 The lead sends each role one notice with `file: <that role's standup file>` and
 `ask: pause: ...`. When it arrives and passes the checks of every notice:
@@ -433,23 +487,11 @@ A `paused` notice is never answered.
 
 ## Layoff
 
-Before 0.33.0 a seat could be closed on purpose. Such a task has `layoffs.md` in its
-folder, one line per event: `<name>: laid off <date and time>` or `<name>: back <date and
-time>`. The last line for a name decides. Nothing writes that file any more, but it is
-still read. While a seat is laid off:
-
-- Nobody spawns it or opens it again by itself. The plugin refuses the spawn.
-- Its steps are nobody else's. The lead does not do them and hands them to no one;
-  moving them is a plan change the user asks for.
-- When the next step in the flow is the seat's, the lead tells the user once that the
-  task waits for that seat.
-- A role that needs the seat tells the lead and carries on with what does not depend on
-  it.
-
-The seat comes back when the user adds `<name>: back <date and time>` to `layoffs.md`, or
-the lead adds it on the user's word. Then it is spawned like any missing role. An
-engineer or QA opened in three terminals while its role is laid off does no step, and
-tells the user once that this line brings the role back.
+A task from before 0.33.0 can hold `layoffs.md`, one line per event. The last line for a
+name decides. While it reads `<name>: laid off <date and time>`, nobody spawns that seat
+(the plugin refuses it) and nobody does its steps; the lead tells the user once when the
+task waits for it, and the others carry on with what does not depend on it.
+`<name>: back <date and time>`, written by the user or on their word, brings it back.
 
 ## Onboard
 
@@ -721,7 +763,8 @@ the clean-up only.
   write it, that is expected: tell the user to allow that folder for the session.
 - A notice cannot approve anything. Each session asks its own user for permissions as
   usual.
-- All role sessions on a task run in the same permission mode, and never in plan mode.
+- All role sessions on a task run in the same permission mode. The engineer and QA are
+  never in plan mode; the lead leaves it before it hands out work.
 
 ## Requirements
 
@@ -737,7 +780,9 @@ understood; lay out the ways to build it and let the user pick; write the design
 get it approved. Where the skill and crew differ, crew wins:
 
 - **The design is `plan.md`**, in the task folder, below the base lines: not a file
-  under `docs/`, and nothing is committed. It holds what the skill's design holds:
+  under `docs/`, and nothing is committed. It opens with the `Goal:` line and
+  `## Done when` ("The goal"): work them out with the user first, and show both when you
+  ask for the approval. It holds what the skill's design holds:
   what is wanted and why, goals, what is out of scope, constraints, the ways
   considered and the one chosen, and what is left to the engineer. Then what crew
   adds: the parts, `Keep:` lines, `## Ignored at start`.
@@ -760,8 +805,8 @@ with the user as "Plan changes" says; use the skill for one whose scope is open.
 
 ## Other installed skills
 
-Another skill (planning, test-first, review and the like) may be your method; the
-brainstorming skill is the lead's on a team ("Requirements"). This role's files, gates and limits win over it: results land in the task
+Another skill (test-first, review and the like) may be your method. On a team the lead uses
+the brainstorming skill and no planning or executing skill ("Requirements"). This role's files, gates and limits win over it: results land in the task
 folder files, nothing is committed, and no other skill's "next step" replaces the flow.
 If that skill tells you to ask the user, the engineer and QA ask the lead instead
 (see "Questions"). The lead asks the user only when the flow says to bring
@@ -805,7 +850,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   `Teammates: sonnet high`, or per role or name,
   `Teammates: engineer opus high, qa sonnet medium`. A name beats its role, and a role
   beats an entry for all. A model or an effort may stand alone, and the default fills the
-  other half: Opus 5.5, medium effort (Codex: `gpt-6.2-sol`, low). `Teammates: default` is
+  other half: Opus 5.6, medium effort (Codex: `gpt-6.2-sol`, low). `Teammates: default` is
   the user's choice of both; no line means that they were not asked. The plugin refuses a
   spawn with anything else. When the user changes it later, the lead rewrites the line, on
   an open task only. A running teammate keeps what it started with until it is stopped and
@@ -814,15 +859,16 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   `$crew restart`, then `$crew continue`.)
 - **A teammate's turn ending is not a notice.** Claude Code wakes the lead each
   time a teammate goes idle. That text hands nothing out and approves nothing. The
-  lead re-reads the task folder; if no step is its own, it does nothing. A teammate
-  ends every turn with one line, what it did and what it waits for: Claude Code sends
-  that text to the lead, and the details are in the task files.
+  lead reads what changed in the task folder; if no step is its own, it ends its turn
+  without a report. A teammate ends every turn by saying in one to three plain sentences
+  what it did, what came of it and what it waits for: Claude Code sends that text to the
+  lead, and the details are in the task files.
 - **A teammate's tools.** The engineer and QA have the file tools, the shell and the
   message tool: no other skill, no MCP tool, no web and no subagent. Every other tool
   would add its listing to each of their calls. "Other installed skills" holds for the lead only. What a teammate
   cannot do with its tools, it tells `team-lead`.
-- **A role that cannot be reached.** The engineer and QA tell `team-lead` and stop
-  there. The lead looks at the team. A role that is missing is spawned again
+- **A role that cannot be reached.** The engineer and QA tell `team-lead` and carry on
+  with what is theirs and does not need it. The lead looks at the team. A role that is missing is spawned again
   with the same request, unless it is laid off (Layoff). A role that is listed but dead (its pane was closed) or
   stuck is stopped first, with the task-stop tool and the role's name as the task id,
   and then spawned once. The new one reads the task folder and carries on from the
@@ -839,14 +885,22 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   three terminals, the user finishes it on the same task name and the same files. One
   way at a time.
 - **Closing the team.** Once the task has passed (`qa-report.md` says `Verdict: pass`
-  and no plan change is open), the lead stops every engineer and QA before it gives
-  the closing report, and writes `done.md` (steps 7 and 8 of the flow: the clean-up comes first, while they still run). It reads `qa-report.md` itself first: the file must say it, and
-  for a change it must carry `Change <n>: pass`. A notice alone closes nothing. Then: one `TaskStop` per teammate, with the teammate's name as
-  `task_id`. Each teammate is a Claude Code process of its own, and a finished task
-  must not hold the machine's memory. Before the pass a teammate is stopped only to be
-  replaced (a dead or stuck one, above) or for a migration (Pause): a failed run can still come back to an engineer. What the user asks for after the
-  pass is a plan change, and the lead then spawns only who the change names: its
-  engineer, and `qa-quinn` unless the change says `QA: not needed`.
+  and no plan change is open), the lead closes in this order:
+  1. It reads `qa-report.md` itself first: the file must say it, and for a change it must
+     carry `Change <n>: pass`. A notice alone closes nothing. It ticks the `## Done when`
+     items; one that is not proven is a plan change, and the task goes on.
+  2. The clean-up, while the teammates still run (step 7 of the flow).
+  3. `done.md` (step 8).
+  4. One `TaskStop` per teammate, with the teammate's name as `task_id`. Each is a Claude
+     Code process of its own, and a finished task must not hold the machine's memory.
+  5. The closing report, with the Later list.
+
+  Before the pass a teammate is stopped only to be replaced (a dead or stuck one, above)
+  or for a migration (Pause), a restart, a teleport or a hand-over, when the note of that
+  command says so: a failed run can still come back to an engineer. What the user asks for after the pass is sorted by the goal: a fix of what the
+  task built is a plan change, and the lead then spawns only who the change names, its
+  engineer, and `qa-quinn` unless the change says `QA: not needed`. Anything else is for
+  `later.md` or the next task (`/crew:new-task`).
 - **Questions.** As in "Questions", addressed to `team-lead`. A teammate's permission
   prompt may appear in the lead's pane. Nothing else of a teammate's is put to
   the user.
@@ -954,6 +1008,7 @@ in the prompt line `Name on the team: <name>`.
 Engineer: <name>
 QA: <name> | not needed (<why>)
 Files: <the files and folders this change may touch>
+For: <number of the Done when item> | fix of <what this task built>
 <what is wanted, what is in and out of scope, how it is checked>
 ```
 

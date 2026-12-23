@@ -8,6 +8,8 @@ const { execFileSync } = require('node:child_process');
 const { handle } = require('./hook');
 const workerSettings = { fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' };
 
+// The start needs a goal and a finish line (goal.js).
+const PLAN = 'Start: not approved\nGoal: x\n\n## Done when\n- [x] 1. y\n';
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'native-crew-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -34,7 +36,7 @@ function fixture(t) {
   const write = (name, content) => fs.writeFileSync(path.join(dir, name), content);
   const start = () => {
     prompt('$crew example');
-    write('plan.md', 'Start: not approved\n');
+    write('plan.md', PLAN);
     const tool = picker('Start Crew task example?');
     event('PreToolUse', tool);
     event('PostToolUse', answer(tool));
@@ -61,7 +63,7 @@ test('a written approval is insufficient. Only the native lead selection unlocks
   const spawn = (task_name) => pre('collaborationspawn_agent', { task_name, ...workerSettings });
   write('plan.md', 'Start: approved by the user\n');
   assert.equal(spawn('engineer_alex'), 'deny');
-  write('plan.md', 'Start: not approved\n');
+  write('plan.md', PLAN);
   confirm('approve start');
   assert.match(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'), /^Start: approved by the user/);
   assert.equal(spawn('engineer_ben'), 'deny');
@@ -242,7 +244,7 @@ test('user confirmation is required for remote import and start approval is sepa
   const { confirm, dir, prompt, write, pre } = fixture(t);
   fs.mkdirSync(dir, { recursive: true });
   write('.incoming.json', '{"source":"host"}');
-  write('plan.md', 'Start: approved by the user\n');
+  write('plan.md', PLAN.replace('not approved', 'approved by the user'));
   write('paused.md', 'paused');
   assert.match(prompt('$crew continue example'), /STOP/);
   assert.match(confirm('$crew import example confirm'), /ACTIVE/);
@@ -392,10 +394,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.4.1 packages keep distinct hook and skill entry points', () => {
+test('1.5.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.4.1');
+  assert.equal(codex.version, '1.5.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -634,7 +636,7 @@ const answer = (tool, choice = 'Confirm') => ({
 test('typed approval, worker responses, replays and a changed plan cannot authorize start', (t) => {
   const { prompt, write, event, pre } = fixture(t);
   prompt('$crew example');
-  write('plan.md', 'Start: not approved\n');
+  write('plan.md', PLAN);
   assert.match(prompt('approve start'), /request_user_input/);
   const spawn = () => pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
   const tool = picker('Start Crew task example?');
@@ -648,7 +650,7 @@ test('typed approval, worker responses, replays and a changed plan cannot author
   event('PostToolUse', answer(tool));
   assert.equal(spawn(), 'deny');
   event('PreToolUse', tool);
-  write('plan.md', 'Start: not approved\n# revised');
+  write('plan.md', PLAN + '# revised');
   event('PostToolUse', answer(tool));
   assert.equal(spawn(), 'deny');
   event('PreToolUse', tool);
@@ -676,7 +678,7 @@ for (const choice of ['Hold', 'Confirm']) {
   test('Default mode waits for a matching async picker reply: ' + choice, (t) => {
     const { prompt, write, event, pre } = fixture(t);
     prompt('$crew example');
-    write('plan.md', 'Start: not approved\n');
+    write('plan.md', PLAN);
     const title = 'Start Crew task example?';
     const tool = {
       tool_name: 'request_user_input_async',
@@ -785,9 +787,9 @@ test('the plan\'s Teammates line decides the model and effort of Codex workers',
 test('the lead is told to settle the model only while the plan does not say it', (t) => {
   const { prompt, write } = fixture(t);
   prompt('$crew example');
-  write('plan.md', 'Start: not approved\n');
+  write('plan.md', PLAN);
   assert.match(prompt('go on'), /settle the teammates' model and effort with the user/);
-  write('plan.md', 'Start: not approved\nTeammates: default\n');
+  write('plan.md', PLAN.replace('\n', '\nTeammates: default\n'));
   assert.doesNotMatch(prompt('go on'), /settle the teammates/);
 });
 
@@ -801,4 +803,19 @@ test('pre-upgrade workers can be interrupted but cannot receive new assignments'
   assert.equal(pre('followup_task', { target: 'old', message: 'build' }), 'deny');
   assert.equal(pre('Bash', { command: 'pwd' }, { agent_id: 'old' }), 'deny');
   assert.equal(pre('interrupt_agent', { target: 'old' }), undefined);
+});
+
+test('1.5.0: the start needs a goal and a finish line, and the close needs every item of it', (t) => {
+  const { prompt, event, patch, write, dir } = fixture(t);
+  prompt('$crew example');
+  write('plan.md', 'Start: not approved\n');
+  const read = () => fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  const tool = picker('Start Crew task example?');
+  const asked = event('PreToolUse', tool);
+  assert.equal(asked.permissionDecision, 'deny');
+  assert.match(asked.permissionDecisionReason, /no "Goal:" line and no "## Done when" items/);
+  event('PostToolUse', answer(tool));
+  assert.match(read(), /^Start: not approved/);
+  write('plan.md', PLAN.replace('[x]', '[ ]').replace('not approved', 'approved by the user'));
+  assert.equal(patch('*** Add File: .crew-codex/example/done.md\n+Done: now'), 'deny');
 });
