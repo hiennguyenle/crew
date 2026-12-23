@@ -1,0 +1,12 @@
+/* The office page (office.js page()): the frame around the scene. The scene's own colors are in office.client.js. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#14162a;color:#e6e8ff;font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px}
+h1{font-size:16px;margin:0}
+#stage{color:#b9bfe6}
+a.btn{margin-left:auto;color:#e6e8ff;text-decoration:none;border:1px solid #3a3f6b;border-radius:6px;padding:4px 10px}
+a.btn:hover{background:#23264a}
+#lost{background:#7a2e2e;color:#fff;padding:8px 16px}
+main{padding:0 16px}
+#office{display:block;width:100%;max-height:calc(100vh - 110px);image-rendering:pixelated}
+#said{margin:8px 16px;min-height:1.4em;color:#cfd3ff}

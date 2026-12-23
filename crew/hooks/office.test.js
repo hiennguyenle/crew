@@ -9,7 +9,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { handle, readState } = require('./role-hook.js');
 const { activity } = require('./activity.js');
+const http = require('node:http');
 const status = require('./status.js');
+const report = require('./report.js');
 const office = require('./office.js');
 const { scene, place } = office;
 
@@ -46,6 +48,17 @@ function lead(plan) {
   if (plan) put('plan.md', plan);
   return { root, repo, env, id, dir, send, say, put };
 }
+const get = (url) =>
+  new Promise((resolve, reject) => {
+    // No kept-alive socket: the next test's server may get the port a closed one had.
+    http
+      .get(url, { agent: false }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      })
+      .on('error', reject);
+  });
 // A row as status.js gives it for a teammate.
 const row = (name, more = {}) => ({ name, role: name.startsWith('qa') ? 'qa' : 'engineer', state: 'idle', since: null, work: '', progress: '', waits: '', job: null, now: '', asks: '', due: '', ...more });
 const teamOf = ({ env, id }, members) => {
@@ -207,4 +220,68 @@ test('scene: paused rests everybody, notices keep their window, text stays text'
   const paused = scene(l.dir, { rows, now: T0 });
   assert.notEqual(paused.paused, '');
   assert.deepEqual([paused.lead.pose, ...paused.people.map((p) => p.pose)], ['rest', 'rest', 'rest']);
+});
+
+test('the page server gives the office only with the key, and the dashboard as before', async () => {
+  const l = lead(PLAN);
+  const key = 'a'.repeat(32);
+  const { server, port } = await report.serve(l.dir, { port: 8820, last: 8839, key, state: () => ({ rows: [row('engineer-alex', { state: 'working' }), row('qa-quinn')] }) });
+  try {
+    const at = (p) => get(`http://127.0.0.1:${port}${p}`);
+    assert.equal((await at('/office')).status, 403);
+    assert.equal((await at('/office/data')).status, 403);
+    const page = await at(`/office?k=${key}`);
+    assert.equal(page.status, 200);
+    assert.ok(page.body.includes('<title>weather: crew office</title>'));
+    assert.ok(page.body.includes("fetch('/office/data' + location.search"));
+    assert.ok(page.body.includes(`href="/" onclick="this.href='/'+location.search"`));
+    assert.ok(page.body.includes('window.CREW_OFFICE={"task":"weather"'));
+    const data = JSON.parse((await at(`/office/data?k=${key}`)).body);
+    assert.equal(data.people[0].pose, 'typing');
+    const dash = (await at(`/?k=${key}`)).body;
+    assert.ok(dash.includes(`href="/office" onclick="this.href='/office'+location.search"`));
+    assert.equal(JSON.parse((await at(`/data?k=${key}`)).body).task, 'weather');
+    // The folder is gone (/crew:cleanup) while a page is open: an error to the page, no crash.
+    fs.rmSync(l.dir, { recursive: true });
+    assert.equal((await at(`/office/data?k=${key}`)).status, 500);
+    assert.equal((await at(`/version?k=${key}`)).status, 200, 'the server still answers');
+  } finally {
+    server.close();
+  }
+});
+
+test('a snapshot and a keyless server have no office, a state that throws leaves the files\' part, and a title cannot end the script', async () => {
+  const l = lead(PLAN.replace('## Task', '## Change 1 </script><script>alert(1)</script>\nx\n\n## Task'));
+  assert.ok(!report.report(l.dir).includes('href="/office"'));
+  const html = office.page(office.scene(l.dir));
+  assert.ok(!html.includes('</script><script>alert(1)'));
+  assert.ok(html.includes('\\u003c/script>'));
+  const plain = await report.serve(l.dir, { port: 8840, last: 8859 });
+  try {
+    assert.equal((await get(`http://127.0.0.1:${plain.port}/office`)).status, 404);
+    assert.ok(!(await get(`http://127.0.0.1:${plain.port}/`)).body.includes('href="/office"'), 'no link to a page it does not serve');
+  } finally {
+    plain.server.close();
+  }
+  const key = 'e'.repeat(32);
+  const keyed = await report.serve(l.dir, { port: 8840, last: 8859, key, state: () => { throw new Error('no team'); } });
+  try {
+    const data = JSON.parse((await get(`http://127.0.0.1:${keyed.port}/office/data?k=${key}`)).body);
+    assert.deepEqual(data.people.map((p) => p.pose), ['desk', 'desk']);
+  } finally {
+    keyed.server.close();
+  }
+});
+
+test('the server\'s record says it knows the office', () => {
+  const l = lead(PLAN);
+  report.record(l.dir, 8765, 'b'.repeat(32));
+  assert.deepEqual(report.liveRecord(l.dir), { port: 8765, key: 'b'.repeat(32), office: true });
+  fs.writeFileSync(path.join(l.dir, 'idle', 'report.json'), JSON.stringify({ port: 8765, pid: process.pid, key: 'b'.repeat(32) }));
+  assert.equal(report.liveRecord(l.dir).office, false);
+  fs.writeFileSync(path.join(l.dir, 'idle', 'report.json'), JSON.stringify({ port: 8765, pid: process.pid, key: null, office: true }));
+  assert.deepEqual(report.liveRecord(l.dir), { port: 8765, key: null, office: true });
+  fs.rmSync(path.join(l.dir, 'idle', 'report.json'));
+  assert.equal(report.liveRecord(l.dir), null);
+  assert.match(report.open(8765), /ssh -L 8765:127\.0\.0\.1:8765 /);
 });

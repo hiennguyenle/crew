@@ -2,6 +2,9 @@
 // every card's place here, from the board's data (report.js), the status rows (status.js) and what the
 // sessions' records say (activity.js); the page (office.client.js) only draws. Reads only; costs no model turn.
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 // States in which a teammate is not at work in a pane.
 const AWAY = ['gone', 'not spawned', 'stopped', 'laid off'];
 // The lead types while its record is younger than this.
@@ -77,4 +80,24 @@ function scene(dir, { rows = null, acts = null, lead = null, now = Date.now() } 
   return { task: b.task, stage: b.stage, closed, paused, now, goal: { text: b.goal, items: b.items }, cards, lead: { pose, label }, people, notices, needs };
 }
 
-module.exports = { place, scene };
+const ASSET = (name) => fs.readFileSync(path.join(__dirname, name), 'utf8');
+
+// The page: the room is drawn by office.client.js from the scene in it, then from /office/data every 4 s.
+function page(sc) {
+  const { esc } = require('./report.js');
+  // In a <script>, "<" as \u003c: no text of a task file or a session record can end the script.
+  const json = JSON.stringify(sc).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(sc.task)}: crew office</title>
+<style>${ASSET('office.css')}</style></head><body>
+<header><h1 id="task"></h1><span id="stage"></span><a class="btn" href="/" onclick="this.href='/'+location.search">Status</a></header>
+<div id="lost" hidden>The page lost its server. Type /crew:visualize in the lead's terminal for a new link.</div>
+<main><svg id="office" role="img" aria-label="The crew's office"></svg></main>
+<p id="said" aria-live="polite"></p>
+<script>window.CREW_OFFICE=${json};</script>
+<script>${ASSET('office.client.js')}</script>
+</body></html>
+`;
+}
+
+module.exports = { place, scene, page };

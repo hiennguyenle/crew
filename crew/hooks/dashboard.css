@@ -12,7 +12,8 @@ header h1{font-size:18px;margin:0}
 .bar{flex:1;min-width:180px;max-width:340px}.bar .track{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
 .bar .fill{height:100%;background:var(--green);width:0;transition:width .9s ease}.bar small{color:var(--mute)}
 .tools{margin-left:auto;display:flex;gap:8px;align-items:center}
-button.btn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+button.btn,a.btn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+a.btn{text-decoration:none;display:inline-block}
 button.needs{background:var(--t-red);color:var(--red);border:1px solid var(--red);border-radius:16px;padding:4px 12px;font-weight:600;cursor:pointer;font:inherit;font-weight:600}
 .built{color:var(--mute);font-size:12px}
 .team{display:flex;gap:10px;padding:10px 20px;flex-wrap:wrap}
