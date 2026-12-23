@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }
@@ -18,7 +18,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }
@@ -30,7 +30,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       },
@@ -40,7 +40,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       },
@@ -50,7 +50,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       },
@@ -60,7 +60,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }
@@ -71,7 +71,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }
@@ -82,7 +82,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -94,7 +94,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
-            "timeout": 20
+            "timeout": 30
           }
         ]
       }

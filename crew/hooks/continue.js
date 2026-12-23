@@ -305,25 +305,19 @@ function block(task, dir, sessionId, env, taken = false) {
 
 // Claude Code keeps one file per running session, <config>/sessions/<pid>.json, with its session id.
 // shortcut: a pid reused after a crash reads as running, compare the file's procStart if that ever bites.
-function running(sessionId, env) {
+// Read once for a whole list of sessions: a machine used for months has hundreds of lead records and session files.
+function runningIds(env) {
   const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
-  let files = [];
-  try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
-  } catch {}
-  return files.some((f) => {
+  const ids = new Set();
+  for (const { name } of names(dir).filter((e) => e.name.endsWith('.json'))) {
     try {
-      const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-      const pid = /^[1-9]\d*$/.test(String(s.pid)) ? Number(s.pid) : 0;
-      if (s.sessionId !== sessionId || !pid) return false;
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      // Not ours to signal, but there.
-      return e.code === 'EPERM';
-    }
-  });
+      const s = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (/^[1-9]\d*$/.test(String(s.pid)) && alive(Number(s.pid))) ids.add(s.sessionId);
+    } catch {}
+  }
+  return ids;
 }
+const running = (sessionId, env) => runningIds(env).has(sessionId);
 
 // Claude Code's records of the processes that run a session, <config>/sessions/<pid>.json (entrypoint "cli" in a
 // terminal, "sdk-cli" for claude -p and the SDK; name, the session's title; startedAt). A session opened twice has two.
@@ -358,7 +352,7 @@ function ancestors() {
   for (let p = process.pid, i = 0; p > 1 && i < 16; i++) {
     found.push(p);
     try {
-      p = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8' }).trim());
+      p = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8', timeout: 2000 }).trim());
     } catch {
       break;
     }
@@ -425,7 +419,8 @@ function leave(sessionId, env) {
 
 // The other session that leads this task folder and is running now, if any: its id.
 function busyLead(dir, sessionId, env) {
-  return (otherLeads(dir, sessionId, env).find((o) => running(o.id, env)) || {}).id;
+  const live = runningIds(env);
+  return (otherLeads(dir, sessionId, env).find((o) => live.has(o.id)) || {}).id;
 }
 
 // What the command means in this session: { task, dir } when the role is to be taken
@@ -504,9 +499,10 @@ function resolve(cwd, argText, sessionId, held, env) {
   if (pending.length === 1) {
     // No name was typed, so the task is a guess: never one that another session is working on. The team file
     // counts here too; it can outlive its lead, and a wrong yes costs the user one typed task name.
-    const busy = otherLeads(pending[0].dir, sessionId, env).find((o) => running(o.id, env) || o.team.length);
+    const live = runningIds(env);
+    const busy = otherLeads(pending[0].dir, sessionId, env).find((o) => live.has(o.id) || o.team.length);
     if (busy) {
-      const runs = running(busy.id, env);
+      const runs = live.has(busy.id);
       return {
         note:
           `CREW CONTINUE: the one unfinished task of this repo, ${pending[0].task}, is led by another session, ` +
@@ -539,7 +535,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

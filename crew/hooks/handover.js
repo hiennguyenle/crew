@@ -353,12 +353,13 @@ function offer(to, task, cwd, env) {
   const by = from === 'claude' && draftBy(dir);
   if (by && require('./continue.js').running(by, env)) return { text: `Claude Code session ${by} is still writing the hand-over of task ${task}. Finish it there, or close that session first. Nothing was moved.` };
   const isReady = ready(from, dir, env);
+  const live = require('./continue.js').runningIds(env);
   const busy =
     from === 'claude' &&
     sessionsOf('claude', env)
       .map(({ file }) => path.basename(file, '.json'))
       .map((id) => ({ id, state: hook().readState(id, env) }))
-      .find(({ id, state }) => state && state.dir === dir && require('./continue.js').running(id, env));
+      .find(({ id, state }) => state && state.dir === dir && live.has(id));
   if (busy) {
     return {
       text:
