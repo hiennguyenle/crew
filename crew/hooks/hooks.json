@@ -63,6 +63,17 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(//**/.crew/**)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/role-hook.js\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "TeammateIdle": [

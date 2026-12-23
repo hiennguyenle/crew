@@ -395,10 +395,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.5.2 packages keep distinct hook and skill entry points', () => {
+test('1.6.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.5.2');
+  assert.equal(codex.version, '1.6.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -836,4 +836,17 @@ test('1.5.0: Codex holds a change to the goal, shows the progress and names the 
   assert.equal(change('- [ ] 2. A dark theme\n+For: 2'), undefined, 'with its new item in the same patch');
   write('later.md', '- icons\n');
   assert.match(prompt('$crew status'), /Goal   x\nDone   0 of 1\nLeft   ☐ y\nWork   0 of 1 done\n[\s\S]*Later  1 idea/);
+});
+test('the brief command of the note prints the page for the lead and for each worker under its native name', (t) => {
+  const { prompt, write, dir } = fixture(t);
+  const note = prompt('$crew example');
+  const [, command] = /^Brief command: (.+) <lead, or a name below>$/m.exec(note);
+  const names = /^Native names: (.+)$/m.exec(note)[1].split(', ').map((pair) => pair.split(' = ')[1]);
+  assert.ok(names.includes('engineer_alex') && names.includes('qa_quinn'), names.join());
+  const run = (who) => execFileSync('sh', ['-c', command + ' ' + who], { encoding: 'utf8' });
+  assert.match(run('lead'), /no plan\.md yet/);
+  write('plan.md', PLAN);
+  assert.match(run('lead'), /^# Brief for lead on task example/);
+  for (const name of [...names, 'engineer_alex_2']) assert.match(run(name), new RegExp('^# Brief for ' + name.split('_')[0] + ' on task example'));
+  assert.ok(run('engineer_alex').includes(dir));
 });

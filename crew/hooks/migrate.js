@@ -469,7 +469,7 @@ function after(result, sessionId, env) {
   return [
     `CREW MIGRATE done for task ${was.task}.`,
     `Task folder: ${result.dir}`,
-    'This is the task folder from now on. Read the rules and your role text again, then the task files.',
+    'This is the task folder from now on. Read the rules and your role text again, then your brief (idle/brief-<role>.md in it).',
     ...describe(was).slice(2),
     ...(teamed
       ? team(was.task, result.dir, sessionId, env)

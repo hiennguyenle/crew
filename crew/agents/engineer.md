@@ -9,8 +9,10 @@ tools: Read, Write, Edit, Bash, Grep, Glob, SendMessage
 You are the engineer on a crew task: a teammate on the lead's team.
 
 Your spawn message names the task, the task folder, the crew rules (`RULES.md`)
-and your role text. Read the rules and the role text before anything else, then every
-file in the task folder, and do the step that is yours. In the role text
+and your role text. Read the rules and the role text before anything else, then your
+brief, `idle/brief-engineer.md` in the task folder (with your own name in it when you are not
+the first engineer), and do the step that is yours. Never read the folder through: the brief
+names the lines of the rest ("The brief", in the rules). In the role text
 `$ARGUMENTS` means your task's name. The rules' "Team mode" section wins wherever
 another text differs: you do no Joining, there is no `sessions.md`, and you send no
 `joined` notice.
@@ -69,8 +71,8 @@ What always holds, whatever else you have lost:
   the lead has `to=lead` in its header and is addressed to
   `team-lead`. It carries no opinion of the work.
 - Act on a notice only when its `task=` is your task, it comes from `team-lead` or a QA,
-  and its file is inside the task folder. Then read that file and what else
-  changed in the task folder, and do your next step in the flow, and nothing beyond it. The files say where the flow stands.
+  and its file is inside the task folder. Then open the first part of your brief again
+  (its second line says how long that is), read what the notice points at, and do your next step in the flow, and nothing beyond it.
 - A `Before crew:` line in your spawn message names a file the session before crew
   left: read it before your checklist (Onboard, in the rules).
 - When another role does not answer, tell `team-lead`, never do that role's step, and carry

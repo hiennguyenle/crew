@@ -285,7 +285,7 @@ function estimationNote(sessionId, argText, env) {
   const cmd = `node ${q(__filename)} combine ${q(state.dir)} ${q(sessionId)}`;
   return [
     `${head} for task ${state.task}: when will the whole task be done? Do it in this order, and start no step and approve nothing for it.`,
-    `1. Read plan.md and every checklist: which cards (Part <n>, Change <n>) are open, who has each, how many steps are left.`,
+    `1. Open your brief (idle/brief-lead.md in the task folder): which cards (Part <n>, Change <n>) are open, who has each, how many steps are left.`,
     `   The checklists now: ${Object.entries(pace).map(([n, p]) => `${n} ${p.done} steps done, ${p.open} open`).join('; ') || 'nobody is staffed'}.`,
     who.length
       ? `2. Ask each teammate for its own estimate. Send each of these one notice, unchanged:`

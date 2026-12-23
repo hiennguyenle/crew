@@ -282,7 +282,7 @@ function block(task, dir, sessionId, env, taken = false) {
     }),
     ...ask,
     ...[require('./goal.js').focusLine(dir)].filter(Boolean),
-    `Read the rules and your role text, then every file in the task folder, before anything else. plan.md is kept: ` +
+    `Read the rules and your role text, then your brief, ${require('./brief.js').write(dir, 'lead')}, before anything else; never the whole folder. plan.md is kept: ` +
       `keep its first three lines, write no new plan over it, and do not ask again for an approval the files ` +
       `already carry. Tell the user in two or three lines where the task stands.`,
     passed
@@ -292,7 +292,7 @@ function block(task, dir, sessionId, env, taken = false) {
         `anything else is for later.md or the next task (/crew:new-task).`
       : approved
       ? `The start is approved: spawn each role that is not on the team, with its spawn request above, unchanged. ` +
-        `A new teammate reads the task folder and carries on from the files; it has no memory of the earlier session.` +
+        `A new teammate reads its brief and carries on from there; it has no memory of the earlier session.` +
         (adoptOpen(dir, (readState(sessionId, env) || {}).adopt) ? " First the user's word that the old terminals are closed (ONBOARDED TASK, above)." : '') +
         (numbered
           ? ` Another teammate is spawned as the team note says (its name, also in the prompt line "Name on the team: <name>"); ` +

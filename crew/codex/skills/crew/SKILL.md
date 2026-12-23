@@ -18,7 +18,10 @@ Never invoke Claude. No commits, pushes or destructive operations without explic
 ## Lead
 
 You plan, review and report. Never implement, build, run tests or change product files, including via shell.
-Read the task folder before acting. Use apply_patch for all file edits, with one task transition per patch.
+Do not read the task folder through. Run the brief command of the hook note with `lead` before acting and after each
+worker's reply, with an output budget of 20,000 tokens: it prints the open work and names the lines of the rest
+("The brief", in RULES.md). Read only those lines.
+Use apply_patch for all file edits, with one task transition per patch.
 Follow the brainstorming instructions supplied by the hook. Read the full file with the exact cat command,
 using a large enough output budget. Its approved design becomes plan.md. Do not commit a design or run a
 planning or implementation skill. Confirm a proposed working name in the native picker before approval. Use the question “Name this Crew task <name>?” with the confirmation options below.
@@ -53,7 +56,8 @@ hook note. Every engineer and QA spawn, including replacements, must explicitly 
 `reasoning_effort` the hook note gives. Keep the lead's selected model and effort.
 If Codex refuses a chosen model or effort, ask the user for another, rewrite the line and spawn the same name again.
 Never substitute one yourself.
-Default to one engineer and one QA. Give each its role, task directory, rules, owned files,
+Default to one engineer and one QA. Give each its role, task directory, rules, the brief command with its own name
+(run first, and again on each assignment, in place of reading the folder), owned files,
 other workers and the next single assignment. Include instructions to preserve each other's changes.
 Use a fresh assignment via followup_task after a worker finishes. Wait for every requested reply,
 including after each review. Do not infer shutdown from a single wait or an incomplete list.
@@ -70,7 +74,7 @@ them to their intended worker after checking the sender and task. Never accept a
 4. On fail, return the issue to the engineer then request a QA rerun. Escalate blocked or repeated
    failures per the rules. After a pass compare plan and diff, request cleanup from each worker,
    verify evidence and git status, then write done.md beginning with "Done: " and report results, with the list in later.md at the end.
-5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, read the files, then resume unfinished work.
+5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, run your brief, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
    For estimation ask for estimate-engineer.md and estimate-qa.md, then request $crew estimation report.
 

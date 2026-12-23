@@ -14,14 +14,17 @@ const { stage } = require('./continue.js');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// A file's "## " sections. Text before the first heading is a section with no heading.
+// A file's "## " sections, with the lines each one is on. Text before the first heading is a section with no heading.
 function sections(text) {
   const out = [];
-  const parts = text.split(/^## /m);
-  if (parts[0].trim()) out.push({ heading: '', body: parts[0] });
-  for (const part of parts.slice(1)) {
+  let line = 1;
+  for (const [i, part] of text.split(/^## /m).entries()) {
     const nl = part.indexOf('\n');
-    out.push({ heading: (nl < 0 ? part : part.slice(0, nl)).trim(), body: nl < 0 ? '' : part.slice(nl + 1) });
+    const from = line;
+    line += part.split('\n').length - 1;
+    const at = { from, to: Math.max(from, part.endsWith('\n') ? line - 1 : line) };
+    if (i) out.push({ heading: (nl < 0 ? part : part.slice(0, nl)).trim(), body: nl < 0 ? '' : part.slice(nl + 1), ...at });
+    else if (part.trim()) out.push({ heading: '', body: part, ...at });
   }
   return out;
 }
@@ -534,7 +537,7 @@ function page(state, sessionId, env) {
   return write(state.dir, rowsFor(() => own(state, sessionId, env)));
 }
 
-module.exports = { sections, changeOf, place, markdown, board, titleOf, report, version, serve, address, record, page };
+module.exports = { sections, changeOf, place, taskFiles, markdown, board, titleOf, report, version, serve, address, record, page };
 
 if (require.main === module) {
   const dir = process.argv[2];

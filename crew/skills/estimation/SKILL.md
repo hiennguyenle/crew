@@ -12,7 +12,7 @@ only from that note. If it is missing, the plugin's hook did not run: tell the u
 
 1. If the note says there is nothing to estimate, or that this session is not the lead,
    tell the user what it says and stop.
-2. Otherwise follow its steps in order: read the task files, send each teammate the
+2. Otherwise follow its steps in order: open your brief, send each teammate the
    estimate notice the note gives, unchanged, wait for their `estimate report` replies,
    then run the command it gives, once.
 3. Report to the user from what the command printed: the total and the expected finish

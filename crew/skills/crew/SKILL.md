@@ -90,7 +90,7 @@ that means for you:
   says) or when the note of a crew command says so.
 - **Board.** A line starting `BOARD:` is handled the same way: tell the user what it
   says, once. The dashboard shows them who is working or idle and how far the task is,
-  without asking anyone. It is for the user; you still read the task files yourself.
+  without asking anyone. It is for the user; you still open your brief yourself.
 - **Addresses.** You are `team-lead`. The others are `engineer-alex` and `qa-quinn`,
   and the names the plan gives. Notices go to exactly those names and keep the form
   the rules give.

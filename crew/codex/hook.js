@@ -95,6 +95,7 @@ function note(s) {
     'Use request_user_input for every user decision and confirmation. In Default mode use request_user_input_async.',
     stage(s.dir).closed || pause.pausedIn(s.dir) ? '' : workerInstruction(s),
     'Task folder: ' + s.dir,
+    'Brief command: node ' + quote(path.join(ROOT, 'hooks/brief.js')) + ' ' + quote(s.dir) + ' <lead, or a name below>',
     'Native names: ' + names,
     'Already assigned: ' + (Object.keys(s.team).filter((key) => s.team[key].id).join(', ') || 'none'),
     first,

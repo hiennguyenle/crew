@@ -126,6 +126,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [Team mode: one terminal](#team-mode-one-terminal)
 - [The flow, step by step](#the-flow-step-by-step)
 - [Where the task files are](#where-the-task-files-are)
+- [The brief: a long task stays small](#the-brief-a-long-task-stays-small)
 - [Coming back to a task](#coming-back-to-a-task)
 - [Bringing an old task up to date](#bringing-an-old-task-up-to-date)
 - [Onboarding a task from plain sessions](#onboarding-a-task-from-plain-sessions)
@@ -430,8 +431,8 @@ In the repo's top folder, in a folder git ignores:
   layoffs.md          from before 0.33.0: seats closed on purpose; "<name>: back" reopens one
   before-crew-<role>.md  what a session from before crew did and knows (/crew:onboard)
   report.html         written by /crew:status: the task as one page to read in a browser
-  idle/               written by the plugin for the progress board: when each
-                      teammate last stopped, and which tmux server they run in
+  idle/               written by the plugin: each role's brief, when each teammate
+                      last stopped, and which tmux server they run in
 <repo>/.crew/.gitignore   written by the plugin: it ignores everything in .crew
 ```
 
@@ -512,6 +513,33 @@ ls .crew/                          # this repo's tasks
 cat .crew/battery-fix/qa-report.md
 ls ~/.crew/*/                      # tasks from before 0.22.0, per repo
 ```
+
+## The brief: a long task stays small
+
+A task that runs for weeks collects megabytes of reports and logs, far more than a session
+can hold. Since 1.6.0 no session reads the task folder through. Each role opens one page
+instead, its brief: `idle/brief-lead.md`, `idle/brief-engineer.md`, `idle/brief-qa.md`, or
+`idle/brief-engineer-ben.md` for another teammate.
+
+- **What is in it:** where the task stands, the role's open work with its reviews, questions
+  without an answer, QA's last report and the plan. Each finished change is one line that
+  names its files and lines. Pasted output shows its first and last lines.
+- **Its size:** at most 30,000 characters, about 8,000 to 15,000 tokens, whatever the folder
+  holds. A young task fits in it whole.
+- **After a notice** a session reads only the first part again, where everything that moves
+  is: a few thousand characters.
+- **It is never out of date.** The plugin builds it from the task files each time it is
+  opened. Nothing is deleted or rewritten: finished changes stay in the files, and a session
+  reads the lines it needs when its step touches the same code.
+- **The limit is held.** A lead, engineer or QA that opens a task file of more than 50 KB
+  whole is refused and pointed at its brief; it can read up to 500 lines of it at a time.
+- **What this does not cover:** product code, build output and what a session prints with a
+  shell command (Claude Code cuts that at about 30,000 characters a command). The rules tell each role to keep long output in `evidence/` and to write
+  the path and the result in its report.
+
+Nothing to do for a task that already runs: the next `/crew:continue`, or the next restart
+of its lead, uses the brief. On Codex the sessions print the same page with a command from
+their note; there the size is held, and the refusal of large files is not.
 
 ## Coming back to a task
 
@@ -1497,6 +1525,7 @@ Checked by the plugin's hook, in code:
 
 - A role command without exactly one valid task name is refused.
 - A session keeps one role on one task, and the way it started (three terminals or a team).
+- A task file of more than 50 KB is not read whole by a lead, engineer or QA: [the brief](#the-brief-a-long-task-stays-small).
 - `/crew:doctor` changes only two keys of your settings file, only after you
   confirm, and never from an engineer's or QA's session.
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
@@ -1588,6 +1617,7 @@ crew/
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
   hooks/status.js                   the progress board, the status-bar line, and the note for status
+  hooks/brief.js                    the brief: one page per role in place of the task folder
   hooks/goal.js                     the goal, the finish line, the Later list and the progress block
   hooks/activity.js                 what a teammate does now, read from its transcript, for the board
   hooks/pause.js                    /crew:pause: paused.md, the notices, what the hook holds
@@ -1607,6 +1637,7 @@ crew/
   skills/onboard/SKILL.md           the onboard command
   skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
+  hooks/brief.test.js               tests for brief.js, on a task of weeks
   hooks/goal.test.js                tests for goal.js and the hooks that use it
   hooks/test-tmp.js                 one temporary folder per test file, removed at its end
   hooks/role-hook.test.js

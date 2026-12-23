@@ -612,7 +612,7 @@ function spawnRequest({ task, dir, adopt = false, extra = false }, name) {
     `  Rules: ${pluginFile('RULES.md')}\n` +
     `  Role text: ${pluginFile('skills', role, 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
     (pointed ? `  Before crew: ${before} (if this file exists, the session that did this work before crew left it: read it before you write your checklist)\n` : '') +
-    `  Read both, then the task folder, and do your next step in the flow.`
+    `  Read both, then idle/brief-${fileKey(name)}.md in the task folder. Do your next step.`
   );
 }
 
@@ -1089,6 +1089,7 @@ function onPrompt(input, env) {
     fs.writeFileSync(file.replace(/\.json$/, `.closed.${held.task}.json`), JSON.stringify({ role: 'closed', task: held.task, dir: held.dir, made: true }));
   }
   if (cmd.role === 'lead') require('./handover.js').claimDraft(dir);
+  briefFor(dir, cmd.role);
   const vouches = keepMark(input.session_id, dir, env) || made.fresh || ownDraft || (held && held.dir === dir && held.made) ? { made: true } : {};
   // The flag stays with the record: /crew <task> typed again by the adopting lead keeps it.
   const adopt = Boolean(team && (cmd.adopt || (held && held.adopt && held.dir === dir)));
@@ -1309,10 +1310,10 @@ function onSessionStart(input, env) {
               : '') +
             (!approvedIn(dir) && mateLine(dir) === null ? ` Before the start, ask which model and effort the teammates use (plan.md's "Teammates:" line).` : '')) +
         ` The role text follows. Before acting, read the ` +
-        `rules and re-read the task folder: the files say where the flow stands.`
+        `rules and ${briefFor(dir, role)}.`
       : `${start}.\n${folderNote(dir, input.session_id)}${ask}${waitLine(role, dir)}${role === 'lead' ? seatLine(input.session_id, env) : ''}\n` +
         `The role text follows. Before acting, read the crew rules at ` +
-        `${path.join(__dirname, '..', 'RULES.md')}, re-read the task folder` +
+        `${path.join(__dirname, '..', 'RULES.md')} and ${briefFor(dir, role)}` +
         // A reopened session gets a new short id, and the guard checks notices against the short id in sessions.md.
         (input.source === 'resume'
           ? `.\nREOPENED: this session's short id has changed, so the address in sessions.md is stale and notices to it are refused. ` +
@@ -1758,6 +1759,7 @@ function onAgent(input, env) {
         `${(call.model || undefined) !== model ? ` (this one had ${call.model ? `model "${call.model}"` : 'no model'})` : ''}${call.effort !== effort ? ` (this one had ${call.effort ? `effort "${call.effort}"` : 'no effort'})` : ''}.`
     );
   }
+  briefFor(state.dir, byName);
   return '';
 }
 
@@ -1938,6 +1940,17 @@ function onSpawned(input, env) {
   return text ? output('PostToolUse', text) : '';
 }
 
+// The brief of a role, made now so that there is a file to open, and how a note names it.
+const briefFor = (dir, who) => `your brief, idle/${path.basename(require('./brief.js').write(dir, who))} in the task folder`;
+// hooks.json sends only reads below a .crew folder here.
+function onRead(input, env) {
+  const state = readState(input.session_id, env);
+  const mate = teamRole(input, state);
+  const name = mateName(input, state);
+  const no = require('./brief.js').onRead(input.tool_input || {}, name || mate || (!input.agent_id && state && state.role), Boolean(name || !mate));
+  return no ? deny(no) : '';
+}
+
 // The lead's turn ended: the user sees the progress block when it is not the one they saw last. The model does not.
 function onStop(input, env) {
   const state = readState(input.session_id, env);
@@ -2051,8 +2064,15 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
     if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
+      if (input.tool_name === 'Read') return onRead(input, env);
       // A paused task holds everyone first (pause.js); Bash comes to this hook only for that.
       const held = require('./pause.js').guard(input, env);
+      if (!held && input.tool_name === 'Bash') {
+        // A teammate in its own pane has no record: every task of its repo is looked at.
+        const own = readState(input.session_id, env);
+        const cwd = safeCwd(input.cwd) || process.cwd();
+        require('./brief.js').onShell((input.tool_input || {}).command, () => (own ? [own.dir] : taskHomes(cwd, env).flatMap((home) => list(home).map((task) => path.join(home, task)))));
+      }
       if (held || input.tool_name === 'Bash') return held;
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);
       if (input.tool_name === 'Skill') return onSkill(input, env);
