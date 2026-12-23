@@ -395,10 +395,10 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
   fs.symlinkSync(dir, path.join(nested, 'redirect'));
   assert.throws(() => snapshot(dir), /regular/);
 });
-test('1.6.0 packages keep distinct hook and skill entry points', () => {
+test('1.6.1 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '1.6.0');
+  assert.equal(codex.version, '1.6.1');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -836,6 +836,12 @@ test('1.5.0: Codex holds a change to the goal, shows the progress and names the 
   assert.equal(change('- [ ] 2. A dark theme\n+For: 2'), undefined, 'with its new item in the same patch');
   write('later.md', '- icons\n');
   assert.match(prompt('$crew status'), /Goal   x\nDone   0 of 1\nLeft   ☐ y\nWork   0 of 1 done\n[\s\S]*Later  1 idea/);
+});
+test('the doctor says what the notes of the task weigh and what each role reads of them', (t) => {
+  const { prompt } = fixture(t);
+  assert.doesNotMatch(prompt('$crew doctor'), /Notes: /);
+  prompt('$crew example');
+  assert.match(prompt('$crew doctor'), / Task example\. Notes: .* in the task folder\. Each role reads its brief instead of them: lead \d+ KB, engineer-alex \d+ KB, qa-quinn \d+ KB\./);
 });
 test('the brief command of the note prints the page for the lead and for each worker under its native name', (t) => {
   const { prompt, write, dir } = fixture(t);

@@ -226,6 +226,15 @@ function write(dir, who) {
   return file;
 }
 
+// The roles of a task, by the names of their briefs.
+const readers = (dir) => ['lead', ...require('./role-hook.js').staffed(dir)];
+// A role without a brief goes by the rules of an older version, which had it read everything (/crew:doctor).
+const without = (dir, names) => names.filter((who) => !fs.existsSync(fileOf(dir, who)));
+// What the notes of a task weigh, and what each role reads of them.
+const sizes = (dir) =>
+  `Notes: ${weigh(dir)} in the task folder. Each role reads its brief instead of them: ` +
+  `${readers(dir).map((who) => `${who} ${kb(Buffer.byteLength(build(dir, who)))}`).join(', ')}. The files stay as they are.`;
+
 // An agent opens a file of a task folder: its brief is built now, and a large file is not read whole. Returns why not, or ''.
 function onRead(call, crew, named = true) {
   const file = path.resolve(String(call.file_path || ''));
@@ -253,7 +262,7 @@ function onShell(command, folders) {
   if (names.size) for (const dir of folders()) for (const who of names) if (fs.existsSync(path.join(dir, 'idle', `brief-${who}.md`))) write(dir, who);
 }
 
-module.exports = { build, write, onRead, onShell, CAP, BIG };
+module.exports = { build, write, readers, without, sizes, onRead, onShell, CAP, BIG };
 
 if (require.main === module) {
   const [dir, name] = process.argv.slice(2);
