@@ -10,6 +10,8 @@ const { execFileSync } = require('node:child_process');
 const { handle, readState } = require('./role-hook.js');
 const { activity } = require('./activity.js');
 const status = require('./status.js');
+const office = require('./office.js');
+const { scene, place } = office;
 
 const T0 = Date.parse('2026-12-23T08:00:00Z');
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -44,6 +46,8 @@ function lead(plan) {
   if (plan) put('plan.md', plan);
   return { root, repo, env, id, dir, send, say, put };
 }
+// A row as status.js gives it for a teammate.
+const row = (name, more = {}) => ({ name, role: name.startsWith('qa') ? 'qa' : 'engineer', state: 'idle', since: null, work: '', progress: '', waits: '', job: null, now: '', asks: '', due: '', ...more });
 const teamOf = ({ env, id }, members) => {
   const file = path.join(env.CLAUDE_CONFIG_DIR, 'teams', `session-${id.slice(0, 8)}`, 'config.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -98,4 +102,109 @@ test('current: hands over each teammate\'s activity and the lead\'s own', () => 
   assert.deepEqual(st.acts.get('engineer-alex').notices.map((n) => n.text), ['done']);
   assert.ok(Array.isArray(st.rows));
   assert.equal(status.current(l.dir, null, { ...l.env, CREW_CODEX: '1' }).lead, null);
+});
+
+test('scene: a teammate\'s pose, first match', () => {
+  const l = lead(PLAN);
+  const pose = (more) => scene(l.dir, { rows: [row('engineer-alex', more), row('qa-quinn')], now: T0 }).people[0];
+  assert.deepEqual(pose({ state: 'laid off', waits: 'an answer' }), { name: 'engineer-alex', role: 'engineer', pose: 'away', label: 'laid off' });
+  assert.equal(pose({ state: 'gone' }).pose, 'away');
+  assert.equal(pose({ state: 'not spawned' }).pose, 'away');
+  assert.equal(pose({ state: 'stopped' }).pose, 'away');
+  assert.deepEqual([pose({ waits: 'an answer' }).pose, pose({ waits: 'an answer' }).label], ['question', 'asked a question']);
+  assert.equal(pose({ state: 'working', asks: 'questions-engineer.md' }).pose, 'typing', 'a working asker types');
+  assert.equal(pose({ state: 'working', progress: 'building 1/2', now: 'Bash: make' }).label, 'building 1/2 · Bash: make');
+  assert.equal(pose({ job: { what: 'tests', since: T0 } }).pose, 'typing');
+  assert.deepEqual([pose({ waits: 'qa-quinn' }).pose, pose({ waits: 'qa-quinn' }).label], ['coffee', 'waits for qa-quinn']);
+  assert.deepEqual([pose({ progress: 'done' }).pose, pose({ progress: 'done' }).label], ['desk', 'done']);
+  assert.equal(pose({}).label, 'idle');
+  // No state known (three terminals): the files still say whom it waits for, and nobody is called idle.
+  assert.equal(pose({ state: null, waits: 'an answer' }).pose, 'question');
+  assert.equal(pose({ state: null, waits: 'engineer-ben' }).pose, 'coffee');
+  assert.deepEqual([pose({ state: null }).pose, pose({ state: null }).label], ['desk', '']);
+  // No rows at all.
+  assert.deepEqual(scene(l.dir, { now: T0 }).people.map((p) => [p.name, p.pose, p.label]), [['engineer-alex', 'desk', ''], ['qa-quinn', 'desk', '']]);
+});
+
+test('scene: the lead\'s pose, first match, and needs counted once', () => {
+  const l = lead(PLAN);
+  const of = (rows, leadAct) => scene(l.dir, { rows, lead: leadAct, now: T0 });
+  const fresh = { at: T0 - 5000, asking: false, last: { what: 'Read' }, notices: [] };
+  const asker = [row('engineer-alex', { waits: 'an answer' }), row('qa-quinn')];
+  const calm = [row('engineer-alex'), row('qa-quinn')];
+  assert.deepEqual(of(asker, fresh).lead, { pose: 'you', label: 'needs your answer' });
+  assert.equal(of(asker, fresh).needs, 1);
+  assert.equal(of(asker, { ...fresh, asking: true }).needs, 1, 'a question passed on is one');
+  assert.equal(of(calm, { ...fresh, asking: true }).needs, 1);
+  assert.equal(of(calm, { ...fresh, asking: true }).lead.pose, 'you');
+  assert.deepEqual(of([row('engineer-alex', { due: 'impl-checklist.md' }), row('qa-quinn')], fresh).lead, { pose: 'review', label: 'review due: impl-checklist.md' });
+  assert.deepEqual(of(calm, fresh).lead, { pose: 'typing', label: 'Read' });
+  assert.deepEqual(of(calm, { ...fresh, at: T0 - 20000 }).lead, { pose: 'desk', label: '' });
+  assert.deepEqual(of(calm, null).lead, { pose: 'desk', label: '' });
+  assert.equal(of(calm, null).needs, 0);
+});
+
+test('scene: a card is in the stack, on a desk or in the box', () => {
+  const staff = ['engineer-alex', 'engineer-ben', 'qa-quinn', 'qa-tess'];
+  const at = (card) => place({ pill: ['building'], engineer: 'engineer-alex', qa: '', ...card }, staff);
+  assert.equal(at({ column: 'done', pill: ['done'] }), 'done');
+  assert.equal(at({ column: 'backlog', pill: ['plan'] }), 'stack');
+  assert.equal(at({ column: 'blocked', blocked: { kind: 'task' }, pill: ['plan'] }), 'stack', 'queued behind another card');
+  assert.equal(at({ column: 'review', pill: ['qa'], qa: 'qa-tess' }), 'qa-tess');
+  assert.equal(at({ column: 'review', pill: ['qa'] }), 'qa-quinn', 'no QA named: the first one');
+  assert.equal(at({ column: 'blocked', blocked: { kind: 'you' }, pill: ['qa'], qa: 'qa-zed' }), 'qa-quinn', 'a QA the plan does not staff');
+  assert.equal(at({ column: 'progress', engineer: 'engineer-ben' }), 'engineer-ben');
+  assert.equal(at({ column: 'blocked', blocked: { kind: 'lead' }, pill: ['review'] }), 'engineer-alex');
+  assert.equal(at({ column: 'progress', engineer: 'engineer-zed' }), 'stack', 'an engineer the plan does not staff');
+  // On a real folder, as the dashboard reads it: a part being built, a part with QA, two changes queued, one not started.
+  const l = lead(`${HEAD}Goal: g\n\n## Done when\n- [x] 1. a\n\n# Build\n## Part 1: A\nEngineer: engineer-alex\nA.\n## Part 2: B\nEngineer: engineer-ben\nB.\n## Change 3 (user)\nEngineer: engineer-alex\nC.\n## Change 4 (user)\nEngineer: engineer-alex\nD.\n## Change 5 (user)\nEngineer: engineer-ben\nQA: qa-tess\nE.\n`);
+  l.put('impl-checklist.md', 'Verdict: approved\n- [x] a\n- [ ] b\n');
+  l.put('impl-checklist-engineer-ben.md', 'Verdict: approved\n- [x] a\n## Implementation done\n');
+  const sc = scene(l.dir, { now: T0 });
+  assert.deepEqual(sc.people.map((p) => p.name), ['engineer-alex', 'engineer-ben', 'qa-quinn', 'qa-tess']);
+  assert.deepEqual(sc.cards.map((c) => [c.id, c.mark, c.label, c.at]), [
+    ['part-1', 'P1', 'Part 1', 'engineer-alex'],
+    ['part-2', 'P2', 'Part 2', 'qa-quinn'],
+    ['change-3', '3', 'Change 3', 'stack'],
+    ['change-4', '4', 'Change 4', 'stack'],
+    ['change-5', '5', 'Change 5', 'stack'],
+  ]);
+  assert.equal(sc.cards[0].title, 'A');
+  assert.deepEqual(sc.goal, { text: 'g', items: [{ n: 1, done: true, text: 'a' }] });
+});
+
+test('scene: a closed task cheers, also when it is paused', () => {
+  const l = lead(PLAN.replace('- [ ] 2.', '- [x] 2.'));
+  l.put('impl-checklist.md', 'Verdict: approved\n- [x] a\n## Implementation done\n');
+  l.put('qa-report.md', 'Verdict: pass\n');
+  const rows = [row('engineer-alex', { waits: 'an answer' }), row('qa-quinn')];
+  assert.equal(scene(l.dir, { rows, now: T0 }).closed, false, 'passed, not closed');
+  l.put('done.md', 'Done: all of it\n');
+  const sc = scene(l.dir, { rows, now: T0 });
+  assert.equal(sc.closed, true);
+  assert.deepEqual(sc.cards.map((c) => [c.mark, c.at]), [['plan', 'done']]);
+  assert.deepEqual([sc.lead.pose, ...sc.people.map((p) => p.pose)], ['cheer', 'cheer', 'cheer']);
+  require('./pause.js').mark(l.dir);
+  assert.equal(scene(l.dir, { rows, now: T0 }).lead.pose, 'cheer');
+});
+
+test('scene: paused rests everybody, notices keep their window, text stays text', () => {
+  const l = lead(PLAN.replace('## Task', '## Change 1 <script>alert(1)</script>\nx\n\n## Task'));
+  const rows = [row('engineer-alex', { state: 'working' }), row('qa-quinn')];
+  assert.equal(scene(l.dir, { rows, now: T0 }).cards.find((c) => c.mark === '1').title, '<script>alert(1)</script>');
+  const n = (id, to, s) => ({ id, to, text: id, at: T0 + s * 1000 });
+  // One 11 minutes old, one to the user, 25 to the lead; the Codex kind of activity has no notices at all.
+  const acts = new Map([
+    ['engineer-alex', { notices: [n('old', 'lead', -660), n('out', 'user', -5), ...Array.from({ length: 25 }, (_, i) => n(`e${i}`, 'lead', -100 + i))] }],
+    ['qa-quinn', { last: { what: '' }, said: '', waits: [] }],
+  ]);
+  const got = scene(l.dir, { rows, acts, lead: { at: 0, asking: false, notices: [n('l1', 'engineer-alex', -1)] }, now: T0 }).notices;
+  assert.equal(got.length, 20);
+  assert.deepEqual([got[0].id, got[0].from], ['e6', 'engineer-alex']);
+  assert.deepEqual(got.at(-1), { id: 'l1', from: 'lead', to: 'engineer-alex', text: 'l1', at: T0 - 1000 });
+  assert.ok(got.every((x) => x.id !== 'old' && x.id !== 'out'));
+  require('./pause.js').mark(l.dir);
+  const paused = scene(l.dir, { rows, now: T0 });
+  assert.notEqual(paused.paused, '');
+  assert.deepEqual([paused.lead.pose, ...paused.people.map((p) => p.pose)], ['rest', 'rest', 'rest']);
 });
