@@ -344,7 +344,7 @@ test('the visualize skill and the command lists', () => {
   assert.equal(readState(id, env), null);
 });
 
-const { diff, say, layout, clip, short, window4 } = require('./office.client.js');
+const { diff, say, layout, clip, short, window4, whipSay } = require('./office.client.js');
 // A scene with nothing in it, and a notice from engineer-alex to the lead s seconds from T0.
 const sc = (more) => ({ now: T0, closed: false, paused: '', goal: { items: [] }, cards: [], lead: { pose: 'desk' }, people: [], notices: [], needs: 0, ...more });
 const nt = (id, s) => ({ id, from: 'engineer-alex', to: 'lead', text: id, at: T0 + s * 1000 });
@@ -431,4 +431,14 @@ test('the page\'s small texts: a cut label, a desk\'s name, the four goal items 
   assert.deepEqual(shown([false, false, false, false, false, false]), [1, 2, 3, 4]);
   assert.deepEqual(shown([true, true, true, true, true, true]), [3, 4, 5, 6]);
   assert.deepEqual(window4(undefined), []);
+});
+
+test('the whip: its line says whom and that it is only for fun, and the page sends nothing', () => {
+  assert.equal(whipSay('engineer-alex'), 'You crack the whip at ALEX. Only for fun: nothing is sent to the team.');
+  assert.equal(whipSay('lead'), 'You crack the whip at the lead. Only for fun: nothing is sent to the team.');
+  const client = fs.readFileSync(path.join(__dirname, 'office.client.js'), 'utf8');
+  assert.ok(client.includes("'Crack the whip at '"), 'somebody in the room can be clicked');
+  // The page only reads: its one request is the scene.
+  assert.deepEqual(client.match(/fetch\([^,)]*/g), ["fetch('/office/data' + location.search"]);
+  assert.ok(!/XMLHttpRequest|sendBeacon|WebSocket|method:/.test(client));
 });

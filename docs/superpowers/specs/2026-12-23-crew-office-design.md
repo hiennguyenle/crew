@@ -27,6 +27,11 @@ Each of these was shown as an animated mockup and picked by the user.
 6. **Its own page**, reached by `/crew:visualize`, served by the background server that already
    serves the `/crew:status` page, with a button from each page to the other.
 
+7. **The whip** (asked for while the page was being built, after the mockups): "I want the main
+   character to be me, holding a leather whip. My character can walk up to the other characters
+   and whip them to push them to work faster." YOU holds a coiled whip instead of the mug; see
+   "The whip" under the design. The mockups do not show it.
+
 The mockups are kept next to this file, in `2026-12-23-crew-office-mockups/`: `office.html`
 (the whole room with the approved characters) and `moments.html` (the six moments). They are
 HTML fragments that open in a browser as they are. They show the look and the motion; they are
@@ -262,7 +267,7 @@ newest 20 at most.
 - The characters are built once from the pixel grids in the appendix into images
   (a canvas per character, `toDataURL()`), drawn with `image-rendering: pixelated`.
 - A role decides the outfit: lead (glasses, tie), engineer (headphones), QA (lab coat,
-  magnifier), you (beanie, mug). The first engineer and the first QA look as in the mockup;
+  magnifier), you (beanie, a coiled leather whip). The first engineer and the first QA look as in the mockup;
   each further one of a role gets the next hair and shirt colors of a fixed list, by its
   place in `people`, so a teammate looks the same on every load.
 - Every text from the scene (names, labels, bubble texts, card titles, goal items) is set
@@ -322,6 +327,23 @@ the events in the order they play, and exports it when loaded by Node
 - **A changed pose** walks the character to its new place.
 - **`closed` turning true**: confetti for 10 s, once; the banner stays.
 - **`paused` turning on or off**: the lights dim or come back.
+
+### The whip
+
+The one thing on the page that the user does, not the task.
+
+- Every character but YOU is a button (a click, or Enter or Space on it; its label is
+  `Crack the whip at <NAME>`). YOU walks over and stands beside it, the whip cracks (a lash, a
+  spark, `CRACK!`), and YOU walks back.
+- The one whipped jumps, then hurries for 6 s: a faster bob and sweat drops. Somebody asleep
+  (`rest`) only jumps. Somebody `away`, or on its way to deliver a notice, cannot be whipped, and
+  neither can anybody while YOU is still on the way.
+- **(call)** It is a joke of the page alone. Nothing is sent: the page still makes one kind of
+  request, the scene. Poses, places and labels keep coming from the task, so nobody looks busier
+  in the data than it is. The line under the scene says so each time:
+  `You crack the whip at ALEX. Only for fun: nothing is sent to the team.`
+- With `prefers-reduced-motion`, YOU is beside the character at once and the lash shows without
+  blinking.
 
 ### Less to show
 
@@ -424,9 +446,10 @@ const FOLK = {
     [3, 4, 'hhhhsshhhh'], [14, 2, 'oo'], [13, 3, 'hHo'], [13, 4, 'hho'], [13, 5, 'oho'], [14, 6, 'oo'],
     [4, 12, 'wwwccwww'], [3, 13, 'wWwwccwwWw'], [3, 14, 'wWwwccwwWw'], [3, 15, 'sWwwccwwWs'], [4, 16, 'wwppppww'],
     [15, 9, 'gg'], [14, 10, 'gllg'], [14, 11, 'gllg'], [15, 12, 'gg'], [14, 12, 'n'], [14, 13, 'n'], [14, 14, 'n']] },
-  you: { pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94' }, patches: [
+  you: { pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94', N: '#c98a52' }, patches: [
     [7, -2, 'oo'], [6, -1, 'owwo'], [4, 1, 'xxxxxxxx'], [3, 2, 'xxxxxxxxxx'], [3, 3, 'XXXXXXXXXX'],
-    [-1, 13, 'ooo'], [-2, 14, 'owwwo'], [-2, 15, 'owwwo'], [-1, 16, 'ooo']] },
+    // the coiled whip; N ('#c98a52', in this character's own palette) is the leather's light
+    [-1, 11, 'ooo'], [-2, 12, 'onNno'], [-2, 13, 'onono'], [-2, 14, 'onNno'], [-1, 15, 'ono'], [0, 16, 'ono'], [1, 17, 'on']] },
 };
 ```
 

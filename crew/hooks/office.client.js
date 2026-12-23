@@ -99,7 +99,12 @@ function window4(items) {
   return list.slice(start, start + 4);
 }
 
-if (typeof module !== 'undefined') module.exports = { diff: diff, say: say, layout: layout, clip: clip, short: short, window4: window4 };
+// The line the whip leaves under the scene. It is a joke on the page: it reaches nobody.
+function whipSay(name) {
+  return 'You crack the whip at ' + (name === 'lead' ? 'the lead' : short(name)) + '. Only for fun: nothing is sent to the team.';
+}
+
+if (typeof module !== 'undefined') module.exports = { diff: diff, say: say, layout: layout, clip: clip, short: short, window4: window4, whipSay: whipSay };
 
 if (typeof document !== 'undefined')
   (function () {
@@ -108,6 +113,7 @@ if (typeof document !== 'undefined')
     var WALK = 1400; // ms: the transition of .who in office.css
     var FLY = 1200; // ms: the transition of .ghost
     var TALK = 4000; // ms a speech bubble stays
+    var RUSH = 6000; // ms somebody hurries after the whip
     var INK = { lead: '#d9c8ff', engineer: '#a5d0ff', qa: '#a8f0b4', you: '#ffc9a3' };
     var SCREEN = { lead: ['#1f1535', '#c9a8ff'], engineer: ['#0c1f3a', '#79c0ff'], qa: ['#0c2b1e', '#56d364'] };
     var PAPER = { stack: ['#fffbe8', '#2b3157'], engineer: ['#ffd866', '#3d2b00'], qa: ['#a5d0ff', '#0c1f3a'], done: ['#8fd49b', '#14401f'] };
@@ -136,9 +142,10 @@ if (typeof document !== 'undefined')
         [3, 4, 'hhhhsshhhh'], [14, 2, 'oo'], [13, 3, 'hHo'], [13, 4, 'hho'], [13, 5, 'oho'], [14, 6, 'oo'],
         [4, 12, 'wwwccwww'], [3, 13, 'wWwwccwwWw'], [3, 14, 'wWwwccwwWw'], [3, 15, 'sWwwccwwWs'], [4, 16, 'wwppppww'],
         [15, 9, 'gg'], [14, 10, 'gllg'], [14, 11, 'gllg'], [15, 12, 'gg'], [14, 12, 'n'], [14, 13, 'n'], [14, 14, 'n']] },
-      you: { pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94' }, patches: [
+      // YOU: a beanie, and a coiled leather whip in the hand (N: the leather's light).
+      you: { pal: { h: '#2a2a3a', H: '#4a4a60', c: '#f0883e', C: '#c96a22', x: '#39c5cf', X: '#1f8a94', N: '#c98a52' }, patches: [
         [7, -2, 'oo'], [6, -1, 'owwo'], [4, 1, 'xxxxxxxx'], [3, 2, 'xxxxxxxxxx'], [3, 3, 'XXXXXXXXXX'],
-        [-1, 13, 'ooo'], [-2, 14, 'owwwo'], [-2, 15, 'owwwo'], [-1, 16, 'ooo']] },
+        [-1, 11, 'ooo'], [-2, 12, 'onNno'], [-2, 13, 'onono'], [-2, 14, 'onNno'], [-1, 15, 'ono'], [0, 16, 'ono'], [1, 17, 'on']] },
     };
     // Hair and shirt of the second, third, ... of a role, so that five of one role all look different.
     var EXTRA = [
@@ -270,7 +277,23 @@ if (typeof document !== 'undefined')
       var markText = text(mark, 39, 14.4, 8, '#1b1b2a', true, 'middle');
       var tag = text(g, 16, 49, 6.5, INK[role], true, 'middle');
       tag.textContent = short(name);
-      [cup, zzz, mark, tag].forEach(function (node) { show(node, false); });
+      var sweat = el('g', { class: 'flash' }, body);
+      rect(sweat, 2, 8, 2, 3, '#bfe6ff');
+      rect(sweat, 29, 11, 2, 3, '#bfe6ff');
+      rect(sweat, 0, 14, 2, 2, '#bfe6ff');
+      [cup, zzz, mark, tag, sweat].forEach(function (node) { show(node, false); });
+      // YOU can come over with the whip: by a click, or Enter on the character.
+      var words = 'Crack the whip at ' + (name === 'lead' ? 'the lead' : short(name));
+      g.setAttribute('role', 'button');
+      g.setAttribute('tabindex', 0);
+      g.setAttribute('aria-label', words);
+      hint(g, words);
+      g.addEventListener('click', function () { whip(name); });
+      g.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        whip(name);
+      });
 
       desk(things, cell.x, cell.y, w);
       var ink = SCREEN[role] || SCREEN.engineer;
@@ -283,7 +306,7 @@ if (typeof document !== 'undefined')
       title.textContent = short(name);
       hint(title, name);
       var label = text(things, cell.x + w / 2, cell.y + 68, 6.5, '#b9bfe6', false, 'middle');
-      return { name: name, role: role, cell: cell, w: w, home: home, g: g, body: body, cup: cup, zzz: zzz, mark: mark, markText: markText, tag: tag, screen: screen, ink: ink, lines: lines, cards: cards, label: label, pose: '', target: home, busy: false };
+      return { name: name, role: role, cell: cell, w: w, home: home, g: g, body: body, cup: cup, zzz: zzz, mark: mark, markText: markText, tag: tag, screen: screen, ink: ink, lines: lines, cards: cards, label: label, sweat: sweat, pose: '', target: home, busy: false, rush: 0 };
     }
 
     function build(sc) {
@@ -376,7 +399,10 @@ if (typeof document !== 'undefined')
       text(things, 28, f + 52, 6.5, '#b9bfe6', false, 'middle').textContent = 'COFFEE';
       // YOU.
       var you = face('you', 0);
-      ui.faces.push({ img: el('image', { x: L.you.x, y: f, width: 32, height: 41.6, href: you[0] }, ui.front), frames: you });
+      var home = { x: L.you.x, y: f, front: true };
+      ui.me = { g: el('g', { class: 'who' }, ui.front), home: home, target: home, busy: false };
+      ui.me.g.style.transform = at(home);
+      ui.faces.push({ img: el('image', { width: 32, height: 41.6, href: you[0] }, ui.me.g), frames: you });
       text(things, L.you.x + 16, f + 50, 8, INK.you, true, 'middle').textContent = 'YOU';
       ui.you = text(things, L.you.x + 16, f + 58, 6.5, '#b9bfe6', false, 'middle');
       // The sign on the wall: the task is done, or paused.
@@ -415,11 +441,18 @@ if (typeof document !== 'undefined')
       show(s.tag, !s.busy && s.target.front);
     }
 
+    // How its body moves: by its pose, and in a hurry for a while after the whip.
+    function look(s) {
+      var hurry = Date.now() < s.rush && s.pose !== 'away' && s.pose !== 'rest';
+      s.body.setAttribute('class', 'body' + (s.pose === 'cheer' ? ' jump' : hurry ? ' rush' : s.pose === 'typing' ? ' hop' : ''));
+      show(s.sweat, hurry);
+    }
+
     function pose(s, name, label, slot) {
       var t = place(s, name, slot);
       s.pose = name;
       s.target = t;
-      s.body.setAttribute('class', 'body' + (name === 'typing' ? ' hop' : name === 'cheer' ? ' jump' : ''));
+      look(s);
       s.g.setAttribute('class', 'who' + (name === 'away' ? ' gone' : ''));
       show(s.cup, name === 'coffee');
       show(s.zzz, name === 'rest');
@@ -580,6 +613,39 @@ if (typeof document !== 'undefined')
       }, still ? 0 : WALK);
     }
 
+    // YOU walks over to somebody and cracks the whip: it jumps, and hurries for a while. A joke of the page
+    // alone: nothing is sent, and the labels keep saying what the task files say.
+    function whip(name) {
+      var me = ui.me;
+      var s = name === 'lead' ? ui.lead : ui.seats[name];
+      var mine = gen;
+      if (!s || me.busy || s.busy || s.pose === 'away') return;
+      var spot = { x: s.target.x + 34, y: s.target.y + (s.target.front ? 0 : 10), front: true };
+      me.busy = true;
+      go(me, spot);
+      setTimeout(function () {
+        if (mine !== gen) return;
+        var lash = el('g', { class: 'crack' }, ui.fx);
+        // The lash: up from the hand and over, a spark at its tip beside the other's head.
+        [[2, 20], [1, 17], [0, 14], [-1, 11], [-3, 8], [-5, 6]].forEach(function (p, i) { rect(lash, spot.x + p[0], spot.y + p[1], 2, 3, i % 2 ? '#c98a52' : '#7d4f2a'); });
+        rect(lash, spot.x - 11, spot.y + 3, 8, 2, '#ffd866');
+        rect(lash, spot.x - 8, spot.y, 2, 8, '#ffd866');
+        rect(lash, spot.x - 9, spot.y + 2, 4, 4, '#ffffff');
+        text(lash, spot.x + 6, spot.y - 4, 7, '#ffd866', true, 'middle').textContent = 'CRACK!';
+        said.textContent = whipSay(name);
+        s.rush = Date.now() + RUSH;
+        s.body.setAttribute('class', 'body jolt');
+        setTimeout(function () { if (mine === gen) look(s); }, 500);
+        setTimeout(function () { if (mine === gen) look(s); }, RUSH + 50);
+        setTimeout(function () {
+          if (mine !== gen) return;
+          ui.fx.removeChild(lash);
+          go(me, me.home);
+          setTimeout(function () { if (mine === gen) me.busy = false; }, still ? 0 : WALK);
+        }, 700);
+      }, still ? 0 : WALK);
+    }
+
     function anchor(place) {
       var L = ui.L;
       if (place === 'stack') return { x: L.stack.x + 9, y: L.stack.y + 19 };
@@ -652,6 +718,7 @@ if (typeof document !== 'undefined')
     }
 
     draw(scene);
+    said.textContent = 'Click somebody to walk over and crack the whip.';
     if (!still) {
       setInterval(function () {
         ui.faces.forEach(function (f) { f.img.setAttribute('href', f.frames[1]); });
