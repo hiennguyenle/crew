@@ -67,14 +67,14 @@ The feature has failed, even if it draws, when it:
 - Node built-ins only, no dependency, no build step, as in the rest of the plugin.
 - The page is one HTML response with its CSS and JavaScript inlined, like the dashboard. No
   image files, no fonts, no request to any other host.
-- The same access rule as the dashboard: bound to 127.0.0.1, every request must carry the
-  link's key (`?k=`).
+- The access rule of the dashboard's keyed link: bound to 127.0.0.1, and every request must
+  carry the link's key (`?k=`). The office is never served without a key.
 - The page asks for fresh data every 4 seconds, like the dashboard.
 - One answer of the office's data route takes at most 300 ms on a task folder of 10 MB with
   four teammates. The builder measures it and writes the number in the pull request. If it is
   slower, cache the part built from the task files by `version(dir)` (report.js has it); do
   not poll less often.
-- The full suite (581 tests at 1.7.0) stays green; `claude plugin validate crew` and
+- The full suite (581 passing at 1.7.0, by the runner's own count) stays green; `claude plugin validate crew` and
   `claude plugin validate .` pass.
 - Both packages (`crew/.claude-plugin/plugin.json`, `crew/.codex-plugin/plugin.json`) and the
   version asserts in `crew/hooks/role-hook.test.js` and `crew/codex/hook.test.js` go to 1.8.0.
@@ -122,14 +122,20 @@ Marked **(call)**: a decision the author made, not the user. The user can overru
   new one (`start`), with the same 30-minute idle stop.
 - `CREW_REPORT=file` keeps pages off the network: the note says the office needs the live
   page and that this setting switches it off. No file is written.
-- **(call)** A server that was started before the update cannot serve the office. `record()`
-  adds `"office": true` to `idle/report.json`; when the running server's record lacks it (or
-  it is an older board without a key), the note gives no link and says: the page server of
-  this task is from an older Crew version; it stops by itself 30 minutes after its last page
-  is closed, and `/crew:restart` replaces a team's board at once.
+- **(call)** Only a server that knows the office and has a key may serve it. `record()` adds
+  `"office": true` to `idle/report.json`. When the running server's record lacks that field
+  (it was started before the update) or has no key (a board run by hand under
+  `CREW_REPORT=file`), `/crew:visualize` starts a new server, whose record takes the old
+  one's place, and gives the new link. An older `status.js --serve` then ends by itself
+  within a minute (it checks that the record is still its own), so a status page that was
+  open on it shows its "server gone" bar. The note says so in one line: a status page that was
+  open needs its new link from `/crew:status`. Nothing restarts or stops a server otherwise:
+  `/crew:restart` does not touch it, and no board pane has been opened since 0.39.0.
 - **(call)** Codex: `$crew visualize` gives the same link through `crew/codex/hook.js`, next
-  to its `status` branch, and the command is named in `crew/codex/skills/crew/SKILL.md` where
-  `status` is. See "Less to show" for what a Codex crew's office lacks.
+  to its `status` branch. `visualize` joins that file's `commands` list (or `$crew visualize`
+  would start a task of that name), and the command is named in
+  `crew/codex/skills/crew/SKILL.md` where `status` is. See "Less to show" for what a Codex
+  crew's office lacks.
 
 ### The server
 
@@ -142,8 +148,9 @@ Marked **(call)**: a decision the author made, not the user. The user can overru
 
 The dashboard gets one link in its header's tools, only when it is served live:
 `<a class="btn" href="/office" onclick="this.href='/office'+location.search">Office</a>`.
-The office has the same kind of link back to `/`. Nothing else of the dashboard changes, and
-`/data` keeps its shape.
+The office has the same kind of link back to `/`. `dashboard.css` styles only `button.btn`
+today, so that selector takes `a.btn` in. Nothing else of the dashboard changes:
+`dashboard.client.js` is not touched and `/data` keeps its shape.
 
 ### The scene: what the server sends
 
@@ -156,7 +163,7 @@ goal, the stage and the pause are the dashboard's own:
 {
   task: 'support-slate-device',
   stage: 'building',              // board().stage
-  closed: false,                  // stage === 'done'
+  closed: false,                  // continue.js: stage(dir).closed (a paused task's stage word reads "paused (done)")
   paused: '',                     // board().paused: '' or since when
   now: 1798011574000,             // the server's clock; the page never uses its own
   goal: { text: '...', items: [{ n: 1, done: true, text: 'image boots' }] },
@@ -168,8 +175,9 @@ goal, the stage and the pause are the dashboard's own:
 }
 ```
 
-`people` holds every engineer and QA the plan staffs (`staffed(dir)`), engineers first, in the
-plan's order. `rows` are `status.js`'s rows, as `serve()` gets them today.
+`people` holds every engineer and QA the plan staffs, in `staffed(dir)`'s own order (the
+fixed seat order: all engineers, then all QA). That list always has at least `engineer-alex`
+and `qa-quinn`. `rows` are `status.js`'s rows, as `serve()` gets them today.
 
 **A card's `mark`**: the change's number (`12`), `P<n>` for a part, `plan` for the card
 labelled "The plan".
@@ -178,8 +186,7 @@ labelled "The plan".
 
 1. column `done`: `'done'`.
 2. column `backlog`, or blocked with kind `task` (queued behind another card): `'stack'`.
-3. its pill is `qa`: the QA named on the card if the plan staffs it, else the first QA; with
-   no QA at all, rule 4.
+3. its pill is `qa`: the QA named on the card if the plan staffs it, else the first QA.
 4. its engineer, if the plan staffs it.
 5. else `'stack'`.
 
@@ -190,7 +197,7 @@ labelled "The plan".
 | 1 | the task is closed | `cheer` | |
 | 2 | the task is paused | `rest` | |
 | 3 | state is `gone`, `not spawned`, `stopped` or `laid off` | `away` | the state |
-| 4 | `asks` is set, or it waits for `an answer` | `question` | `asked a question` |
+| 4 | it waits for `an answer` | `question` | `asked a question` |
 | 5 | state is `working`, or a job runs | `typing` | progress and `now`, joined by ` · ` |
 | 6 | it waits for somebody | `coffee` | `waits for <whom>` |
 | 7 | otherwise (also when no state is known) | `desk` | progress, or `idle` |
@@ -206,8 +213,17 @@ labelled "The plan".
 | 5 | the lead's session record is younger than 20 s | `typing` | its last action |
 | 6 | otherwise | `desk` | |
 
-`needs` = the teammates in pose `question`, plus one when the lead's own last tool call is an
-`AskUserQuestion` that has no result yet.
+A closed task that is also paused counts as closed (row 1 comes first in both tables).
+
+**(call)** `needs` is the dashboard's own number (`board().needs`: the rows that wait for
+`an answer`), so both pages always agree. Only when that is 0 and the lead's own last tool
+call is an `AskUserQuestion` without a result yet, it is 1. A teammate's question that the
+lead passes on to the user is therefore counted once, not twice. A teammate that is `away`
+with an open question still counts, as on the dashboard: its chair is empty, and the lead
+stands by YOU.
+
+These tables apply to every row as it is, with or without a team: a row whose state is not
+known still carries whom it waits for, read from the task files.
 
 ### Messages and the lead's activity
 
@@ -217,7 +233,8 @@ returns three more things:
 - `notices`: each `SendMessage` tool call in the tail that carries a time, once per tool-call
   id: `{ id, to, text, at }`. `to` is the call's `to`, with `team-lead` read as `lead`. `text`
   is the call's `summary`; without one, the `ask:` line of its `message`; without that, the
-  message's first line; cut to 60 characters with the file's own `cut()`.
+  message's first line; cut to 60 characters with the file's own `cut()`. A call whose result
+  is an error (the plugin's hook refused the notice) is no notice.
 - `asking`: true when the newest tool call is `AskUserQuestion` and no result for its id
   follows.
 - `at`: the time of the newest record.
@@ -309,8 +326,11 @@ the events in the order they play, and exports it when loaded by Node
 ### Less to show
 
 - **Three terminals** (no team): the rows carry no state and there are no session records to
-  read. Everybody sits at a desk with the progress as label; cards, stack, DONE box, goal,
-  pause and close work as above. No walks, no bubbles.
+  read, so nobody is `typing` or `away`, the lead never shows `review` or `typing`, and there
+  are no messages: no walk to a colleague, no speech bubble. What the task files say still
+  shows, by the same tables: `question` with its `?`, the lead by YOU and the count in the
+  tab's title, `coffee` for a QA that waits for an engineer, and the cards, stack, DONE box,
+  goal, pause and close.
 - **Codex**: states come from the store's members (working or idle), so typing, desk and
   coffee work; there are no notices and the lead only knows `you` (from questions), `review`
   and `desk`.
@@ -320,16 +340,20 @@ the events in the order they play, and exports it when loaded by Node
 
 New `crew/hooks/office.test.js` (`node:test`), added to the parallel run:
 
-- `scene()`: each teammate pose and each lead pose with its precedence, table-driven; each
-  card place, including no QA staffed and an engineer the plan does not staff; paused; closed;
-  no rows; a title with `<script>` in it arrives as text in the JSON and as `\u003c` in the page.
+- `scene()`: each teammate pose and each lead pose with its precedence, table-driven, with
+  rows that have a state and rows that have none; each card place, including a QA and an
+  engineer the plan does not staff; paused; closed; closed and paused; no rows; `needs` with a
+  teammate's question, with the lead's own pending question, and with both (1, not 2); a title
+  with `<script>` in it arrives as text in the JSON and as `\u003c` in the page.
 - `activity()`: notices from `SendMessage` records (one per id, the record without a time
-  skipped, `team-lead` read as `lead`, summary before `ask:` before first line, cut at 60);
-  `asking` with a pending and with an answered `AskUserQuestion`; `at`.
+  skipped, a refused call skipped, `team-lead` read as `lead`, summary before `ask:` before
+  first line, cut at 60); `asking` with a pending and with an answered `AskUserQuestion`; `at`.
 - `serve()`: `/office` and `/office/data` answer with the key and are refused without; `/`
   and `/data` answer as before; the dashboard has the Office link only when live.
 - The note: for the lead (the link's form), for a non-lead, with no role, with another task
-  named, with no plan, with `CREW_REPORT=file`, with an older server's record.
+  named, with no plan, with `CREW_REPORT=file`; with a running server whose record lacks
+  `office` and with one that has no key (a new server's link and the line about the status
+  page, in both).
 - `diff()`: first scene gives nothing; a new notice gives one event; one older than 60 s
   gives none; five new give the newest three; a moved card; a new tick; closed; paused and
   resumed.
@@ -350,8 +374,9 @@ where the Codex ones are listed, and the contents list.
 - Pixel positions, sizes and timings beyond what the mockups show, and the furniture of the
   coffee corner.
 - The extra hair and shirt colors, as long as five people of one role all look different.
-- How `scene()` gets the activities and the lead's record (today `current()` returns only the
-  rows): the smallest change to `status.js` that hands them over.
+- How `scene()` gets the activities and the lead's record (today `current()` returns the
+  status object and `serve()`'s callers pass on only its rows): the smallest change to
+  `status.js` that hands them over.
 - The split of `office.client.js` into functions, and whether the note lives in `office.js`
   or beside `status.js`'s.
 - The caching named under Constraints, if the measurement asks for it.
@@ -362,7 +387,10 @@ where the Codex ones are listed, and the contents list.
 - The page shows state every 4 s: something that starts and ends between two polls is not
   seen, except notices, which are kept for 10 minutes.
 - A lead that asks the user in plain text, without `AskUserQuestion`, does not raise `needs`.
-- Right after a plugin update, a task's older page server has to stop first (the command).
+- Right after a plugin update, the first `/crew:visualize` of a task replaces its older page
+  server, and a status page open on that one needs its new link (the command).
+- A working teammate with an open question keeps typing; the question shows through the lead
+  standing by YOU, as the dashboard counts it.
 
 ## Appendix: the characters
 
