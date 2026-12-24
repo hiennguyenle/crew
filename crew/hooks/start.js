@@ -28,6 +28,15 @@ function held(state) {
   if (plan === null) return { no: `${file} is not there. Write the plan with the user first, first line "${OPEN}".` };
   if (first(plan) === APPROVED) return { approved: true };
   if (first(plan) !== OPEN) return { no: `the first line of ${file} is "${first(plan).slice(0, 60)}", and it must be "${OPEN}" when the start is asked.` };
+  // A task that is worked out through the brainstorming skill (role-hook.js marks it): a plan that reached the folder
+  // through the shell passed no write check, so what that check holds is held here too. Older tasks have no mark.
+  if (fs.existsSync(path.join(state.dir, 'idle', 'aligning'))) {
+    const { brainstormedIn, rulesFile } = require('./role-hook.js');
+    const pages = require('./pages.js');
+    const rules = rulesFile('requirements');
+    if (!brainstormedIn(state.dir)) return { no: `task ${state.task} was not worked out through the skill superpowers:brainstorming (${rules}). Invoke it with the Skill tool, work the task out with the user through it, then ask for the start.` };
+    if (pages.owed(state.dir)) return { no: `no page was shown for task ${state.task}, and ${pages.noPageFile(state.dir)} does not say why. Show the design on a page and ask for its approval (${rules}), or write that file with one line of reason.` };
+  }
   // The whole first line, as it is written below: a blank or a mark before it must not hide the approval from the check.
   const no = goal.refusal(plan, plan.replace(/^[^\r\n]*/, APPROVED));
   return no ? { no } : {};

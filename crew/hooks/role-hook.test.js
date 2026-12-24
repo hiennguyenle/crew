@@ -7349,6 +7349,9 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   // The lead invokes it: recorded, never refused; the plan may be written and the reminder stops.
   assert.equal(on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } }), '');
   assert.ok(fs.existsSync(path.join(dir, 'idle', 'brainstormed')));
+  // From 2.0.0 the design is also shown on a page first (its own test is further down).
+  fs.mkdirSync(path.join(dir, '.superpowers', 'brainstorm', '1-2', 'content'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.superpowers', 'brainstorm', '1-2', 'content', 'design.html'), '<h2>x</h2>');
   assert.equal(write('plan.md'), '');
   assert.ok(!(said(on('UserPromptSubmit', { prompt: 'and it blinks' })).additionalContext || '').includes('REQUIREMENTS:'));
   // Typed by the user, it counts too; and where the skill is disabled the lead says so in a file.
@@ -7359,6 +7362,7 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   const write2 = () => said(on2('PreToolUse', { tool_name: 'Write', tool_input: { file_path: path.join(dir2, 'plan.md'), content: 'x' } })).permissionDecisionReason || '';
   assert.match(write2(), new RegExp(`first write ${path.join(dir2, 'idle', 'no-brainstorming-skill').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   on2('UserPromptSubmit', { prompt: '/superpowers:brainstorming a frog face' });
+  fs.writeFileSync(path.join(dir2, 'idle', 'no-page'), 'the user asked for no page\n');
   assert.equal(write2(), '');
   // Without the plugin: no gate, and the note says how to get the skill.
   const B3 = '50505050-cccc-4bbb-8ccc-000000000502';
@@ -7819,4 +7823,73 @@ test('2.0.0: superpowers is a declared dependency of Crew', () => {
   for (const said of ['claude plugin marketplace add anthropics/claude-plugins-official', '`failed to load`', 'superpowers is still required by crew', 'claude plugin prune', 'claude plugin install superpowers@claude-plugins-official'])
     assert.ok(readme.includes(said), said);
   assert.doesNotMatch(readme, /Without the superpowers plugin .{0,120}nothing is blocked/);
+});
+
+test('2.0.0: plan.md of a new team task waits for a page, or for a line that says why there is none', () => {
+  const withSkill = { ...tenv, CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-pg-')) };
+  fs.mkdirSync(path.join(withSkill.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(withSkill.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'superpowers@claude-plugins-official': [{ scope: 'user' }] } }));
+  const said = (out) => (out ? JSON.parse(out).hookSpecificOutput : {});
+  const lead = (id, task, extra = {}) => {
+    const on = (hook, more) => handle({ hook_event_name: hook, session_id: id, cwd: trepo, ...extra, ...more }, withSkill);
+    const note = said(on('UserPromptSubmit', { prompt: `/crew ${task}` })).additionalContext;
+    const dir = JSON.parse(fs.readFileSync(statePath(id, withSkill))).dir;
+    const write = () => said(on('PreToolUse', { tool_name: 'Write', tool_input: { file_path: path.join(dir, 'plan.md'), content: 'Start: not approved\n' } })).permissionDecisionReason || '';
+    return { on, note, dir, write };
+  };
+  const a = lead('20202020-aaaa-4bbb-8ccc-000000000001', 'pg20');
+  // The note keeps its opening words and names the rules, the layout and the no-page file by their full paths.
+  assert.match(a.note, /REQUIREMENTS: before you say anything else about the task, invoke the skill superpowers:brainstorming with the Skill tool/);
+  for (const p of [plugin('rules', 'requirements.md'), plugin('pages', 'align.html'), path.join(a.dir, 'idle', 'no-page')]) assert.ok(a.note.includes(p), p);
+  assert.ok(fs.existsSync(path.join(a.dir, 'idle', 'aligning')), 'the new task is marked');
+  a.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
+  assert.match(a.write(), /waits for a page/);
+  assert.ok(a.write().includes(path.join(a.dir, 'idle', 'no-page')));
+  fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), ' \n');
+  assert.match(a.write(), /waits for a page/);
+  fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), 'the user asked for no page\n');
+  assert.equal(a.write(), '');
+  fs.rmSync(path.join(a.dir, 'idle', 'no-page'));
+  const content = path.join(a.dir, '.superpowers', 'brainstorm', '12-34', 'content');
+  fs.mkdirSync(content, { recursive: true });
+  assert.match(a.write(), /waits for a page/);
+  fs.writeFileSync(path.join(content, 'design.html'), '<h2>x</h2>');
+  assert.equal(a.write(), '');
+  // Plan mode: the plugin writes the reason itself, and the note says that there is no page.
+  const b = lead('20202020-aaaa-4bbb-8ccc-000000000002', 'pg21', { permission_mode: 'plan' });
+  assert.match(b.note, /This session is in plan mode/);
+  assert.match(fs.readFileSync(path.join(b.dir, 'idle', 'no-page'), 'utf8'), /^plan mode: /);
+  b.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
+  assert.equal(b.write(), '');
+  // A lead that wrote that the skill is not among its skills has no page server either: it owes no page.
+  const d = lead('20202020-aaaa-4bbb-8ccc-000000000005', 'pg24');
+  fs.writeFileSync(path.join(d.dir, 'idle', 'no-brainstorming-skill'), 'the plugin is disabled here\n');
+  assert.equal(d.write(), '');
+  // A machine without superpowers has neither gate.
+  const C = '20202020-aaaa-4bbb-8ccc-000000000003';
+  ctx(tprompt('/crew pg22', C));
+  assert.equal(pre('Write', { session_id: C }, { file_path: path.join(stateOf(C).dir, 'plan.md'), content: 'x' }), '');
+});
+
+test('2.0.0: the start is held too, for a plan that reached the folder past the write hook', () => {
+  const id = '20202020-aaaa-4bbb-8ccc-000000000004';
+  lead19('pg23', id, GOAL19.replace('Start: approved by the user', 'Start: not approved'));
+  const dir = rdir('pg23');
+  const ask = () => {
+    const out = handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Start Crew task pg23?', options: [{ label: 'Start' }, { label: 'Not yet' }] }] } }, tenv);
+    return (out && JSON.parse(out).hookSpecificOutput.permissionDecisionReason) || '';
+  };
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  // A task planned under an older Crew has the skill's mark and no other: nothing new is asked of it.
+  fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
+  assert.equal(ask(), '');
+  fs.rmSync(path.join(dir, 'idle', 'brainstormed'));
+  // A new task carries the plugin's mark from its first note. Its plan came through the shell, and the skill was never invoked.
+  fs.writeFileSync(path.join(dir, 'idle', 'aligning'), '');
+  assert.match(ask(), /The start is not asked yet: task pg23 was not worked out through the skill superpowers:brainstorming/);
+  fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
+  assert.match(ask(), /The start is not asked yet: no page was shown for task pg23/);
+  assert.ok(ask().includes(path.join(dir, 'idle', 'no-page')));
+  fs.writeFileSync(path.join(dir, 'idle', 'no-page'), 'planned before Crew 2.0.0\n');
+  assert.equal(ask(), '');
 });
