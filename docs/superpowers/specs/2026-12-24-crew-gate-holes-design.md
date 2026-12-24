@@ -32,7 +32,9 @@ on one repo; a `/crew:status` that costs no turn; enforcing the reviews in code.
 its own later change.
 
 Anti-goals: an approval written on anything but the user's own picked answer; a task that
-was closed before this release showing as open again; any change to the Codex edition.
+was closed before this release showing as open again; any change to the Codex edition's
+own code. (It reads the same closed check, and its close guard already requires the
+clean-up, so only a `done.md` written past that guard is read differently there.)
 
 ## Seen live (Claude Code 2.1.358, a private scratch session, 2026-12-24)
 
@@ -115,8 +117,9 @@ joins that reading.
 
 ## Calls I made (not the user's words)
 
-- The approving answer is any label that begins with `Start`, so `Start (Recommended)`
-  counts.
+- The approving answer is exactly the label `Start` or `Start (Recommended)`. Text the
+  user types in the dialog ("Start tomorrow") approves nothing, and a start question
+  without those options, or for another task name, is refused before it opens.
 - The date in `closedIn` is a constant in the code, the day of this release.
 - The version is 1.8.1: fixes, no new command.
 - RULES.md keeps "Gates that are never skipped": it is the roles' rule. Only its step
