@@ -80,9 +80,9 @@ and superpowers becomes part of Crew.
   repository, and an install fails when none matches. Crew does not hard-code the skill's
   script paths either: the lead follows the skill's own guide, so a newer superpowers
   brings its own instructions.
-- The fallback for a machine without superpowers ("work the task out yourself") goes on
-  Claude Code: Crew does not load there any more. Codex has no such dependency field, so
-  its "brainstorming unavailable" path stays.
+- The fallback for a session without superpowers ("work the task out yourself") stays in
+  the code, and neither gate applies there. Codex has no such dependency field, so its
+  "brainstorming unavailable" path stays too.
 - `README.md` says what the update does, and what the user sees and types when
   superpowers is missing or disabled.
 
@@ -106,8 +106,8 @@ gets a page only when the lead takes it through the skill (its scope is open).
 
 A lead in plan mode shows no page (my call). Claude Code lets it write its plan file and
 nothing else there, and run nothing, so it can neither start the page server nor write a
-page. It says so in one line, works the requirements out in text as in 1.x, and once it
-is out of plan mode writes the "no page" line of part 5 before `plan.md`. The README says
+page. It says so in one line and works the requirements out in text as in 1.x. The
+plugin sees plan mode and writes the "no page" line of part 5 itself. The README says
 that pages need a lead started outside plan mode.
 
 ### 3. What a page holds
@@ -153,7 +153,9 @@ open the server to the network.
 
 - **Holds the plan back.** The first `plan.md` of a new team task is refused until the
   brainstorming skill was invoked (as today) and a page exists in the task folder or
-  `idle/no-page` does. The `REQUIREMENTS:` note says both.
+  `idle/no-page` does. The `REQUIREMENTS:` note says both. The start is held the same
+  way, for a plan that reached the folder through the shell (added while planning the
+  build: the write hook does not see such a plan).
 - **Keeps the pages in the task folder.** The lead starts the page server with the task
   folder as its project folder, so pages and clicks live under it, are never committed,
   and go when `/crew:cleanup` removes the folder. A role's brief does not read them.
@@ -161,9 +163,11 @@ open the server to the network.
   primeradiant.com on every view unless `SUPERPOWERS_DISABLE_TELEMETRY` is set. The lead
   starts the page server with it set, so a task's pages make no request outside the
   machine.
-- **Stops the server.** Once the start is approved the lead stops the page server, with
-  the skill's own stop script. A page server of the task that still runs when the task is
-  closed or cleaned up is stopped by the plugin.
+- **Stops the server.** The plugin does, not the lead (changed while planning the
+  build): when the task gets its name, when the start is approved, when the task is
+  closed and when it is cleaned up. The naming renames the task folder, which a running
+  page server would not survive, so the server has to go before it. The plugin stops a
+  process only after the check the skill's own stop script makes.
 
 ### 7. The rules
 
@@ -198,9 +202,8 @@ Requirements section (about 600 tokens each).
 - The dependency, in a scratch configuration folder so that the user's own install is not
   touched: installing Crew from the local marketplace brings superpowers (one download of
   superpowers into that folder); what Crew does when superpowers is disabled there is
-  noted as seen. This check is the first step of the build. The fallback of part 1 is
-  removed only if it shows that Crew really cannot load without superpowers; if Crew
-  still loads, the fallback stays.
+  noted as seen. This check is the first step of the build. It decides what the README
+  says about a machine without superpowers; the fallback itself stays in the code.
 
 ## Calls I made, for the user to check
 
@@ -216,8 +219,10 @@ Requirements section (about 600 tokens each).
    opens the server to the network (part 5).
 8. The page server runs with the skill's outside request, a logo from primeradiant.com,
    switched off (part 6).
-9. The fallback for a machine without superpowers is removed only if the first check
-   shows that Crew cannot load there (Checks).
+9. The fallback for a session without superpowers stays in the code: the tests and a
+   lead started with `--plugin-dir` reach it. The first check decides only whether the
+   README still describes it (changed while planning the build; it was "removed only if
+   Crew cannot load there").
 
 ## Left to the builder
 
