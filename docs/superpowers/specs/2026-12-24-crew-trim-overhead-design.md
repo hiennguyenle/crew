@@ -188,7 +188,9 @@ After the review of the whole branch (one fix pass, a failing test first for eac
 - Every pause notice now carries the standup form in words, and the pause stub names the
   one exception to "do nothing more" (a second pause notice of a hand-over). The run
   above had its standup before its pause, which hid that a role could pause without ever
-  having seen the form.
+  having seen the form. Tried live afterwards (Sonnet at low effort, a pause 26 seconds into
+  the build, no standup before): both teammates wrote their pause file in the form within
+  28 seconds, and QA did so without opening `rules/pause.md`.
 - A refused command, and a word that only looks like a command, get no `RULES FOR THIS:`
   line.
 - The `Waiting:` line keeps an unanswered question or an open review of a teammate that
