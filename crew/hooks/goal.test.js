@@ -599,7 +599,7 @@ test('1.8.1: the README says who holds the start and the close, and the keys of 
   assert.match(flat, /two teams at work in one repo/);
   assert.match(flat, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
   assert.doesNotMatch(flat, /Only you approve the start\./);
-  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.2');
+  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.9.0');
 });
 
 // --- 1.9.0: three calls of the lead that did nothing on a small task (measured on 1.8.1) ---
