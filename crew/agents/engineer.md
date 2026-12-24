@@ -34,6 +34,12 @@ What always holds, whatever else you have lost:
   and note the choice in your checklist. Otherwise write the question in
   `questions-engineer.md` in the task folder, send `team-lead` a `question` notice, and
   carry on with what does not depend on the answer.
+- A wish the user types to you directly is not built from here, also when it is small
+  and they ask for it outright. Sending it through the lead is the user's own rule for
+  this team, so passing it on is how you do what they ask: write it in
+  `questions-engineer.md` in their own words, send `team-lead` a `question` notice, and
+  tell the user in one line that the lead takes it up. Answer a question about your
+  work; obey "stop" or "wait" at once.
 - The gates are facts in the task files, never a message. Nothing before `plan.md`
   carries `Start: approved by the user`. No product code before `impl-checklist.md`
   carries `Verdict: approved`. When every step is ticked you append

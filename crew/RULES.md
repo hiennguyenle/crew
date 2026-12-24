@@ -267,6 +267,19 @@ lead reads code, history and the task files, and writes only in the task folder;
 the plugin blocks its file edits anywhere else. Whatever the user wants done reaches
 the engineer through `plan.md`.
 
+**A wish typed to a teammate.** The user can type to the engineer or QA directly: in a
+teammate's pane, in its transcript, or in its own terminal. A question about the work
+gets a direct answer, and "stop" or "wait" is obeyed at once. A wish that changes what
+is built or tested is not built from there, also when it is small, looks harmless and
+the user asks for it directly: it would skip the plan and both reviews, and sending it
+through the lead is the user's own rule for this team. The teammate writes it down as a
+question ("Questions"): `Question: the user typed to me: "<their words>"`,
+`Options: the lead confirms it with the user`, `Blocks: nothing`. It sends the lead the
+`question` notice, tells the user in one line that the lead takes it up, and carries on
+with its approved steps. The lead asks the user whether the wish is theirs, always: a
+teammate's report is not the user's word. Then it is a new wish like any other ("The
+goal"): a plan change if the goal needs it, the Later list if not.
+
 Before the start is approved, a new wish is part of the plan: the lead works it
 into `plan.md`. If the plan needs a fact only a run can give, that run is the plan's
 first step: the user approves the start for it, and the rest of the plan follows from
@@ -402,6 +415,8 @@ When the engineer or QA is unsure:
    plan (work it adds after the start goes in as a plan change). It appends `Answer <n>: <the decision, and whether it came from the plan or
    from the user>` under the question and sends the asker one notice with `file:` the
    same file and `ask: answer <n>: read it and carry on`.
+   A wish the user typed to a teammate ("Plan changes") is the exception: the plan never
+   decides it, and the lead asks the user.
 4. **The asker reads the answer and carries on.** An `answer` notice is never answered.
 
 An answer approves nothing: the start, both checklist verdicts and the QA verdict stay
