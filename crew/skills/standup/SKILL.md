@@ -9,7 +9,8 @@ Hold a standup for this session's crew task. $ARGUMENTS
 Like a daily standup: every role says what it has done, what it is doing and what is
 still pending, and the lead gives the user one summary. It is held in the
 lead's terminal. It is read-only: it starts no step, approves nothing and changes
-no task file except the standup files. The rules ("Standup") say what each role does.
+no task file except the standup files. The rules say what each role does
+("Standup", in `rules/standup.md`: the note gives its path).
 
 A note above this text, starting `CREW STANDUP`, names this session's task and
 role, the standup files, each other role's address and the exact notice to send it.

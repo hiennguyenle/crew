@@ -918,7 +918,7 @@ next. If that does not appear, look at the terminal it named.
 | You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:status`](#status-ask-the-lead) in the lead's terminal for what the files show, or [`/crew:standup`](#standup-where-the-task-stands) to ask every role |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
-| A role asks for permission to read `RULES.md` | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo | Allow the plugin's folder for the session |
+| A role asks for permission to read `RULES.md` or a file in `rules/` beside it | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo. A part of the rules is read when its moment comes (a pause, a standup), so the question can come in the middle of a task | Allow the plugin's folder for the session, not the one file |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
@@ -1668,7 +1668,7 @@ Followed by the roles from their instructions:
   lead needs the shell to read the diff: a build, a flash or a file changed
   through the shell is held by its instructions and the reminder only.
 
-The full rules the roles read are in `crew/RULES.md`.
+The full rules the roles read are in `crew/RULES.md`; five parts of them, read only when their moment comes (three terminals, standup and estimation, pause, onboard, more than one engineer or QA), are in `crew/rules/`.
 
 ## Settings and limits
 
@@ -1709,6 +1709,7 @@ The full rules the roles read are in `crew/RULES.md`.
 crew/
   .claude-plugin/plugin.json
   RULES.md                          the shared rules, read by every role
+  rules/                            five parts of the rules, read when their moment comes
   skills/<role>/SKILL.md            the three role texts
   hooks/hooks.json                  wires the hook to Claude Code's events
   hooks/role-hook.js                records the role, names the session, creates the

@@ -779,7 +779,7 @@ test('a lead that hands over asks each teammate for what only it knows, and the 
   assert.match(held(), /The task is handed over, so end it with [\s\S]*## For the next session[\s\S]*Then reply/);
   mark(w.at.claude('koi'), new Date(2026, 0, 2, 3, 4));
   const plain = since(w.at.claude('koi'));
-  assert.match(held(), /Write your standup file if you have not, reply/, 'an ordinary pause asks for no more than before');
+  assert.match(held(), /Write your standup file if you have not \(the pause rules: \S+rules\/pause\.md\), reply/, 'an ordinary pause asks for no more than before');
   w.cl('/crew:handoff');
   assert.match(held(), /The task is handed over/, 'also when it was paused already');
   assert.equal(since(w.at.claude('koi')), plain, 'paused since the same time');

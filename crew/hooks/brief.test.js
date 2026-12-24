@@ -246,3 +246,28 @@ test('node brief.js prints the page, for a host without the hook', () => {
   assert.throws(() => run(path.join(dir, 'none'), 'lead'), /usage: node brief\.js/);
   assert.equal(run(dir, 'engineer_ben_2'), run(dir, 'engineer-ben'), 'the name Codex gives a worker');
 });
+
+// --- 1.9.0: parts of the rules are read on demand; the brief names those that the task's state calls for ---
+test('1.9.0: the brief names the parts of the rules that the state of the task needs', () => {
+  const rule = (name) => path.join(__dirname, '..', 'rules', `${name}.md`);
+  const LINE = /^Rules this task needs beyond RULES\.md, each read once and again after a compaction: (.+)$/m;
+  const named = (dir, who = 'engineer-alex') => ((LINE.exec(build(dir, who)) || [])[1] || '').split(', ').filter(Boolean);
+  const PAUSED = 'Paused 2026-12-24 10:00 by the user\n';
+  const PARTS = `${PLAN}\n## Part 1: audio\nEngineer: engineer-alex\nQA: qa-quinn\nFiles: a.c\n\n## Part 2: boot\nEngineer: engineer-ben\nQA: qa-quinn\nFiles: b.c\n`;
+  // A plain team task of two needs none: a restored, spawned or continued role reads RULES.md alone.
+  assert.deepEqual(named(folder({ 'plan.md': PLAN })), []);
+  assert.doesNotMatch(build(folder({ 'plan.md': PLAN }), 'lead'), /Rules this task needs/);
+  assert.deepEqual(named(folder({ 'plan.md': PLAN, 'paused.md': PAUSED })), [rule('pause')]);
+  assert.deepEqual(named(folder({ 'plan.md': PLAN, 'before-crew-engineer.md': '# Before crew: engineer on slate\n' })), [rule('onboard')]);
+  assert.deepEqual(named(folder({ 'plan.md': PLAN, 'handover.md': '# Handover\n' }), 'lead'), [rule('onboard')]);
+  assert.deepEqual(named(folder({ 'plan.md': PARTS }), 'engineer-ben'), [rule('more-roles')]);
+  // A change given to one more engineer, without parts.
+  assert.deepEqual(named(folder({ 'plan.md': `${PLAN}\n## Change 1 (user, 2026-12-24): x\nEngineer: engineer-ben\nFiles: b.c\n` }), 'qa-quinn'), [rule('more-roles')]);
+  assert.deepEqual(named(folder({ 'plan.md': PLAN, 'sessions.md': 'lead: slate-lead [abc123] session x\n' }), 'engineer'), [rule('three-terminals')]);
+  // All of them, in one fixed order, for the lead too.
+  assert.deepEqual(named(folder({ 'plan.md': PARTS, 'paused.md': PAUSED, 'before-crew-qa.md': 'x\n' }), 'lead'), [rule('pause'), rule('onboard'), rule('more-roles')]);
+  // A task too big for the page keeps the line (its last change is engineer-ben's).
+  const big = weeks();
+  fs.writeFileSync(path.join(big, 'paused.md'), PAUSED);
+  assert.deepEqual(named(big, 'engineer'), [rule('pause'), rule('more-roles')]);
+});

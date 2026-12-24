@@ -37,7 +37,9 @@ const standupLine = (dir) => {
   try {
     text = fs.readFileSync(path.join(dir, FILE), 'utf8');
   } catch {}
-  return text.includes(NEXT) ? `Write your standup file, or bring it up to date. The task is handed over, so end it with ${NEXT}. Then` : 'Write your standup file if you have not,';
+  // The form and the rest of the pause are in a part of the rules that is read at this moment, not at the role's start.
+  const rules = `(the pause rules: ${require('./role-hook.js').rulesFile('pause')})`;
+  return text.includes(NEXT) ? `Write your standup file, or bring it up to date ${rules}. The task is handed over, so end it with ${NEXT}. Then` : `Write your standup file if you have not ${rules},`;
 };
 
 // A new file renamed over the name: a link there (it may have come with a clone) is replaced, never written through.

@@ -453,8 +453,10 @@ test('the rules, the role texts and the Codex prompt carry the goal', () => {
   const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
   const rules = text('RULES.md');
   for (const part of ['\n## The goal\n', '## Done when', 'later.md', '## Noticed', '## Later (was change <n>)', 'Goal: none']) assert.ok(rules.includes(part), part);
-  assert.doesNotMatch(rules, /every new wish is a plan change/);
-  assert.equal(rules.match(/^ *For: <number of the Done when item> \| fix of/gm).length, 2, 'both templates');
+  // 1.9.0: the second template of a change stands with the rules for more than one engineer (rules/more-roles.md).
+  const more = text('rules', 'more-roles.md');
+  assert.doesNotMatch(rules + more, /every new wish is a plan change/);
+  for (const t of [rules, more]) assert.equal(t.match(/^ *For: <number of the Done when item> \| fix of/gm).length, 1, 'both templates');
   for (const f of [['skills', 'lead', 'SKILL.md'], ['skills', 'crew', 'SKILL.md'], ['skills', 'continue', 'SKILL.md'], ['codex', 'skills', 'crew', 'SKILL.md']]) assert.match(text(...f), /later\.md/, f.join('/'));
   for (const role of ['engineer', 'qa']) assert.match(text('agents', `${role}.md`), /under `## Noticed`/, role);
 });
@@ -577,7 +579,7 @@ test('1.8.2: a small request gets one line about a plain session, once, and the 
   for (const skill of [crew, text('skills', 'new-task', 'SKILL.md')]) assert.match(skill, /as the first line of the text directly above your first question to them, not in a note between tool calls/);
   assert.match(text('skills', 'new-task', 'SKILL.md'), /A small job gets its one line first/);
   // Codex has no /clear: the hint stands in the two Claude skills only.
-  assert.doesNotMatch(text('RULES.md'), /A small job gets/);
+  for (const f of ['RULES.md', ...fs.readdirSync(path.join(__dirname, '..', 'rules')).map((n) => path.join('rules', n))]) assert.doesNotMatch(text(f), /A small job gets/, f);
   const readme = text('..', 'README.md');
   assert.match(readme, /\*\*When not to use Crew\.\*\*/);
   assert.match(readme, /\*\*When you type to a teammate\.\*\*/);
@@ -607,13 +609,14 @@ test('1.9.0: the lead is not woken for nothing', () => {
   const rules = flat(text('RULES.md'));
   const eng = flat(text('skills', 'engineer', 'SKILL.md'));
   const agent = flat(text('agents', 'engineer.md'));
+  const more = flat(text('rules', 'more-roles.md'));
   // "Implementation done" starts QA's run and no step of the lead.
   assert.match(rules, /appends `## Implementation done` to `impl-checklist\.md` and notifies QA\. The lead has no step then: it reads the fact in the file when QA reports\./);
   assert.match(eng, /append `## Implementation done` to `impl-checklist\.md`, then notify QA, and not the lead: it has no step then\./);
   assert.match(agent, /append `## Implementation done` and notify `qa-quinn`, not `team-lead`: it has no step then\./);
-  assert.doesNotMatch(rules + eng + agent, /notif(y|ies) (QA|`qa-quinn`) and (the lead|`team-lead`)\./);
+  assert.doesNotMatch(rules + more + eng + agent, /notif(y|ies) (QA|`qa-quinn`) and (the lead|`team-lead`)\.|the QA of its part and `team-lead`/);
   // With more than one engineer it is the same: the lead decides who is busy from the files.
-  assert.match(rules, /An engineer that finishes notifies `qa-quinn` and the QA of its part; `qa-quinn` opens its brief/);
+  assert.match(more, /An engineer that finishes notifies `qa-quinn` and the QA of its part; `qa-quinn` opens its brief/);
   // A plan change still tells the lead: it reviews the diff and closes the change.
   assert.match(rules, /notifies the lead, and QA when it is needed/);
   // The two tools are loaded once, with the first reads, not one by one in the middle of a step.

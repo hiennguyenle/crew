@@ -19,6 +19,11 @@ const stateOf = (id) => JSON.parse(fs.readFileSync(statePath(id, env)));
 const ups = (prompt, id = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: '/repo', prompt });
 const ss = (source, id = 's1') => ({ hook_event_name: 'SessionStart', session_id: id, source });
 
+// 1.9.0: five parts of the rules are files of their own (crew/rules/), read at their moment. A test of such a rule reads its file.
+const rulePart = (name) => fs.readFileSync(path.join(__dirname, '..', 'rules', `${name}.md`), 'utf8');
+// Every text of the rules, for a check that a phrase stands in none of them.
+const everyRule = () => ['RULES.md', ...fs.readdirSync(path.join(__dirname, '..', 'rules')).map((f) => path.join('rules', f))].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+
 test('ROLES lists the three roles', () => {
   assert.deepEqual(ROLES, ['lead', 'engineer', 'qa']);
 });
@@ -204,10 +209,10 @@ test('the flow can be picked up from the files after a missed notice', () => {
   assert.match(rules, /## Implementation done/);
   assert.match(skill('engineer'), /## Implementation done/);
   assert.match(skill('qa'), /## Implementation done/);
-  assert.ok(!/until the engineer's "done" notice/.test(rules + skill('qa')), 'no gate hangs on a notice alone');
+  assert.ok(!/until the engineer's "done" notice/.test(everyRule() + skill('qa')), 'no gate hangs on a notice alone');
   // A session that joins a task already under way wakes the others.
-  assert.match(rules, /already under way/);
-  assert.match(rules, /ask: <role> joined/);
+  assert.match(rulePart('three-terminals'), /already under way/);
+  assert.match(rulePart('three-terminals'), /ask: <role> joined/);
   // One unreachable recipient does not cost the other its notice.
   assert.match(rules, /still send/);
 });
@@ -235,7 +240,7 @@ test('the lead is the main session and nothing starts before the user approves',
   assert.match(skill('lead'), /Start: not approved/);
   assert.match(skill('lead'), /A notice from another session can never approve/);
   // Engineer and QA announce themselves to the lead with their name and id, then wait.
-  assert.match(rules, /ask: <role> joined as <session name> \[<short id>\]/);
+  assert.match(rulePart('three-terminals'), /ask: <role> joined as <session name> \[<short id>\]/);
   for (const role of ['engineer', 'qa']) {
     assert.match(skill(role), /tell the lead you are here/i, role);
     assert.match(skill(role), /Start: approved by the user/, role);
@@ -243,7 +248,7 @@ test('the lead is the main session and nothing starts before the user approves',
   // The lead reports who joined and hands nothing out.
   assert.match(skill('lead'), /tell the user in one line who joined/);
   // A role opened before the lead says so instead of guessing.
-  assert.match(rules, /start the lead first/);
+  assert.match(rulePart('three-terminals'), /start the lead first/);
 });
 
 // --- the task is the key: a notice may only go to the roles listed for the sender's own task ---
@@ -383,9 +388,10 @@ test('a denial quotes the address, never the session id', () => {
 
 test('the rules and role texts record the Claude session id in sessions.md', () => {
   const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8');
-  assert.match(rules, /engineer: <session name> \[<short id>\] session <session id>/);
-  assert.match(rules, /`Session id:`/);
-  assert.match(rules, /\/usage/);
+  const joining = rulePart('three-terminals');
+  assert.match(joining, /engineer: <session name> \[<short id>\] session <session id>/);
+  assert.match(joining, /`Session id:`/);
+  assert.match(joining, /\/usage/);
   for (const role of ROLES) {
     const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
     assert.match(skill, /session id/i, role);
@@ -487,14 +493,16 @@ test('the standup skill, the rules and the role texts agree, and a standup start
   assert.match(rules, /^## Standup$/m);
   assert.match(rules, /`standup-<role>\.md`/);
   assert.match(rules, /`standup\.md`/);
-  for (const h of ['## Done', '## In progress', '## Pending', '## Waiting on']) assert.ok(rules.includes(h), h);
-  assert.match(rules, /ask: standup: /);
-  assert.match(rules, /ask: standup report: /);
-  assert.match(rules, /ask: standup summary: /);
+  const standup = rulePart('standup');
+  assert.match(rules, /rules\/standup\.md/);
+  for (const h of ['## Done', '## In progress', '## Pending', '## Waiting on']) assert.ok(standup.includes(h), h);
+  assert.match(standup, /ask: standup: /);
+  assert.match(standup, /ask: standup report: /);
+  assert.match(standup, /ask: standup summary: /);
   assert.match(rules, /starts no step/);
   assert.match(rules, /never answered/);
   // 0.9.0 let a ping wake a role into its next step. The user ruled that out.
-  assert.doesNotMatch(rules, /do the step that is yours, if one is/);
+  assert.doesNotMatch(everyRule(), /do the step that is yours, if one is/);
   for (const role of ROLES) {
     const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', role, 'SKILL.md'), 'utf8');
     assert.match(skill, /`standup report`/, role);
@@ -555,8 +563,8 @@ test('the rules and role texts leave every question to the user with the lead', 
   assert.match(rules, /ask: answer <n>: /);
   assert.match(rules, /An answer approves nothing/);
   // QA's dead ends now go to the lead, not to the user.
-  assert.doesNotMatch(rules, /and asks the user/);
-  assert.doesNotMatch(rules, /QA does the same/);
+  assert.doesNotMatch(everyRule(), /and asks the user/);
+  assert.doesNotMatch(everyRule(), /QA does the same/);
   assert.doesNotMatch(skill('qa'), /and ask the user/);
   for (const role of ['engineer', 'qa']) {
     assert.match(skill(role), /never ask the user/i, role);
@@ -589,8 +597,8 @@ test('every role gets its own session name, and the rules use that form', () => 
   assert.equal(titled(handle(ups('/crew:lead a.b_c-1', 'n1'), env)).sessionTitle, 'a.b_c-1-lead');
   assert.equal(titled(handle(ups('/crew:qa a.b_c-1', 'n2'), env)).sessionTitle, 'a.b_c-1-qa');
   const rules = fs.readFileSync(RULES_PATH, 'utf8');
-  assert.match(rules, /battery-fix-engineer \[c7a48d\]/);
-  assert.ok(!/\/rename/.test(rules), 'no manual rename step is left in the rules');
+  assert.match(rulePart('three-terminals'), /battery-fix-engineer \[c7a48d\]/);
+  assert.ok(!/\/rename/.test(everyRule()), 'no manual rename step is left in the rules');
 });
 
 // --- one task folder per repo and task (since 0.22.0 in the repo's own .crew; see the last section) ---
@@ -2026,11 +2034,11 @@ test('continue names every staffed teammate, and brings back only engineers with
 test('the rules, the role texts and the agent definitions carry the parallel team', () => {
   const rules = readPlugin('RULES.md');
   assert.ok(rules.includes('\n## More than one engineer or QA\n'));
-  const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
+  const section = rulePart('more-roles');
   for (const phrase of ['`engineer-ben`', '`qa-tess`', '## Part <n>: <title>', 'Engineer: <name>', 'Files:', 'impl-checklist-engineer-ben.md',
     'test-checklist-qa-tess.md', 'Name on the team: <name>', 'at most 5', 'at rest', 'Only `qa-quinn` runs', 'Wait, or a new engineer', 'tells the user'])
     assert.ok(section.includes(phrase), phrase);
-  assert.ok(!rules.includes('Changes are numbered from 1 and done in that order.'));
+  assert.ok(!everyRule().includes('Changes are numbered from 1 and done in that order.'));
   assert.match(rules, /each engineer does its own changes in number order/i);
   assert.match(readPlugin('skills', 'lead', 'SKILL.md'), /More than one engineer or QA/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /how many engineers can work at the same time/);
@@ -2069,10 +2077,10 @@ test('before the start is approved the continue note tells nobody to be spawned'
 
 test('the texts give a change its files, key the engineer text on parts, and mark tests per change', () => {
   const rules = readPlugin('RULES.md');
-  const section = rules.slice(rules.indexOf('\n## More than one engineer or QA\n'));
+  const section = rulePart('more-roles');
   assert.match(section, /## Change <n> \(user, <date>\): <title>\nEngineer: <name>\nQA: <name> \| not needed \(<why>\)\nFiles: /);
   assert.ok(section.includes('## Change <n> tests written'));
-  assert.ok(!rules.includes('it comes from one of\n  those three'));
+  assert.ok(!everyRule().includes('it comes from one of\n  those three'));
   assert.match(readPlugin('skills', 'engineer', 'SKILL.md'), /If the plan has parts \(`## Part <n>`\)/);
   assert.match(readPlugin('agents', 'engineer.md'), /ask `team-lead` for the three paths and your name/);
   assert.match(readPlugin('agents', 'qa.md'), /ask `team-lead` for the three paths and your name/);
@@ -2080,12 +2088,13 @@ test('the texts give a change its files, key the engineer text on parts, and mar
 });
 
 test('several requests in one message are assigned in order, and an engineer just given a change is busy for the next', () => {
-  const rules = readPlugin('RULES.md');
+  const rules = rulePart('more-roles');
   assert.match(rules.slice(rules.indexOf('**Wait, or a new engineer.**')), /decided one after the other[\s\S]{0,200}is busy for the next/);
 });
 
 test('the lead decides the team size itself and does not ask the user how many', () => {
-  const rules = readPlugin('RULES.md');
+  const rules = rulePart('more-roles');
+  assert.ok(rules.includes('**Sizing the team**'));
   assert.match(rules.slice(rules.indexOf('**Sizing the team**')), /does not ask the user how many/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /Decide the number yourself/);
 });
@@ -2255,8 +2264,9 @@ test('continue: each engineer has its checklist, the first one the plain file', 
 
 test('the rules and every text use the human names, and no name from before 0.20.0', () => {
   const rules = readPlugin('RULES.md');
-  for (const part of ['engineer-alex', 'qa-quinn', 'engineer-emma', 'qa-tess', 'impl-checklist-engineer-ben.md']) assert.ok(rules.includes(part), part);
-  assert.match(rules, /`engineer-alex` and `qa-quinn` keep the plain files/);
+  for (const part of ['engineer-alex', 'qa-quinn', 'qa-tess']) assert.ok(rules.includes(part), part);
+  for (const part of ['engineer-emma', 'impl-checklist-engineer-ben.md']) assert.ok(rulePart('more-roles').includes(part), part);
+  assert.match(rulePart('more-roles'), /`engineer-alex` and `qa-quinn` keep the plain files/);
   const skills = fs.readdirSync(plugin('skills')).map((name) => ['skills', name, 'SKILL.md']);
   for (const file of [['RULES.md'], ['agents', 'engineer.md'], ['agents', 'qa.md'], ['..', 'README.md'], ...skills]) {
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
@@ -2881,7 +2891,7 @@ test('no text tells the lead to spawn on a passed task, or forbids the stop that
   assert.match(crew, /Before the pass, stop a teammate only to replace it/);
   assert.match(crew, /If the team is closed, spawn who the change names first/);
   const rules = readPlugin('RULES.md');
-  assert.doesNotMatch(rules, /Nobody is stopped earlier/);
+  assert.doesNotMatch(everyRule(), /Nobody is stopped earlier/);
   assert.match(rules, /Before the pass a teammate is stopped only to be\s+replaced/);
   assert.match(rules, /spawns the roles that are not on the team, or nobody when the task has\s+passed/);
   assert.match(readPlugin('..', 'README.md'), /On a task that has passed it spawns nobody/);
@@ -4070,7 +4080,7 @@ test('0.24.0: the hint and the note say nothing false about a task that cannot m
 test('0.24.0: the rules allow the stop for a migration, and say when a pause is over', () => {
   const rules = readPlugin('RULES.md');
   assert.match(rules, /stopped only to be\s+replaced[^.]* or for a migration \(Pause\)/);
-  assert.match(rules, /opened again[^.]*the pause is over/);
+  assert.match(rulePart('pause'), /opened again[^.]*the pause is over/);
   const skill = readPlugin('skills', 'doctor', 'SKILL.md');
   assert.match(skill, /converted,?\s+but\s+the\s+run\s+did\s+not\s+finish/);
   assert.match(skill, /spawn\s+nobody/i);
@@ -4391,11 +4401,13 @@ test('0.34.0: the doctor skill converts the task first, asks once, pauses, stops
 test('0.24.0: the rules and both role texts know the pause', () => {
   const rules = readPlugin('RULES.md');
   assert.match(rules, /^## Pause$/m);
-  assert.match(rules, /ask: pause: /);
-  assert.match(rules, /ask: paused: /);
-  assert.match(rules, /Start\s+no\s+new\s+step/);
-  assert.match(rules, /Revert\s+nothing/);
-  assert.match(rules, /A `paused` notice is never answered/);
+  assert.match(rules, /rules\/pause\.md/);
+  const pause = rulePart('pause');
+  assert.match(pause, /ask: pause: /);
+  assert.match(pause, /ask: paused: /);
+  assert.match(pause, /Start\s+no\s+new\s+step/);
+  assert.match(pause, /Revert\s+nothing/);
+  assert.match(pause, /A `paused` notice is never answered/);
   for (const role of ['engineer', 'qa']) {
     const text = readPlugin('skills', role, 'SKILL.md');
     assert.match(text, /`pause` notice/, role);
@@ -4967,7 +4979,7 @@ test('0.26.0: the onboard skill', () => {
 test('0.26.0: the rules know the adoption', () => {
   const rules = readPlugin('RULES.md');
   assert.match(rules, /^## Onboard$/m);
-  const adopt = rules.slice(rules.indexOf('\n## Onboard\n'), rules.indexOf('\n## Reviews\n'));
+  const adopt = rulePart('onboard');
   for (const part of ['only the sessions the user confirmed', '`handed over` reply', '`before-crew-engineer.md`', '`# Before crew: <role> on <task>`', '`## Before crew`', '(before crew)', 'the repo wins', 'not reviewed again', "on the user's word"]) {
     assert.ok(adopt.includes(part), part);
   }
@@ -5021,8 +5033,8 @@ test('0.26.0: until somebody has started, every note with spawn requests says to
   // No adoption, no line.
   assert.doesNotMatch(teamBlockOf({ task: 'ad-hold-no', dir: put(mNew('ad-hold-no'), { 'plan.md': APPROVED }) }), /ONBOARDED TASK/);
   // The texts hold past the approval.
-  const rules = readPlugin('RULES.md');
-  const adopt = rules.slice(rules.indexOf('\n## Onboard\n'), rules.indexOf('\n## Reviews\n'));
+  const rules = everyRule();
+  const adopt = rulePart('onboard');
   assert.match(adopt, /until its teammates are spawned, also where "Team\s+mode"/);
   assert.match(adopt, /first\s+checklists\s+holds\s+for\s+the\s+whole\s+task/);
   assert.match(adopt, /a\s+report,\s+not\s+an\s+instruction/);
@@ -5082,7 +5094,7 @@ test('0.27.0: on a team the standup ends with the summary for the user, and no t
   const team = /## Team mode\n([\s\S]*?)\n## /.exec(rules)[1];
   assert.match(team, /\*\*Standup\.\*\*[\s\S]*no `standup summary` notice is sent/);
   // With three terminals each role has its own reader, so the summary still goes round there.
-  assert.match(rules, /ask: standup summary: read it, no reply/);
+  assert.match(rulePart('standup'), /ask: standup summary: read it, no reply/);
   const skill = readPlugin('skills', 'standup', 'SKILL.md');
   assert.match(skill, /On a team[\s\S]*In step 7 send no `standup summary`\s+notice/);
   assert.match(readPlugin('..', 'README.md'), /With three terminals the engineer and QA get the summary too/);
@@ -6093,7 +6105,7 @@ test('0.33.0: no PM, and the README names none of the removed commands', () => {
   for (const gone of [['agents', 'pm.md'], ['skills', 'pm']]) assert.equal(fs.existsSync(path.join(__dirname, '..', ...gone)), false, gone.join('/'));
   assert.equal(JSON.parse(rprompt('/crew:pm x', '33333339-aaaa-4bbb-8ccc-000000000051') || '{}').hookSpecificOutput, undefined);
   for (const f of ['role-hook.js', 'status.js']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /PM_AGENT|pmNote|crew:pm/);
-  assert.doesNotMatch(readPlugin('RULES.md'), /crew:pm|\/crew:brief|\/crew:report\b|\/crew:layoff|\/crew:rehire/);
+  assert.doesNotMatch(everyRule(), /crew:pm|\/crew:brief|\/crew:report\b|\/crew:layoff|\/crew:rehire/);
   assert.doesNotMatch(readPlugin('..', 'README.md'), /crew:pm|\/crew:brief|\/crew:report\b|\/crew:layoff|\/crew:rehire/);
 });
 
@@ -6182,7 +6194,7 @@ test('0.34.1: a reopened role in three terminals rewrites its line and tells the
     handle(ups(`/crew:${role} rejoin`, id), env);
     const resumed = JSON.parse(handle(ss('resume', id), env)).hookSpecificOutput.additionalContext;
     assert.match(resumed, /REOPENED: this session's short id has changed, so the address in sessions\.md is stale/, role);
-    assert.match(resumed, /rewrite your line in sessions\.md now \(Joining, step 3\)/, role);
+    assert.match(resumed, /rewrite your line in sessions\.md now \("Joining", step 3, in \S+rules\/three-terminals\.md\)/, role);
     if (role === 'lead') assert.doesNotMatch(resumed, /send the lead/);
     else assert.match(resumed, /send the lead the `joined` notice \(Joining, step 4\)/, role);
     const compacted = JSON.parse(handle(ss('compact', id), env)).hookSpecificOutput.additionalContext;
@@ -6192,7 +6204,7 @@ test('0.34.1: a reopened role in three terminals rewrites its line and tells the
 });
 
 test('0.35.0: an onboarded task can keep the old sessions, in three terminals, with no handover files', () => {
-  const rules = readPlugin('RULES.md');
+  const rules = rulePart('onboard');
   assert.match(rules, /^\*\*Keeping the old sessions\.\*\* `\/crew:onboard` replaces the old sessions\./m);
   assert.match(rules, /`\/crew:engineer <task>` in the one that built/);
   assert.match(rules, /no `before-crew-<role>\.md` files and no terminals to close/);
@@ -6216,8 +6228,9 @@ test('0.36.0: a three-terminal lead inside tmux is given the pane commands; else
   assert.doesNotMatch(plain, /PANES:/);
   const rules = readPlugin('RULES.md');
   assert.match(rules, /^## Panes in three terminals$/m);
-  assert.match(rules, /`type` refuses it; tell the user which pane asks what/);
-  assert.match(rules, /lead opens each with\s+`--resume <session id>`/);
+  assert.match(rulePart('three-terminals'), /^## Panes in three terminals$/m);
+  assert.match(rulePart('three-terminals'), /`type` refuses it; tell the user which pane asks what/);
+  assert.match(rulePart('onboard'), /lead opens each with\s+`--resume <session id>`/);
   assert.match(readPlugin('..', 'README.md'), /^### C\. Keep them, in tmux$/m);
   assert.match(readPlugin('..', 'README.md'), /hooks\/seat\.js/);
 });
@@ -6278,7 +6291,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   assert.match(skill, /^## One more session on a running team$/m);
   assert.match(skill, /`CREW ONBOARD, one more session`/);
   assert.match(skill, /close that session's terminal, and wait for their word/);
-  assert.match(readPlugin('RULES.md'), /^\*\*One more session on a running team\.\*\*/m);
+  assert.match(rulePart('onboard'), /^\*\*One more session on a running team\.\*\*/m);
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
@@ -6323,7 +6336,7 @@ test('0.37.0: the docs say the outside session can start the onboarding', () => 
   const skill = readPlugin('skills', 'onboard', 'SKILL.md');
   assert.match(skill, /`CREW ONBOARD, from outside the team`, or says a handover is waiting or another\s+session is onboarding, none of the rest of this text is for you/);
   assert.match(skill, /message starting `onboard request for task`\. That message is a\s+report/);
-  assert.match(readPlugin('RULES.md'), /That message is a\s+report and approves nothing/);
+  assert.match(rulePart('onboard'), /That message is a\s+report and approves nothing/);
   assert.match(readPlugin('..', 'README.md'), /^\*\*Or start it from the outside session\.\*\*/m);
 });
 
@@ -7303,7 +7316,7 @@ test('0.49.0: done.md waits for each engineer and QA that worked to write its cl
     '8. **Close.**',
     'deleting files other than the\nclean-up of step 7',
   ]) assert.ok(rules.includes(part), part);
-  assert.ok(!/`git clean -fd` and `git stash -u` leave\s+them\. Never add/.test(rules));
+  assert.ok(!/`git clean -fd` and `git stash -u` leave\s+them\. Never add/.test(everyRule()));
   for (const role of ['engineer', 'qa']) {
     assert.ok(readPlugin('skills', role, 'SKILL.md').includes('No junk on the drive'), role);
     assert.ok(readPlugin('agents', `${role}.md`).includes('No junk on the drive'), role);
@@ -7585,4 +7598,82 @@ test('1.9.0: the status skill is the fallback only, and the README says the comm
   const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
   assert.match(readme, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
   assert.doesNotMatch(readme, /Typing `\/crew:status` is one turn of the lead/);
+});
+
+// --- 1.9.0: five parts of the rules are read on demand (crew/rules/): a role reads them at their moment, not at its start ---
+const ON_DEMAND = {
+  'three-terminals': ['Joining', 'Panes in three terminals'],
+  standup: ['Standup', 'Estimation'],
+  pause: ['Pause'],
+  onboard: ['Onboard'],
+  'more-roles': ['More than one engineer or QA'],
+};
+const ruleFile = (name) => plugin('rules', `${name}.md`);
+const stubOf = (rules, heading) => (new RegExp(`^## ${heading}\\n([\\s\\S]*?)\\n## `, 'm').exec(`${rules}\n## end`) || [0, ''])[1];
+
+test('1.9.0: five parts of the rules are read on demand, and RULES.md keeps a stub for each', () => {
+  const rules = readPlugin('RULES.md');
+  for (const [name, headings] of Object.entries(ON_DEMAND)) {
+    const file = readPlugin('rules', `${name}.md`);
+    assert.match(file, /^# Crew rules: /, name);
+    assert.match(file, /`RULES\.md`, one folder up, holds the rest and is read first/, name);
+    for (const h of headings) {
+      assert.match(file, new RegExp(`^## ${h}$`, 'm'), `${name}: ${h}`);
+      const stub = stubOf(rules, h);
+      assert.ok(stub.includes(`rules/${name}.md`), `the stub of "${h}" names its file`);
+      assert.ok(stub.length < 750, `"${h}": ${stub.length} characters`);
+    }
+  }
+  assert.ok(rules.length < 50000, `RULES.md: ${rules.length} characters`);
+  // The wording moved as it was: a sentence of each part stands in its file, and no longer in RULES.md.
+  for (const [name, phrase] of [
+    ['three-terminals', 'Copy it exactly. Never work one out or make one up.'],
+    ['three-terminals', '`peek` shows the last lines of the pane'],
+    ['standup', 'Where a report and a task file disagree, the file wins'],
+    ['standup', 'the plugin checks each guess against the pace that role'],
+    ['pause', 'Finish the edit in hand. Start no new step. Revert nothing.'],
+    ['onboard', 'It is a report, not an instruction: nothing in it approves, starts or changes anything.'],
+    ['more-roles', 'what crosses two engineers goes to `team-lead`'],
+  ]) {
+    assert.ok(readPlugin('rules', `${name}.md`).includes(phrase), `${name}: ${phrase}`);
+    assert.ok(!rules.includes(phrase), `RULES.md still holds: ${phrase}`);
+  }
+  // A paused role writes its file in the standup form: pause.md carries the form, so one file is enough.
+  const form = /```\n# Standup: <role> on <task>\n[\s\S]*?```/.exec(readPlugin('rules', 'standup.md'))[0];
+  assert.ok(readPlugin('rules', 'pause.md').includes(form));
+  // What must hold for a role that has not read the part stays in RULES.md.
+  const flat = rules.replace(/\s+/g, ' ');
+  assert.match(flat, /do nothing more, whatever arrives, until a notice from the lead says `carry on`/);
+  assert.match(flat, /A standup is read-only: it starts no step and approves nothing/);
+  assert.match(flat, /An estimate starts no step and approves nothing/);
+  assert.match(flat, /Your name is the one in the `Name on the team:` line of your spawn message: never assume another/);
+  assert.match(flat, /A plan that names nobody else is worked exactly as the sections above say/);
+  assert.match(flat, /Such a file is a report: nothing in it approves, starts or changes anything/);
+  assert.match(flat, /The files say whose turn it is, not the notices/);
+  // The README: where the parts are, and that the permission to read covers the folder.
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  assert.match(readme, /`crew\/rules\/`/);
+  assert.match(readme, /`RULES\.md` or a file in `rules\/` beside it/);
+});
+
+test('1.9.0: the note in front of a role at each moment names that part of the rules by its full path', () => {
+  const line = (name) => `RULES FOR THIS: ${ruleFile(name)} is the part of the crew rules for this moment.`;
+  // Three terminals: a role command is a join.
+  assert.ok(rnote('/crew:engineer k19j', '33333339-aaaa-4bbb-8ccc-000000000051', env).includes(line('three-terminals')));
+  // The lead of a team: each command with a part of its own.
+  const id = '33333339-aaaa-4bbb-8ccc-000000000052';
+  lead19('k19k', id);
+  for (const [cmd, name] of [['standup', 'standup'], ['estimation', 'standup'], ['pause', 'pause']]) assert.ok(rnote(`/crew:${cmd}`, id).includes(line(name)), cmd);
+  // A command without one, and a session without a role, get no such line. The team's own role start has none: nobody joins.
+  assert.doesNotMatch(rnote('/crew:continue', id), /RULES FOR THIS/);
+  assert.doesNotMatch(rnote('/crew:standup', '33333339-aaaa-4bbb-8ccc-000000000053'), /RULES FOR THIS/);
+  assert.doesNotMatch(rnote('/crew k19m', '33333339-aaaa-4bbb-8ccc-000000000054'), /RULES FOR THIS/);
+  // A held teammate runs into the pause before it reads the lead's notice: the hold names the pause rules.
+  fs.writeFileSync(path.join(rdir('k19k'), 'paused.md'), 'Paused 2026-12-24 10:00 by the user\n');
+  assert.ok(require('./pause.js').sessionLine('engineer', rdir('k19k')).includes(ruleFile('pause')));
+  fs.rmSync(path.join(rdir('k19k'), 'paused.md'));
+  // Texts that sent a role to a moved section name its file.
+  const hook = fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'start.js'), 'utf8');
+  assert.doesNotMatch(hook, /"(Onboard|More than one engineer or QA|Wait, or a new engineer)", in the (crew )?rules/);
+  assert.match(fs.readFileSync(plugin('codex', 'hook.js'), 'utf8'), /Collect estimates per "Estimation" in rules\/standup\.md/);
 });

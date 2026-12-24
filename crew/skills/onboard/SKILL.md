@@ -23,8 +23,8 @@ two blocks, `CREW TEAM MODE` and `CREW ONBOARD`. Work from that note. If the
 nothing was done (team mode is not available, this session already holds a role, the
 task's start is approved): take no role, tell the user what the note says, and stop.
 
-Read first, at the paths the note gives: the crew rules (`RULES.md`), all of it and its
-"Onboard" section last; the team guidance (`skills/crew/SKILL.md`); your role text
+Read first, at the paths the note gives: the crew rules (`RULES.md`), all of it, and then
+their part for onboarding (`rules/onboard.md`, beside it); the team guidance (`skills/crew/SKILL.md`); your role text
 (`skills/lead/SKILL.md`). They hold for you. Until you have spawned the teammates, the
 steps below hold too, also where those texts differ.
 

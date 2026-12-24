@@ -102,10 +102,27 @@ function build(dir, who) {
   return text.length <= CAP ? text : `${text.slice(0, CAP - 100)}\n[... the page is full]`;
 }
 
+// The parts of the rules that are read on demand (crew/rules/) and that this task needs, by its state: a role that is
+// spawned, restored or brought back by /crew:continue never saw the note of the moment, and learns the files here.
+function applies(dir) {
+  const { staffed } = require('./role-hook.js');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {}
+  const plan = read(dir, 'plan.md') || '';
+  return [
+    require('./pause.js').pausedIn(dir) && 'pause',
+    names.some((f) => /^before-crew-.+\.md$/.test(f) || f === 'handover.md') && 'onboard',
+    (/^## Part \d/m.test(plan) || staffed(dir).length > 2) && 'more-roles',
+    names.includes('sessions.md') && 'three-terminals',
+  ].filter(Boolean);
+}
+
 function page(dir, who) {
   const { sections, place, taskFiles } = require('./report.js');
   const { stage } = require('./continue.js');
-  const { fileKey, nameRole, TEAM_NAME } = require('./role-hook.js');
+  const { fileKey, nameRole, TEAM_NAME, rulesFile } = require('./role-hook.js');
   const role = who === 'lead' ? 'lead' : nameRole(who) || who;
   const key = role === 'lead' ? 'lead' : fileKey(who) || who;
   const name = key === role ? TEAM_NAME[role] || role : who;
@@ -120,6 +137,8 @@ function page(dir, who) {
     `- A finished change is history: read it only when your step touches the same code.`,
     `- evidence/ and tmp/ are logs and captures: open only a file that a report names, with Grep or its last lines.`,
   ];
+  const needs = applies(dir);
+  if (needs.length) head.push(`Rules this task needs beyond RULES.md, each read once and again after a compaction: ${needs.map(rulesFile).join(', ')}`);
 
   // A young task fits as it is.
   if (!read(dir, 'plan.md').trim()) head.push('There is no plan.md yet: the task is being planned.');
