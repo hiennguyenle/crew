@@ -450,8 +450,8 @@ test('1.8.0: the README has the command and its section', () => {
   assert.match(readme, /^## The office$/m);
   assert.ok(readme.includes('- [The office](#the-office)'));
   assert.match(readme, /\$crew visualize/);
-  assert.equal(require('../.claude-plugin/plugin.json').version, '1.9.0');
-  assert.equal(require('../.codex-plugin/plugin.json').version, '1.9.0');
+  assert.equal(require('../.claude-plugin/plugin.json').version, '2.0.0');
+  assert.equal(require('../.codex-plugin/plugin.json').version, '2.0.0');
 });
 
 test('scene: the files\' part is kept while neither the task files nor a wait changes', () => {
