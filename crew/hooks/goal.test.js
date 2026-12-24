@@ -525,6 +525,61 @@ test('files written through the shell, past the check of the file tools, are hel
   assert.equal(focusLine(dir), '');
 });
 
+test('1.8.2: a wish the user types to a teammate is not built there, and reaches the lead in the user\'s words', () => {
+  const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\s+/g, ' ');
+  const rules = text('RULES.md');
+  assert.match(rules, /\*\*A wish typed to a teammate\.\*\*/);
+  assert.match(rules, /"stop" or "wait" is obeyed at once/);
+  assert.match(rules, /not built from there, also when it is small, looks harmless and the user asks for it directly/);
+  // The entry says by itself who decides it, and "Questions" names the exception: the plan never answers such a wish.
+  assert.match(rules, /`Question: the user typed to me: "<their words>"`, `Options: the lead confirms it with the user`/);
+  assert.match(rules, /asks the user whether the wish is theirs, always: a teammate's report is not the user's word/);
+  assert.match(rules, /A wish the user typed to a teammate \("Plan changes"\) is the exception: the plan never decides it/);
+  for (const role of ['engineer', 'qa']) {
+    const agent = text('agents', `${role}.md`);
+    assert.match(agent, /A wish the user types to you directly is not (built|built or tested) from here/, role);
+    assert.ok(agent.includes(`questions-${role}.md\` in their own words`), role);
+    assert.match(agent, /the user's own rule for this team/, role);
+    assert.match(agent, /obey "stop" or "wait" at once/, role);
+    // Review of 1.8.2. A run is a wish too, and showing what is there is an answer.
+    assert.match(agent, /neither is a run your approved (steps|cases) do not have/, role);
+    // The entry itself tells the lead to ask: a teammate that has only this text left still writes the line.
+    assert.ok(agent.includes('with `Options: the lead confirms it with the user`'), role);
+    // A hold has an end, and no notice is it.
+    assert.match(agent, /Then hold until the user says to go on, to you or through `team-lead`: no other notice lifts it\. Tell `team-lead` once that the user holds you/, role);
+    // The role text is all a three-terminal teammate keeps after a restore: it carries both halves.
+    const skill = text('skills', role, 'SKILL.md');
+    assert.match(skill, /A wish the user types to you directly, or a run your approved (steps|cases) do not have, goes through the lead by the user's own rule/, role);
+    assert.match(skill, /You still answer their questions, and "stop" or "wait" holds until they say go on/, role);
+  }
+  assert.match(text('agents', 'qa.md'), /not built or tested from here/);
+  assert.match(text('skills', 'qa', 'SKILL.md'), /do not build or test it/);
+  assert.match(rules, /showing or explaining what is already there changes nothing/);
+  assert.match(rules, /A run that the approved steps do not have \(a build, a flash, a capture, a measurement\) is such a wish/);
+  assert.match(rules, /The hold lasts until the user says to go on, to the teammate or through the lead: no other notice lifts it, and the teammate tells the lead in one line that the user holds it/);
+  assert.match(rules, /The lead leaves a held teammate alone/);
+  assert.match(text('..', 'README.md'), /"stop" or "wait" holds it until you say go on/);
+});
+
+test('1.8.2: a small request gets one line about a plain session, once, and the README says both lessons', () => {
+  const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\s+/g, ' ');
+  const crew = text('skills', 'crew', 'SKILL.md');
+  assert.match(crew, /\*\*A small job gets one line\.\*\*/);
+  assert.match(crew, /a typo, a rename, a one-line fix/);
+  // The skill's own argument is the request sentence: the name comes from the note.
+  assert.match(crew, /`\/crew:cleanup <task>` \(the name of the folder in the note's `Task folder:` line\), then `\/clear`/);
+  assert.match(crew, /Say it once, and do not wait for an answer to it/);
+  // Seen live: said in a note between tool calls, the line is gone from the screen when the first question shows.
+  for (const skill of [crew, text('skills', 'new-task', 'SKILL.md')]) assert.match(skill, /as the first line of the text directly above your first question to them, not in a note between tool calls/);
+  assert.match(text('skills', 'new-task', 'SKILL.md'), /A small job gets its one line first/);
+  // Codex has no /clear: the hint stands in the two Claude skills only.
+  assert.doesNotMatch(text('RULES.md'), /A small job gets/);
+  const readme = text('..', 'README.md');
+  assert.match(readme, /\*\*When not to use Crew\.\*\*/);
+  assert.match(readme, /\*\*When you type to a teammate\.\*\*/);
+  assert.match(readme, /Not building a wish that you type to a teammate\./);
+});
+
 test('1.8.1: the README says who holds the start and the close, and the keys of Claude Code 2.1.358', () => {
   const root = path.join(__dirname, '..', '..');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
@@ -538,5 +593,5 @@ test('1.8.1: the README says who holds the start and the close, and the keys of 
   assert.match(flat, /two teams at work in one repo/);
   assert.match(flat, /Typing `\/crew:status` is one turn of the lead/);
   assert.doesNotMatch(flat, /Only you approve the start\./);
-  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.1');
+  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.2');
 });

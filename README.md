@@ -249,6 +249,11 @@ Each role command names its session `<task>-<role>` (for example
 
 ## Team mode: one terminal
 
+**When not to use Crew.** For one small change (a typo, a rename, a one-line fix) a
+plain session is quicker: Crew plans, reviews and tests every task, whatever its size.
+A lead that gets such a request says so once, right above its first question to you,
+with the way out (`/crew:cleanup <task>`, then `/clear`), and then carries on.
+
 First time on a machine, type `/crew:doctor` in any Claude Code session. It checks
 what team mode needs and sets up the settings after you confirm. Then:
 
@@ -936,6 +941,14 @@ you with questions. Every question to you appears in the lead's terminal.
 
 The plugin blocks the question dialog in the engineer's and QA's sessions, so this
 holds even when another skill or your own Claude settings tell every session to ask.
+
+**When you type to a teammate.** You can type to the engineer or QA directly: in its
+pane, or after opening it below the lead's input (Down, pick it, Enter). Ask anything
+about its work, and "stop" or "wait" holds it until you say go on, there or through
+the lead. A wish that changes what is built is not built from there, however small,
+and neither is a run the plan does not have: the teammate passes your words to the
+lead, and the lead asks you to confirm before it becomes a plan change. The roles'
+instructions hold this, not code.
 
 What it does not cover: **permission prompts**. Those belong to Claude Code, each
 session shows its own, and the lead cannot approve one for another session. To
@@ -1644,6 +1657,7 @@ Followed by the roles from their instructions:
 - The gates and the ownership rules in [the flow](#the-flow-step-by-step).
 - Acting only on notices for their own task from a session listed for it.
 - Never approving a checklist or a report from a message.
+- Not building a wish that you type to a teammate.
 - With several engineers: each staying inside the files of its own parts, and QA
   running only when every engineer is done. In its own pane a teammate looks the same
   to the plugin as every other teammate of its role, so the plugin cannot hold this.
