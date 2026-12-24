@@ -357,3 +357,17 @@ ran 35 mutants. No critical finding. What changed:
   it now uses the board's (`built` in `continue.js`).
 - **Four assertions could not fail** (a relative path, a turn end of another role, the
   refusal for rejected steps, two paused tasks). Each now fails under its mutant.
+
+The three runs above were made before these changes. Because the placing changed, the
+pane run was made once more on the fixed code: done in 60 s, 48 hook calls of the two
+teammates, none refused, both records right, and by hand the same answers (refused with
+no checklist, refused with it not reviewed, passes at the approval). The engineer wrote
+the product file with the Write tool, 4 s after the approval. With this run the first
+tool call of every pane teammate was the Read of its brief in 8 of 8 cases. The run
+with the team inside the lead's terminal and the run with two teams were not repeated.
+
+Left for later (the reviewer's minors): a nested folder below `.crew` that holds a
+`plan.md` can take a record; QA's refusals say "notify the lead" where the flow has the
+engineer's gaps round first; the README's line on the `idle` folder does not name the
+record; a throw inside the gate would skip the lead's own guard for that call (no such
+input was found); two stale comments; and four weak assertions in the tests.
