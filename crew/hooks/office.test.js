@@ -192,6 +192,7 @@ test('scene: a closed task cheers, also when it is paused', () => {
   l.put('qa-report.md', 'Verdict: pass\n');
   const rows = [row('engineer-alex', { waits: 'an answer' }), row('qa-quinn')];
   assert.equal(scene(l.dir, { rows, now: T0 }).closed, false, 'passed, not closed');
+  l.put('cleanup-engineer.md', 'Cleaned: 2026-12-23 09:58 by engineer\n');
   l.put('done.md', 'Done: all of it\n');
   const sc = scene(l.dir, { rows, now: T0 });
   assert.equal(sc.closed, true);

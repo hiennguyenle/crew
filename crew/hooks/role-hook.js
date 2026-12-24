@@ -1848,7 +1848,7 @@ function closeNote(state) {
     `anything else: read qa-report.md and the diff against plan.md, and tick each "Done when" item they prove. If they do not match the plan, or an item is not proven, ` +
     `write a plan change instead and tell the user. If they match` +
     (owe.length
-      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once: ` +
+      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up${fs.existsSync(path.join(state.dir, 'done.md')) ? ' (done.md is there, and it does not close the task before each clean-up file is)' : ''}. Send each one its notice, unchanged and once: ` +
         `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
         `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user), ` +
         `remove what is left of ${path.join(state.dir, 'tmp')} and`

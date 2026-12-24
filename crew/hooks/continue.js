@@ -44,12 +44,16 @@ const verdict = (text) => {
 // the QA verdict is the first line of qa-report.md. With several engineers each one that owns
 // a part of the plan has a checklist of its own, and a change is looked up in all of them.
 // busy: the engineers with open work (a part not done, or an open change).
+// A done.md from this day on (1.8.1) closes the task only when no clean-up file is owed. An older close stands as it was.
+// shortcut: the day is read from the file's time, so a closed task copied without its file times is read as new and
+// asks for its clean-up files; read the date of its "Done:" line instead if that turns up.
+const CLEANUP_SINCE = Date.UTC(2026, 11, 24);
 function closedIn(dir) {
   try {
     const done = fs.statSync(path.join(dir, 'done.md'));
     // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
     const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir);
+    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir) && (done.mtimeMs < CLEANUP_SINCE || !uncleaned(dir).length);
   } catch {
     return false;
   }
@@ -170,7 +174,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
-      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : 'no done.md'})`] : []),
+      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : fs.existsSync(path.join(dir, 'done.md')) && uncleaned(dir).length ? `clean-up owed: ${uncleaned(dir).join(', ')}` : 'no done.md'})`] : []),
       ...(teleported ? [`teleported to ${teleported}`] : []),
     ].join('; '),
   };
@@ -198,7 +202,7 @@ function listing(tasks) {
   };
   group('Not finished:', tasks.filter((t) => !t.passed && !t.teleported));
   group('Teleported to another host:', tasks.filter((t) => t.teleported));
-  group('Passed by QA, not closed by the lead (no done.md):', tasks.filter((t) => t.passed && !t.closed && !t.teleported));
+  group('Passed by QA, not closed by the lead:', tasks.filter((t) => t.passed && !t.closed && !t.teleported));
   group('Done (closed by the lead):', tasks.filter((t) => t.closed && !t.teleported));
   return lines.join('\n');
 }

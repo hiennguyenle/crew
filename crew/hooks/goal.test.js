@@ -143,6 +143,32 @@ test('the task is not closed while an item of its finish line is open', () => {
   assert.equal(close(), '');
 });
 
+test('done.md does not close a task while a clean-up file is owed, however it was written; an older close stays', () => {
+  const { stage, uncleaned } = require('./continue.js');
+  const l = lead(GOAL.replace(/- \[ \]/g, '- [x]'));
+  l.put('impl-checklist.md', '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n## Implementation done\n');
+  l.put('test-checklist.md', '- [x] T1\n\n## Review 1 by lead\nVerdict: approved\n');
+  l.put('qa-report.md', 'Verdict: pass\n');
+  l.put('done.md', 'Done: now by the lead\n');
+  assert.deepEqual(uncleaned(l.dir), ['engineer-alex', 'qa-quinn']);
+  assert.equal(stage(l.dir).passed, true);
+  assert.equal(stage(l.dir).closed, false);
+  assert.match(stage(l.dir).text, /not closed by the lead \(clean-up owed: engineer-alex, qa-quinn\)/);
+  assert.match(l.say('where are we'), /CREW CLOSE: [\s\S]*done\.md is there[\s\S]*clean-up/);
+  // Closed before the rule: read as before.
+  const old = new Date(Date.UTC(2026, 11, 23, 12));
+  fs.utimesSync(path.join(l.dir, 'done.md'), old, old);
+  for (const f of ['qa-report.md', 'plan.md']) fs.utimesSync(path.join(l.dir, f), new Date(old - 60000), new Date(old - 60000));
+  assert.equal(stage(l.dir).closed, true);
+  // From the release on: the files close it, with no new done.md.
+  const now = new Date();
+  fs.utimesSync(path.join(l.dir, 'done.md'), now, now);
+  assert.equal(stage(l.dir).closed, false);
+  l.put('cleanup-engineer.md', 'Cleaned: 2026-12-24 10:00 by engineer\n');
+  l.put('cleanup-qa.md', 'Cleaned: 2026-12-24 10:01 by qa\n');
+  assert.equal(stage(l.dir).closed, true);
+});
+
 test('a running task without a goal: each message of the user asks the lead to agree on one, until there is one', () => {
   const { say, put } = lead(`${HEAD}\n## Task\nx\n`);
   assert.match(say('add a dark mode'), /FOCUS: this task has no goal/);
@@ -434,7 +460,8 @@ test('files written through the shell, past the check of the file tools, are hel
   assert.equal(stage(dir).passed, true);
   assert.equal(stage(dir).closed, false, 'an open item: done.md does not close it');
   assert.match(stage(dir).text, /not closed by the lead \("Done when" items open\)/);
-  put({ 'plan.md': plan('x'), 'done.md': 'Done: now by the lead\n' });
+  // Each role that worked has cleaned up: a close is read with its clean-up files (1.8.1).
+  put({ 'plan.md': plan('x'), 'cleanup-engineer.md': 'Cleaned: 2026-12-23 09:58 by engineer\n', 'cleanup-qa.md': 'Cleaned: 2026-12-23 09:59 by qa\n', 'done.md': 'Done: now by the lead\n' });
   assert.equal(stage(dir).closed, true);
   // A change that says no item, until its engineer has steps for it.
   put({ 'plan.md': `${plan('x')}\n## Change 1 (user, today): dark theme\nQA: needed\nx\n` });

@@ -4268,7 +4268,7 @@ test('1.6.1: in three terminals a joined role without a brief is converted too, 
   fs.rmSync(path.join(mNew('mg-n3'), 'idle', 'brief-engineer.md'));
   assert.match(mnote(id), /^Task mg-n3: TO CONVERT\. This session holds the lead role\.$/m);
   const closed = mtask('mg-shut', { 'plan.md': APPROVED, 'impl-checklist.md': `${STEPS}${OK}## Implementation done\n`, 'test-checklist.md': OK, 'qa-report.md': 'Verdict: pass\n' }, { dir: mNew('mg-shut') });
-  put(mNew('mg-shut'), { 'done.md': 'Done: 2026-12-23 10:00 by the lead\n' });
+  put(mNew('mg-shut'), { 'cleanup-engineer.md': 'Cleaned: 2026-12-23 09:58 by engineer\n', 'cleanup-qa.md': 'Cleaned: 2026-12-23 09:59 by qa\n', 'done.md': 'Done: 2026-12-23 10:00 by the lead\n' });
   fs.rmSync(path.join(mNew('mg-shut'), 'idle'), { recursive: true });
   assert.match(mnote(closed), /^Task mg-shut: current\.$/m);
 });
@@ -4279,8 +4279,13 @@ test('0.24.0: the command prints what it would do, and with --apply does it and 
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, new RegExp(`^Folder now: ${mOld('mg-cli').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
   assert.equal(fs.existsSync(mNew('mg-cli')), false);
+  // File times come along: whether a task is closed is read from them (continue.js).
+  const was = new Date('2026-11-02T03:04:05Z');
+  fs.writeFileSync(path.join(mOld('mg-cli'), 'notes.txt'), 'x');
+  fs.utimesSync(path.join(mOld('mg-cli'), 'notes.txt'), was, was);
   const did = mrun(id, '--apply');
   assert.equal(did.status, 0, did.stderr + did.stdout);
+  assert.equal(fs.statSync(path.join(mNew('mg-cli'), 'notes.txt')).mtimeMs, was.getTime());
   const out = did.stdout.split('\n');
   assert.equal(out[0], 'CREW MIGRATE done for task mg-cli.');
   assert.equal(out[1], `Task folder: ${mNew('mg-cli')}`);
@@ -6635,6 +6640,11 @@ test('0.41.0: a passed task is done only once the lead writes done.md after the 
   // A done.md without its first line closes nothing.
   fs.writeFileSync(path.join(rdir('dn1'), 'done.md'), 'built it\n');
   assert.match(say('and now?'), /CREW CLOSE/);
+  // Both roles cleaned up, later than any work below: this test is about done.md and what reopens it.
+  for (const role of ['engineer', 'qa']) {
+    fs.writeFileSync(path.join(rdir('dn1'), `cleanup-${role}.md`), `Cleaned: 2026-12-10 08:59 by ${role}\n`);
+    fs.utimesSync(path.join(rdir('dn1'), `cleanup-${role}.md`), new Date(Date.now() + 3600000), new Date(Date.now() + 3600000));
+  }
   fs.writeFileSync(path.join(rdir('dn1'), 'done.md'), 'Done: 2026-12-10 09:00 by the lead\nBuilt: x\n');
   assert.equal(prog.status(rdir('dn1')).stage, 'done');
   assert.doesNotMatch(say('and now?'), /CREW CLOSE/);
@@ -7158,6 +7168,7 @@ test('0.48.0: /crew:new-task opens the next task in a lead session whose task is
   assert.equal(stateOf(L).task, 'nt-one');
   assert.ok(!fs.existsSync(path.join(path.dirname(one), 'nt-two')));
   // Closed: a name.
+  fs.writeFileSync(path.join(one, 'cleanup-engineer.md'), 'Cleaned: 2026-12-17 09:59 by engineer\n');
   fs.writeFileSync(path.join(one, 'done.md'), 'Done: 2026-12-17 10:00 by the lead\n');
   assert.ok(require('./continue.js').stage(one).closed);
   require('./pause.js').pauseNote(L, '', tenv);
@@ -7187,13 +7198,13 @@ test('0.48.0: /crew:new-task opens the next task in a lead session whose task is
   assert.ok(!later.includes('ASK FIRST') && stateOf('48484848-bbbb-4bbb-8ccc-000000000481').ask === undefined, later.slice(0, 400));
   // The new task is not closed: no third one yet. Closed again: a request gives a working name the user confirms.
   assert.match(said('/crew:new-task nt-three'), /task nt-two is not finished/);
-  for (const [f, t] of [['plan.md', 'Start: approved by the user\n'], ['impl-checklist.md', '## Implementation done\n'], ['qa-report.md', 'Verdict: pass\n'], ['done.md', 'Done: x by the lead\n']]) fs.writeFileSync(path.join(two.dir, f), t);
+  for (const [f, t] of [['plan.md', 'Start: approved by the user\n'], ['impl-checklist.md', '## Implementation done\n'], ['qa-report.md', 'Verdict: pass\n'], ['cleanup-engineer.md', 'Cleaned: x by engineer\n'], ['done.md', 'Done: x by the lead\n']]) fs.writeFileSync(path.join(two.dir, f), t);
   const req = said('/crew:new-task now make the `Frog Blink` work');
   assert.equal(stateOf(L).task, 'frog-blink');
   assert.match(req, /TASK NAME: the user typed a request after \/crew[\s\S]*working name, frog-blink,[\s\S]*The text after the command is the user's first request/);
   assert.ok(require('./role-hook.js').readState(L, tenv).unnamed);
   // Nothing after the command: the working name "task", and the lead asks what it is.
-  for (const [f, t] of [['plan.md', 'Start: approved by the user\n'], ['impl-checklist.md', '## Implementation done\n'], ['qa-report.md', 'Verdict: pass\n'], ['done.md', 'Done: x by the lead\n']]) fs.writeFileSync(path.join(stateOf(L).dir, f), t);
+  for (const [f, t] of [['plan.md', 'Start: approved by the user\n'], ['impl-checklist.md', '## Implementation done\n'], ['qa-report.md', 'Verdict: pass\n'], ['cleanup-engineer.md', 'Cleaned: x by engineer\n'], ['done.md', 'Done: x by the lead\n']]) fs.writeFileSync(path.join(stateOf(L).dir, f), t);
   const bare = said('/crew:new-task');
   assert.match(stateOf(L).task, /^task(-\d+)?$/);
   assert.match(bare, /TASK NAME: the user typed no name[\s\S]*The user gave no request with the command: ask what the task is/);

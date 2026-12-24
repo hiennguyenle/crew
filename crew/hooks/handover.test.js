@@ -261,7 +261,7 @@ test('what cannot change tool says why, and nothing moves', (t) => {
   const said = (task) => w.ask(`$crew migrate ${task}`, 'cx1');
   put('noplan', { 'notes.md': 'x' });
   assert.match(said('noplan'), /has no plan\.md yet/);
-  put('closed', { ...PASSED, 'done.md': 'Done: 2026-12-22 by the lead\n' });
+  put('closed', { ...PASSED, 'cleanup-qa.md': 'Cleaned: 2026-12-23 09:59 by qa\n', 'done.md': 'Done: 2026-12-22 by the lead\n' });
   assert.match(said('closed'), /is closed\. Start a new task/);
   put('away', { ...HALF, 'teleported.md': 'Teleported to h:/x 2026-12-22 10:00\n' });
   assert.match(said('away'), /was moved to another machine/);
