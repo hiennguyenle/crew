@@ -139,3 +139,46 @@ and `RULES.md` stays under 50,000 characters.
 
 The exact wording of the stubs and of the `Waiting:` line; the order of the three parts;
 where "Team mode" puts the tool sentence.
+
+## As built and as measured (2026-12-24)
+
+Built as designed, with these differences:
+
+- **`RULES.md` is 29% smaller, not a third**: 69,119 → 49,032 characters. Each of the
+  seven moved headings keeps a short stub that names its file and states the rule that
+  holds while the file is unread.
+- **How a role learns the file.** A crew command's note ends with one `RULES FOR THIS:`
+  line that gives the file's full path. A role that never sees that note learns the file
+  from its brief, whose head names the files the state of the task calls for (a paused
+  task, an onboarded one, a plan that names a teammate beyond the first engineer and QA,
+  three terminals). `/crew:doctor` gets no such line: its note has a fixed ending.
+- **`rules/pause.md` repeats the standup form**, so a paused role needs one file.
+- **`/crew:status` in a copied session's first prompt** still goes to the model, as
+  before: that prompt has to reach it.
+
+Measured on one scratch task of the same shape as the 1.8.1 baseline (one engineer, one
+QA, Sonnet at low effort, Claude Code 2.1.358). One run each, so the totals carry the
+noise of a single run:
+
+| | 1.8.1 | 1.9.0 |
+|---|---|---|
+| A teammate's context after its first read | 46,870 / 47,069 | 40,114 / 40,302 |
+| The lead's growth from its rules read | 28,220 | 22,015 |
+| Context at the end: lead / engineer / QA | 108,595 / 53,845 / 56,090 | 99,133 / 46,213 / 49,093 |
+| Model calls: lead / engineer / QA | 26 / 13 / 14 | 25 / 14 / 17 |
+| Cache-read tokens, all three | 3,680,050 | 3,409,850 |
+
+- Each role carries about 6,800 tokens less from its first read on. The total of
+  cache-read tokens fell by 7%, not more, because QA took three more calls on this run.
+- Of the three small cuts, two saved a call (the tool lookup rode along with the spawns;
+  the date came with the last `git status`). The third did not: the engineer told only
+  QA that it had finished, but Claude Code still wakes the lead with its own idle notice
+  whenever a teammate's turn ends, so the lead's calls that do nothing stayed where they
+  were (10 → 11). The plugin cannot switch that notice off.
+- `/crew:status` cost no model call in every place tried: an idle lead, a lead in the
+  middle of a turn (Claude Code queued it and the plugin answered at the turn's end), a
+  session without a role, and a task without a goal.
+- On a second run with a standup and a pause, every role read `rules/standup.md` at the
+  standup; the lead and QA read `rules/pause.md` at the pause, and the engineer paused
+  correctly from the stub and the notice without opening it. Nobody read the files for
+  three terminals, onboarding or more roles on any run.
