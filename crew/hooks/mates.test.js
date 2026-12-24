@@ -203,20 +203,21 @@ const scene = ({ mode = 'pane', role = 'engineer', name = role === 'qa' ? 'qa-qu
   const task = `g${scenes}`;
   let dir;
   let who;
+  let lead = null;
   if (mode === 'three') {
     who = { session_id: `${hex(0xb0000000 + scenes)}-aaaa-4bbb-8ccc-00000000bbbb` };
     prompt(who.session_id, `/crew:${role} ${task}`, repo, e);
     dir = JSON.parse(fs.readFileSync(statePath(who.session_id, e))).dir;
     fs.mkdirSync(dir, { recursive: true });
   } else {
-    const lead = `${hex(0xa0000000 + scenes)}-aaaa-4bbb-8ccc-00000000aaaa`;
+    lead = `${hex(0xa0000000 + scenes)}-aaaa-4bbb-8ccc-00000000aaaa`;
     dir = team(lead, task, { start, e });
     who = mode === 'in' ? inProc(name, lead) : { session_id: `${hex(0xc0000000 + scenes)}-aaaa-4bbb-8ccc-00000000cccc`, agent_type: `crew:${role}` };
     if (mode === 'pane' && placed) pre('Read', who, { file_path: brief(dir, fileKey(name)) }, { e });
   }
   fs.writeFileSync(path.join(dir, 'plan.md'), `${start}\n\n## Goal\nA file.\n${plan}`);
   for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), text);
-  return { who, dir, product: path.join(repo, 'src', 'a.js') };
+  return { who, dir, lead, task, product: path.join(repo, 'src', 'a.js') };
 };
 const reason = (out) => (out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '');
 const edit = (who, file, { tool = 'Edit', cwd = repo, e = env } = {}) =>
@@ -357,4 +358,80 @@ test('the gate comes after the pause', () => {
   const why = edit(s.who, s.product);
   assert.match(why, /is paused/);
   assert.doesNotMatch(why, SHELL);
+});
+
+// --- what else goes by the record: the pause, a notice, a brief named in a shell command ---
+
+// Claude Code's own list of running sessions: a lead that runs holds its paused team.
+const runs = (id) => {
+  const dir = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ pid: process.pid, sessionId: id }));
+};
+const shell = (who, command = 'make test') => reason(pre('Bash', who, { command }));
+
+test('with two teams in one repo the pause holds its own team only', () => {
+  const pause = require('./pause.js');
+  // A repo of its own: the teammate that is not placed is judged by the paused tasks of its repo.
+  const [one, two] = [scene({ files: impl(STEPS + REVIEW('approved')) }), scene({ files: impl(STEPS + REVIEW('approved')) })];
+  runs(one.lead);
+  runs(two.lead);
+  assert.equal(shell(one.who), '');
+  pause.mark(one.dir);
+  assert.match(shell(one.who), new RegExp(`Task ${one.task} is paused`));
+  assert.match(edit(one.who, one.product), new RegExp(`Task ${one.task} is paused`));
+  assert.equal(shell(two.who), '', 'the other team runs on');
+  assert.equal(edit(two.who, two.product), '');
+  // Both paused: each is held by its own task.
+  pause.mark(two.dir);
+  assert.match(shell(one.who), new RegExp(`Task ${one.task} is paused`));
+  assert.match(shell(two.who), new RegExp(`Task ${two.task} is paused`));
+  // A paused.md whose lead no longer runs holds nobody.
+  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${two.lead}.json`));
+  assert.equal(shell(two.who), '');
+  assert.match(shell(one.who), new RegExp(`Task ${one.task} is paused`));
+  for (const s of [one, two]) fs.rmSync(path.join(s.dir, 'paused.md'), { force: true });
+  // A pane teammate that is not placed is still judged by the one paused task of its repo whose lead runs.
+  const lost = scene({ placed: false });
+  assert.equal(shell(lost.who), '');
+  pause.mark(one.dir);
+  assert.match(shell(lost.who), new RegExp(`Task ${one.task} is paused`));
+  fs.rmSync(path.join(one.dir, 'paused.md'));
+  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${one.lead}.json`));
+});
+
+test("a placed pane teammate's notice is checked against its own task", () => {
+  const s = scene({ files: impl(STEPS) });
+  const notice = (task, file) => `[crew] task=${task} from=engineer to=lead\nfile: ${file}\nask: review my checklist`;
+  const send = (who, message) => reason(pre('SendMessage', who, { to: 'team-lead', message }));
+  const own = path.join(s.dir, 'impl-checklist.md');
+  assert.equal(send(s.who, notice(s.task, own)), '');
+  assert.match(send(s.who, notice('alpha', path.join(A, 'impl-checklist.md'))), new RegExp(`You are the engineer of task ${s.task}. You cannot send a notice for task alpha`));
+  assert.match(send(s.who, notice(s.task, path.join(repo, 'src', 'a.js'))), new RegExp(`A notice for task ${s.task} points at a file inside`));
+  // Not placed: the form and the address are checked, the task cannot be.
+  const lost = scene({ placed: false });
+  assert.equal(send(lost.who, notice('alpha', path.join(A, 'impl-checklist.md'))), '');
+  assert.match(send(lost.who, notice(lost.task, own).replace('from=engineer', 'from=qa')), /Your notices carry from=engineer/);
+});
+
+test("a brief named in a shell command is built in the teammate's own task only", () => {
+  const [mine, theirs] = [scene(), scene()];
+  pre('Read', theirs.who, { file_path: brief(theirs.dir, 'engineer') });
+  const old = new Date(Date.now() - 3_600_000);
+  for (const s of [mine, theirs]) fs.utimesSync(brief(s.dir, 'engineer'), old, old);
+  const age = (s) => Date.now() - fs.statSync(brief(s.dir, 'engineer')).mtimeMs;
+  assert.equal(shell(mine.who, `cat ${brief(mine.dir, 'engineer')}`), '');
+  assert.ok(age(mine) < 60_000, 'its own brief is built anew');
+  assert.ok(age(theirs) > 3_000_000, "another task's brief is left alone");
+});
+
+test('a placed pane teammate is pointed at the brief of its own name', () => {
+  const s = scene({ name: 'engineer-ben' });
+  fs.writeFileSync(path.join(s.dir, 'notes.md'), 'x'.repeat(60_000));
+  const why = reason(pre('Read', s.who, { file_path: path.join(s.dir, 'notes.md') }));
+  assert.match(why, /brief-engineer-ben\.md/);
+  assert.doesNotMatch(why, /with your own name in it/);
+  const lost = scene({ placed: false });
+  fs.writeFileSync(path.join(lost.dir, 'notes.md'), 'x'.repeat(60_000));
+  assert.match(reason(pre('Read', lost.who, { file_path: path.join(lost.dir, 'notes.md') })), /with your own name in it/);
 });
