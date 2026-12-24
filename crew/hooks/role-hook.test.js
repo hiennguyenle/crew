@@ -2539,9 +2539,11 @@ test('on a terminal the board marks the rows where the lead or the user holds th
 
 // --- progress: the time a teammate went idle ---
 
-const idleEvent = (teammate_name, team_name = `session-${TP.slice(0, 8)}`, e = tenv) =>
-  handle({ hook_event_name: 'TeammateIdle', session_id: 'mate-own-session', cwd: trepo, teammate_name, ...(team_name ? { team_name } : {}) }, e);
-const idleFiles = (dir = tdir()) => (fs.existsSync(path.join(dir, 'idle')) ? fs.readdirSync(path.join(dir, 'idle')).filter((f) => !f.startsWith('brief-')).sort() : []);
+// 2.1.0: the first event of a pane's session leaves its record (idle/mate-<session id>), and the record decides from
+// then on. A test of another task, or of an event that must write nothing, gives a session id of its own.
+const idleEvent = (teammate_name, team_name = `session-${TP.slice(0, 8)}`, e = tenv, session_id = 'mate-own-session') =>
+  handle({ hook_event_name: 'TeammateIdle', session_id, cwd: trepo, teammate_name, ...(team_name ? { team_name } : {}) }, e);
+const idleFiles = (dir = tdir()) => (fs.existsSync(path.join(dir, 'idle')) ? fs.readdirSync(path.join(dir, 'idle')).filter((f) => !f.startsWith('brief-') && !f.startsWith('mate-')).sort() : []);
 
 test('when a teammate goes idle the time is written into its own file in the task folder', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
@@ -2573,19 +2575,21 @@ test('an idle event that is not a crew teammate of a crew team writes nothing, a
     ['engineer-ben', `session-${TP.slice(0, 8)}/..`],
     ['engineer-ben', null],
   ]) {
-    assert.equal(idleEvent(name, team === undefined ? `session-${TP.slice(0, 8)}` : team), '', `${name} ${team}`);
+    assert.equal(idleEvent(name, team === undefined ? `session-${TP.slice(0, 8)}` : team, tenv, 'mate-nowhere'), '', `${name} ${team}`);
   }
   assert.deepEqual(idleFiles(), before);
   assert.ok(!fs.existsSync(path.join(tdir(), '..', 'x')) && !fs.existsSync(path.join(tdir(), 'x')));
   // A lead of three terminals has no team: its id as a team name writes nothing either.
-  assert.equal(idleEvent('engineer-alex', 'session-c1'), '');
+  assert.equal(idleEvent('engineer-alex', 'session-c1', tenv, 'mate-nowhere'), '');
+  assert.deepEqual(idleFiles(), before);
   // A task folder that is gone is not made again.
   const gone = '77777777-aaaa-4bbb-8ccc-000000000007';
   ctx(tprompt('/crew idlegone', gone));
   const dir = stateOf(gone).dir;
   fs.rmSync(dir, { recursive: true, force: true });
-  assert.equal(idleEvent('engineer-alex', 'session-77777777'), '');
+  assert.equal(idleEvent('engineer-alex', 'session-77777777', tenv, 'mate-nowhere'), '');
   assert.ok(!fs.existsSync(dir));
+  assert.deepEqual(idleFiles(), before);
 });
 
 // --- progress: the two commands ---
@@ -3213,13 +3217,13 @@ test('no hook write follows a link that came with the repo', () => {
   fs.symlinkSync(outside, path.join(dir1, 'idle'));
   const LID = '4444aaaa-aaaa-4bbb-8ccc-000000000004';
   fs.writeFileSync(statePath(LID, env), JSON.stringify({ role: 'lead', task: 'linkidle1', cwd: rrepo, dir: dir1, mode: 'team', made: true }));
-  assert.equal(handle(idleEvent('engineer-alex', 'session-4444aaaa'), tenv), '');
+  assert.equal(idleEvent('engineer-alex', 'session-4444aaaa', tenv, 'mate-of-linkidle1'), '');
   require('./panes.js').showBoard({ ...tenv, TMUX: '/tmp/sock,1,0', TMUX_PANE: '%1' }, dir1, LID, { exec: () => '', now: NOW });
   assert.deepEqual(fs.readdirSync(outside), ['precious.txt']);
   assert.ok(fs.lstatSync(path.join(dir1, 'idle')).isDirectory() && fs.existsSync(path.join(dir1, 'idle', 'engineer-alex')), 'the link is replaced by a real folder');
   fs.rmSync(path.join(dir1, 'idle', 'qa-quinn'), { force: true });
   fs.symlinkSync(precious, path.join(dir1, 'idle', 'qa-quinn'));
-  assert.equal(handle(idleEvent('qa-quinn', 'session-4444aaaa'), tenv), '');
+  assert.equal(idleEvent('qa-quinn', 'session-4444aaaa', tenv, 'mate-of-linkidle1'), '');
   assert.equal(fs.readFileSync(precious, 'utf8'), 'keep me');
   assert.ok(!fs.lstatSync(path.join(dir1, 'idle', 'qa-quinn')).isSymbolicLink());
 });

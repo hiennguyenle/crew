@@ -2037,6 +2037,10 @@ function onRead(input, env) {
   const mate = teamRole(input, state);
   const name = mateName(input, state);
   const no = require('./brief.js').onRead(input.tool_input || {}, name || mate || (!input.agent_id && state && state.role), Boolean(name || !mate));
+  // A teammate in its own pane reads its brief: that places it (mates.js). The record never keeps the brief from being built.
+  try {
+    require('./mates.js').onBrief(input, env);
+  } catch {}
   return no ? deny(no) : '';
 }
 
@@ -2084,18 +2088,13 @@ function onStop(input, env) {
   return JSON.stringify({ systemMessage: `${state.task}\n${text}` });
 }
 
-// A teammate's turn ended: the event runs in the teammate's own session and names its team, which
-// carries the start of the lead's session id. The time goes into the task folder, one file per
-// teammate, for the progress board (status.js). Never a refusal: that would keep the teammate working.
+// A teammate's turn ended. The time goes into the task folder, one file per teammate, for the progress board
+// (status.js). Whose task it is, mates.js says: the lead's inside its terminal, the pane's own record otherwise.
+// Never a refusal: that would keep the teammate working.
 function onIdle(input, env) {
-  const short = (/^session-([0-9a-f]{8})$/.exec(input.team_name) || [])[1];
-  if (!short || !nameRole(input.teammate_name)) return '';
-  for (const file of fs.readdirSync(path.dirname(statePath('x', env)))) {
-    const state = file.startsWith(short) ? readState(file.replace(/\.json$/, ''), env) : null;
-    if (!state || state.mode !== 'team' || !fs.existsSync(state.dir)) continue;
-    fs.writeFileSync(idleFile(state.dir, input.teammate_name), '');
-    break;
-  }
+  if (!nameRole(input.teammate_name)) return '';
+  const dir = require('./mates.js').atIdle(input, env);
+  if (dir && fs.existsSync(dir)) fs.writeFileSync(idleFile(dir, input.teammate_name), '');
   return '';
 }
 
