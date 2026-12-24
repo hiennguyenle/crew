@@ -119,7 +119,7 @@ const pausedIn = (dir) => require('./pause.js').pausedIn(dir);
 // The lead's own steps that the files show as open, the most pressing first: a turn of the lead does not end on a
 // new one (role-hook.js). st: the task as status.js reads it. An answer, a review, a run QA could not make, the close.
 // key: the step as it stands now, so that the lead is sent back once for it and not in a loop.
-function owed(dir, st) {
+function owed(dir, st, team) {
   if (st.stage === 'done' || pausedIn(dir) || fs.existsSync(path.join(dir, 'teleported.md'))) return [];
   const step = (file, text, more = '') => {
     let at = 0;
@@ -144,10 +144,12 @@ function owed(dir, st) {
       .map((r) => step('qa-report.md', `a blocked run: ${r.name} could not run the tests (qa-report.md says what it tried). Take it to the user with AskUserQuestion, then tell ${r.name} what they said.`)),
   ];
   if (st.stage === 'passed, not closed') {
-    // Whoever still owes its clean-up file and does not sit still is writing it: the lead waits for that. Once the
-    // files are there the close is a new step.
+    // Whoever still owes its clean-up file and is at work is writing it: the lead waits for that. Once the files are
+    // there the close is a new step. A teammate that is stopped or gone writes nothing, so the close is the lead's
+    // again; in three terminals nobody's state is known, and the lead waits as before.
     const owing = require('./continue.js').uncleaned(dir);
-    if (!st.rows.some((r) => owing.includes(r.name) && r.state !== 'idle'))
+    const atWork = (r) => r.state === 'working' || r.state === '?' || (r.state == null && !team);
+    if (!st.rows.some((r) => owing.includes(r.name) && atWork(r)))
       steps.push(step('qa-report.md', `the close: QA has passed and no change is open. Do the clean-up and the close ("Clean up" and "Close", in the rules).`, ` ${owing.join(',')}`));
   }
   return steps;

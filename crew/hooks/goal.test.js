@@ -17,7 +17,7 @@ const GOAL = `${HEAD}Goal: The watch face shows the weather.\n\n## Done when\n- 
 
 let count = 0;
 // A team lead with a task folder, as /crew makes it.
-function lead(plan) {
+function lead(plan, command = '/crew weather') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-goal-')));
   const repo = path.join(root, 'repo');
   fs.mkdirSync(repo);
@@ -29,7 +29,7 @@ function lead(plan) {
     return out ? JSON.parse(out) : {};
   };
   const say = (prompt) => (send('UserPromptSubmit', { prompt }).hookSpecificOutput || {}).additionalContext || '';
-  say('/crew weather');
+  say(command);
   const { dir } = readState(id, env);
   const put = (name, text) => fs.writeFileSync(path.join(dir, name), text);
   if (plan) put('plan.md', plan);
@@ -110,6 +110,47 @@ test('the start is not asked while it cannot be approved, or in a form the plugi
   fs.writeFileSync(path.join(l.dir, 'idle', 'unnamed'), '');
   l.put('plan.md', NOT(GOAL));
   assert.match(ask(l, start), /name/);
+});
+
+test('once the start is approved, a dialog that only looks like a start is not held', () => {
+  const l = lead(GOAL);
+  assert.equal(ask(l, [{ question: 'Start the 24 h soak test now?', options: [{ label: 'Start' }, { label: 'Later' }] }]), '');
+  assert.equal(ask(l, [{ question: 'Do you approve the start of the staging deploy?', options: [{ label: 'Yes' }, { label: 'No' }] }]), '');
+  assert.match(ask(l, [{ question: Q, options: OPTS }]), /approved already/);
+  // Before the approval such a dialog is sent back, and the refusal says how another question is worded.
+  const open = lead(NOT(GOAL));
+  assert.match(ask(open, [{ question: 'Start the 24 h soak test now?', options: [{ label: 'Start' }, { label: 'Later' }] }]), /exactly "Start Crew task weather\?"[\s\S]*not about the start[\s\S]*no option labelled "Start"/);
+});
+
+test('the goal is asked for whatever blank stands before the first line, and on a task that came from another host', () => {
+  const none = NOT(HEAD) + '\n## Task\nx\n';
+  const start = [{ question: Q, options: OPTS }];
+  for (const blank of [' ', '\t', '\uFEFF']) {
+    const l = lead(blank + none);
+    assert.match(ask(l, start), /no "Goal:" line/, JSON.stringify(blank));
+    assert.match(answer(l, { [Q]: 'Start' }), /^CREW START: not written[\s\S]*no "Goal:" line/);
+    assert.equal(first(l).trim(), 'Start: not approved');
+  }
+  // On Claude Code the lead could never approve such a plan, transferred or not: that stays.
+  const moved = lead(none);
+  fs.writeFileSync(path.join(moved.dir, '.transferred'), '');
+  assert.match(ask(moved, start), /no "Goal:" line/);
+});
+
+test('a start question that comes with its answer filled in is refused: the user gives the answer', () => {
+  const l = lead(NOT(GOAL));
+  const start = [{ question: Q, options: OPTS }];
+  assert.match(ask(l, start, { tool_input: { questions: start, answers: { [Q]: 'Start' } } }), /no "answers"/);
+  assert.equal(ask(l, start, { tool_input: { questions: start, answers: {} } }), '');
+});
+
+test('on an onboarded task the start note holds the spawn until the old terminals are closed', () => {
+  const l = lead(NOT(GOAL), '/crew:onboard weather');
+  assert.equal(readState(l.id, l.env).adopt, true);
+  const note = answer(l, { [Q]: 'Start' });
+  assert.match(note, /^CREW START: the user approved/);
+  assert.match(note, /Spawn nobody yet[\s\S]*old sessions' terminals are closed/);
+  assert.doesNotMatch(note, /then spawn the engineer and then QA with/);
 });
 
 test('the rules and the role texts tell the lead to ask the start in the dialog, and never to write the approval', () => {
@@ -289,6 +330,20 @@ test('a lead is sent back to a review only when the author sits still, for steps
   assert.match(l.send('Stop').reason, /qa-quinn waits for your review of test-checklist\.md/);
   later(l, 'test-checklist.md', `${CASES}\n## Change 1\n- [ ] T2 icons\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n`);
   assert.equal(l.send('Stop').decision, undefined);
+});
+
+test('a lead that closed through the shell and stopped its team is sent back to the close when its turn ends', () => {
+  for (const team of [{}, null]) {
+    const l = lead(GOAL.replace(/- \[ \]/g, '- [x]'));
+    if (team) teamOf(l, team);
+    l.put('impl-checklist.md', `${BUILD}\n## Implementation done\n`);
+    l.put('test-checklist.md', CASES);
+    later(l, 'qa-report.md', 'Verdict: pass\n');
+    // Written past the file tools, with both clean-up files owed: the task is not closed, and nobody is at work on them.
+    later(l, 'done.md', 'Done: now by the lead\n');
+    assert.equal(status.status(l.dir).stage, 'passed, not closed');
+    assert.match(l.send('Stop').reason || '', /the close:/, team ? 'both stopped' : 'no team left');
+  }
 });
 
 test('a lead is sent back to a run QA could not make and to the close, and waits while a clean-up is written', () => {

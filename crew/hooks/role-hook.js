@@ -1977,7 +1977,7 @@ function onRead(input, env) {
 // the turn ends as before.
 function ownStep(state, st, sessionId, env) {
   try {
-    const steps = goal.owed(state.dir, st);
+    const steps = goal.owed(state.dir, st, state.mode === 'team');
     if (!steps.length) return '';
     const marks = steps.map((s) => `${sessionId} ${s.key}`);
     const file = idleFile(state.dir, 'owed');

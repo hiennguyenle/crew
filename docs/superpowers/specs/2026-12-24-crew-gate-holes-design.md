@@ -131,3 +131,28 @@ The texts of the refusals and of the note; which of the lead's instructions name
 step (`crew/skills/crew/SKILL.md`, `crew/skills/lead/SKILL.md`, `crew/RULES.md`, the notes
 in `role-hook.js`); the tests. A live check with a real lead and the real picker ends the
 work.
+
+## As built (2026-12-24)
+
+What the build and its review changed against the text above:
+
+- The goal check before the start is `goal.refusal` on the plan with its whole first
+  line replaced, not `goal.startRefusal`. A blank before the first line cannot hide the
+  approval from it, and a task that came from another host is checked on Claude Code as
+  it was before this release.
+- A dialog that asks the start in other words (its question says "approve the start",
+  or an option is labelled `Start`) is refused before the approval and sent to the exact
+  form. After the approval only the exact question is refused.
+- A start question whose call brings `answers` along is refused. On Claude Code 2.1.358
+  such a call still shows the dialog and the user's pick wins (tried live); the refusal
+  is there for a version where it does not.
+- When the start question was asked and no answer to it comes back, the lead gets a note
+  and nothing is written.
+- On an onboarded task the note after the approval holds the spawn until the old
+  terminals are closed.
+- The conversion of `/crew:doctor` keeps file times, also of the files it writes again,
+  so a close of long ago stays one.
+- The end-of-turn check sends a team lead back to the close when the teammates that owe
+  a clean-up are stopped or gone. In three terminals it waits as before.
+- The lead's role text points to "The flow", step 1, for the exact question: its restore
+  note has no room for more.

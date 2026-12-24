@@ -28,7 +28,8 @@ function held(state) {
   if (plan === null) return { no: `${file} is not there. Write the plan with the user first, first line "${OPEN}".` };
   if (first(plan) === APPROVED) return { approved: true };
   if (first(plan) !== OPEN) return { no: `the first line of ${file} is "${first(plan).slice(0, 60)}", and it must be "${OPEN}" when the start is asked.` };
-  const no = goal.startRefusal(state.dir);
+  // The whole first line, as it is written below: a blank or a mark before it must not hide the approval from the check.
+  const no = goal.refusal(plan, plan.replace(/^[^\r\n]*/, APPROVED));
   return no ? { no } : {};
 }
 
@@ -41,12 +42,20 @@ function before(input, state) {
   const asked = questions(input).filter(startLike);
   if (!asked.length) return '';
   const at = held(state);
-  if (state.unnamed) return `The start is not asked yet: ${at.no}`;
   const mine = asked.find((q) => q.question === question(state.task));
-  if (!mine || asked.length > 1) return `The start question is exactly "${question(state.task)}", once. ${how(state.task)}`;
+  // Once the start is approved no click can be lost: only the start question itself is answered here.
+  if (at.approved) return mine ? `The start of task ${state.task} is approved already: the first line of plan.md says so. Do not ask again; carry on.` : '';
+  if (state.unnamed) return `The start is not asked yet: ${at.no}`;
+  if (!mine || asked.length > 1)
+    return (
+      `The start question is exactly "${question(state.task)}", once. ${how(state.task)} ` +
+      `A dialog that is not about the start of this task is worded another way: no "approve the start" in its question and no option labelled "Start".`
+    );
+  // The answer is the user's: a call that brings one along is not asked at all.
+  const filled = (input.tool_input || {}).answers;
+  if (filled && typeof filled === 'object' && Object.keys(filled).length) return `The start question is asked with no "answers" in the call: the user gives the answer in the dialog. ${how(state.task)}`;
   const labels = (Array.isArray(mine.options) ? mine.options : []).map((o) => o && o.label);
   if (!labels.some((l) => YES.includes(l)) || !labels.includes('Not yet')) return `The start question has the options "Start" and "Not yet", so that the plugin can read the answer. ${how(state.task)}`;
-  if (at.approved) return `The start of task ${state.task} is approved already: the first line of plan.md says so. Do not ask again; carry on.`;
   return at.no ? `The start is not asked yet: ${at.no}` : '';
 }
 
@@ -73,7 +82,10 @@ function after(input, state) {
   return (
     `CREW START: the user approved the start of task ${state.task}, and the plugin wrote the first line of ${file}: "${APPROVED}". ` +
     (state.mode === 'team'
-      ? `Leave plan mode if this session is in it, then spawn the engineer and then QA with the spawn requests of the team note (a "Teammates:" line in plan.md decides model and effort).`
+      ? // An onboarded task: the approval does not end the hold on its old sessions (adoptOpen, role-hook.js).
+        require('./role-hook.js').adoptOpen(state.dir, state.adopt)
+        ? `Spawn nobody yet: this task is onboarded, and first the user says that the old sessions' terminals are closed ("Onboard", in the rules). After that, leave plan mode if this session is in it, and spawn the engineer and then QA with the spawn requests of the team note.`
+        : `Leave plan mode if this session is in it, then spawn the engineer and then QA with the spawn requests of the team note (a "Teammates:" line in plan.md decides model and effort).`
       : `Notify the engineer and QA now, as the rules say.`)
   );
 }

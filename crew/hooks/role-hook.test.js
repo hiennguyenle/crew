@@ -4283,9 +4283,13 @@ test('0.24.0: the command prints what it would do, and with --apply does it and 
   const was = new Date('2026-11-02T03:04:05Z');
   fs.writeFileSync(path.join(mOld('mg-cli'), 'notes.txt'), 'x');
   fs.utimesSync(path.join(mOld('mg-cli'), 'notes.txt'), was, was);
+  // Also of a file the conversion writes again (plan.md names engineer-2): a close of long ago stays of long ago.
+  fs.utimesSync(path.join(mOld('mg-cli'), 'plan.md'), was, was);
   const did = mrun(id, '--apply');
   assert.equal(did.status, 0, did.stderr + did.stdout);
   assert.equal(fs.statSync(path.join(mNew('mg-cli'), 'notes.txt')).mtimeMs, was.getTime());
+  assert.match(fs.readFileSync(path.join(mNew('mg-cli'), 'plan.md'), 'utf8'), /engineer-ben/);
+  assert.equal(fs.statSync(path.join(mNew('mg-cli'), 'plan.md')).mtimeMs, was.getTime(), 'a file written again keeps its time');
   const out = did.stdout.split('\n');
   assert.equal(out[0], 'CREW MIGRATE done for task mg-cli.');
   assert.equal(out[1], `Task folder: ${mNew('mg-cli')}`);
