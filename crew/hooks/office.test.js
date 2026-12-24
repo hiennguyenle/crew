@@ -192,6 +192,7 @@ test('scene: a closed task cheers, also when it is paused', () => {
   l.put('qa-report.md', 'Verdict: pass\n');
   const rows = [row('engineer-alex', { waits: 'an answer' }), row('qa-quinn')];
   assert.equal(scene(l.dir, { rows, now: T0 }).closed, false, 'passed, not closed');
+  l.put('cleanup-engineer.md', 'Cleaned: 2026-12-23 09:58 by engineer\n');
   l.put('done.md', 'Done: all of it\n');
   const sc = scene(l.dir, { rows, now: T0 });
   assert.equal(sc.closed, true);
@@ -449,8 +450,8 @@ test('1.8.0: the README has the command and its section', () => {
   assert.match(readme, /^## The office$/m);
   assert.ok(readme.includes('- [The office](#the-office)'));
   assert.match(readme, /\$crew visualize/);
-  assert.equal(require('../.claude-plugin/plugin.json').version, '1.8.0');
-  assert.equal(require('../.codex-plugin/plugin.json').version, '1.8.0');
+  assert.equal(require('../.claude-plugin/plugin.json').version, '1.8.1');
+  assert.equal(require('../.codex-plugin/plugin.json').version, '1.8.1');
 });
 
 test('scene: the files\' part is kept while neither the task files nor a wait changes', () => {

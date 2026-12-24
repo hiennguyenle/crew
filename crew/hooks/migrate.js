@@ -317,9 +317,14 @@ function stage(at) {
   const todo = changes(O);
   // idle/ holds the marks of sessions that are closed by now; the lead's own is written again at the next spawn.
   // A link inside is copied as the same link, its target never read: a relative one keeps its exact text.
-  fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, filter: (src) => src !== path.join(O, 'idle') });
+  fs.cpSync(O, S, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, preserveTimestamps: true, filter: (src) => src !== path.join(O, 'idle') });
   fs.writeFileSync(path.join(S, MARK), `${O}\n`);
-  for (const w of todo.writes) fs.writeFileSync(path.join(S, w.file), w.text);
+  for (const w of todo.writes) {
+    fs.writeFileSync(path.join(S, w.file), w.text);
+    // Its time stays the original's: whether a task is closed is read from the files' times (continue.js).
+    const was = fs.statSync(path.join(O, w.file));
+    fs.utimesSync(path.join(S, w.file), was.atime, was.mtime);
+  }
   for (const r of todo.renames) fs.renameSync(path.join(S, r.from), path.join(S, r.to));
   // Against the task as it is now: a file that changed since the copy stops the run.
   verify(O, S, changes(O));

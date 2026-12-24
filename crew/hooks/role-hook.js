@@ -722,7 +722,7 @@ function teamRequests({ task, dir, adopt = false }) {
     `addressed as "${TEAM_NAME.engineer}" and "${TEAM_NAME.qa}". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
-    `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
+    `Spawn nobody until the plugin wrote "Start: approved by the user" as the first line of ${path.join(dir, 'plan.md')} and this ` +
     `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given (a "Teammates:" line written later decides model and effort):\n` +
     TEAMMATES.map(request).join('\n') +
     `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
@@ -741,13 +741,13 @@ function panesLine(task, env) {
       `\nPANES: this terminal is cmux and the session is not inside tmux. With teammateMode "tmux" (in the ` +
       `settings, or claude --teammate-mode tmux) the plugin opens a split next to this pane that shows the ` +
       `engineer and QA as soon as they are spawned. With another mode they run inside this terminal, and ` +
-      `Shift+Down shows them. Tell the user this once, in one line.`
+      `Down shows them (Up/Down to select, Enter to open). Tell the user this once, in one line.`
     );
   }
   return (
     `\nPANES: this session is not inside tmux, so the engineer and QA get no panes in this window. Tell ` +
     `the user once, in two lines. For panes: quit, run tmux new -As crew, then inside it ` +
-    `claude --resume ${task}-lead. Otherwise they run inside this terminal (Shift+Down), or ` +
+    `claude --resume ${task}-lead. Otherwise they run inside this terminal (press Down), or ` +
     `with teammateMode "tmux" in a tmux session whose attach command follows the spawn.`
   );
 }
@@ -1711,8 +1711,9 @@ function onAgent(input, env) {
   if (plan.split('\n')[0].trim() !== 'Start: approved by the user') {
     return deny(
       `The first line of ${path.join(state.dir, 'plan.md')} is not "Start: approved by the user". Nobody is spawned ` +
-        `before the user approves the start. Finish the plan with the user, ask for the approval, write that line ` +
-        `as the first line of plan.md, then spawn.`
+        `before the user approves the start. Finish the plan with the user, then ask with AskUserQuestion: one question, exactly ` +
+        `"${require('./start.js').question(state.task)}", with the options "Start" and "Not yet". The plugin writes that line when the user picks Start; ` +
+        `you never write it. If the user picked Start already and the line is unchanged, tell the user so in one line.`
     );
   }
   if (input.permission_mode === 'plan') {
@@ -1782,7 +1783,12 @@ function onAskUser(input, env) {
         `then carry on with whatever does not depend on the answer.`
     );
   }
-  if (!state || state.role === 'lead') return '';
+  if (!state) return '';
+  if (state.role === 'lead') {
+    // The start is asked in this dialog, and the plugin writes the approval from its answer (start.js).
+    const no = require('./start.js').before(input, state);
+    return no ? deny(no) : '';
+  }
   return deny(
     `This session holds the ${state.role} role on task ${state.task}. Only the lead asks the user. ` +
       `Do not put this question to the user, not in plain text either. If plan.md or the repo decides it, ` +
@@ -1842,7 +1848,7 @@ function closeNote(state) {
     `anything else: read qa-report.md and the diff against plan.md, and tick each "Done when" item they prove. If they do not match the plan, or an item is not proven, ` +
     `write a plan change instead and tell the user. If they match` +
     (owe.length
-      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up. Send each one its notice, unchanged and once: ` +
+      ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up${fs.existsSync(path.join(state.dir, 'done.md')) ? ' (done.md is there, and it does not close the task before each clean-up file is)' : ''}. Send each one its notice, unchanged and once: ` +
         `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
         `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user), ` +
         `remove what is left of ${path.join(state.dir, 'tmp')} and`
@@ -1884,7 +1890,8 @@ function onWrite(input, env) {
   // The start needs a goal and a finish line, and a new plan change says what it is for (goal.js).
   if (file === path.join(real(state.dir), 'plan.md')) {
     const before = require('./continue.js').read(state.dir, 'plan.md');
-    const no = goal.refusal(before, written(call, before || ''));
+    // The approval of the start is the plugin's to write, from the user's answer in the dialog (start.js).
+    const no = require('./start.js').ownWrite(before, written(call, before || ''), state.task) || goal.refusal(before, written(call, before || ''));
     if (no) return deny(no);
   }
   // The close waits for the finish line, then for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
@@ -1944,6 +1951,14 @@ function onSpawned(input, env) {
   return text ? output('PostToolUse', text) : '';
 }
 
+// The lead's question dialog was answered: "Start" to the start question is the approval, and the plugin writes it (start.js).
+function onAnswered(input, env) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role !== 'lead' || teamRole(input, state)) return '';
+  const note = require('./start.js').after(input, state);
+  return note ? output('PostToolUse', note) : '';
+}
+
 // The brief of a role, made now so that there is a file to open, and how a note names it.
 const briefFor = (dir, who) => `your brief, idle/${path.basename(require('./brief.js').write(dir, who))} in the task folder`;
 // hooks.json sends only reads below a .crew folder here.
@@ -1962,7 +1977,7 @@ function onRead(input, env) {
 // the turn ends as before.
 function ownStep(state, st, sessionId, env) {
   try {
-    const steps = goal.owed(state.dir, st);
+    const steps = goal.owed(state.dir, st, state.mode === 'team');
     if (!steps.length) return '';
     const marks = steps.map((s) => `${sessionId} ${s.key}`);
     const file = idleFile(state.dir, 'owed');
@@ -2095,7 +2110,7 @@ function handle(input, env, deps = {}) {
       return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
-    if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
+    if (input.hook_event_name === 'PostToolUse') return input.tool_name === 'AskUserQuestion' ? onAnswered(input, env) : onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'Read') return onRead(input, env);
       // A paused task holds everyone first (pause.js); Bash comes to this hook only for that.

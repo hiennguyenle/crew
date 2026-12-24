@@ -100,7 +100,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent",
+        "matcher": "Agent|AskUserQuestion",
         "hooks": [
           {
             "type": "command",
