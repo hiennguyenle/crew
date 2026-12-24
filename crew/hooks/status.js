@@ -393,11 +393,12 @@ function rowLine(r, teamed) {
 }
 
 // Who waits for whom, in one line. The rows never name the user: a wait for an answer comes first, as the one that may need
-// them, then a review. A teammate that is stopped, laid off or not spawned waits for nobody, whatever it said last.
+// them, then a review. What a teammate said last counts only while it runs: one that is stopped, laid off, gone or not
+// spawned still waits for an answer or a review, which the task files hold, and for nothing else.
 function waiting(rows, teamed) {
   const rank = (r) => (r.waits === HOLDS_UP[1] ? 0 : r.waits === HOLDS_UP[0] ? 1 : 2);
   const waits = rows
-    .filter((r) => r.waits && !['stopped', 'laid off', 'not spawned'].includes(r.state))
+    .filter((r) => r.waits && (HOLDS_UP.includes(r.waits) || !['stopped', 'laid off', 'gone', 'not spawned'].includes(r.state)))
     .sort((a, b) => rank(a) - rank(b))
     .map((r) => `${teamed ? r.name : r.role} waits for ${r.waits}`);
   return `Waiting: ${waits.join('; ') || 'nobody waits.'}`;

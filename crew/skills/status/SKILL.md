@@ -1,6 +1,6 @@
 ---
 name: status
-description: Where this session's crew task stands - the report page (a live link to open in the browser, or report.html), the progress block (goal, done, left, now, next, later) and what is blocking. Reads only; asks no teammate.
+description: Where this session's crew task stands - the report page (a live link to open in the browser, or report.html), the progress block (goal, done, left, now, next, later) and who waits. Reads only; asks no teammate.
 disable-model-invocation: true
 ---
 
@@ -18,6 +18,7 @@ approve nothing, and no teammate is asked; `/crew:standup` is the command for th
   included. Then the block under `Progress:`, unchanged, in a code block. Then one line,
   **Blocking**: whoever the note says waits for whom, with the open change if there is
   one, or that nothing waits.
-- **No such note:** the plugin's hook did not run, for example because the command was
-  typed while you were working. Tell the user in one line to type it again when the lead
-  is idle, and stop.
+- **Another note of the plugin stands above** (this session is a teammate's, or the task
+  moved): do what that note says, and nothing else.
+- **No note at all:** the plugin's hook did not run. Tell the user in one line that the
+  plugin did not answer and to type the command again, and stop.

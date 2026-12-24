@@ -828,7 +828,11 @@ const teamsOffPlain = (task) =>
 // The hook's own answer to a prompt: Claude Code ends the prompt there and shows the text, and no model call is made.
 // Seen on 2.1.358: the screen keeps the typed command and says "Operation stopped by hook: <stopReason>", then the text;
 // the conversation keeps the command's name and the stopReason, not the text.
-const answered = (text) => JSON.stringify({ continue: false, stopReason: 'Answered by the Crew plugin, no model call.', systemMessage: text, suppressOutput: true });
+// The text goes straight to the user's terminal and holds lines from task files and from teammates: escape sequences and
+// other control codes are taken out, line breaks and tabs stay.
+const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b-\x1f\x7f]/g;
+const answered = (text) =>
+  JSON.stringify({ continue: false, stopReason: 'Answered by the Crew plugin, no model call.', systemMessage: String(text).replace(CONTROL, ''), suppressOutput: true });
 const isAnswer = (reply) => {
   try {
     return Boolean(reply) && JSON.parse(reply).continue === false;
@@ -839,11 +843,15 @@ const isAnswer = (reply) => {
 
 // One line after the note of a crew command: the part of the rules for that moment, by its full path. A role command in
 // three terminals is a join; a team's teammates are spawned and join nothing. A session without a role gets none.
-function rulesAt(input, env) {
+// A refusal gets none. Every refusing note says one of these: to do, send or change nothing, that nothing was stored, not to
+// take the role, or that the session holds a role already. A wording this misses costs one read, no more.
+const REFUSAL = /\b(?:Do|Send|Change) nothing(?! more| else)\b|\bNothing was stored\b|\bDo not take the role\b|already holds the \w+ role/;
+function rulesAt(input, env, note = '') {
   const [, cmd] = /^\/crew:([a-z-]+)(?=\s|$)/.exec(String(input.prompt)) || [];
-  const state = cmd && !input.agent_type ? readState(input.session_id, env) : null;
+  const state = cmd && !input.agent_type && !REFUSAL.test(note) ? readState(input.session_id, env) : null;
   if (!state) return '';
-  const name = ROLES.includes(cmd) ? (state.mode === 'team' ? '' : 'three-terminals') : state.role === 'lead' ? RULES_AT[cmd] : '';
+  const own = state.role === 'lead' && Object.hasOwn(RULES_AT, cmd) ? RULES_AT[cmd] : '';
+  const name = ROLES.includes(cmd) ? (state.mode === 'team' || state.role !== cmd ? '' : 'three-terminals') : own;
   return name ? `RULES FOR THIS: ${rulesFile(name)} is the part of the crew rules for this moment. Read it now, unless this session has read it since its last compaction.` : '';
 }
 
@@ -1398,7 +1406,7 @@ function rosterIn(taskDir) {
 // The doctor's pause ask; a paused task lets it through word for word (pause.js).
 const DOCTOR_PAUSE_ASK =
   'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
-  'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait';
+  `standup form ${require('./pause.js').STANDUP_FORM}, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait`;
 
 function list(dir) {
   try {
@@ -2126,7 +2134,7 @@ function handle(input, env, deps = {}) {
       const reply = onPrompt(input, env);
       // The plugin's own answer goes out as it is: a twin note or a new title waits for the next prompt.
       if (isAnswer(reply)) return reply;
-      const rules = reply ? rulesAt(input, env) : '';
+      const rules = reply ? rulesAt(input, env, (JSON.parse(reply).hookSpecificOutput || {}).additionalContext) : '';
       const twin = twinNote(input, env, deps);
       // After name.js renamed the task, the session takes its new title with the user's next prompt.
       const named = !input.agent_id && readState(input.session_id, env);

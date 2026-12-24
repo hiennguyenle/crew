@@ -7594,7 +7594,7 @@ test('1.9.0: the status skill is the fallback only, and the README says the comm
   const skill = readPlugin('skills', 'status', 'SKILL.md').replace(/\s+/g, ' ');
   assert.match(skill, /The plugin answers this command itself, without a model call/);
   assert.match(skill, /the plugin's hook did not run/);
-  assert.match(skill, /type it again when the lead is idle/);
+  assert.match(skill, /Tell the user in one line that the plugin did not answer and to type the command again, and stop/);
   const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
   assert.match(readme, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
   assert.doesNotMatch(readme, /Typing `\/crew:status` is one turn of the lead/);
@@ -7688,4 +7688,89 @@ test('1.9.0: the Waiting line of the status leaves out a teammate that is stoppe
   assert.equal(waiting([row('engineer-alex', 'idle', "the lead's review"), row('qa-quinn', 'idle', 'an answer'), row('engineer-ben', 'working', '')], true), "Waiting: qa-quinn waits for an answer; engineer-alex waits for the lead's review");
   // In three terminals a row has no state, and is named by its role.
   assert.equal(waiting([row('engineer-alex', null, 'qa')], false), 'Waiting: engineer waits for qa');
+});
+
+// --- 1.9.0, from the review of the whole branch ---
+
+test('1.9.0 review: a part of the rules that a skill or an agent file names is in RULES.md, or the text names its file', () => {
+  const rules = readPlugin('RULES.md');
+  const files = [...fs.readdirSync(plugin('skills')).map((d) => plugin('skills', d, 'SKILL.md')), ...fs.readdirSync(plugin('agents')).map((f) => plugin('agents', f))];
+  const missing = [];
+  for (const f of files) {
+    for (const m of fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ').matchAll(/\("?([A-Z][A-Za-z ,]*?)"?,(?: step \d+,)? in the rules\b/g)) {
+      if (!rules.includes(`## ${m[1]}\n`) && !rules.includes(`**${m[1]}`)) missing.push(`${path.relative(plugin(), f)}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+  // The stub sends a lead there at the moment those two skills describe: a plan change with a busy engineer.
+  assert.match(stubOf(rules, 'More than one engineer or QA').replace(/\s+/g, ' '), /before you give a plan change to anyone but a free `engineer-alex`/);
+});
+
+test('1.9.0 review: a refused command, and a word that is no command, get no rules line', () => {
+  const line = (name) => `RULES FOR THIS: ${ruleFile(name)} `;
+  const id = '33333339-aaaa-4bbb-8ccc-000000000061';
+  lead19('k19r', id);
+  // Refused: the note says to do or send nothing, and names nothing more to read.
+  for (const prompt of ['/crew:pause other-task', '/crew:estimation report']) {
+    const note = rnote(prompt, id);
+    assert.match(note, /\b(Do|Send) nothing\b/, prompt);
+    assert.doesNotMatch(note, /RULES FOR THIS/, prompt);
+  }
+  // Accepted: the line stands, also after the pause that a restart begins with.
+  for (const [cmd, name] of [['standup', 'standup'], ['estimation', 'standup'], ['pause', 'pause'], ['restart', 'pause']]) assert.ok(rnote(`/crew:${cmd}`, id).includes(line(name)), cmd);
+  // Three terminals: a second role in a session that holds one, and a team-only command, are refused.
+  const eng = '33333339-aaaa-4bbb-8ccc-000000000062';
+  assert.ok(rnote('/crew:engineer k19s', eng, env).includes(line('three-terminals')));
+  assert.doesNotMatch(rnote('/crew:qa k19s', eng, env), /RULES FOR THIS/);
+  const solo = '33333339-aaaa-4bbb-8ccc-000000000063';
+  rnote('/crew:lead k19s', solo, env);
+  for (const prompt of ['/crew:restart', '/crew:onboard k19s']) assert.doesNotMatch(rnote(prompt, solo, env), /RULES FOR THIS/, prompt);
+  // A word that only looks like a command, in a session whose every prompt gets a note (its task has passed and is not closed).
+  const fresh = '33333339-aaaa-4bbb-8ccc-000000000064';
+  lead19('k19t', fresh);
+  for (const [file, text] of Object.entries({ 'impl-checklist.md': '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n\n## Implementation done\n', 'test-checklist.md': '- [x] T1\n\n## Review 1 by lead\nVerdict: approved\n', 'qa-report.md': 'Verdict: pass\n' })) fs.writeFileSync(path.join(rdir('k19t'), file), text);
+  const odd = rnote('/crew:constructor', fresh);
+  assert.ok(odd.length > 0);
+  assert.doesNotMatch(odd, /RULES FOR THIS|native code/);
+});
+
+test('1.9.0 review: a pause notice carries the standup form, and the stub keeps the exception of a hand-over', () => {
+  const { PAUSE_ASK, HANDOVER_ASK } = require('./pause.js');
+  for (const [name, ask] of Object.entries({ PAUSE_ASK, HANDOVER_ASK, DOCTOR_PAUSE_ASK: require('./role-hook.js').DOCTOR_PAUSE_ASK })) {
+    for (const part of ['# Standup: <role> on <task>', 'Time:', '## Done', '## In progress', '## Pending', '## Waiting on']) assert.ok(String(ask).includes(part), `${name}: ${part}`);
+    assert.doesNotMatch(String(ask), /\n/, `${name} stays one line`);
+  }
+  const stub = stubOf(readPlugin('RULES.md'), 'Pause').replace(/\s+/g, ' ');
+  assert.match(stub, /a second pause notice that asks for `## For the next session` is answered the same way/);
+  assert.doesNotMatch(stub, /Unread, this much holds/);
+});
+
+test('1.9.0 review: the README shows the status as the plugin prints it', () => {
+  const readme = readPlugin('..', 'README.md');
+  assert.doesNotMatch(readme, /^Blocking: QA waits/m);
+  assert.match(readme, /^Crew status: task \S+ · .+$/m);
+  assert.match(readme, /^Waiting: .+$/m);
+  const flat = readme.replace(/\s+/g, ' ');
+  assert.match(flat, /Operation stopped by hook: Answered by the Crew plugin, no model call\./);
+  assert.match(flat, /checked on Claude Code 2\.1\.358/);
+  assert.doesNotMatch(flat, /with anything only you can answer first/);
+  assert.doesNotMatch(readPlugin('skills', 'status', 'SKILL.md').replace(/\s+/g, ' '), /typed while you were working/);
+});
+
+test('1.9.0 review: an open question or review of a teammate that is not running still shows in the Waiting line', () => {
+  const { waiting } = require('./status.js');
+  const row = (name, state, waits) => ({ name, role: name.startsWith('qa') ? 'qa' : 'engineer', state, waits });
+  // After a resume nobody is spawned yet, and the engineer's question is still unanswered.
+  assert.equal(waiting([row('engineer-alex', 'not spawned', 'an answer')], true), 'Waiting: engineer-alex waits for an answer');
+  // What a teammate that is gone said last is as stale as a stopped one's; a review it asked for is in the files.
+  assert.equal(waiting([row('qa-quinn', 'gone', "the lead's review"), row('engineer-alex', 'gone', 'lead')], true), "Waiting: qa-quinn waits for the lead's review");
+});
+
+test('1.9.0 review: the status answer carries no terminal control codes from a task file', () => {
+  const id = '33333339-aaaa-4bbb-8ccc-000000000065';
+  lead19('k19u', id, GOAL19.replace('The watch shows the time.', 'The watch \x1b[31mshows\x1b[0m the time.\x07'));
+  const out = JSON.parse(rprompt('/crew:status', id));
+  assert.equal(out.continue, false);
+  assert.doesNotMatch(out.systemMessage, /[\x00-\x08\x0b-\x1f\x7f]/);
+  assert.match(out.systemMessage, /The watch shows the time\./);
 });

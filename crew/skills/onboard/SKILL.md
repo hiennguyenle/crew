@@ -94,7 +94,7 @@ work comes on as the next free extra engineer, and the note above starts with
 3. Clear and record a plan change for that work, as for any plan change, with
    `Engineer: <the name from the note>` and a `Files:` line for what it worked on. The
    change shares no file with work another engineer still has open; where it would,
-   that engineer takes the change instead ("Wait, or a new engineer", in the rules).
+   that engineer takes the change instead ("Wait, or a new engineer", in `rules/more-roles.md` beside the rules).
    The user agrees to it as to any plan change.
 4. Ask the user to close that session's terminal, and wait for their word: the old
    session and the new engineer must never work in the same checkout.

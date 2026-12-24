@@ -1002,11 +1002,19 @@ Type this in the lead's terminal at any time:
 /crew:status
 ```
 
-You get the dashboard's link first, then the progress block and what blocks the task:
+The plugin answers by itself. Above its answer Claude Code prints
+`Operation stopped by hook: Answered by the Crew plugin, no model call.` That line is not
+an error: it is how a plugin answers without the model (checked on Claude Code 2.1.358).
+You get the task and its stage, the dashboard's link, the progress block, a line for each
+teammate, and who waits:
 
 ```
+Crew status: task weather-face · building
+
+Report page:
 report http://localhost:8765/?k=3f9c1a…
 
+Progress:
 Goal   The watch face shows the phone's weather, also offline.
 Done   2 of 4 · ✓ It builds · ✓ It shows the weather the phone sends
 Left   ☐ It shows the last weather without the phone · ☐ Battery under 1% an hour
@@ -1015,7 +1023,10 @@ Now    change 1 offline cache: building 1/3 (engineer-alex)
 Next   change 2 battery measurement
 Later  2 ideas, not in this task
 
-Blocking: QA waits for engineer-alex.
+engineer-alex: working · building 1/3
+qa-quinn: idle · no cases yet · waits for engineer-alex
+Changes: 2 in the plan, 1 open
+Waiting: qa-quinn waits for engineer-alex
 ```
 
 - **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
@@ -1029,7 +1040,8 @@ Blocking: QA waits for engineer-alex.
 - **You see it without asking.** In Claude Code the same block appears under the lead's
   turn whenever it changed: something was finished, new work started, or something waits
   for you. It costs no model turn. In Codex, type `$crew status`.
-- **Blocking** is who waits for whom, with anything only you can answer first.
+- **Waiting** is who waits for whom: a teammate with an unanswered question first, then
+  one that waits for the lead's review. Each teammate's own line stands above it.
 - **It interrupts nobody.** No engineer or QA is asked, and the lead writes no file and
   approves nothing. For each role's own words, hold a standup.
 - **No task name.** The lead reports on its own task. Typed in the engineer's or QA's

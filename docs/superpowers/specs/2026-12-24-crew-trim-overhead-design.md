@@ -144,7 +144,7 @@ where "Team mode" puts the tool sentence.
 
 Built as designed, with these differences:
 
-- **`RULES.md` is 29% smaller, not a third**: 69,119 → 49,032 characters. Each of the
+- **`RULES.md` is 29% smaller, not a third**: 69,119 → 49,232 characters. Each of the
   seven moved headings keeps a short stub that names its file and states the rule that
   holds while the file is unread.
 - **How a role learns the file.** A crew command's note ends with one `RULES FOR THIS:`
@@ -182,3 +182,18 @@ noise of a single run:
   standup; the lead and QA read `rules/pause.md` at the pause, and the engineer paused
   correctly from the stub and the notice without opening it. Nobody read the files for
   three terminals, onboarding or more roles on any run.
+
+After the review of the whole branch (one fix pass, a failing test first for each):
+
+- Every pause notice now carries the standup form in words, and the pause stub names the
+  one exception to "do nothing more" (a second pause notice of a hand-over). The run
+  above had its standup before its pause, which hid that a role could pause without ever
+  having seen the form.
+- A refused command, and a word that only looks like a command, get no `RULES FOR THIS:`
+  line.
+- The `Waiting:` line keeps an unanswered question or an open review of a teammate that
+  is not running, and drops only what such a teammate said last.
+- The status answer is stripped of terminal control codes, since it prints text from task
+  files straight to the terminal.
+- The two skills that cite "Wait, or a new engineer" name `rules/more-roles.md`, and the
+  README shows the status as the plugin prints it, with the line Claude Code puts above.

@@ -116,7 +116,7 @@ that means for you:
   plan change if the goal needs it: you write it into `plan.md` and send it to the engineer
   (Plan changes, in the rules). If not, it is a line in `later.md`. If the team is closed, spawn who the change names first. With a busy engineer you decide whether the change waits for it or
   goes to another or a new engineer, and tell the user why ("Wait, or a new
-  engineer", in the rules).
+  engineer", in `rules/more-roles.md` beside the rules).
 
 Then tell the user in one line that the task is open and that you will spawn the
 engineer and QA after they approve the start, and begin with the task.
