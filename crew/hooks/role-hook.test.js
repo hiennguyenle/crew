@@ -1368,7 +1368,9 @@ const R1 = '33333331-aaaa-4bbb-8ccc-000000000003'; // a fresh session that resum
 const R2 = '33333332-aaaa-4bbb-8ccc-000000000003';
 const rprompt = (prompt, id = R1, e = tenv, extra = {}) =>
   handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: rrepo, prompt, ...extra }, e);
-const rnote = (...args) => ctx(rprompt(...args)).additionalContext;
+// What a prompt's reply says: the note for the model, or, since 1.9.0, the text the plugin shows the user by itself.
+const told = (out) => (JSON.parse(out).continue === false ? JSON.parse(out).systemMessage : ctx(out).additionalContext);
+const rnote = (...args) => told(rprompt(...args));
 const APPROVED = 'Start: approved by the user\nBase commit: none\nUncommitted at start: clean\n';
 const task = (name, files = {}) => {
   fs.mkdirSync(rdir(name), { recursive: true });
@@ -3354,8 +3356,9 @@ test('0.22.1: the README says what was seen live in manual and accept-edits mode
 // --- 0.23.0: /crew:status and /crew:brief: the lead reports the plan's items and the goal; read-only ---
 
 const ASKS = ['status'];
-const asked = (cmd, id, e = env, rest = '') =>
-  JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: path.join(repo, 'src'), prompt: `/crew:${cmd}${rest}` }, e)).hookSpecificOutput.additionalContext;
+// Since 1.9.0 the plugin answers /crew:status itself (the 1.9.0 tests at the end). The note for the model, which these
+// tests read, is what the first prompt of a copied session still gets.
+const asked = (cmd, id, e = env, rest = '') => require('./status.js').note(id, rest, e);
 // A lead's record on a stored task, with or without a team.
 const leadOn = (id, name, mode) =>
   fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: name, cwd: rrepo, dir: rdir(name), made: true, ...(mode ? { mode } : {}) }));
@@ -4110,7 +4113,7 @@ const MIGRATE_JS = path.join(__dirname, 'migrate.js');
 const mrun = (id, ...args) => spawnSync(process.execPath, [MIGRATE_JS, '--session', id, ...args], { env: { ...process.env, ...env }, encoding: 'utf8' });
 const mprompt = (id, text = '/crew:doctor', extra = {}) =>
   handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: mrepo, prompt: text, ...extra }, env);
-const mnote = (id, text) => JSON.parse(mprompt(id, text)).hookSpecificOutput.additionalContext;
+const mnote = (id, text) => told(mprompt(id, text));
 const msend = (who, to, message) => handle({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', cwd: mrepo, tool_input: { to, message }, ...who }, env);
 // The ready-made notice for one address: the three lines after "Send it this notice".
 const noticeFor = (note, name) => {
@@ -5873,7 +5876,7 @@ test('0.33.0: /crew:status gives the report page first, then the summary note', 
   const id = '33333339-aaaa-4bbb-8ccc-000000000031';
   fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: 'rep4', mode: 'team', cwd: rrepo, dir: rdir('rep4') }));
   const note = rnote('/crew:status', id);
-  assert.match(note, /^CREW STATUS for task rep4/);
+  assert.match(note, /^Crew status: task rep4 · /);
   assert.match(note, /^Report page:\nWrote .+report\.html\nCopy it to your Mac: scp /m);
   assert.ok(fs.existsSync(path.join(rdir('rep4'), 'report.html')));
   const other = '33333339-aaaa-4bbb-8ccc-000000000032';
@@ -6112,7 +6115,7 @@ test('0.33.0 review: /crew:status never writes through a link, keeps its note wh
   fs.mkdirSync(path.join(rdir('rv2'), 'report.html'));
   lead('rv2');
   const failed = rnote('/crew:status', id);
-  assert.match(failed, /^CREW STATUS for task rv2/);
+  assert.match(failed, /^Crew status: task rv2 · /);
   assert.match(failed, /^Report page: could not be written \(/m);
 });
 
@@ -7501,4 +7504,85 @@ test('1.5.2: in cmux the old claude is ended and the new lead is typed into the 
   assert.match(calls[1], /^--socket \/s terminal term_1 write --text cd '.*' && .*CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude --dangerously-skip-permissions -- '\/crew:continue rs4'$/);
   assert.equal(JSON.parse(fs.readFileSync(statePath(id, tenv), 'utf8')).role, 'restarted');
   assert.throws(() => process.kill(old, 0), 'the old claude is gone');
+});
+
+// --- 1.9.0: /crew:status is answered by the plugin: the prompt ends in the hook, and no model call is made ---
+const GOAL19 = `${APPROVED}Goal: The watch shows the time.\n\n## Done when\n- [ ] 1. It shows the time.\n\n## Task\nx\n`;
+const lead19 = (name, id, plan = GOAL19, extra = {}) => {
+  task(name, { 'plan.md': plan });
+  fs.writeFileSync(statePath(id, tenv), JSON.stringify({ role: 'lead', task: name, mode: 'team', cwd: rrepo, dir: rdir(name), ...extra }));
+};
+
+test('1.9.0: /crew:status is answered by the plugin, with no model call', () => {
+  const id = '33333339-aaaa-4bbb-8ccc-000000000041';
+  lead19('k19a', id);
+  const out = JSON.parse(rprompt('/crew:status', id));
+  assert.equal(out.continue, false);
+  assert.equal(out.stopReason, 'Answered by the Crew plugin, no model call.');
+  assert.equal(out.suppressOutput, true);
+  assert.equal(out.hookSpecificOutput, undefined);
+  assert.match(out.systemMessage, /^Crew status: task k19a · /);
+  assert.match(out.systemMessage, /^Report page:\nWrote .+report\.html\nCopy it to your Mac: scp /m);
+  assert.match(out.systemMessage, /^Progress:\nGoal {3}The watch shows the time\.$/m);
+  assert.match(out.systemMessage, /^engineer-alex: /m);
+  assert.match(out.systemMessage, /^Waiting: .+$/m);
+  // Written for the user: nothing that tells a model what to do.
+  assert.doesNotMatch(out.systemMessage, /Report nothing|Files to read|Write no file|This session holds|CREW STATUS/);
+  // A plan without a goal says so in one fixed line.
+  const bare = '33333339-aaaa-4bbb-8ccc-000000000042';
+  lead19('k19b', bare, `${APPROVED}## Task\nx\n`);
+  assert.match(JSON.parse(rprompt('/crew:status', bare)).systemMessage, /^No goal yet: tell the lead what the task is for\.$/m);
+  // No plan.md yet: one line.
+  const young = '33333339-aaaa-4bbb-8ccc-000000000043';
+  fs.mkdirSync(rdir('k19c'), { recursive: true });
+  fs.writeFileSync(statePath(young, tenv), JSON.stringify({ role: 'lead', task: 'k19c', mode: 'team', cwd: rrepo, dir: rdir('k19c') }));
+  assert.equal(JSON.parse(rprompt('/crew:status', young)).systemMessage, 'Crew status: task k19c is being planned: there is no plan.md yet.');
+});
+
+test('1.9.0: /crew:status without a role, as the engineer, and for another task is one line for the user', () => {
+  const none = JSON.parse(rprompt('/crew:status', '33333339-aaaa-4bbb-8ccc-000000000044'));
+  assert.equal(none.continue, false);
+  assert.equal(none.systemMessage, "Crew status: this session holds no crew role, so it has no task. Type /crew:status in the lead's terminal of the task.");
+  const eng = '33333339-aaaa-4bbb-8ccc-000000000045';
+  task('k19d', { 'plan.md': GOAL19 });
+  fs.writeFileSync(statePath(eng, env), JSON.stringify({ role: 'engineer', task: 'k19d', cwd: rrepo, dir: rdir('k19d') }));
+  assert.equal(JSON.parse(rprompt('/crew:status', eng, env)).systemMessage, "Crew status: this session is the engineer of task k19d. Only the lead reports on the whole task: type /crew:status in the lead's terminal.");
+  const id = '33333339-aaaa-4bbb-8ccc-000000000046';
+  lead19('k19e', id);
+  assert.equal(JSON.parse(rprompt('/crew:status other-task', id)).systemMessage, "Crew status: this session leads task k19e and reports only on it. Type /crew:status in the lead's terminal of the task you mean.");
+  // A teammate's pane takes no crew command: it keeps its own note, and the model says the one line.
+  const mate = ctx(rprompt('/crew:status', '33333339-aaaa-4bbb-8ccc-000000000047', tenv, { agent_type: 'crew:engineer' }));
+  assert.match(mate.additionalContext, /^This pane is the engineer teammate of a crew\./);
+});
+
+test('1.9.0: a status answer leaves a pending title change for the next prompt', () => {
+  const id = '33333339-aaaa-4bbb-8ccc-000000000048';
+  lead19('k19f', id, GOAL19, { retitle: true });
+  const out = JSON.parse(rprompt('/crew:status', id));
+  assert.equal(out.continue, false);
+  assert.equal(out.hookSpecificOutput, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(id, tenv), 'utf8')).retitle, true);
+  assert.equal(ctx(rprompt('go on', id)).sessionTitle, 'k19f-lead');
+  assert.equal(JSON.parse(fs.readFileSync(statePath(id, tenv), 'utf8')).retitle, undefined);
+});
+
+test('1.9.0: in a copied session the first /crew:status keeps the note for the model', () => {
+  const old = lo('cp-status', { 'plan.md': GOAL19 }, ['team-lead']);
+  const copy = mid();
+  const out = JSON.parse(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: '/crew:status' }), tenv));
+  assert.equal(out.continue, undefined);
+  assert.match(out.hookSpecificOutput.additionalContext, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-status/);
+  assert.match(out.hookSpecificOutput.additionalContext, /^CREW STATUS for task cp-status/m);
+  // From its second prompt on the copy is answered like any lead.
+  assert.equal(JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, prompt: '/crew:status' }, tenv)).continue, false);
+});
+
+test('1.9.0: the status skill is the fallback only, and the README says the command costs no turn', () => {
+  const skill = readPlugin('skills', 'status', 'SKILL.md').replace(/\s+/g, ' ');
+  assert.match(skill, /The plugin answers this command itself, without a model call/);
+  assert.match(skill, /the plugin's hook did not run/);
+  assert.match(skill, /type it again when the lead is idle/);
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  assert.match(readme, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
+  assert.doesNotMatch(readme, /Typing `\/crew:status` is one turn of the lead/);
 });

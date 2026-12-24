@@ -819,7 +819,20 @@ const teamsOffPlain = (task) =>
   `per role. Or, with no agent teams, open three terminals and run /crew:lead ${task}, ` +
   `/crew:engineer ${task} and /crew:qa ${task}.`;
 
-function onPrompt(input, env) {
+// The hook's own answer to a prompt: Claude Code ends the prompt there and shows the text, and no model call is made.
+// Seen on 2.1.358: the screen keeps the typed command and says "Operation stopped by hook: <stopReason>", then the text;
+// the conversation keeps the command's name and the stopReason, not the text.
+const answered = (text) => JSON.stringify({ continue: false, stopReason: 'Answered by the Crew plugin, no model call.', systemMessage: text, suppressOutput: true });
+const isAnswer = (reply) => {
+  try {
+    return Boolean(reply) && JSON.parse(reply).continue === false;
+  } catch {
+    return false;
+  }
+};
+
+// plain: every reply is a note for the model (a copied session's first prompt, whose takeover text must reach it).
+function onPrompt(input, env, opts = {}) {
   const held = readState(input.session_id, env);
   // A teammate's pane takes no crew command: its role came with the spawn.
   const mate = teamRole(input, held);
@@ -845,9 +858,12 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  // /crew:status is no role: it gets the report page and a note with where the task stands.
+  // /crew:status is no role, and costs no model call: the plugin shows the report page and where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
+  if (where) {
+    const status = require('./status.js');
+    return opts.plain ? output('UserPromptSubmit', status.note(input.session_id, where[1], env)) : answered(status.shown(input.session_id, where[1], env));
+  }
   // /crew:visualize is no role either: it gets the link of the office page.
   const office = /^\/crew:visualize(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (office) return output('UserPromptSubmit', require('./office.js').note(input.session_id, office[1], env));
@@ -2050,7 +2066,7 @@ function handle(input, env, deps = {}) {
         : '';
       const start = (short) => text(onSessionStart({ ...input, source: 'resume', short }, env)).replace(/\n/, `${copyLine}\n`);
       const note = start(false);
-      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env)) : '';
+      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true })) : '';
       // Together they can pass the cap that each one keeps: then the role text is pointed at.
       const both = [note.length + said.length > 9800 ? start(true) : note, said].filter(Boolean).join('\n\n');
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
@@ -2092,6 +2108,8 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'Stop') return onStop(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') {
       const reply = onPrompt(input, env);
+      // The plugin's own answer goes out as it is: a twin note or a new title waits for the next prompt.
+      if (isAnswer(reply)) return reply;
       const twin = twinNote(input, env, deps);
       // After name.js renamed the task, the session takes its new title with the user's next prompt.
       const named = !input.agent_id && readState(input.session_id, env);

@@ -28,7 +28,11 @@ function lead(plan, command = '/crew weather') {
     const out = handle({ hook_event_name: event, session_id: id, cwd: repo, ...more }, env);
     return out ? JSON.parse(out) : {};
   };
-  const say = (prompt) => (send('UserPromptSubmit', { prompt }).hookSpecificOutput || {}).additionalContext || '';
+  // The note for the model, or what the plugin shows the user by itself (/crew:status since 1.9.0).
+  const say = (prompt) => {
+    const out = send('UserPromptSubmit', { prompt });
+    return out.continue === false ? out.systemMessage : (out.hookSpecificOutput || {}).additionalContext || '';
+  };
   say(command);
   const { dir } = readState(id, env);
   const put = (name, text) => fs.writeFileSync(path.join(dir, name), text);
@@ -591,7 +595,7 @@ test('1.8.1: the README says who holds the start and the close, and the keys of 
   assert.match(flat, /does not close the task[^.]*clean-up/);
   assert.match(flat, /held by the roles' instructions/);
   assert.match(flat, /two teams at work in one repo/);
-  assert.match(flat, /Typing `\/crew:status` is one turn of the lead/);
+  assert.match(flat, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
   assert.doesNotMatch(flat, /Only you approve the start\./);
   for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.2');
 });

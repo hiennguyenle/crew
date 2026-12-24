@@ -102,7 +102,7 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.6 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and what is blocking. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and who waits. The plugin answers it itself, without a model call. Reads the task files only. | any |
 | `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: the page only reads, and watching it costs no model turn. See [The office](#the-office). | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
@@ -1021,7 +1021,8 @@ Blocking: QA waits for engineer-alex.
 - **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
   your browser. If no board serves it, `/crew:status` starts the server in the
   background. It costs no model turn. The page holds the plan change by change.
-  Typing `/crew:status` is one turn of the lead, which prints the link and the block.
+  `/crew:status` costs no turn of the lead: the plugin answers it, and the model is not
+  called.
 - **The block.** The plugin builds it from the task files. `Done` and `Left` are the
   "Done when" items of [the goal](#the-goal-and-the-later-list), `Work` counts the parts
   and plan changes, `Now` is what is being worked on, `Next` what waits its turn.

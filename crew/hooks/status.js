@@ -357,12 +357,15 @@ function reportPage(state, sessionId, env) {
 
 // Why this session gets nothing of /crew:<kind> (it is not the lead of the task meant, or the folder is gone),
 // under the note's head; null when it is the task's lead. For /crew:status and /crew:visualize.
-function refused(sessionId, argText, env, kind, head) {
+// user: the same refusals as one line for the user, where the plugin answers by itself (shown).
+function refused(sessionId, argText, env, kind, head, user = false) {
   const state = readState(sessionId, env);
   if (!state) {
+    if (user) return `${head}: this session holds no crew role, so it has no task. Type /crew:${kind} in the lead's terminal of the task.`;
     return `${head}: this session holds no crew role, so it has no task. Report nothing. Tell the user to type /crew:${kind} in the lead's terminal of the task.`;
   }
   if (state.role !== 'lead') {
+    if (user) return `${head}: this session is the ${state.role} of task ${state.task}. Only the lead reports on the whole task: type /crew:${kind} in the lead's terminal.`;
     return (
       `${head}: this session holds the ${state.role} role on task ${state.task}. Only the lead reports on the whole task. ` +
       `Report nothing and write nothing. Tell the user to type /crew:${kind} in the lead's terminal.`
@@ -370,18 +373,56 @@ function refused(sessionId, argText, env, kind, head) {
   }
   const arg = String(argText || '').trim();
   if (arg && arg !== state.task) {
+    if (user) return `${head}: this session leads task ${state.task} and reports only on it. Type /crew:${kind} in the lead's terminal of the task you mean.`;
     return (
       `${head}: this session holds the lead role on task ${state.task} and reports only on that task. Report nothing. ` +
       `Tell the user to type /crew:${kind} in the lead's terminal of the task they mean.`
     );
   }
   if (!fs.existsSync(state.dir)) {
+    if (user) return `${head}: the folder of task ${state.task} is gone (${state.dir}), so there is nothing to report.`;
     return `${head}: the folder of task ${state.task} is gone (${state.dir}), so there is nothing to report. Create nothing. Tell the user.`;
   }
   return null;
 }
 
-// The text the hook puts in front of /crew:status: the report page, where the task stands in the board's
+// One teammate in a line: its state, its progress, what it does now and whom it waits for.
+function rowLine(r, teamed) {
+  const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
+  return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
+}
+
+// What /crew:status shows the user. The hook ends the prompt with it, so no model call is made (role-hook.js):
+// the report page, the progress block, each teammate and who waits. Nothing here tells a model what to do.
+function shown(sessionId, argText, env) {
+  const head = 'Crew status';
+  const no = refused(sessionId, argText, env, 'status', head, true);
+  if (no) return no;
+  const state = readState(sessionId, env);
+  if (!filesOf(state.dir).includes('plan.md')) return `${head}: task ${state.task} is being planned: there is no plan.md yet.`;
+  const teamed = state.mode === 'team';
+  const st = own(state, sessionId, env);
+  // The rows never name the user. A wait for an answer comes first: it is the one that may need them; then a review.
+  const rank = (r) => (r.waits === HOLDS_UP[1] ? 0 : r.waits === HOLDS_UP[0] ? 1 : 2);
+  const waits = st.rows.filter((r) => r.waits).sort((a, b) => rank(a) - rank(b)).map((r) => `${teamed ? r.name : r.role} waits for ${r.waits}`);
+  return [
+    `${head}: task ${state.task} · ${st.stage}`,
+    '',
+    ...reportPage(state, sessionId, env),
+    '',
+    'Progress:',
+    goal.progress(state.dir, st.rows),
+    ...(st.goal.length ? [] : ['No goal yet: tell the lead what the task is for.']),
+    '',
+    ...st.rows.map((r) => rowLine(r, teamed)),
+    ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
+    `Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`,
+    `Waiting: ${waits.join('; ') || 'nobody waits.'}`,
+  ].join('\n');
+}
+
+// The note for the model, where the plugin does not answer /crew:status by itself (the first prompt of a copied
+// session, role-hook.js): the report page, where the task stands in the board's
 // words, and the files to read. Nothing a task file says goes in unchecked; report.html is the one file written.
 function note(sessionId, argText, env) {
   const head = 'CREW STATUS';
@@ -396,10 +437,7 @@ function note(sessionId, argText, env) {
     `Task folder: ${state.dir}`,
     `Stage: ${st.stage}`,
     ...(names.includes('plan.md') ? [`Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`, ...reportPage(state, sessionId, env), 'Progress:', goal.progress(state.dir, st.rows)] : []),
-    ...st.rows.map((r) => {
-      const where = r.state === 'idle' && r.since !== null ? `idle since ${clock(r.since)}` : r.state;
-      return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
-    }),
+    ...st.rows.map((r) => rowLine(r, teamed)),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     ...(names.includes('plan.md')
       ? ['Files to read:', ...names.map((name) => path.join(state.dir, name))]
@@ -500,4 +538,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note };
+module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note, shown };
