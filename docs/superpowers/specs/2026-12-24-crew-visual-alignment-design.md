@@ -229,3 +229,65 @@ Requirements section (about 600 tokens each).
 The wording of the rules and notes; the exact markup of `align.html`; where the page
 files sit inside the task folder; how the plugin recognises the task's page server and
 stops it; the README wording.
+
+## As built and as seen (2026-12-24)
+
+Built as designed, with these differences:
+
+- **Superpowers cannot be disabled while Crew is enabled.** The design spoke of a machine
+  where superpowers is disabled. Claude Code 2.1.358 refuses that
+  (`superpowers is still required by crew`), so the case left is a machine that does not
+  know the `claude-plugins-official` marketplace: Crew installs with a warning and then
+  fails to load, and `claude plugin list` names the command that fixes it. Where the
+  marketplace is known, installing Crew brings superpowers along
+  (`+ 1 dependency: superpowers`). Removing Crew leaves superpowers behind until
+  `claude plugin prune`. The README says all of this. The update of an installed Crew
+  from 1.x was not run: it would have changed the user's own install.
+- **The page gate has one more way out.** A lead whose session holds no brainstorming
+  skill writes `idle/no-brainstorming-skill`, as in 1.x. That file lifts the page gate
+  too: without the skill there is no page server.
+- **The start hold keys on a mark the plugin writes.** `idle/aligning` is written with
+  the `REQUIREMENTS:` note on a machine with superpowers. A task that began before 2.0.0,
+  or on a machine without superpowers, has no mark and is not held.
+- **How the server is stopped.** One `SIGTERM` and no wait. A running process whose
+  command line cannot be read is left alone, with its files. The close is read from the
+  task's files at the end of the lead's turn, and only when the task folder holds pages.
+- **Crew overrules three rules of the skill's page guide**, not one: the offer before
+  the first page, the terminal for requirements and trade-offs, and the turn that ends
+  after a page. The rules name all three.
+- **The lead's own skill text is unchanged.** It is restored after a compaction and has
+  a size limit. The rules, the `/crew` skill and the `/crew:new-task` skill carry the
+  page.
+
+Seen on Claude Code 2.1.358 with superpowers 7.0.2, on scratch tasks with a Sonnet lead.
+The browser was a stand-in that logs the address, so no window opened.
+
+| Run | Request | Seen |
+|---|---|---|
+| 1 | one open choice (shell or Node) | The lead read the rules, invoked the skill, started the server with the outside request off, wrote one page from the layout and asked in the same turn. The question named the address and both options in full. The served page loaded nothing from outside the machine, and a request without the key got 403. Naming the task stopped the server and moved the folder. The team built the script and the task closed. |
+| 2 | "No page please, text only" | The real hook, asked twice a second about `plan.md`: refused (skill not invoked), refused (waits for a page), allowed once `idle/no-page` held the lead's line. No server was started. |
+| 3 | lead started in plan mode | The plugin wrote the `plan mode:` line, the note told the lead there is no page, and the lead asked for the design in a dialog. The run was stopped there. |
+| 4 | a tool with storage and commands open | Two clarifying questions in the terminal without a page. Then a page of the ways with a dialog of two questions, then a page of the design with its dialog, then `plan.md`. |
+
+- **Two pages, not three, on run 4.** The lead put what it had understood into "The
+  problem" of the page of the ways and asked no separate yes for it. Every confirmation
+  it asked for had its page. A page for "what I understood" alone was not seen in four
+  runs, and the rules were left as they are.
+- **Of a dialog with two questions, only the first names the address.**
+- **The close and the clean-up** were checked with the skill's real server started by
+  hand on the task, because a lead has no reason to run one after the start. The close
+  stopped it within five seconds of the lead's next turn end. `/crew:cleanup` stopped it
+  and removed the folder with the pages.
+- **A server whose lead is gone ends by itself.** After the lead's terminal was closed
+  with a server running, the skill's server stopped within 30 seconds
+  (`owner process exited`).
+- All four runs left no file in the settings folders, no task folder and no process.
+
+What it costs the lead, from its session records (one run each):
+
+| | Designed | Seen |
+|---|---|---|
+| The skill's page guide and the layout, once per task | about 3,400 tokens | about 6,200 |
+| One page | 1,000 to 2,000 tokens | 1,000 to 1,700 written, about 1,100 kept in context |
+| `RULES.md`, for every role | about 600 tokens less | 1,754 characters less (about 500 tokens) |
+| The lead's first read of the rules | | about 1,400 tokens more: it reads `rules/requirements.md` too |
