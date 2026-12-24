@@ -8015,14 +8015,27 @@ test('2.1.0: the texts say what the plugin holds', () => {
   const at = (said, from = 0) => rules.indexOf(said, from);
   const gates = at('No test code from QA before `test-checklist.md` is approved.');
   assert.ok(gates > at('No product code before `impl-checklist.md` is approved.') && at('No product code before') > 0);
-  const refuses = at('The plugin refuses such an edit', gates);
+  // A bullet of its own: it holds both rules, and it says which verdict counts.
+  const refuses = at('- The plugin refuses both kinds of edit', gates);
   assert.ok(refuses > gates && refuses - gates < 200, 'right under the two rules');
+  assert.ok(at('the last verdict', refuses) > refuses && at('the last verdict', refuses) - refuses < 300);
   // Codex reads this file too, and its guard holds the first approval only.
   assert.ok(at('In Claude Code', refuses) > refuses && at('In Claude Code', refuses) - refuses < 300);
   assert.ok(rules.length < 50000, `RULES.md: ${rules.length} characters`);
 
   const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
-  for (const said of ['until the lead approved its checklist', 'a file changed through a shell command is not stopped', 'before the start is approved', 'CREW_HOME', 'a pause holds its own team only']) {
+  for (const said of [
+    'until the lead approved its checklist',
+    'a file changed through a shell command is not stopped',
+    'before the start is approved',
+    'CREW_HOME',
+    'a pause holds its own team only',
+    // What the review of 2.1.0 found the first text to leave out.
+    'The last verdict in that file counts',
+    'is held for its first change only',
+    'the first brief of its role',
+    "or a team's task folder lies in such a place",
+  ]) {
     assert.ok(readme.includes(said), said);
   }
   for (const gone of ['it holds the pane teammates of both', "the plugin checks a notice's form and address, not its task folder", 'looks the same to the plugin as every other teammate of its role']) {

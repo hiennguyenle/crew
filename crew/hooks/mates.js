@@ -27,6 +27,35 @@ const recordIn = (dir, id) => (plain(path.join(dir, 'idle')) && plain(recordFile
 // A session id becomes part of a file name: only one that the role records accept.
 const safeId = (input) => (typeof input.session_id === 'string' && hook().SESSION_RE.test(input.session_id) ? input.session_id : null);
 
+// The task folder each role record stores, as written. Not through readState: a record without a folder it believes
+// (old versions stored none) has one worked out by git, a process per record, on every call of a pane teammate.
+function* stored(env) {
+  const h = hook();
+  const records = path.dirname(h.statePath('x', env));
+  for (const file of h.listDir(records)) {
+    try {
+      const state = JSON.parse(fs.readFileSync(path.join(records, file), 'utf8'));
+      if (state && typeof state.dir === 'string' && state.dir) yield { dir: path.resolve(state.dir), task: state.task, team: state.mode === 'team' };
+    } catch {}
+  }
+}
+const inCrew = (p) => /(^|\/)\.crew(\/|$)/.test(p);
+const isDir = (dir) => {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+};
+// A read reaches the hook only below a .crew folder (hooks.json). Where the old task home has none in its path, or
+// a team's task folder lies in such a place, a pane teammate can never be placed by its read. The team's folder is
+// taken from the lead's record and not from this hook's CREW_HOME: a teammate's hook can have another environment.
+function blind(env) {
+  if (!inCrew(hook().crewHome(env))) return true;
+  for (const { dir, team } of stored(env)) if (team && !inCrew(dir) && isDir(dir)) return true;
+  return false;
+}
+
 // Every task folder a pane teammate's record may lie in: the tasks of the call's repo first, then the task of every
 // role record on the machine. The lead's record names its team's task, and a teammate may work in another repo of it.
 function* folders(input, env) {
@@ -42,9 +71,10 @@ function* folders(input, env) {
   };
   const cwd = h.safeCwd(input.cwd) || process.cwd();
   for (const home of h.taskHomes(cwd, env)) for (const task of h.listDir(home)) if (folder(path.join(home, task))) yield path.join(home, task);
-  for (const file of h.listDir(path.dirname(h.statePath('x', env)))) {
-    const state = h.readState(file.replace(/\.json$/, ''), env);
-    if (state && state.dir && folder(state.dir)) yield state.dir;
+  // A stored folder is believed by its place, as readState believes it: <a folder>/.crew/<task>, or inside the old home.
+  const old = h.crewHome(env) + path.sep;
+  for (const { dir, task } of stored(env)) {
+    if (path.basename(dir) === task && (path.basename(path.dirname(dir)) === '.crew' || dir.startsWith(old)) && folder(dir)) yield dir;
   }
 }
 
@@ -98,8 +128,10 @@ function onBrief(input, env) {
   // The plain file (brief-engineer.md) is the first engineer's or QA's.
   const name = seat === role ? h.TEAM_NAME[role] : seat;
   if (h.nameRole(name) !== role || !fs.existsSync(path.join(dir, 'plan.md'))) return;
-  // A session sits in one task.
-  for (const other of folders(input, env)) if (h.realPath(other) !== h.realPath(dir) && recordIn(other, id)) fs.rmSync(recordIn(other, id), { force: true });
+  // The first brief a session reads is its seat. A later read of another brief (a sibling task's, another engineer's)
+  // is only a read: a pane session never changes its task. A seat taken from the wrong brief is put right at the
+  // turn end (atIdle).
+  if (find(input, role, env)) return;
   write(dir, id, name);
 }
 
@@ -116,22 +148,26 @@ function atIdle(input, env) {
   }
   if (input.agent_type !== undefined && paneRole(input) !== role) return null;
   const id = safeId(input);
+  // The team's name carries the start of the lead's session id. Claude Code documents that field as deprecated, so
+  // it only corrects a record or stands in for a missing one, while it is still sent.
+  const short = (/^session-([0-9a-f]{8})$/.exec(input.team_name) || [])[1];
+  const teams = !short ? [] : h.listDir(path.dirname(h.statePath('x', env))).filter((file) => file.startsWith(short)).map((file) => h.readState(file.replace(/\.json$/, ''), env)).filter((state) => state && state.mode === 'team' && fs.existsSync(state.dir)).map((state) => state.dir);
   const record = find(input, role, env);
   if (record) {
+    // The record's task is none of the tasks that team name can mean: the brief that placed the session was another
+    // task's. The record moves, and nothing is left behind.
+    if (teams.length && !teams.some((dir) => h.realPath(dir) === h.realPath(record.dir))) {
+      const file = recordIn(record.dir, id);
+      if (file) fs.rmSync(file, { force: true });
+      write(teams[0], id, name);
+      return teams[0];
+    }
     if (record.name !== name) write(record.dir, id, name);
     return record.dir;
   }
-  // No record: the team's name carries the start of the lead's session id. Claude Code documents that field as
-  // deprecated, so it is a fallback only, and it leaves a record for the next time.
-  const short = (/^session-([0-9a-f]{8})$/.exec(input.team_name) || [])[1];
-  if (!short) return null;
-  for (const file of h.listDir(path.dirname(h.statePath('x', env)))) {
-    const state = file.startsWith(short) ? h.readState(file.replace(/\.json$/, ''), env) : null;
-    if (!state || state.mode !== 'team' || !fs.existsSync(state.dir)) continue;
-    if (id) write(state.dir, id, name);
-    return state.dir;
-  }
-  return null;
+  if (!teams.length) return null;
+  if (id) write(teams[0], id, name);
+  return teams[0];
 }
 
 // A plan change of the engineer's own that it may not build yet (the states are stage()'s, in continue.js).
@@ -156,9 +192,9 @@ function gate(input, env) {
   const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   if (inside(path.join(config, 'plans')) || inside(path.join(config, 'projects'))) return '';
   if (mate.unplaced) {
-    // A read reaches the hook only below a .crew folder. Where the old task home has none in its path, a teammate
-    // of a task in that home can never be placed by its read, so nobody is refused for not being placed there.
-    if (!/(^|\/)\.crew(\/|$)/.test(h.crewHome(env))) return '';
+    // A teammate that can never be placed is not refused for it: a session id that cannot name a file, or a machine
+    // with a task folder that no read reaches (blind).
+    if (!safeId(input) || blind(env)) return '';
     for (const dir of folders(input, env)) if (inside(dir)) return '';
     return (
       `The plugin cannot tell yet which teammate of which task this session is, so it cannot check your checklist. ` +
@@ -167,7 +203,7 @@ function gate(input, env) {
     );
   }
   if (inside(mate.dir)) return '';
-  const { read, verdict, stage } = require('./continue.js');
+  const { read, verdict, stage, built } = require('./continue.js');
   const state = stage(mate.dir);
   // Before the start another rule holds (no work before the start); it is the roles' to keep.
   if (!state.approved) return '';
@@ -186,7 +222,7 @@ function gate(input, env) {
   // which step an edit belongs to, and an engineer that follows the flow must never meet the gate.
   const mine = state.changes.filter((change) => change.engineer === mate.name);
   const waiting = mine.find((change) => WAITING.includes(change.state));
-  const open = !/^## Implementation done[ \t]*$/m.test(text) || state.result === 'fail' || mine.some((change) => change.state === 'steps approved');
+  const open = !built(text) || state.result === 'fail' || mine.some((change) => change.state === 'steps approved');
   if (!waiting || open) return '';
   if (waiting.state === 'no steps yet') {
     return `Plan change ${waiting.n} is yours and its steps are not written: append "## Change ${waiting.n}" with the steps of change ${waiting.n} to ${list}, notify the lead, and wait for its review. ${wait}`;

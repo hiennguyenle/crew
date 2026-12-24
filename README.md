@@ -1754,14 +1754,18 @@ Checked by the plugin's hook, in code:
   command or edit a file outside the task folder.
 - An engineer or QA cannot edit or create a file outside the task folder until the lead
   approved its checklist: its own one, `impl-checklist.md` or `test-checklist.md`, or
-  the one that carries its name. In Claude Code an engineer is refused again while the
-  steps of a plan change of its own wait for the lead's approval and it has nothing
-  else approved to build. Each refusal names what to do next. The limits: a file
-  changed through a shell command is not stopped; nothing is held before the start is
-  approved; and the plugin knows a teammate in its own pane only from the brief that
+  the one that carries its name. The last verdict in that file counts, so a rejected
+  review of a plan change holds the teammate's other work too, until the steps are
+  fixed and approved. In Claude Code an engineer is refused again while the steps of a
+  plan change of its own wait for the lead's approval and it has nothing else approved
+  to build. An engineer that has no part of the first build is held for its first
+  change only. Each refusal names what to do next. The limits: a file changed through a
+  shell command is not stopped; nothing is held before the start is approved; and the
+  plugin knows a teammate in its own pane only from the first brief of its role that
   teammate opened with the Read tool, so an edit before that is refused with one line
-  that asks for the read. Where `CREW_HOME` is set to a path without `.crew` in it, a
-  read there does not reach the plugin, and a pane teammate it has not placed is not held.
+  that asks for the read. Where `CREW_HOME` is set to a path without `.crew` in it, or
+  a team's task folder lies in such a place, a read there does not reach the plugin,
+  and a pane teammate it has not placed is not held.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:

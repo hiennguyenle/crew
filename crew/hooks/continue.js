@@ -40,6 +40,9 @@ const verdict = (text) => {
   return all ? all[all.length - 1].trim().slice('Verdict: '.length) : 'not reviewed';
 };
 
+// A checklist says the first build is finished.
+const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(text);
+
 // Where a task stands, read from the gates in its files. A checklist's last verdict counts;
 // the QA verdict is the first line of qa-report.md. With several engineers each one that owns
 // a part of the plan has a checklist of its own, and a change is looked up in all of them.
@@ -103,7 +106,6 @@ function stage(dir) {
     return { n: Number(n), title: title.replace(/^[:\s]+/, '').trim(), engineer: engineerOf(body), qa: nameRole(qa) === 'qa' ? qa : TEAM_NAME.qa };
   });
   const owners = engineers.filter((name) => (parts.length ? parts.some((part) => part.engineer === name) : name === TEAM_NAME.engineer));
-  const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(text);
   const busy = new Set(owners.filter((name) => !built(lists[name])));
   const tests = read(dir, 'test-checklist.md');
   const qa = read(dir, 'qa-report.md');
@@ -539,7 +541,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

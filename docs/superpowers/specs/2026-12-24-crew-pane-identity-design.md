@@ -324,3 +324,36 @@ been stopped.
 
 Each run was cleaned up by exact paths, and the listing of the settings folder equals
 the one from before.
+
+### After the review of the whole branch
+
+One fresh reviewer read the branch, ran the suite, probed the hook in a temp world and
+ran 35 mutants. No critical finding. What changed:
+
+- **The first brief is the seat.** Section 1 said a read of a brief in another task
+  moves the record ("a session sits in one task"). A plain read of a sibling task's
+  brief, or of another engineer's, then re-seated a teammate, and its notices and edits
+  were judged by the wrong task with no refusal that named the way back. Now a session
+  that has a record keeps it. A seat taken from the wrong brief is put right at the
+  turn end: the name as before, and the task too when `team_name` names a lead of
+  another task (eight characters can name two leads: while one of them leads the
+  record's task, it stays).
+- **Nobody is refused for not being placed when it can never be placed.** The rule for
+  a `CREW_HOME` without `.crew` looked at the hook's own environment, and a teammate's
+  hook can have another one than its lead's. A lead's stored task folder without
+  `.crew` in its path now counts the same, and so does a session id that cannot name a
+  file.
+- **The stored folders are read as written.** The lookup went through `readState`,
+  which works a folder out with git for every record that stores none. Against 300
+  such records a not-placed teammate's call took 3.3 s; now it reads the records only.
+- **The gate table, row by row.** The row "approved, a plan change waits, approved work
+  is still open: passes" holds while the file's last verdict is an approval. A rejected
+  review of a change's steps is the last verdict and is the third row: refused, also
+  with approved work open. That was the call in "Calls I made"; the README and the rule
+  sentence did not say it, and now do. They also say that an engineer without a part of
+  the first build is held for its first change only: it never writes
+  `## Implementation done`, so its approved work always counts as open.
+- **One test of "the build is done".** The gate had its own copy of the board's test;
+  it now uses the board's (`built` in `continue.js`).
+- **Four assertions could not fail** (a relative path, a turn end of another role, the
+  refusal for rejected steps, two paused tasks). Each now fails under its mutant.

@@ -111,7 +111,7 @@ test('the turn end corrects the seat and needs no team_name', () => {
   assert.equal(record(A, who), 'engineer-cara\n');
   assert.ok(fs.existsSync(path.join(A, 'idle', 'engineer-cara')));
   // A name of another role than the session's is no correction, and writes no time.
-  assert.equal(idle(who, { teammate_name: 'qa-tess' }), '');
+  assert.equal(idle(who, { teammate_name: 'qa-tess', team_name: `session-${LEAD.slice(0, 8)}` }), '');
   assert.equal(record(A, who), 'engineer-cara\n');
   assert.ok(!fs.existsSync(path.join(A, 'idle', 'qa-tess')));
   // Inside the lead's terminal the event carries the lead's session id.
@@ -176,15 +176,55 @@ test('a record that cannot be trusted places nobody', () => {
   assert.deepEqual(whoIs(pane(8), os.tmpdir()), { role: 'engineer', unplaced: true });
 });
 
-test('a session that moves to another task leaves no record behind', () => {
-  const C = team('11111111-aaaa-4bbb-8ccc-0000000000a2', 'charlie');
+test('the first brief a pane teammate reads is its seat: a later read of another brief is only a read', () => {
+  const CL = '33333333-aaaa-4bbb-8ccc-0000000000a2';
+  const C = team(CL, 'charlie');
   const who = pane(9);
   pre('Read', who, { file_path: brief(A, 'engineer') });
   assert.equal(record(A, who), 'engineer-alex\n');
+  // A sibling task's brief, and another engineer's brief of its own task.
+  pre('Read', who, { file_path: brief(C, 'engineer') });
   pre('Read', who, { file_path: brief(C, 'engineer-ben') });
+  pre('Read', who, { file_path: brief(A, 'engineer-ben') });
+  assert.equal(record(C, who), null);
+  assert.deepEqual(whoIs(who), { role: 'engineer', name: 'engineer-alex', dir: A });
+  // A turn end under its own team's name, under none, or under a name nobody leads: it stays. Eight characters
+  // can name two leads: while one of them leads its task, it stays (the other one comes first in the folder).
+  team(LEAD.replace(/a1$/, 'a0'), 'zulu');
+  for (const team_name of [`session-${LEAD.slice(0, 8)}`, undefined, 'session-00000000', 'my-team']) {
+    idle(who, { teammate_name: 'engineer-alex', ...(team_name ? { team_name } : {}) });
+    assert.deepEqual(whoIs(who), { role: 'engineer', name: 'engineer-alex', dir: A }, String(team_name));
+  }
+  // A seat taken from the wrong brief is put right at the turn end, while Claude Code sends the team's name:
+  // the record moves to that lead's task and nothing is left behind.
+  idle(who, { teammate_name: 'engineer-ben', team_name: `session-${CL.slice(0, 8)}` });
   assert.equal(record(A, who), null);
   assert.equal(record(C, who), 'engineer-ben\n');
   assert.deepEqual(whoIs(who), { role: 'engineer', name: 'engineer-ben', dir: C });
+  assert.ok(fs.existsSync(path.join(C, 'idle', 'engineer-ben')) && !fs.existsSync(path.join(A, 'idle', 'engineer-ben')));
+});
+
+test('a role record without a stored task folder is not asked where its task is', () => {
+  // Records of old versions store no folder. Working one out starts git, once per record, on every call of a pane teammate.
+  const old = newRepo();
+  const dir = path.join(old, '.crew', 'oldtask');
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan.md'), `${START}\n`);
+  const who = pane(7);
+  fs.writeFileSync(mates.recordFile(dir, who.session_id), 'engineer-alex\n');
+  const id = '55555555-aaaa-4bbb-8ccc-0000000000b1';
+  fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'oldtask', cwd: old, mode: 'team' }));
+  assert.deepEqual(whoIs(who), { role: 'engineer', unplaced: true });
+  // With the folder stored, the record is found from any repo.
+  fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'lead', task: 'oldtask', cwd: old, dir, mode: 'team' }));
+  assert.deepEqual(whoIs(who), { role: 'engineer', name: 'engineer-alex', dir });
+  // A stored folder that is no task folder by its place is not believed.
+  const odd = path.join(tmp('mates-odd-'), 'oldtask');
+  fs.mkdirSync(path.join(odd, 'idle'), { recursive: true });
+  fs.writeFileSync(mates.recordFile(odd, who.session_id), 'engineer-alex\n');
+  fs.writeFileSync(statePath(id, env), JSON.stringify({ role: 'engineer', task: 'oldtask', cwd: old, dir: odd }));
+  assert.deepEqual(whoIs(who), { role: 'engineer', unplaced: true });
+  fs.rmSync(statePath(id, env));
 });
 
 // --- the gate: an engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist ---
@@ -293,6 +333,26 @@ test('the gate, state by state', () => {
   assert.equal(edit(s.who, s.product), '', 'a failed run');
   s = scene({ mode: 'in', plan: CHANGE(1) + CHANGE(2), files: impl(`${BUILT}\n## Change 1\n- [ ] one more line\n${REVIEW('approved', { n: 2, change: 1 })}`) });
   assert.equal(edit(s.who, s.product), '', 'change 1 is approved and open');
+  // A change whose steps were rejected, behind a later change that is approved and done: its own refusal.
+  s = scene({
+    mode: 'in',
+    plan: CHANGE(1) + CHANGE(2),
+    files: impl(`${BUILT}\n## Change 1\n- [ ] one more line\n${REVIEW('rejected', { n: 2, change: 1 })}\n## Change 2\n- [x] another line\n${REVIEW('approved', { n: 3, change: 2 })}\n## Change 2 done\nAdded.\n`),
+  });
+  held(s.who, s.product, /rejected your steps of plan change 1/, 'steps rejected');
+  // A rejected review is the file's last verdict: it holds the other approved work too, until the steps are
+  // fixed and reviewed again. The same for QA and the cases of a change.
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(`${STEPS}${REVIEW('approved')}\n## Change 1\n- [ ] one more line\n${REVIEW('rejected', { n: 2, change: 1 })}`) });
+  held(s.who, s.product, /last review rejected it/, 'a rejected change, the first build still open');
+  s = scene({ role: 'qa', plan: CHANGE(1), files: { 'test-checklist.md': `${STEPS}${REVIEW('approved')}\n## Change 1\n- [ ] one more case\n${REVIEW('rejected', { n: 2, change: 1 })}` } });
+  held(s.who, path.join(repo, 'test', 'a.test.js'), /last review rejected it/, 'qa, a rejected change');
+  // An engineer without a part of the first build never writes "Implementation done": it is held for its
+  // first change, not for a later one.
+  const changes = CHANGE(1, 'engineer-ben') + CHANGE(2, 'engineer-ben');
+  s = scene({ mode: 'in', name: 'engineer-ben', plan: changes });
+  held(s.who, s.product, /write .*impl-checklist-engineer-ben\.md/, 'its first change');
+  s = scene({ mode: 'in', name: 'engineer-ben', plan: changes, files: { 'impl-checklist-engineer-ben.md': `## Change 1\n- [x] one more line\n${REVIEW('approved', { change: 1 })}\n## Change 1 done\nAdded.\n` } });
+  assert.equal(edit(s.who, s.product), '', 'a later change of an engineer without a part');
   // A change of another engineer holds only that engineer.
   const two = { plan: CHANGE(1, 'engineer-ben'), files: { 'impl-checklist.md': BUILT, 'impl-checklist-engineer-ben.md': BUILT } };
   s = scene({ mode: 'in', name: 'engineer-alex', ...two });
@@ -322,6 +382,19 @@ test('the gate, state by state', () => {
   s = scene({ e: blind });
   held(s.who, s.product, /write .*impl-checklist\.md/, 'placed, in a blind home', { e: blind });
 
+  // The same where a team's task folder has no .crew in its path, whatever this hook's own CREW_HOME says: a
+  // teammate's hook can have another environment than its lead's.
+  const cfg = { ...env, CLAUDE_CONFIG_DIR: tmp('mates-cfg2-') };
+  s = scene({ placed: false, e: cfg });
+  assert.match(edit(s.who, s.product, { e: cfg }), /open your brief with the Read tool/);
+  const far = path.join(tmp('mates-far-'), 'k', 'faraway');
+  fs.mkdirSync(far, { recursive: true });
+  fs.writeFileSync(statePath('44444444-aaaa-4bbb-8ccc-0000000000f1', cfg), JSON.stringify({ role: 'lead', task: 'faraway', cwd: repo, dir: far, mode: 'team' }));
+  assert.equal(edit(s.who, s.product, { e: cfg }), '', 'a team in a folder without .crew');
+  // A session id that cannot name a file is never recorded, so it is never asked for its brief.
+  s = scene({ placed: false });
+  assert.equal(edit({ session_id: 'not an id!', agent_type: 'crew:engineer' }, s.product), '');
+
   // Nobody's teammate: the lead keeps its own refusal, a session without a role is not held.
   s = scene({ mode: 'in' });
   const lead = edit({ session_id: s.who.session_id }, s.product);
@@ -341,7 +414,9 @@ test('a path that is not what it looks like is judged by where it leads', () => 
   const s = scene({ mode: 'in' });
   fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
   fs.writeFileSync(s.product, 'a\n');
-  held(s.who, 'src/a.js', /write .*impl-checklist\.md/, 'relative');
+  // A relative path is resolved against the call's own folder.
+  assert.equal(edit(s.who, 'impl-checklist.md', { tool: 'Write', cwd: s.dir }), '', 'relative, inside');
+  held(s.who, '../../src/a.js', /write .*impl-checklist\.md/, 'relative, outside', { cwd: s.dir });
   held(s.who, path.join(s.dir, '..', '..', 'src', 'a.js'), /write .*impl-checklist\.md/, 'dots');
   held(s.who, s.product, /write .*impl-checklist\.md/, 'a notebook', { tool: 'NotebookEdit' });
   // A link in the task folder that points at a product file.
@@ -396,8 +471,14 @@ test('with two teams in one repo the pause holds its own team only', () => {
   assert.equal(shell(lost.who), '');
   pause.mark(one.dir);
   assert.match(shell(lost.who), new RegExp(`Task ${one.task} is paused`));
-  fs.rmSync(path.join(one.dir, 'paused.md'));
-  fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${one.lead}.json`));
+  // While two tasks of its repo are paused it cannot tell which is its own: it is held by neither.
+  runs(two.lead);
+  pause.mark(two.dir);
+  assert.equal(shell(lost.who), '');
+  for (const t of [one, two]) {
+    fs.rmSync(path.join(t.dir, 'paused.md'));
+    fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${t.lead}.json`));
+  }
 });
 
 test("a placed pane teammate's notice is checked against its own task", () => {
