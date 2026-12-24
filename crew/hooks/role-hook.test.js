@@ -8035,6 +8035,7 @@ test('2.1.0: the texts say what the plugin holds', () => {
     'is held for its first change only',
     'the first brief of its role',
     "or a team's task folder lies in such a place",
+    'has another `CREW_HOME` than its lead',
   ]) {
     assert.ok(readme.includes(said), said);
   }

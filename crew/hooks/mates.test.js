@@ -516,3 +516,29 @@ test('a placed pane teammate is pointed at the brief of its own name', () => {
   fs.writeFileSync(path.join(lost.dir, 'notes.md'), 'x'.repeat(60_000));
   assert.match(reason(pre('Read', lost.who, { file_path: path.join(lost.dir, 'notes.md') })), /with your own name in it/);
 });
+
+test("a task in a home that this hook does not have: its teammate is not asked for a brief that cannot place it", () => {
+  // A pane gets the tmux server's environment, so a teammate's hook can have another CREW_HOME than its lead had.
+  // The lead's folder in that other home has .crew in its path, so the read of the brief reaches the hook, but the
+  // hook does not believe a stored folder outside its own home: the record is never looked for there.
+  const cfg = tmp('mates-cfg3-');
+  const mine = { ...env, CLAUDE_CONFIG_DIR: cfg };
+  const who = { session_id: '2222222b-aaaa-4bbb-8ccc-00000000000b', agent_type: 'crew:engineer' };
+  const product = path.join(repo, 'src', 'a.js');
+  fs.mkdirSync(path.join(cfg, 'crew-roles'), { recursive: true });
+  // Nothing says there is such a team: it is asked for its brief.
+  assert.match(edit(who, product, { e: mine }), /open your brief with the Read tool/);
+  const dir = path.join(tmp('mates-leadhome-'), '.crew', 'somerepo-1a2b', 'faraway');
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan.md'), `${START}\n\n## Goal\nA file.\n`);
+  fs.writeFileSync(statePath('66666666-aaaa-4bbb-8ccc-0000000000c1', mine), JSON.stringify({ role: 'lead', task: 'faraway', cwd: repo, dir, mode: 'team' }));
+  // The read places nobody the hook can find again, so no edit waits for it: not before the read, not after.
+  assert.equal(edit(who, product, { e: mine }), '', 'before the read');
+  fs.writeFileSync(brief(dir, 'engineer'), 'brief\n');
+  pre('Read', who, { file_path: brief(dir, 'engineer') }, { e: mine });
+  assert.deepEqual(mates.who({ ...who, cwd: repo }, mine), { role: 'engineer', unplaced: true });
+  assert.equal(edit(who, product, { e: mine }), '', 'after the read');
+  // A lead that is no team's lead (three terminals) has no pane teammates: its folder changes nothing.
+  fs.writeFileSync(statePath('66666666-aaaa-4bbb-8ccc-0000000000c1', mine), JSON.stringify({ role: 'lead', task: 'faraway', cwd: repo, dir }));
+  assert.match(edit(who, product, { e: mine }), /open your brief with the Read tool/);
+});

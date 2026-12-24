@@ -1765,7 +1765,9 @@ Checked by the plugin's hook, in code:
   teammate opened with the Read tool, so an edit before that is refused with one line
   that asks for the read. Where `CREW_HOME` is set to a path without `.crew` in it, or
   a team's task folder lies in such a place, a read there does not reach the plugin,
-  and a pane teammate it has not placed is not held.
+  and a pane teammate it has not placed is not held. The same where a teammate's
+  terminal has another `CREW_HOME` than its lead and the task lies in the lead's: the
+  plugin cannot place that teammate, so it holds none that it has not placed.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:

@@ -29,13 +29,18 @@ const safeId = (input) => (typeof input.session_id === 'string' && hook().SESSIO
 
 // The task folder each role record stores, as written. Not through readState: a record without a folder it believes
 // (old versions stored none) has one worked out by git, a process per record, on every call of a pane teammate.
+// believed: by its place, as readState believes it: <a folder>/.crew/<task>, or inside this hook's old home.
 function* stored(env) {
   const h = hook();
   const records = path.dirname(h.statePath('x', env));
+  const old = h.crewHome(env) + path.sep;
   for (const file of h.listDir(records)) {
     try {
       const state = JSON.parse(fs.readFileSync(path.join(records, file), 'utf8'));
-      if (state && typeof state.dir === 'string' && state.dir) yield { dir: path.resolve(state.dir), task: state.task, team: state.mode === 'team' };
+      if (!state || typeof state.dir !== 'string' || !state.dir) continue;
+      const dir = path.resolve(state.dir);
+      const believed = path.basename(dir) === state.task && (path.basename(path.dirname(dir)) === '.crew' || dir.startsWith(old));
+      yield { dir, believed, team: state.mode === 'team' };
     } catch {}
   }
 }
@@ -47,12 +52,13 @@ const isDir = (dir) => {
     return false;
   }
 };
-// A read reaches the hook only below a .crew folder (hooks.json). Where the old task home has none in its path, or
-// a team's task folder lies in such a place, a pane teammate can never be placed by its read. The team's folder is
-// taken from the lead's record and not from this hook's CREW_HOME: a teammate's hook can have another environment.
+// Where a pane teammate can never be placed by the read of its brief. A read reaches the hook only below a .crew
+// folder (hooks.json), so: an old task home without one in its path. And a team's task folder that this hook does not
+// believe by its place: one outside every .crew, or in a home this hook does not have (a teammate's hook can have
+// another CREW_HOME than its lead). The record would be written there and never looked for again.
 function blind(env) {
   if (!inCrew(hook().crewHome(env))) return true;
-  for (const { dir, team } of stored(env)) if (team && !inCrew(dir) && isDir(dir)) return true;
+  for (const { dir, believed, team } of stored(env)) if (team && !believed && isDir(dir)) return true;
   return false;
 }
 
@@ -71,11 +77,7 @@ function* folders(input, env) {
   };
   const cwd = h.safeCwd(input.cwd) || process.cwd();
   for (const home of h.taskHomes(cwd, env)) for (const task of h.listDir(home)) if (folder(path.join(home, task))) yield path.join(home, task);
-  // A stored folder is believed by its place, as readState believes it: <a folder>/.crew/<task>, or inside the old home.
-  const old = h.crewHome(env) + path.sep;
-  for (const { dir, task } of stored(env)) {
-    if (path.basename(dir) === task && (path.basename(path.dirname(dir)) === '.crew' || dir.startsWith(old)) && folder(dir)) yield dir;
-  }
+  for (const { dir, believed } of stored(env)) if (believed && folder(dir)) yield dir;
 }
 
 // The record of a pane session: where it lies and what it holds. A name of another role than the session's is no record.

@@ -342,7 +342,12 @@ ran 35 mutants. No critical finding. What changed:
   a `CREW_HOME` without `.crew` looked at the hook's own environment, and a teammate's
   hook can have another one than its lead's. A lead's stored task folder without
   `.crew` in its path now counts the same, and so does a session id that cannot name a
-  file.
+  file. A last check of this fix found one more such place: a team's task folder in a
+  home that the teammate's hook does not have. Its path has `.crew` in it, so the read
+  wrote a record, but the hook does not believe a stored folder outside its own home
+  and never looked there again. Such a folder now counts the same too. The price of
+  all three: on a machine with one such team, no pane teammate is refused for not
+  being placed; a placed one is checked as everywhere.
 - **The stored folders are read as written.** The lookup went through `readState`,
   which works a folder out with git for every record that stores none. Against 300
   such records a not-placed teammate's call took 3.3 s; now it reads the records only.
@@ -365,6 +370,11 @@ no checklist, refused with it not reviewed, passes at the approval). The enginee
 the product file with the Write tool, 4 s after the approval. With this run the first
 tool call of every pane teammate was the Read of its brief in 8 of 8 cases. The run
 with the team inside the lead's terminal and the run with two teams were not repeated.
+
+A turn end can also move a teammate that outlived its task: when its lead has opened
+the next task in the same session, the team's name means that task, and the record
+goes there. The plugin opens no next task while anyone is still on the team, so this
+needs a teammate the team file no longer lists. Probed by hand, not pinned by a test.
 
 Left for later (the reviewer's minors): a nested folder below `.crew` that holds a
 `plan.md` can take a record; QA's refusals say "notify the lead" where the flow has the
