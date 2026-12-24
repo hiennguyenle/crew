@@ -309,9 +309,11 @@ function move(dir, env) {
   if (!approved) unapprove(dir);
   // Cut right after the rename, the task is one that $crew continue takes up.
   if (to === 'codex') records().save(path.join(dir, '.owner.json'), { released: true, host: os.hostname(), approved, brainstormed: true, unnamed: false });
+  // A page server of the task serves the folder that moves: it goes first (pages.js).
+  require('./pages.js').stopServers(dir);
   fs.renameSync(dir, target);
-  // The old side's sessions, its dashboard and its marks.
-  for (const name of ['idle', 'sessions.md', 'report.html', MARK, ...(to === 'claude' ? ['.owner.json'] : [])]) fs.rmSync(path.join(target, name), { recursive: true, force: true });
+  // The old side's sessions, its dashboard, its pages and its marks. Codex sends only the task's own files to another machine.
+  for (const name of ['idle', 'sessions.md', 'report.html', '.superpowers', MARK, ...(to === 'claude' ? ['.owner.json'] : [])]) fs.rmSync(path.join(target, name), { recursive: true, force: true });
   // A Claude session that is resumed later must not lead a task that left (Codex sees by itself that it is gone).
   if (from === 'claude') {
     for (const { file, rec } of sessionsOf('claude', env)) if (rec.dir === dir && rec.role !== 'migrated') records().save(file, { role: 'migrated', task: rec.task, cwd: rec.cwd, dir, ...(rec.made === true ? { made: true } : {}) });
@@ -403,8 +405,10 @@ function claudeNote(cmd, held, argText, input, env) {
       };
     }
     if (!there(path.join(dir, 'plan.md'))) {
-      // The next lead goes through this draft with the user, so it does not wait for the discussion that was cut short.
+      // The next lead goes through this draft with the user, so it does not wait for the discussion that was cut short,
+      // nor for the page that discussion would have shown.
       fs.writeFileSync(hook().idleFile(dir, 'brainstormed'), '');
+      require('./pages.js').sayWhy(dir, 'handed over before a page was shown');
       return {
         note:
           `${head}: task ${task} has no plan.md yet, and the next lead starts from it. Write ${path.join(dir, 'plan.md')} now, as far as this conversation got: first line "Start: not approved", ` +

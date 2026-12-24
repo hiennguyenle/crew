@@ -1,6 +1,6 @@
 // The lead's alignment pages (pages.js): what counts as a page shown, and the page server of a task.
 require('./test-tmp.js');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -43,7 +43,8 @@ test('plan mode is written as the reason once, and never over a reason that is t
 
 // A stand-in for the skill's page server: a process whose command line carries the instance id, and its two state files.
 const started = [];
-process.on('exit', () => started.forEach((child) => child.kill('SIGKILL')));
+// When the last test is over, not when the process ends: the file would wait out every stand-in's minute.
+after(() => started.forEach((child) => child.kill('SIGKILL')));
 const server = (dir, { withId = true } = {}) => {
   const id = crypto.randomBytes(16).toString('hex');
   const state = path.join(dir, '.superpowers', 'brainstorm', `1-${id.slice(0, 6)}`, 'state');
@@ -62,6 +63,12 @@ const alive = (pid) => {
   } catch {
     return false;
   }
+};
+// Nothing was sent to the process. Asked of the child itself after a moment: a signalled process still answers
+// kill(pid, 0) until its parent has taken note of its end, so "alive" right after the call proves nothing.
+const untouched = async (child) => {
+  await new Promise((done) => setTimeout(done, 300));
+  return child.exitCode === null && child.signalCode === null;
 };
 // The process ended; a test that waits for one that was never stopped fails after three seconds instead of hanging.
 const ended = (child) => {
@@ -83,12 +90,12 @@ test('the page server of a task is stopped, and its state says so', async () => 
   assert.equal(stopServers(path.join(dir, 'nowhere')), 0);
 });
 
-test("a pid that is not this task's page server is never signalled", () => {
+test("a pid that is not this task's page server is never signalled", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-pages-'));
   // The pid file went stale: the number now belongs to a program without this session's id.
   const { child, state } = server(dir, { withId: false });
   assert.equal(stopServers(dir), 0);
-  assert.ok(alive(child.pid));
+  assert.ok(await untouched(child));
   assert.ok(!fs.existsSync(path.join(state, 'server.pid')), 'the stale pid file is taken away');
   assert.match(fs.readFileSync(path.join(state, 'server-stopped'), 'utf8'), /"reason":"stale_pid"/);
   // The id of another server: a prefix of this one's is no match.
@@ -96,18 +103,18 @@ test("a pid that is not this task's page server is never signalled", () => {
   const id = fs.readFileSync(path.join(other.state, 'server-instance-id'), 'utf8').trim();
   fs.writeFileSync(path.join(other.state, 'server-instance-id'), id.slice(0, 31) + (id[31] === 'a' ? 'b' : 'a'));
   assert.equal(stopServers(dir), 0);
-  assert.ok(alive(other.child.pid));
+  assert.ok(await untouched(other.child));
   // What a pid file must never be: no number, this process, the first process, a group.
   for (const pid of ['1; rm -rf /', String(process.pid), '1', '0', '-1', `-${child.pid}`, '']) {
     fs.writeFileSync(path.join(state, 'server.pid'), pid);
     fs.writeFileSync(path.join(state, 'server-instance-id'), id);
     assert.equal(stopServers(dir), 0, pid);
   }
-  assert.ok(alive(child.pid) && alive(other.child.pid) && alive(process.pid));
+  assert.ok((await untouched(child)) && (await untouched(other.child)) && alive(process.pid));
   // The command line could not be read (no ps on this machine): nothing is stopped.
   const third = server(dir);
   assert.equal(stopServers(dir, { commandOf: () => '' }), 0);
-  assert.ok(alive(third.child.pid));
+  assert.ok(await untouched(third.child));
   assert.ok(fs.existsSync(path.join(third.state, 'server.pid')), "its files stay for the skill's own stop script");
 });
 
@@ -132,7 +139,19 @@ test('the server is stopped when the task is named, started, closed and cleaned 
   const working = make(N, 'task-1234', { unnamed: true });
   fs.writeFileSync(path.join(working, 'idle', 'unnamed'), '');
   const one = server(working);
-  assert.equal(require('./name.js').rename(working, N, 'clock', env).task, 'clock');
+  // Before the folder moves, not after: by then the plugin has taken the server's pid file away.
+  const move = fs.renameSync;
+  let stoppedFirst;
+  fs.renameSync = (from, to) => {
+    if (from === working) stoppedFirst = !fs.existsSync(path.join(one.state, 'server.pid'));
+    return move(from, to);
+  };
+  try {
+    assert.equal(require('./name.js').rename(working, N, 'clock', env).task, 'clock');
+  } finally {
+    fs.renameSync = move;
+  }
+  assert.equal(stoppedFirst, true);
   await ended(one.child);
   // Started: the user picked Start.
   const S = '30303030-aaaa-4bbb-8ccc-000000000002';
@@ -145,7 +164,7 @@ test('the server is stopped when the task is named, started, closed and cleaned 
   // The end of a turn of the lead while the task is open stops nothing: a page for a plan change may be up.
   const open = server(dir);
   handle({ hook_event_name: 'Stop', session_id: S, cwd: repo }, env);
-  assert.ok(alive(open.child.pid));
+  assert.ok(await untouched(open.child));
   // Closed: the files say so, whoever wrote done.md and however. Seen at the end of the lead's next turn.
   const files = {
     'plan.md': fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').replace('- [ ] 1.', '- [x] 1.'),

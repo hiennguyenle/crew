@@ -776,6 +776,10 @@ function hasBrainstorming(env) {
 const brainstormedIn = (dir) => ['brainstormed', 'no-brainstorming-skill'].some((f) => fs.existsSync(path.join(dir, 'idle', f)));
 // A new team task with no plan yet. A task taken over from before crew (Onboard) brings its plan with it.
 const plansAnew = (state) => Boolean(state && state.role === 'lead' && state.mode === 'team' && !state.adopt && !fs.existsSync(path.join(state.dir, 'plan.md')));
+// The skill's invocation is still recorded for the task: it has no plan, or it has the plugin's mark. A plan that
+// reached the folder past the write check is held at the start until the skill was invoked (start.js), so that call
+// must count though plan.md is there.
+const skillCounts = (state) => plansAnew(state) || Boolean(state && state.role === 'lead' && state.mode === 'team' && !state.adopt && fs.existsSync(path.join(state.dir, 'idle', 'aligning')));
 // The line for the lead while that holds; '' once the skill was invoked.
 // With the skill comes its page: the user sees each confirmation on one (pages.js). `input` is the hook's, for plan mode.
 function requirementsLine(state, env, input = {}) {
@@ -807,7 +811,7 @@ function requirementsLine(state, env, input = {}) {
 // PreToolUse on Skill: the lead's own call of the brainstorming skill is recorded. Never a refusal.
 function onSkill(input, env) {
   const state = readState(input.session_id, env);
-  if (input.agent_id || !plansAnew(state)) return '';
+  if (input.agent_id || !skillCounts(state)) return '';
   if (/(^|:)brainstorming$/.test(String((input.tool_input || {}).skill || ''))) fs.writeFileSync(idleFile(state.dir, 'brainstormed'), '');
   return '';
 }
@@ -986,7 +990,7 @@ function onPrompt(input, env, opts = {}) {
     // QA passed and the lead has not closed: every turn of the lead's says so, until done.md is written.
     const close = held && held.role === 'lead' && !input.agent_id ? closeNote(held) : '';
     // The user can start the skill themselves: that is the lead's invocation too.
-    if (!input.agent_id && plansAnew(held) && /^\s*\/(superpowers:)?brainstorming(?=\s|$)/.test(String(input.prompt))) fs.writeFileSync(idleFile(held.dir, 'brainstormed'), '');
+    if (!input.agent_id && skillCounts(held) && /^\s*\/(superpowers:)?brainstorming(?=\s|$)/.test(String(input.prompt))) fs.writeFileSync(idleFile(held.dir, 'brainstormed'), '');
     const lead = held && held.role === 'lead' && typed;
     const note = [lead ? plannerNote(held.task) : '', lead ? requirementsLine(held, env, input) : '', lead ? goal.focusLine(held.dir) : '', close].filter(Boolean).join('\n');
     return note ? output('UserPromptSubmit', note) : '';
@@ -1949,7 +1953,7 @@ function onWrite(input, env) {
   if (file === path.join(real(state.dir), 'plan.md') && plansAnew(state) && hasBrainstorming(env) && require('./pages.js').owed(state.dir)) {
     return deny(
       `plan.md of task ${state.task} waits for a page: the user sees each confirmation on a page (${rulesFile('requirements')}), and none was shown for this task. ` +
-        `Show the design on a page and ask for its approval again, then write plan.md. Only if the user wants no page, cannot open one where they sit, ` +
+        `Show the design on a page and ask for its approval again, then write plan.md. ${require('./pages.js').where(state.dir)} Only if the user wants no page, cannot open one where they sit, ` +
         `or this session was in plan mode: write ${require('./pages.js').noPageFile(state.dir)} with one line saying why, then write plan.md.`
     );
   }

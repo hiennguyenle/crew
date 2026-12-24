@@ -70,13 +70,13 @@ Expected: FAIL, `undefined` is not `['superpowers@claude-plugins-official']`.
 
 Expected: PASS, and `✔ Validation passed` twice. If a validation rejects a field, stop and read the plugins reference before going on (`https://code.claude.com/docs/en/plugins-reference`); a field name spelled otherwise there is a ruling.
 
-- [ ] **Step 5: Crew still loads from a folder.** Every live check of Task 5 starts a lead with `--plugin-dir`. Start one such scratch lead in a private tmux server in the scratch repo, with `--plugin-dir /Users/hien/Repositories/claude-25/crew`, and type `/crew:status`. Expected: the plugin's own answer, `Crew status: this session holds no crew role, so it has no task.` Stop the server and remove the run's records by exact path. If Crew does not load this way, stop here: how the live checks can run is then a question for the user.
+- [ ] **Step 5: Crew still loads from a folder.** Every live check of Task 5 starts a lead with `--plugin-dir`. Start one such scratch lead in a private tmux server in the scratch repo, with `--plugin-dir <worktree>/crew`, and type `/crew:status`. Expected: the plugin's own answer, `Crew status: this session holds no crew role, so it has no task.` Stop the server and remove the run's records by exact path. If Crew does not load this way, stop here: how the live checks can run is then a question for the user.
 
 - [ ] **Step 6: The scratch check.** In a new folder under the session's scratchpad, never in `~/.claude`:
 
 ```bash
 export CLAUDE_CONFIG_DIR=<scratchpad>/dep20/cfg
-claude plugin marketplace add /Users/hien/Repositories/claude-25
+claude plugin marketplace add <worktree>
 claude plugin install crew@hien-tools
 claude plugin list
 claude plugin disable superpowers@claude-plugins-official
@@ -492,7 +492,7 @@ git commit -m "feat: the page rules, the layout, and the requirements read on de
 
 - [ ] **Step 1: Bump the version to 2.0.0** in both manifests and in the tests that pin it. Run the whole suite and both validations. Expected: all pass. Commit `release: bump Crew to 2.0.0`.
 
-- [ ] **Step 2: Live, on Claude Code, a new task from a request.** A scratch lead in a private tmux server with `--plugin-dir /Users/hien/Repositories/claude-25/crew` in the scratch repo, started as the earlier live runs were. Put a folder with an `open` script that only logs its arguments first in the server's `PATH`, so that no browser tab opens on the user's screen. Type `/crew <a small request with one real choice in it>` and answer the lead's dialogs. Expected, each seen in the lead's record or on disk:
+- [ ] **Step 2: Live, on Claude Code, a new task from a request.** A scratch lead in a private tmux server with `--plugin-dir <worktree>/crew` in the scratch repo, started as the earlier live runs were. Put a folder with an `open` script that only logs its arguments first in the server's `PATH`, so that no browser tab opens on the user's screen. Type `/crew <a small request with one real choice in it>` and answer the lead's dialogs. Expected, each seen in the lead's record or on disk:
   - the lead reads `rules/requirements.md` and invokes the brainstorming skill;
   - each confirmation has a page file in `<task>/.superpowers/brainstorm/*/content/` written before its dialog, the dialog's question names the page's address, and its options are complete without the page;
   - the page server's command line carries `SUPERPOWERS_DISABLE_TELEMETRY=1` in its environment (`ps eww`), and a page fetched with `curl` holds no `primeradiant.com` image;

@@ -7849,6 +7849,8 @@ test('2.0.0: plan.md of a new team task waits for a page, or for a line that say
   a.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
   assert.match(a.write(), /waits for a page/);
   assert.ok(a.write().includes(path.join(a.dir, 'idle', 'no-page')));
+  // Where a page counts: a lead whose server ran with another folder, or a skill that moved its files, reads it here.
+  assert.ok(a.write().includes(`${path.join(a.dir, '.superpowers', 'brainstorm')}${path.sep}<session>${path.sep}content`), a.write());
   fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), ' \n');
   assert.match(a.write(), /waits for a page/);
   fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), 'the user asked for no page\n');
@@ -7894,8 +7896,42 @@ test('2.0.0: the start is held too, for a plan that reached the folder past the 
   fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
   assert.match(ask(), /The start is not asked yet: no page was shown for task pg23/);
   assert.ok(ask().includes(path.join(dir, 'idle', 'no-page')));
+  assert.ok(ask().includes(`${path.join(dir, '.superpowers', 'brainstorm')}${path.sep}<session>${path.sep}content`), ask());
   fs.writeFileSync(path.join(dir, 'idle', 'no-page'), 'planned before Crew 2.0.0\n');
   assert.equal(ask(), '');
+});
+
+test('2.0.0: the skill is recorded for a plan that came through the shell, so the start hold can be lifted', () => {
+  const start = (id, task) => {
+    const out = handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: `Start Crew task ${task}?`, options: [{ label: 'Start' }, { label: 'Not yet' }] }] } }, tenv);
+    return (out && JSON.parse(out).hookSpecificOutput.permissionDecisionReason) || '';
+  };
+  const open = (task, id) => {
+    lead19(task, id, GOAL19.replace('Start: approved by the user', 'Start: not approved'));
+    fs.mkdirSync(path.join(rdir(task), 'idle'), { recursive: true });
+    return rdir(task);
+  };
+  const skill = (id) => handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } }, tenv);
+  // The hold tells the lead to invoke the skill. Its call counts, though plan.md is there already.
+  const A = '20202020-aaaa-4bbb-8ccc-00000000000a';
+  const a = open('pg25', A);
+  fs.writeFileSync(path.join(a, 'idle', 'aligning'), '');
+  assert.match(start(A, 'pg25'), /was not worked out through the skill/);
+  skill(A);
+  assert.match(start(A, 'pg25'), /no page was shown for task pg25/);
+  fs.writeFileSync(path.join(a, 'idle', 'no-page'), 'the user asked for no page\n');
+  assert.equal(start(A, 'pg25'), '');
+  // The user typing the skill is the lead's invocation too.
+  const B = '20202020-aaaa-4bbb-8ccc-00000000000b';
+  const b = open('pg26', B);
+  fs.writeFileSync(path.join(b, 'idle', 'aligning'), '');
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: B, cwd: rrepo, prompt: '/superpowers:brainstorming' }, tenv);
+  assert.match(start(B, 'pg26'), /no page was shown for task pg26/);
+  // A task with a plan and no mark is an older one: nothing is recorded for it, as before.
+  const C = '20202020-aaaa-4bbb-8ccc-00000000000c';
+  const c = open('pg27', C);
+  skill(C);
+  assert.ok(!fs.existsSync(path.join(c, 'idle', 'brainstormed')));
 });
 
 test('2.0.0: the requirements rules are read on demand and say how the page works', () => {
@@ -7937,10 +7973,15 @@ test('2.0.0: the requirements rules are read on demand and say how the page work
   // The layout: three labelled parts in order, a fragment for the skill's server, nothing to click.
   const page = readPlugin('pages', 'align.html');
   assert.doesNotMatch(page, /<!DOCTYPE|<html|onclick|data-choice|<script/i);
+  // The skill's frame gives a plain table no spacing, and "what differs" is mostly a table.
+  assert.match(page, /<style>[^<]*\.section td[^<]*padding[^<]*<\/style>/);
   const at = (label) => page.indexOf(`<div class="label">${label}`);
   assert.ok(at('The problem') > -1 && at('The problem') < at('The options and what differs') && at('The options and what differs') < at('My suggestion'));
   // The skills that start a new task say that a page is shown; the README says what the user sees.
   for (const skill of ['crew', 'new-task']) assert.match(readPlugin('skills', skill, 'SKILL.md').replace(/\s+/g, ' '), /a page at each confirmation/, skill);
   const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
   for (const re of [/### The alignment page/, /you answer in the terminal/, /pages need a lead started outside plan mode/, /ssh -L/, /On Codex the lead works the requirements out in text/]) assert.match(readme, re);
+  // No more than was seen: the lead may fold two confirmations into one page, and the plugin does not read the pages.
+  for (const re of [/\*\*When\.\*\* Up to three times/, /The plugin does not check what a page loads/, /A task that is migrated to Codex leaves its pages behind/, /superpowers 7\.0\.2/]) assert.match(readme, re);
+  assert.doesNotMatch(readme, /\*\*What leaves the machine\.\*\* Nothing:/);
 });

@@ -248,7 +248,27 @@ Built as designed, with these differences:
   too: without the skill there is no page server.
 - **The start hold keys on a mark the plugin writes.** `idle/aligning` is written with
   the `REQUIREMENTS:` note on a machine with superpowers. A task that began before 2.0.0,
-  or on a machine without superpowers, has no mark and is not held.
+  or on a machine without superpowers, has no mark, and its start is not held. One such
+  task does meet the new rule: a task that had no `plan.md` yet when 2.0.0 arrived gets
+  its first `plan.md` refused once, with the way out in the refusal.
+- **The skill's call counts after a plan too.** A lead that wrote `plan.md` through the
+  shell without the skill is held at the start and told to invoke it. That call is
+  recorded while the task has the mark, though the plan is there. The review found that
+  it was not, which left the hold with no way out.
+- **A handoff before the first page** writes the "no page" line itself
+  (`handed over before a page was shown`), so the plan the lead hands over is not
+  refused.
+- **A migration stops the page server and leaves the pages behind.** The folder moves
+  to the other tool without `.superpowers`: Codex shows no page and sends only the
+  task's own files to another machine.
+- **Crew does read the skill's file layout**, against what part 1 says. The plugin
+  finds a page as `.superpowers/brainstorm/<session>/content/*.html` and the server by
+  `state/server.pid`, `state/server-instance-id` and `--brainstorm-server-id=` on its
+  command line, as superpowers 7.0.2 has them. If a later superpowers moves them, the
+  refusal says where the plugin looks, and the "no page" line still lets a plan
+  through. There is still no version range.
+- **The layout carries a style for tables.** The skill's frame gives a plain table no
+  spacing, which a screenshot of a served page showed.
 - **How the server is stopped.** One `SIGTERM` and no wait. A running process whose
   command line cannot be read is left alone, with its files. The close is read from the
   task's files at the end of the lead's turn, and only when the task folder holds pages.
@@ -282,6 +302,12 @@ The browser was a stand-in that logs the address, so no window opened.
   with a server running, the skill's server stopped within 30 seconds
   (`owner process exited`).
 - All four runs left no file in the settings folders, no task folder and no process.
+- **A page was looked at** as a screenshot of what the skill's server serves, before and
+  after the table style: the headline, the three labelled parts, the table and the
+  frame's for-and-against boxes read well. No page was opened in a person's browser.
+- **The skill's server has no handler for the stop signal**: it ends on the spot and
+  writes nothing afterwards, so a folder that moves or goes right after the signal
+  cannot come back.
 
 What it costs the lead, from its session records (one run each):
 

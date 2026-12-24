@@ -1,6 +1,12 @@
 <!-- The layout of the lead's alignment page (crew/rules/requirements.md, "The page"). A fragment: the page server of
      the brainstorming skill puts its frame around it. Copy it to a new file in screen_dir and fill the three parts.
      A part with nothing to say is left out. Nothing here can be clicked: the user answers in the terminal's dialog. -->
+<style>
+  /* The frame gives a plain table no spacing. Keep this block in every page. */
+  .section table { border-collapse: collapse; margin: 0.25rem 0 0.75rem; }
+  .section th, .section td { border-bottom: 1px solid var(--border); padding: 0.4rem 1.25rem 0.4rem 0; text-align: left; vertical-align: top; }
+  .section th { color: var(--text-secondary); font-weight: 600; }
+</style>
 <h2><!-- What the user is asked on this page, as a question --></h2>
 <p class="subtitle">Task <!-- task name -->. You answer in the terminal, where the same question is open.</p>
 
@@ -16,7 +22,7 @@
   <!-- The readings or the ways side by side, each under the name its option has in the dialog, and what each costs.
        Two ways: <div class="split"><div class="mockup">A</div><div class="mockup">B</div></div>
        Three or four: <div class="cards"><div class="card"><div class="card-body"><h3>Name</h3><p>...</p></div></div></div>
-       What differs, row by row: a plain <table>. For and against one way:
+       What differs, row by row: a plain <table>, which the style above spaces. For and against one way:
        <div class="pros-cons"><div class="pros"><h4>For</h4><ul><li>...</li></ul></div><div class="cons"><h4>Against</h4><ul><li>...</li></ul></div></div>
        On the page of the design: the chosen way as it will be built, and what the user will see when it is done. -->
 </div>

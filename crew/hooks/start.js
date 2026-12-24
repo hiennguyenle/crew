@@ -35,7 +35,7 @@ function held(state) {
     const pages = require('./pages.js');
     const rules = rulesFile('requirements');
     if (!brainstormedIn(state.dir)) return { no: `task ${state.task} was not worked out through the skill superpowers:brainstorming (${rules}). Invoke it with the Skill tool, work the task out with the user through it, then ask for the start.` };
-    if (pages.owed(state.dir)) return { no: `no page was shown for task ${state.task}, and ${pages.noPageFile(state.dir)} does not say why. Show the design on a page and ask for its approval (${rules}), or write that file with one line of reason.` };
+    if (pages.owed(state.dir)) return { no: `no page was shown for task ${state.task}, and ${pages.noPageFile(state.dir)} does not say why. Show the design on a page and ask for its approval (${rules}), or write that file with one line of reason. ${pages.where(state.dir)}` };
   }
   // The whole first line, as it is written below: a blank or a mark before it must not hide the approval from the check.
   const no = goal.refusal(plan, plan.replace(/^[^\r\n]*/, APPROVED));

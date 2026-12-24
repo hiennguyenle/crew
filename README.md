@@ -856,8 +856,9 @@ From 2.0.0 the lead shows you a page in your browser at each point where it need
 agreement. You see the problem, the choices and the lead's suggestion side by side
 before you decide.
 
-- **When.** Three times: what the lead understood, the ways to do it, and the design.
-  When nothing is open and there is one sensible way, it is one page. A plain
+- **When.** Up to three times: what the lead understood, the ways to do it, and the
+  design. The lead may put what it understood on the page of the ways, and when nothing
+  is open and there is one sensible way, it is one page. A plain
   clarifying question comes in the terminal, with no page. The first page opens without
   a question: typing `/crew` asks for it.
 - **What is on it.** The same three parts every time: the problem, the options and what
@@ -879,11 +880,16 @@ before you decide.
 - **Where the pages are, and when they go.** In the task folder, under
   `.superpowers/brainstorm/`, which git ignores with the rest of the task folder. The
   plugin stops the page server when the task gets its name, when you approve the start,
-  when the task is closed and when it is cleaned up. `/crew:cleanup` removes the pages
-  with the folder.
-- **What leaves the machine.** Nothing: the page server listens on the local address
-  only. The lead is told to start it with the skill's logo request switched off
-  (`SUPERPOWERS_DISABLE_TELEMETRY=1`) and to load nothing from the web into a page.
+  when the task is closed, when it is cleaned up and when it is migrated.
+  `/crew:cleanup` removes the pages with the folder. A task that is migrated to Codex
+  leaves its pages behind: they are removed, and Codex shows none.
+- **What leaves the machine.** The page server listens on the local address only. The
+  lead is told to start it with the skill's logo request switched off
+  (`SUPERPOWERS_DISABLE_TELEMETRY=1`) and to load nothing from the web into a page. The
+  plugin does not check what a page loads.
+- **What it rests on.** The plugin finds the pages and the page server by the file
+  layout of superpowers 7.0.2. If a later superpowers moves its files, the plugin's
+  refusal says where it looks, and one line in `idle/no-page` lets the plan through.
 - **Codex.** On Codex the lead works the requirements out in text. Pages come with
   Claude Code only.
 

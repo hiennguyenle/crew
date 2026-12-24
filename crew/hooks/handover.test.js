@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
 const claude = require('./role-hook.js');
 const codex = require('../codex/hook.js');
 const { stage, uncleaned } = require('./continue.js');
@@ -1049,6 +1050,55 @@ test('small ones: name in another case, a running writer, git that gives no answ
   fs.symlinkSync(path.join(u.root, 'nowhere'), path.join(u.cwd, '.crew', '.gitignore'));
   u.cl('/crew:handoff koi', 'plain');
   assert.match(save(u, 'koi'), /FAILED: .*\.crew cannot be written \(.*\.gitignore/);
+});
+
+const withSuperpowers = (w) => {
+  fs.mkdirSync(path.join(w.env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(w.env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'superpowers@claude-plugins-official': [{ scope: 'user' }] } }));
+};
+
+test('2.0.0: a discussion cut short before any page does not leave the handed-over plan waiting for one', (t) => {
+  const w = world(t);
+  withSuperpowers(w);
+  w.cl('/crew koi');
+  const plan = { file_path: path.join(w.at.claude('koi'), 'plan.md'), content: 'Start: not approved\n' };
+  assert.equal(claudeTool(w, 'claude-lead', 'Write', plan), 'deny');
+  w.cl('/crew:handoff');
+  assert.equal(claudeTool(w, 'claude-lead', 'Write', plan), undefined);
+  assert.match(fs.readFileSync(path.join(w.at.claude('koi'), 'idle', 'no-page'), 'utf8'), /^handed over before a page was shown\n$/);
+  // A reason that is there already stays.
+  const v = world(t);
+  withSuperpowers(v);
+  v.cl('/crew koi');
+  fs.writeFileSync(path.join(v.at.claude('koi'), 'idle', 'no-page'), 'the user asked for no page\n');
+  v.cl('/crew:handoff');
+  assert.equal(fs.readFileSync(path.join(v.at.claude('koi'), 'idle', 'no-page'), 'utf8'), 'the user asked for no page\n');
+});
+
+test('2.0.0: a task that migrates leaves its pages behind, and its page server is stopped first', async (t) => {
+  const w = world(t);
+  w.openClaude('koi', HALF);
+  // The pages of the task, and a stand-in for the skill's server with its state files.
+  const id = 'a'.repeat(32);
+  const session = path.join(w.at.claude('koi'), '.superpowers', 'brainstorm', '1-aaaaaa');
+  fs.mkdirSync(path.join(session, 'content'), { recursive: true });
+  fs.mkdirSync(path.join(session, 'state'));
+  fs.writeFileSync(path.join(session, 'content', 'design.html'), '<h2>x</h2>');
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', '--', `--brainstorm-server-id=${id}`], { stdio: 'ignore' });
+  t.after(() => child.kill('SIGKILL'));
+  fs.writeFileSync(path.join(session, 'state', 'server.pid'), String(child.pid));
+  fs.writeFileSync(path.join(session, 'state', 'server-instance-id'), `${id}\n`);
+  w.leaveClaude('koi');
+  w.pick(w.question(w.ask('$crew migrate koi', 'cx1')), 'cx1');
+  assert.ok(fs.existsSync(path.join(w.at.codex('koi'), 'plan.md')), 'the task came over');
+  assert.ok(!fs.existsSync(path.join(w.at.codex('koi'), '.superpowers')), 'its pages did not');
+  // Stopped by the move: the signal is the only thing that ends this stand-in within the three seconds.
+  let timer;
+  const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error('the page server still runs')), 3000)));
+  await Promise.race([child.exitCode !== null || child.signalCode ? Promise.resolve() : once(child, 'exit'), late]).finally(() => clearTimeout(timer));
+  assert.equal(child.signalCode, 'SIGTERM');
+  // What Codex sends to another machine is the task's own files: nothing of the pages is in the way.
+  assert.ok(Object.keys(require('../codex/transfer.js').snapshot(w.at.codex('koi'))).includes('plan.md'));
 });
 
 test('a lead whose discussion was cut short may still write the plan it hands over', (t) => {

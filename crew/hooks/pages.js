@@ -53,14 +53,18 @@ function shown(dir) {
   }
 }
 
-// A lead in plan mode can run nothing and write only its plan file, so it can neither show a page nor say why not:
-// the plugin says it for the lead. A reason that is there already stays.
-function markPlanMode(dir) {
+// The plugin says for the lead why the task has no page. A page, or a reason that is there already, stays.
+function sayWhy(dir, why) {
   if (shown(dir)) return;
   try {
-    fs.writeFileSync(require('./role-hook.js').idleFile(dir, 'no-page'), 'plan mode: Claude Code lets a lead in plan mode run nothing, so no page could be shown\n');
+    fs.writeFileSync(require('./role-hook.js').idleFile(dir, 'no-page'), `${why}\n`);
   } catch {}
 }
+// A lead in plan mode can run nothing and write only its plan file, so it can neither show a page nor say why not.
+const markPlanMode = (dir) => sayWhy(dir, 'plan mode: Claude Code lets a lead in plan mode run nothing, so no page could be shown');
+// A sentence for a refusal: the one place where a page counts, as superpowers 7.0.2 lays its files out.
+const where = (dir) =>
+  `A page counts when it is an .html file in ${path.join(dir, '.superpowers', 'brainstorm')}${path.sep}<session>${path.sep}content, where the skill's page server puts it when it is started with --project-dir ${dir}.`;
 
 // A page is still owed for the task: none was shown, no reason is given, and the lead did not say that the skill,
 // and with it the page server, is missing in its session.
@@ -112,4 +116,4 @@ function stopServers(dir, { commandOf = commandLine } = {}) {
   return stopped;
 }
 
-module.exports = { pagesIn, noPageFile, shown, owed, markPlanMode, stopServers };
+module.exports = { pagesIn, noPageFile, shown, owed, sayWhy, markPlanMode, where, stopServers };
