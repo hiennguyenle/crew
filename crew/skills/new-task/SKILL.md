@@ -30,9 +30,10 @@ missing, the plugin's hook did not run: tell the user and stop.
    beginning with `Start: not approved`, then the teammates' model and effort (suggest what
    the last task used if it fits) and the start approval, then the spawns.
    A small job gets its one line first: if the request is one small change with nothing
-   to decide (a typo, a rename, a one-line fix), open your first message about it by
-   saying that a plain session is quicker, and that the way there is `/crew:cleanup <task>`
-   (the name of the folder in the note's `Task folder:` line), then `/clear`. Say it once,
-   and do not wait for an answer to it.
+   to decide (a typo, a rename, a one-line fix), tell the user that a plain session is
+   quicker, and that the way there is `/crew:cleanup <task>` (the name of the folder in
+   the note's `Task folder:` line), then `/clear`. Say it as the first line of the text
+   directly above your first question to them, not in a note between tool calls. Say it
+   once, and do not wait for an answer to it.
 
 Tell the user in one line which task is closed and which is open, then begin.

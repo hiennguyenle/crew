@@ -23,11 +23,12 @@ Read these two files before anything else, at the paths the note gives:
 that means for you:
 
 - **A small job gets one line.** If the request is one small change with nothing to
-  decide (a typo, a rename, a one-line fix), make the first line of your first message
-  about the task say so: a plain session is quicker for it, and the way there is
+  decide (a typo, a rename, a one-line fix), tell the user that a plain session is
+  quicker for it, and that the way there is
   `/crew:cleanup <task>` (the name of the folder in the note's `Task folder:` line), then
-  `/clear`, then the request again. Then ask your first question as usual. Say it once,
-  and do not wait for an answer to it.
+  `/clear`, then the request again. Say it where the user reads it: as the first line of
+  the text directly above your first question to them, not in a note between tool calls.
+  Say it once, and do not wait for an answer to it.
 - **You start alone.** No engineer and no QA exist yet. There is no Joining, no
   `sessions.md` and no `joined` notice. Work the task out with the user through the
   skill `superpowers:brainstorming`, invoked before anything else you say about the

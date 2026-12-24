@@ -251,7 +251,7 @@ Each role command names its session `<task>-<role>` (for example
 
 **When not to use Crew.** For one small change (a typo, a rename, a one-line fix) a
 plain session is quicker: Crew plans, reviews and tests every task, whatever its size.
-A lead that gets such a request says so once, in the first line of its first message,
+A lead that gets such a request says so once, right above its first question to you,
 with the way out (`/crew:cleanup <task>`, then `/clear`), and then carries on.
 
 First time on a machine, type `/crew:doctor` in any Claude Code session. It checks

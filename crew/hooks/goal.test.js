@@ -554,6 +554,8 @@ test('1.8.2: a small request gets one line about a plain session, once, and the 
   // The skill's own argument is the request sentence: the name comes from the note.
   assert.match(crew, /`\/crew:cleanup <task>` \(the name of the folder in the note's `Task folder:` line\), then `\/clear`/);
   assert.match(crew, /Say it once, and do not wait for an answer to it/);
+  // Seen live: said in a note between tool calls, the line is gone from the screen when the first question shows.
+  for (const skill of [crew, text('skills', 'new-task', 'SKILL.md')]) assert.match(skill, /as the first line of the text directly above your first question to them, not in a note between tool calls/);
   assert.match(text('skills', 'new-task', 'SKILL.md'), /A small job gets its one line first/);
   // Codex has no /clear: the hint stands in the two Claude skills only.
   assert.doesNotMatch(text('RULES.md'), /A small job gets/);
