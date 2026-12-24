@@ -2066,6 +2066,8 @@ function ownStep(state, st, sessionId, env) {
 function onStop(input, env) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || input.agent_id || !approvedIn(state.dir)) return '';
+  // A page server that outlived the task: the close is read from the files, since a lead writes done.md through the shell.
+  if (fs.existsSync(path.join(state.dir, '.superpowers')) && require('./continue.js').stage(state.dir).closed) require('./pages.js').stopServers(state.dir);
   const { status, team } = require('./status.js');
   // The files and the team record only: no tmux and no transcripts at the end of each turn.
   const st = status(state.dir, state.mode === 'team' ? { members: team(input.session_id, env) } : {});

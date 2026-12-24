@@ -32,6 +32,8 @@ function rename(dir, sessionId, name, env = process.env) {
     // another case (koi to Koi, where the disk ignores case) is no other task.
     const other = [to, taskDir(state.cwd || path.dirname(path.dirname(dir)), name, env)].some((p) => fs.existsSync(p) && real(p) !== real(dir));
     if (other) return { failed: `a task named ${name} exists already. Ask the user for another name.` };
+    // A page server of the task serves the folder under its old name: it is stopped before the folder moves (pages.js).
+    require('./pages.js').stopServers(dir);
     try {
       fs.renameSync(dir, to);
     } catch (e) {

@@ -124,6 +124,8 @@ function describeTasks(cwd, env) {
 function remove(cwd, task, env) {
   const info = inspect(cwd, task, env);
   if (!info || !info.exists) return info;
+  // No page server is left behind a folder that is gone (pages.js).
+  require('./pages.js').stopServers(info.dir);
   fs.rmSync(info.dir, { recursive: true, force: true });
   for (const p of info.left) fs.rmSync(p, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });

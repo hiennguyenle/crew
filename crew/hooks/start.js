@@ -88,6 +88,8 @@ function after(input, state) {
   } catch (e) {
     return `CREW START: not written. The user picked Start, and ${file} could not be written (${e.code || e.message}). ${untouched} Tell the user that in one line.`;
   }
+  // The pages were for the agreement before the start: their server is stopped with it (pages.js).
+  require('./pages.js').stopServers(state.dir);
   return (
     `CREW START: the user approved the start of task ${state.task}, and the plugin wrote the first line of ${file}: "${APPROVED}". ` +
     (state.mode === 'team'

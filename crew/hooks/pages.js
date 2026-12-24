@@ -3,6 +3,7 @@
 // What the plugin holds back is decided by the files alone: a lead writes them with any tool, the shell included.
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 // The folders of the page server's sessions in a task folder; none where there is nothing to read.
 function sessionsIn(dir) {
@@ -65,4 +66,50 @@ function markPlanMode(dir) {
 // and with it the page server, is missing in its session.
 const owed = (dir) => !shown(dir) && !fs.existsSync(path.join(dir, 'idle', 'no-brainstorming-skill'));
 
-module.exports = { pagesIn, noPageFile, shown, owed, markPlanMode };
+// The command line of a process; '' when there is no such process or it cannot be read.
+// shortcut: no ps (Windows) means no stop here, the server's own idle timeout ends it; upgrade if Crew ever runs there
+function commandLine(pid) {
+  try {
+    const out = spawnSync('ps', ['-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 2000 });
+    return out.status === 0 ? String(out.stdout).trim() : '';
+  } catch {
+    return '';
+  }
+}
+const runs = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Stops every page server of a task folder and says how many. Never throws. A process is signalled only after the
+// check the skill's own stop script makes: the process of the pid file carries this session's instance id on its
+// command line. A pid file whose process is gone or is another program is stale: the files go, nothing is signalled.
+// shortcut: one SIGTERM and no wait, a hook must be quick; the skill's script waits two seconds and then kills, add that if a server is ever seen to survive
+function stopServers(dir, { commandOf = commandLine } = {}) {
+  let stopped = 0;
+  for (const session of sessionsIn(dir)) {
+    try {
+      const file = (name) => path.join(session, 'state', name);
+      if (!fs.existsSync(file('server.pid'))) continue;
+      const text = (name) => fs.readFileSync(file(name), 'utf8').trim();
+      const pid = /^\d{1,10}$/.test(text('server.pid')) ? Number(text('server.pid')) : 0;
+      const id = fs.existsSync(file('server-instance-id')) && /^[A-Za-z0-9_-]{32,64}$/.test(text('server-instance-id')) ? text('server-instance-id') : '';
+      const candidate = pid > 1 && pid !== process.pid && Boolean(id);
+      const command = candidate ? commandOf(pid) : '';
+      // It runs and cannot be looked at: not ours to judge. Its files stay for the skill's own stop script.
+      if (candidate && !command && runs(pid)) continue;
+      const ours = candidate && ` ${command} `.includes(` --brainstorm-server-id=${id} `);
+      if (ours) process.kill(pid, 'SIGTERM');
+      for (const name of ['server.pid', 'server-instance-id', 'server-info']) fs.rmSync(file(name), { force: true });
+      fs.writeFileSync(file('server-stopped'), `${JSON.stringify({ reason: ours ? 'crew' : 'stale_pid', timestamp: Math.floor(Date.now() / 1000) })}\n`);
+      if (ours) stopped += 1;
+    } catch {}
+  }
+  return stopped;
+}
+
+module.exports = { pagesIn, noPageFile, shown, owed, markPlanMode, stopServers };
