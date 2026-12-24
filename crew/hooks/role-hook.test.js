@@ -7718,6 +7718,13 @@ test('1.9.0 review: a refused command, and a word that is no command, get no rul
   }
   // Accepted: the line stands, also after the pause that a restart begins with.
   for (const [cmd, name] of [['standup', 'standup'], ['estimation', 'standup'], ['pause', 'pause'], ['restart', 'pause']]) assert.ok(rnote(`/crew:${cmd}`, id).includes(line(name)), cmd);
+  // The other accepted commands with a part of their own keep it too: no sentence of their notes reads as a refusal.
+  [['teleport example-host', 'pause'], ['migrate', 'pause'], ['handoff', 'pause']].forEach(([cmd, name], i) => {
+    const one = `33333339-aaaa-4bbb-8ccc-00000000007${i}`;
+    lead19(`k19v${i}`, one);
+    assert.ok(rnote(`/crew:${cmd}`, one).includes(line(name)), cmd);
+  });
+  assert.ok(rnote('/crew:onboard k19w', '33333339-aaaa-4bbb-8ccc-000000000074').includes(line('onboard')));
   // Three terminals: a second role in a session that holds one, and a team-only command, are refused.
   const eng = '33333339-aaaa-4bbb-8ccc-000000000062';
   assert.ok(rnote('/crew:engineer k19s', eng, env).includes(line('three-terminals')));
@@ -7773,4 +7780,31 @@ test('1.9.0 review: the status answer carries no terminal control codes from a t
   assert.equal(out.continue, false);
   assert.doesNotMatch(out.systemMessage, /[\x00-\x08\x0b-\x1f\x7f]/);
   assert.match(out.systemMessage, /The watch shows the time\./);
+});
+
+test("1.9.0 review: the README's status example is what the plugin prints for that state", () => {
+  const id = '44444449-aaaa-4bbb-8ccc-000000000001';
+  lead19('weather-face', id, `${APPROVED}Goal: The watch face shows the phone's weather, also offline.\n\n## Done when\n- [x] 1. It builds\n- [x] 2. It shows the weather the phone sends\n- [ ] 3. It shows the last weather without the phone\n- [ ] 4. Battery under 1% an hour\n\n## Task\nx\n\n## Change 1 (user, 2026-12-20)\noffline cache\n\n## Change 2 (user, 2026-12-20)\nbattery measurement\n`);
+  const dir = rdir('weather-face');
+  const files = {
+    'impl-checklist.md': '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n\n## Implementation done\nbuilt\n\n## Change 1\n- [x] a\n- [ ] b\n- [ ] c\n\n## Review 2 by lead (Change 1)\nVerdict: approved\n',
+    'test-checklist.md': '- [x] T1\n\n## Review 1 by lead\nVerdict: approved\n',
+    'qa-report.md': 'Verdict: pass\n',
+    'later.md': '- a moon phase\n- a second city\n',
+  };
+  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), text);
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'idle', 'qa-quinn'), '');
+  // The team as Claude Code records it: the engineer works, QA sits still.
+  const team = path.join(tenv.CLAUDE_CONFIG_DIR, 'teams', `session-${id.slice(0, 8)}`);
+  fs.mkdirSync(team, { recursive: true });
+  fs.writeFileSync(path.join(team, 'config.json'), JSON.stringify({ members: [{ name: 'engineer-alex', isActive: true }, { name: 'qa-quinn', isActive: false }] }));
+  // Two things differ by machine and moment: where the report page is, and the clock.
+  const loose = (text) => text.split('\n').filter((l) => !/^(report |Wrote |Copy it to your Mac)/.test(l)).join('\n').replace(/idle since \d\d:\d\d/, 'idle since <clock>');
+  const example = /```\n(Crew status: task weather-face[\s\S]*?)\n```/.exec(readPlugin('..', 'README.md'))[1];
+  try {
+    assert.equal(loose(example), loose(JSON.parse(rprompt('/crew:status', id)).systemMessage));
+  } finally {
+    fs.rmSync(team, { recursive: true, force: true });
+  }
 });

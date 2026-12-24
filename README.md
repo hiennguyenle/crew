@@ -1006,10 +1006,10 @@ The plugin answers by itself. Above its answer Claude Code prints
 `Operation stopped by hook: Answered by the Crew plugin, no model call.` That line is not
 an error: it is how a plugin answers without the model (checked on Claude Code 2.1.358).
 You get the task and its stage, the dashboard's link, the progress block, a line for each
-teammate, and who waits:
+teammate and each open plan change, and who waits:
 
 ```
-Crew status: task weather-face · building
+Crew status: task weather-face · change open
 
 Report page:
 report http://localhost:8765/?k=3f9c1a…
@@ -1023,9 +1023,11 @@ Now    change 1 offline cache: building 1/3 (engineer-alex)
 Next   change 2 battery measurement
 Later  2 ideas, not in this task
 
-engineer-alex: working · building 1/3
-qa-quinn: idle · no cases yet · waits for engineer-alex
-Changes: 2 in the plan, 1 open
+engineer-alex: working · changes 1, 2
+qa-quinn: idle since 14:05 · ran: pass · waits for engineer-alex
+change 1 (engineer-alex): steps approved
+change 2 (engineer-alex): no steps yet
+Changes: 2 in the plan, 2 open
 Waiting: qa-quinn waits for engineer-alex
 ```
 
