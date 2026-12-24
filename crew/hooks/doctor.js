@@ -115,7 +115,7 @@ function terminalLine(info) {
   }
   if (mode !== 'auto') return null;
   if (info.inTmux) return 'Terminal: ok. This session runs inside tmux, so each role opens in a pane of this window.';
-  if (info.cmux && info.tmux) return 'Terminal: ADVICE: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the lead\'s terminal (Shift+Down shows them). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
+  if (info.cmux && info.tmux) return 'Terminal: ADVICE: this is cmux and the session is not inside tmux, so with teammateMode "auto" teammates run inside the lead\'s terminal (Down shows them, then Up/Down and Enter). For a split that shows them by itself: change the key to "tmux", or start with claude --teammate-mode tmux.';
   if (info.iterm) {
     return info.it2
       ? `Terminal: iTerm2 with the it2 CLI. ${itermHelp}`

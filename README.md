@@ -274,7 +274,8 @@ session was started:
 - **Anywhere else with `teammateMode` `"tmux"`:** same hidden tmux session; the
   lead gives you the command that opens it in another terminal
   (`tmux -L claude-swarm-<pid> attach`).
-- **Otherwise:** they run inside the lead's terminal, and Shift+Down shows them.
+- **Otherwise:** they run inside the lead's terminal: press Down, then Up and Down to
+  select one and Enter to open it.
 
 1. The session becomes the lead. Say what you want built and work out the plan
    with it. Nobody else exists yet.
@@ -377,7 +378,7 @@ stay with you; the doctor tells you when they are missing.
 | # | Step | Who | File | Your part |
 |---|---|---|---|---|
 | 1 | Plan | lead, with you | `plan.md`, first line `Start: not approved` | Describe the task, shape the plan |
-| 2 | Start | you | first line becomes `Start: approved by the user` | **Approve the start** |
+| 2 | Start | you | the lead asks `Start Crew task <task>?`; when you pick Start, the plugin writes `Start: approved by the user` as the first line | **Pick Start** |
 | 3 | Implementation checklist | engineer | `impl-checklist.md` | — |
 | 4 | Review | lead | verdict appended to `impl-checklist.md` | Asked only after two rejections in a row |
 | 5 | Test checklist | QA, with gaps from the engineer | `test-checklist.md` | — |
@@ -393,6 +394,10 @@ The gates that are never skipped:
 - No product code before the implementation checklist is approved.
 - No test code from QA before the test checklist is approved.
 - QA runs nothing before the engineer marks the implementation done.
+
+The plugin holds the start in code, and the close with its clean-up. The checklist
+approvals between them, and who may touch what, are held by the roles' instructions:
+see [What is enforced, and how](#what-is-enforced-and-how).
 
 Who may touch what:
 
@@ -1003,6 +1008,7 @@ Blocking: QA waits for engineer-alex.
 - **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
   your browser. If no board serves it, `/crew:status` starts the server in the
   background. It costs no model turn. The page holds the plan change by change.
+  Typing `/crew:status` is one turn of the lead, which prints the link and the block.
 - **The block.** The plugin builds it from the task files. `Done` and `Left` are the
   "Done when" items of [the goal](#the-goal-and-the-later-list), `Work` counts the parts
   and plan changes, `Now` is what is being worked on, `Next` what waits its turn.
@@ -1260,6 +1266,11 @@ spawns nobody and sends no notice but pause and carry on; an engineer or QA runs
 shell command and edits nothing outside the task folder. The lead still answers you and
 reads files. The sessions stay open and keep their memory; idle, they cost nothing. The
 dashboard, the board and the status-bar line show `paused`.
+
+One limit: with two teams at work in one repo, the plugin cannot tell which task a
+teammate in its own pane belongs to. While one of the two tasks is paused it holds the
+pane teammates of both; while both are paused it holds none of them, and only their
+instructions keep them paused.
 
 Type `/crew:continue` in the same lead's terminal to go on: the plugin removes
 `paused.md`, the lead sends everyone `carry on`, and each picks up from its standup file
@@ -1600,9 +1611,15 @@ Checked by the plugin's hook, in code:
 - Team mode: `/crew <task>` stores nothing while agent teams are off. The engineer
   and QA cannot be spawned before `plan.md` carries `Start: approved by the user`,
   while the lead is in plan mode, or a second time under a name that is on the team.
-- The lead cannot write the start approval into a plan without a goal and "Done when"
-  items, a new plan change without its `For:` line, or `done.md` while an item is open. Written through the shell instead,
-  such a `done.md` does not close the task, and the lead is told about such a change.
+- The start approval is written by the plugin, not by the lead. The lead asks
+  `Start Crew task <task>?` in a question dialog; when you pick Start, the plugin writes
+  `Start: approved by the user`. The question is refused while the plan has no goal and
+  "Done when" items, and so is the lead's own edit that would write the approval. One
+  limit: the lead has a shell, and a line written through the shell is not stopped.
+- The lead cannot write a new plan change without its `For:` line, or `done.md` while
+  an item is open or a clean-up file is owed. Written through the shell instead, such a
+  `done.md` does not close the task while an item is open or a clean-up file is owed,
+  and the lead is told about such a change.
 - Team mode: a team has at most 5 engineers and 2 QA, under fixed names, and a
   teammate beyond the first pair (`engineer-ben`, `qa-tess`) is spawned only when a
   part or a plan change in `plan.md` names it.
@@ -1626,7 +1643,7 @@ Followed by the roles from their instructions:
 
 - The gates and the ownership rules in [the flow](#the-flow-step-by-step).
 - Acting only on notices for their own task from a session listed for it.
-- Never approving anything from a message. Only you approve the start.
+- Never approving a checklist or a report from a message.
 - With several engineers: each staying inside the files of its own parts, and QA
   running only when every engineer is done. In its own pane a teammate looks the same
   to the plugin as every other teammate of its role, so the plugin cannot hold this.

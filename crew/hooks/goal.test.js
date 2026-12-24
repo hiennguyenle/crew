@@ -469,3 +469,19 @@ test('files written through the shell, past the check of the file tools, are hel
   put({ 'plan.md': `${plan('x')}\n## Change 1 (user, today): b again\nFor: 2\nx\n` });
   assert.equal(focusLine(dir), '');
 });
+
+test('1.8.1: the README says who holds the start and the close, and the keys of Claude Code 2.1.358', () => {
+  const root = path.join(__dirname, '..', '..');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const flat = readme.replace(/\s+/g, ' ');
+  assert.ok(!/Shift\+Down/.test(readme + fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'doctor.js'), 'utf8')));
+  assert.match(flat, /press Down, then Up and Down to select one and Enter to open it/);
+  assert.match(flat, /`Start Crew task <task>\?`/);
+  assert.match(flat, /the plugin writes `Start: approved by the user`/);
+  assert.match(flat, /does not close the task[^.]*clean-up/);
+  assert.match(flat, /held by the roles' instructions/);
+  assert.match(flat, /two teams at work in one repo/);
+  assert.match(flat, /Typing `\/crew:status` is one turn of the lead/);
+  assert.doesNotMatch(flat, /Only you approve the start\./);
+  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.1');
+});

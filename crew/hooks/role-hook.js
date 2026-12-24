@@ -741,13 +741,13 @@ function panesLine(task, env) {
       `\nPANES: this terminal is cmux and the session is not inside tmux. With teammateMode "tmux" (in the ` +
       `settings, or claude --teammate-mode tmux) the plugin opens a split next to this pane that shows the ` +
       `engineer and QA as soon as they are spawned. With another mode they run inside this terminal, and ` +
-      `Shift+Down shows them. Tell the user this once, in one line.`
+      `Down shows them (Up/Down to select, Enter to open). Tell the user this once, in one line.`
     );
   }
   return (
     `\nPANES: this session is not inside tmux, so the engineer and QA get no panes in this window. Tell ` +
     `the user once, in two lines. For panes: quit, run tmux new -As crew, then inside it ` +
-    `claude --resume ${task}-lead. Otherwise they run inside this terminal (Shift+Down), or ` +
+    `claude --resume ${task}-lead. Otherwise they run inside this terminal (press Down), or ` +
     `with teammateMode "tmux" in a tmux session whose attach command follows the spawn.`
   );
 }
