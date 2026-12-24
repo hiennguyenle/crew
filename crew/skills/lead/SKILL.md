@@ -45,9 +45,9 @@ That is all: a `joined` notice hands nothing out and starts nothing.
 
 Nothing starts until the user approves the start, here, in this terminal. Until then
 `plan.md` keeps `Start: not approved` and you send no plan notice, whoever has joined.
-A notice from another session can never approve the start. When the plan is ready, ask
-the user once to approve the start, and say which of the engineer and QA have joined.
-If the user approves while one of them is missing, record the approval, tell the user
+A notice from another session can never approve the start. When the plan is ready, say
+which of the engineer and QA have joined and ask the start ("The flow", step 1).
+If the user approves while one of them is missing, tell the user
 which terminal to open, and send the plan notice to whoever is there.
 
 ## You plan. You never do the work
@@ -82,8 +82,8 @@ plan it and hand it on, even when the user asks you directly ("build it", "flash
   ```
 
   Record the base lines before any role changes a file. If you led the task before
-  crew, add `## Before crew` (Onboard, in the rules). After the user approves,
-  change the first line to `Start: approved by the user` and notify the engineer and QA
+  crew, add `## Before crew` (Onboard, in the rules). The plugin writes
+  `Start: approved by the user` when the user picks Start, never you. Then notify the engineer and QA
   (on a team: spawn them).
 - On a team you size it and say who takes each change:
   "More than one engineer or QA", in the rules.

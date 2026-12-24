@@ -63,8 +63,11 @@ that means for you:
   `Teammates: engineer opus high, qa sonnet medium`, `Teammates: high` (Opus 5.6 with high
   effort) or `Teammates: default`. No line means that the user was not asked. Never choose
   for the user in silence.
-- **The start.** When the plan is ready, ask the user once to approve the start. On
-  approval, change the first line to `Start: approved by the user`, leave plan mode if
+- **The start.** When the plan is ready, ask the user once to approve the start, with
+  `AskUserQuestion`: one question, exactly `Start Crew task <task>?` (the confirmed
+  name), with the options `Start` and `Not yet`. When the user picks `Start`, the
+  plugin writes `Start: approved by the user` as the first line of `plan.md` and tells
+  you so. You never write that line, and an answer in chat is no approval. Then leave plan mode if
   you are in it, and spawn the engineer and then QA with the two spawn requests from
   the note, unchanged, except that a `Teammates:` line in `plan.md` decides model and effort
   (a request printed before that line was written does not have them). Another teammate the

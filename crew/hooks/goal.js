@@ -42,7 +42,7 @@ function refusal(before, after) {
     return (
       `The start cannot be approved yet: plan.md has ${lacks}. The user approves a goal and a finish line with the start ("The goal", in the rules): ` +
       `"Goal: <one sentence>" above the first "## " heading, and "## Done when" with 3 to 7 results that can be checked ("- [ ] 1. ..."). ` +
-      `Write them, show them to the user when you ask for the start, then write the approval.`
+      `Write them, show them to the user, then ask for the start.`
     );
   }
   if (!goal || !items.length) return '';

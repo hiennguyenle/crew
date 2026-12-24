@@ -51,19 +51,73 @@ test('the goal, its finish line and the Later list are read in the forms a lead 
   assert.deepEqual(ideas(dir), ['dark mode (user, 2026-12-23)', 'store page']);
 });
 
-test('the start is not approved without a goal and a finish line; a task that runs already is not held', () => {
-  const none = HEAD.replace('approved by the user', 'not approved') + '\n## Task\nx\n';
-  const { write, put } = lead(none);
+const NOT = (plan) => plan.replace('approved by the user', 'not approved');
+const Q = 'Start Crew task weather?';
+const OPTS = [{ label: 'Start (Recommended)' }, { label: 'Not yet' }];
+const ask = (l, questions, more = {}) => (l.send('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions }, ...more }).hookSpecificOutput || {}).permissionDecisionReason || '';
+const answer = (l, answers, more = {}) =>
+  (l.send('PostToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: Object.keys(answers).map((question) => ({ question, options: OPTS })) }, tool_response: { answers }, ...more }).hookSpecificOutput || {}).additionalContext || '';
+const first = (l) => fs.readFileSync(path.join(l.dir, 'plan.md'), 'utf8').split('\n')[0];
+
+test('the start: the plugin writes the approval after the user picks Start, and the lead cannot write it', () => {
+  const l = lead(NOT(GOAL));
   const approve = { old_string: 'Start: not approved', new_string: 'Start: approved by the user' };
-  assert.match(write('Edit', approve), /no "Goal:" line and no "## Done when" items/);
-  assert.match(write('Write', { content: HEAD }), /no "Goal:" line/);
-  put('plan.md', none.replace('\n## Task', 'Goal: x\n\n## Task'));
-  assert.match(write('Edit', approve), /no "## Done when" items/);
-  assert.equal(write('MultiEdit', { edits: [approve, { old_string: '## Task', new_string: '## Done when\n- [ ] 1. y\n\n## Task' }] }), '');
-  put('plan.md', GOAL.replace('approved by the user', 'not approved'));
-  assert.equal(write('Edit', approve), '');
-  put('plan.md', `${HEAD}\n## Task\nx\n`);
-  assert.equal(write('Edit', { old_string: '## Task', new_string: '## Change 1 (user, 2026-12-23)\nx\n\n## Task' }), '', 'approved before goals existed');
+  assert.match(l.write('Edit', approve), /Start Crew task weather\?/);
+  assert.match(l.write('Write', { content: GOAL }), /Start Crew task weather\?/);
+  assert.match(l.write('MultiEdit', { edits: [approve, { old_string: '## Task', new_string: '## Notes\ny\n\n## Task' }] }), /the plugin writes that line/);
+  assert.equal(ask(l, [{ question: Q, options: OPTS }]), '');
+  assert.equal(answer(l, { [Q]: 'Not yet' }), '');
+  assert.equal(answer(l, { [Q]: 'Start tomorrow' }), '', 'typed text is no approval');
+  assert.equal(answer(l, { [Q]: 'Start' }, { agent_id: 'a1', agent_type: 'general-purpose' }), '', 'a subagent approves nothing');
+  assert.equal(first(l), 'Start: not approved');
+  assert.match(answer(l, { 'Which model for the teammates?': 'Opus medium', [Q]: 'Start (Recommended)' }), /^CREW START: the user approved/);
+  assert.equal(first(l), 'Start: approved by the user');
+  assert.equal(fs.readFileSync(path.join(l.dir, 'plan.md'), 'utf8'), GOAL, 'only the first line changed');
+  assert.match(ask(l, [{ question: Q, options: OPTS }]), /approved already/);
+  assert.equal(answer(l, { [Q]: 'Start' }), '', 'nothing to write twice');
+  assert.equal(l.write('Edit', { old_string: '## Task\nx\n', new_string: '## Task\ny\n' }), '', 'an approved plan is edited as before');
+  // A task that was approved before goals existed is not held.
+  const old = lead(`${HEAD}\n## Task\nx\n`);
+  assert.equal(old.write('Edit', { old_string: '## Task', new_string: '## Change 1 (user, 2026-12-23)\nx\n\n## Task' }), '');
+});
+
+test('the start is not asked while it cannot be approved, or in a form the plugin cannot read', () => {
+  const none = NOT(HEAD) + '\n## Task\nx\n';
+  const l = lead(none);
+  const start = [{ question: Q, options: OPTS }];
+  assert.match(ask(l, start), /no "Goal:" line and no "## Done when" items/);
+  l.put('plan.md', none.replace('\n## Task', 'Goal: x\n\n## Task'));
+  assert.match(ask(l, start), /no "## Done when" items/);
+  l.put('plan.md', NOT(GOAL));
+  assert.equal(ask(l, start), '');
+  assert.equal(ask(l, [{ question: 'Which model for the teammates?', options: [{ label: 'Opus' }] }]), '', 'another dialog is not held');
+  assert.match(ask(l, [{ question: 'Start Crew task wether?', options: OPTS }]), /exactly "Start Crew task weather\?"/);
+  assert.match(ask(l, [{ question: Q, options: [{ label: 'Go' }, { label: 'Not yet' }] }]), /"Start" and "Not yet"/);
+  // A start asked in other words would lose the user's click: it is sent back to the exact form too.
+  assert.match(ask(l, [{ question: 'Approve the start of weather?', options: [{ label: 'Approve' }, { label: 'Not yet' }] }]), /exactly "Start Crew task weather\?"/);
+  assert.match(ask(l, [{ question: 'Ready?', options: OPTS }]), /exactly "Start Crew task weather\?"/);
+  assert.equal(ask(l, start, { agent_id: 'a1', agent_type: 'general-purpose' }), '', 'a subagent is not the lead');
+  // The dialog had the start question and its answer did not come back with it: the lead hears that, and writes nothing.
+  assert.match((l.send('PostToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: start }, tool_response: {} }).hookSpecificOutput || {}).additionalContext || '', /^CREW START: not written[\s\S]*no answer/);
+  // The plan loses its goal while the dialog is open: nothing is written, and the lead is told why.
+  l.put('plan.md', none);
+  assert.match(answer(l, { [Q]: 'Start' }), /^CREW START: not written[\s\S]*no "Goal:" line/);
+  assert.equal(first(l), 'Start: not approved');
+  fs.rmSync(path.join(l.dir, 'plan.md'));
+  assert.match(ask(l, start), /plan\.md/);
+  // A task that still runs under its working name is named first.
+  fs.mkdirSync(path.join(l.dir, 'idle'), { recursive: true });
+  fs.writeFileSync(path.join(l.dir, 'idle', 'unnamed'), '');
+  l.put('plan.md', NOT(GOAL));
+  assert.match(ask(l, start), /name/);
+});
+
+test('the rules and the role texts tell the lead to ask the start in the dialog, and never to write the approval', () => {
+  const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\s+/g, ' ');
+  const texts = [text('RULES.md'), text('skills', 'crew', 'SKILL.md'), text('skills', 'lead', 'SKILL.md'), text('hooks', 'role-hook.js')];
+  for (const t of texts.slice(0, 2)) assert.match(t, /exactly `Start Crew task <task>\?`[^.]*`Start` and `Not yet`/);
+  assert.match(texts[2], /ask the start \("The flow", step 1\)/);
+  for (const t of texts) assert.doesNotMatch(t, /change the (first )?line to `Start: approved|write that line as the first line|record the approval/);
 });
 
 test('a new plan change says which "Done when" item it is for, or that it is a fix', () => {

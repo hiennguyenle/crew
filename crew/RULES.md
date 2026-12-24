@@ -147,9 +147,11 @@ finished change as one line with its place. The files are the truth; the brief i
 1. **Plan and start.** The lead and the user define the task. The lead
    writes `plan.md` with the header line `Start: not approved`. Meanwhile the engineer
    and QA join, say they are here, and wait. When the plan is ready the lead asks
-   the user to approve the start. Only after the user approves, in the lead's own
-   terminal, does the lead change the line to `Start: approved by the user` and
-   notify the engineer and QA.
+   the user to approve the start, in its own terminal, with `AskUserQuestion`: one
+   question, exactly `Start Crew task <task>?`, with the options `Start` and
+   `Not yet`. When the user picks `Start`, the plugin changes the line to
+   `Start: approved by the user`. The lead never writes that line, and an answer in
+   chat is no approval. Then the lead notifies the engineer and QA.
 2. **Checklists.** The engineer writes `impl-checklist.md` from `plan.md` and notifies
    the lead. QA drafts `test-checklist.md` from `plan.md`.
 3. **Implementation checklist review.** The lead reviews `impl-checklist.md` and
@@ -872,7 +874,9 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   works alone with the user, and nobody else exists (in an onboarded task: nobody but the
   old sessions, see "Onboard"). The plugin refuses to spawn the
   engineer or QA before that line is there, while the lead is in plan mode, and
-  a second time under a name that is on the team. After the approval the lead
+  a second time under a name that is on the team. The plugin writes the line when
+  the user picks `Start` in the lead's start question (step 1 of "The flow"); the
+  lead never writes it. After the approval the lead
   spawns both, each with the spawn request from its note, unchanged but for the model and
   effort of a `Teammates:` line written after the note. The spawn is the
   role's first wake-up: it reads the rules, its role text and its brief and does

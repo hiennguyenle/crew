@@ -722,7 +722,7 @@ function teamRequests({ task, dir, adopt = false }) {
     `addressed as "${TEAM_NAME.engineer}" and "${TEAM_NAME.qa}". There is no sessions.md and no Joining.\n` +
     `Rules: ${pluginFile('RULES.md')} (read it first; its "Team mode" section wins where the role text or another section differs)\n` +
     `Your role text: ${pluginFile('skills', 'lead', 'SKILL.md')} ($ARGUMENTS in it means ${task})\n` +
-    `Spawn nobody until the first line of ${path.join(dir, 'plan.md')} is "Start: approved by the user" and this ` +
+    `Spawn nobody until the plugin wrote "Start: approved by the user" as the first line of ${path.join(dir, 'plan.md')} and this ` +
     `session is out of plan mode. Then spawn each role once with the Agent tool, exactly as given (a "Teammates:" line written later decides model and effort):\n` +
     TEAMMATES.map(request).join('\n') +
     `\nAnother teammate (${OTHER_SEATS.join(', ')}), only when plan.md names it: the same request ` +
@@ -1711,8 +1711,9 @@ function onAgent(input, env) {
   if (plan.split('\n')[0].trim() !== 'Start: approved by the user') {
     return deny(
       `The first line of ${path.join(state.dir, 'plan.md')} is not "Start: approved by the user". Nobody is spawned ` +
-        `before the user approves the start. Finish the plan with the user, ask for the approval, write that line ` +
-        `as the first line of plan.md, then spawn.`
+        `before the user approves the start. Finish the plan with the user, then ask with AskUserQuestion: one question, exactly ` +
+        `"${require('./start.js').question(state.task)}", with the options "Start" and "Not yet". The plugin writes that line when the user picks Start; ` +
+        `you never write it. If the user picked Start already and the line is unchanged, tell the user so in one line.`
     );
   }
   if (input.permission_mode === 'plan') {
@@ -1782,7 +1783,12 @@ function onAskUser(input, env) {
         `then carry on with whatever does not depend on the answer.`
     );
   }
-  if (!state || state.role === 'lead') return '';
+  if (!state) return '';
+  if (state.role === 'lead') {
+    // The start is asked in this dialog, and the plugin writes the approval from its answer (start.js).
+    const no = require('./start.js').before(input, state);
+    return no ? deny(no) : '';
+  }
   return deny(
     `This session holds the ${state.role} role on task ${state.task}. Only the lead asks the user. ` +
       `Do not put this question to the user, not in plain text either. If plan.md or the repo decides it, ` +
@@ -1884,7 +1890,8 @@ function onWrite(input, env) {
   // The start needs a goal and a finish line, and a new plan change says what it is for (goal.js).
   if (file === path.join(real(state.dir), 'plan.md')) {
     const before = require('./continue.js').read(state.dir, 'plan.md');
-    const no = goal.refusal(before, written(call, before || ''));
+    // The approval of the start is the plugin's to write, from the user's answer in the dialog (start.js).
+    const no = require('./start.js').ownWrite(before, written(call, before || ''), state.task) || goal.refusal(before, written(call, before || ''));
     if (no) return deny(no);
   }
   // The close waits for the finish line, then for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.
@@ -1942,6 +1949,14 @@ function onSpawned(input, env) {
   };
   const text = [quiet(() => panes.show(env)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
+}
+
+// The lead's question dialog was answered: "Start" to the start question is the approval, and the plugin writes it (start.js).
+function onAnswered(input, env) {
+  const state = readState(input.session_id, env);
+  if (!state || state.role !== 'lead' || teamRole(input, state)) return '';
+  const note = require('./start.js').after(input, state);
+  return note ? output('PostToolUse', note) : '';
 }
 
 // The brief of a role, made now so that there is a file to open, and how a note names it.
@@ -2095,7 +2110,7 @@ function handle(input, env, deps = {}) {
       return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
-    if (input.hook_event_name === 'PostToolUse') return onSpawned(input, env);
+    if (input.hook_event_name === 'PostToolUse') return input.tool_name === 'AskUserQuestion' ? onAnswered(input, env) : onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'Read') return onRead(input, env);
       // A paused task holds everyone first (pause.js); Bash comes to this hook only for that.

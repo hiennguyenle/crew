@@ -1548,7 +1548,7 @@ test('outside tmux the team note says how the engineer and QA are shown; inside 
   const restored = (source) => JSON.parse(handle({ ...ss(source, P), cwd: trepo }, tenv)).hookSpecificOutput.additionalContext;
   assert.match(restored('resume'), /^PANES: /m);
   assert.ok(!restored('compact').includes('PANES:'));
-  assert.ok(restored('resume').length < 9500);
+  assert.ok(restored('resume').length < 9500, `${restored('resume').length}`);
   // A session that is not a team lead never gets it.
   assert.ok(!ctx(tprompt('/crew:engineer panes', 'p-eng')).additionalContext.includes('PANES:'));
 });
@@ -1659,7 +1659,7 @@ test('outside cmux, or when cmux refuses, the lead gets the command for the user
 
 test('the hook shows the panes after the team lead spawned a teammate, and for nobody else', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
-  assert.ok(hooks.PostToolUse.some((h) => h.matcher === 'Agent' && /role-hook\.js/.test(h.hooks[0].command)));
+  assert.ok(hooks.PostToolUse.some((h) => h.matcher === 'Agent|AskUserQuestion' && /role-hook\.js/.test(h.hooks[0].command)));
   const post = (who, tool_input, tool_name = 'Agent') => handle({ hook_event_name: 'PostToolUse', tool_name, cwd: trepo, tool_input, ...who }, { ...tenv, TMUX: 'x' });
   // Inside tmux there is nothing to do: every one of these is silent, and none throws.
   assert.equal(post(lead, { name: 'engineer', subagent_type: 'crew:engineer' }), '');
