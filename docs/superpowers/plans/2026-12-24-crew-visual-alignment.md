@@ -19,7 +19,9 @@
 - `hasBrainstorming(env)` and the "superpowers is not installed" path stay in the code in every case: the test suite and a lead started with `--plugin-dir` reach them. Task 1 decides only what the README says about that path.
 - The page server runs with `SUPERPOWERS_DISABLE_TELEMETRY=1`, bound to `127.0.0.1`.
 - The plugin stops a page server only after the check the skill's own stop script makes: the pid in `state/server.pid` must be a process whose command line holds `--brainstorm-server-id=<the id in state/server-instance-id>`.
-- The plugin, not the lead, stops the server: when the task gets its name (the folder is renamed under the server otherwise), when the start is approved, when the task is closed and when it is cleaned up.
+- The plugin, not the lead, stops the server: when the task gets its name (the folder is renamed under the server otherwise), when the start is approved, when the task is closed and when it is cleaned up. "Closed" is read from the files at the end of the lead's turn, never from a write hook: a lead writes `done.md` through the shell.
+- A new team task is marked when the plugin first tells its lead to work it out: the file `<task folder>/idle/aligning`. The start is held by that mark, so a task planned under an older Crew, which has none, is never held.
+- Typing `/crew` is the user's yes to the page. The skill's guide says to offer the companion first, and to keep requirements and conceptual choices in the terminal: on a crew task neither holds, and the rules say so.
 - `crew/RULES.md` stays under 50,000 characters; a stub stays under 750.
 - Whole suite: `node --test crew/hooks/*.test.js crew/codex/*.test.js`. Validations: `claude plugin validate crew` and `claude plugin validate .`.
 - No push, pull request or merge without the user's go-ahead. One download is allowed: superpowers, with its marketplace index, into a scratch settings folder (Task 1).
@@ -27,8 +29,8 @@
 
 ## Review Focus
 
-- The lead writes `plan.md` through the shell (`cat > plan.md`), which no write hook sees: the start must still be held until a page or a reason exists. Test in Task 2.
-- A task planned under 1.9.0 (it has `idle/brainstormed`, no page) meets 2.0.0 at its start: the refusal must name the one file to write. Test in Task 2.
+- The lead writes `plan.md` through the shell (`cat > plan.md`), which no write hook sees, with or without having invoked the skill: the start must still be held until the skill was invoked and a page or a reason exists. Test in Task 2.
+- A task planned under 1.9.0 (it has `idle/brainstormed`, no page, no mark) meets 2.0.0 at its start: it must not be held. Test in Task 2.
 - `idle/no-page` exists but is empty or blank: that is no reason. Test in Task 2.
 - A stale `server.pid` now belongs to another program: it must never be signalled. Test in Task 3.
 - The task is named while its page server runs: the server is stopped before the folder moves. Test in Task 3.
@@ -68,7 +70,9 @@ Expected: FAIL, `undefined` is not `['superpowers@claude-plugins-official']`.
 
 Expected: PASS, and `✔ Validation passed` twice. If a validation rejects a field, stop and read the plugins reference before going on (`https://code.claude.com/docs/en/plugins-reference`); a field name spelled otherwise there is a ruling.
 
-- [ ] **Step 5: The scratch check.** In a new folder under the session's scratchpad, never in `~/.claude`:
+- [ ] **Step 5: Crew still loads from a folder.** Every live check of Task 5 starts a lead with `--plugin-dir`. Start one such scratch lead in a private tmux server in the scratch repo, with `--plugin-dir /Users/hien/Repositories/claude-25/crew`, and type `/crew:status`. Expected: the plugin's own answer, `Crew status: this session holds no crew role, so it has no task.` Stop the server and remove the run's records by exact path. If Crew does not load this way, stop here: how the live checks can run is then a question for the user.
+
+- [ ] **Step 6: The scratch check.** In a new folder under the session's scratchpad, never in `~/.claude`:
 
 ```bash
 export CLAUDE_CONFIG_DIR=<scratchpad>/dep20/cfg
@@ -81,9 +85,9 @@ claude plugin list
 
 Expected: after the install, the list shows `crew` and `superpowers`, both enabled. Write to the ledger what each command printed in one line each, and what the last list says about `crew`. If the install says the marketplace `claude-plugins-official` is unknown, add it (`claude plugin marketplace add anthropics/claude-plugins-official`), install again, and record that a user needs that marketplace. If the commands cannot run without a login in a scratch folder, record that as a ruling and take the behaviour from the documentation. Afterwards remove `<scratchpad>/dep20` by its literal path.
 
-- [ ] **Step 6: README.** Under the install commands, say that installing or updating Crew installs superpowers with it, that Crew does not load while superpowers is disabled (with the line Claude Code shows, as seen in Step 5), and how to enable it again. Keep the sentence about a machine without superpowers only if Step 5 showed a user can still get there.
+- [ ] **Step 7: README.** Under the install commands, say that installing or updating Crew installs superpowers with it, that Crew does not load while superpowers is disabled (with the line Claude Code shows, as seen in Step 6), and how to enable it again. Keep the sentence about a machine without superpowers only if Step 6 showed a user can still get there.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add crew/.claude-plugin/plugin.json .claude-plugin/marketplace.json README.md crew/hooks/role-hook.test.js
@@ -106,7 +110,8 @@ git commit -m "feat: superpowers is installed with Crew"
   - `noPageFile(dir: string): string`: `<dir>/idle/no-page`.
   - `shown(dir: string): boolean`: a page exists, or the no-page file holds a non-blank line.
   - `markPlanMode(dir: string): void`: writes the no-page file with the line `plan mode: Claude Code lets a lead in plan mode run nothing, so no page could be shown` unless `shown(dir)`.
-- Changes: `requirementsLine(state, env, input = {})` takes the hook input for `input.permission_mode`.
+- Changes: `requirementsLine(state, env, input = {})` takes the hook input for `input.permission_mode`, and writes the mark `<dir>/idle/aligning` (empty) whenever it returns the line for a machine with superpowers.
+- Changes: `brainstormedIn(dir: string): boolean` is exported from `role-hook.js` for `start.js`.
 
 - [ ] **Step 1: Write the failing unit test** (`crew/hooks/pages.test.js`, starting with `require('./test-tmp.js')` like the other test files)
 
@@ -168,6 +173,7 @@ test('2.0.0: plan.md of a new team task waits for a page, or for a line that say
   // The note keeps its opening words and names the rules, the layout and the no-page file by their full paths.
   assert.match(a.note, /REQUIREMENTS: before you say anything else about the task, invoke the skill superpowers:brainstorming with the Skill tool/);
   for (const p of [plugin('rules', 'requirements.md'), plugin('pages', 'align.html'), path.join(a.dir, 'idle', 'no-page')]) assert.ok(a.note.includes(p), p);
+  assert.ok(fs.existsSync(path.join(a.dir, 'idle', 'aligning')), 'the new task is marked');
   a.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
   assert.match(a.write(), /waits for a page/);
   assert.ok(a.write().includes(path.join(a.dir, 'idle', 'no-page')));
@@ -201,9 +207,14 @@ test('2.0.0: the start is held too, for a plan that reached the folder past the 
     const out = handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Start Crew task pg23?', options: [{ label: 'Start' }, { label: 'Not yet' }] }] } }, tenv);
     return (out && JSON.parse(out).hookSpecificOutput.permissionDecisionReason) || '';
   };
-  // Not worked out through the skill (a continued or older task): nothing new is asked of it.
-  assert.equal(ask(), '');
   fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  // A task planned under an older Crew has the skill's mark and no other: nothing new is asked of it.
+  fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
+  assert.equal(ask(), '');
+  fs.rmSync(path.join(dir, 'idle', 'brainstormed'));
+  // A new task carries the plugin's mark from its first note. Its plan came through the shell, and the skill was never invoked.
+  fs.writeFileSync(path.join(dir, 'idle', 'aligning'), '');
+  assert.match(ask(), /The start is not asked yet: task pg23 was not worked out through the skill superpowers:brainstorming/);
   fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
   assert.match(ask(), /The start is not asked yet: no page was shown for task pg23/);
   assert.ok(ask().includes(path.join(dir, 'idle', 'no-page')));
@@ -217,7 +228,7 @@ test('2.0.0: the start is held too, for a plan that reached the folder past the 
 - [ ] **Step 7: Implement.**
   - `requirementsLine(state, env, input = {})`: the line keeps its first words. After them it says: read `rulesFile('requirements')` first; at each confirmation the user gets a page, laid out as `pluginFile('pages', 'align.html')`, together with the question dialog; the plugin refuses `plan.md` until the skill was invoked and a page was shown, or `pages.noPageFile(dir)` says in one line why there is none. When `input.permission_mode === 'plan'` it calls `pages.markPlanMode(state.dir)` and says instead of the page sentence: `This session is in plan mode, where you can run nothing: no page for this task, work it out in text. The plugin wrote <no-page file>.` Both callers pass `input`.
   - `onWrite`: after the brainstorming refusal, for the same file and `plansAnew(state) && hasBrainstorming(env) && !pages.shown(state.dir)`: deny with `plan.md of task <task> waits for a page: the user sees each confirmation on a page (<rules file>), and none was shown for this task. Show the design on a page and ask for its approval again, then write plan.md. Only if the user wants no page, cannot open one where they sit, or this session was in plan mode: write <no-page file> with one line saying why, then write plan.md.`
-  - `start.js` `held(state)`: after the check of the first line, when `<dir>/idle/brainstormed` exists and `!pages.shown(state.dir)`: `{ no: 'no page was shown for task <task>, and <no-page file> does not say why. Show the design on a page and ask for its approval (<rules file>), or write that file with one line of reason.' }`.
+  - `start.js` `held(state)`: after the check of the first line, only when `<dir>/idle/aligning` exists. Not `brainstormedIn(state.dir)`: `{ no: 'task <task> was not worked out through the skill superpowers:brainstorming (<rules file>). Invoke it with the Skill tool, work the task out with the user through it, then ask for the start.' }`. Else not `pages.shown(state.dir)`: `{ no: 'no page was shown for task <task>, and <no-page file> does not say why. Show the design on a page and ask for its approval (<rules file>), or write that file with one line of reason.' }`.
 
 - [ ] **Step 8: Run the whole suite.** The `0.50.0` test now needs a page where it expects the plan to pass after the skill was invoked: give it one (a file in a `content` folder for the first lead, a no-page line for the second) and change nothing else in it. Expected: every test passes.
 
@@ -237,7 +248,7 @@ git commit -m "feat: the plan and the start wait for a page"
 - Modify: `crew/hooks/name.js` (before `fs.renameSync(dir, to)`, line 36)
 - Modify: `crew/hooks/start.js` (`after`, where the approval is written)
 - Modify: `crew/hooks/cleanup.js` (`remove`, before the folder is removed)
-- Modify: `crew/hooks/role-hook.js` (`onWrite`, where a `done.md` write is let through)
+- Modify: `crew/hooks/role-hook.js` (`onStop`, line 2040: the end of the lead's turn)
 - Test: `crew/hooks/pages.test.js`
 
 **Interfaces:**
@@ -288,8 +299,8 @@ test('a pid that is not this task\'s page server is never signalled', () => {
   }
 });
 
-test('the server is stopped when the task is named, started, and cleaned up', async () => {
-  const { statePath, taskDir } = require('./role-hook.js');
+test('the server is stopped when the task is named, started, closed and cleaned up', async () => {
+  const { statePath, taskDir, handle } = require('./role-hook.js');
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-pages-')));
   const env = { CLAUDE_CONFIG_DIR: path.join(root, 'cfg'), CREW_HOME: path.join(root, 'home'), CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' };
   const repo = path.join(root, 'repo');
@@ -321,6 +332,13 @@ test('the server is stopped when the task is named, started, and cleaned up', as
   const state = JSON.parse(fs.readFileSync(statePath(S, env), 'utf8'));
   assert.match(require('./start.js').after({ tool_input: { questions: [{ question: q }] }, tool_response: { answers: { [q]: 'Start' } } }, state), /^CREW START: the user approved/);
   await gone;
+  // Closed: the files say so, whoever wrote done.md and however. Seen at the end of the lead's turn.
+  for (const [file, text] of Object.entries({ 'impl-checklist.md': '- [x] 1. a\n\n## Review 1 by lead\nVerdict: approved\n\n## Implementation done\n', 'test-checklist.md': '- [x] T1\n\n## Review 1 by lead\nVerdict: approved\n', 'qa-report.md': 'Verdict: pass\n', 'done.md': 'Done: 2026-12-24 10:00 by the lead\n' })) fs.writeFileSync(path.join(started, file), text);
+  fs.writeFileSync(path.join(started, 'plan.md'), fs.readFileSync(path.join(started, 'plan.md'), 'utf8').replace('- [ ] 1.', '- [x] 1.'));
+  const late = server(started);
+  gone = once(late.child, 'exit');
+  handle({ hook_event_name: 'Stop', session_id: S, cwd: repo }, env);
+  await gone;
   // Cleaned up: the folder goes, and no server is left behind it.
   const three = server(started);
   gone = once(three.child, 'exit');
@@ -334,7 +352,7 @@ test('the server is stopped when the task is named, started, and cleaned up', as
 
 - [ ] **Step 3: Implement `stopServers`.** For each folder in `<dir>/.superpowers/brainstorm/` with a `state/server.pid`: the pid must match `/^\d{1,10}$/` and the id `/^[A-Za-z0-9_-]{32,64}$/`, else the two files are removed and nothing is signalled. The command line of the pid must contain ` --brainstorm-server-id=<id>` followed by a space or the end; then `process.kill(pid, 'SIGTERM')`, remove `server.pid`, `server-instance-id`, `server-info`, and write `server-stopped` as `{"reason":"crew","timestamp":<seconds>}`. A pid that fails the check is stale: remove the two files, write `server-stopped` with reason `stale_pid`, signal nothing. Where `ps` cannot be run, nothing is stopped; add `// shortcut: no ps (Windows) means no stop here, the server's own idle timeout ends it; upgrade if Crew ever runs there`.
 
-- [ ] **Step 4: Call it** in `name.js` (only when the folder really moves, before the rename), in `start.js` `after` (after the approval is written), in `cleanup.js` `remove` (before the folder is removed) and in `role-hook.js` where a `done.md` write passes its checks. Each call is wrapped so that a failure changes nothing else.
+- [ ] **Step 4: Call it** in `name.js` (only when the folder really moves, before the rename), in `start.js` `after` (after the approval is written), in `cleanup.js` `remove` (before the folder is removed) and in `role-hook.js` `onStop`, when the status it already computes says the task is done. Each call is wrapped so that a failure changes nothing else.
 
 - [ ] **Step 5: Run `crew/hooks/pages.test.js`, then the whole suite.** Expected: every test passes, and `ps -ax | grep brainstorm-server-id` shows no process left by the tests.
 
@@ -377,6 +395,8 @@ test('2.0.0: the requirements rules are read on demand and say how the page work
   for (const re of [
     /You build and run nothing of the product/,
     /The one thing you run is the skill's page server/,
+    /Typing `\/crew` is the user's yes to the page: you make no offer and wait for no answer/,
+    /also where the skill's guide would keep a question in the terminal/,
     /what you understood, the ways to do it, and the design/,
     /The answer counts in the question dialog/,
     /the question itself says that a page is open and gives its address/,
@@ -388,6 +408,8 @@ test('2.0.0: the requirements rules are read on demand and say how the page work
     /You do not stop the page server: the plugin does/,
     /On Codex there is no page/,
   ]) assert.match(part, re);
+  // No hook text still sends the lead to a section that moved.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8'), /"Requirements"(, in the (crew )?rules| describes)/);
   // What holds unread stays in the stub.
   const stub = stubOf(rules, 'Requirements').replace(/\s+/g, ' ');
   assert.match(stub, /before it writes `plan\.md`/);
@@ -416,9 +438,24 @@ test("2.0.0: the lead's brief names the requirements rules while the task has no
 
 (`named`, `folder`, `rule` and `PLAN` are the helpers of the 1.9.0 test there.)
 
+And beside it, for the folder list of every role's brief:
+
+```js
+test('2.0.0: the brief does not list the folder of the pages', () => {
+  const dir = folder({ 'plan.md': PLAN });
+  fs.mkdirSync(path.join(dir, '.superpowers', 'brainstorm', '12-34', 'content'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.superpowers', 'brainstorm', '12-34', 'content', 'design.html'), '<h2>x</h2>');
+  fs.mkdirSync(path.join(dir, 'evidence'));
+  const text = build(dir, 'engineer');
+  assert.doesNotMatch(text, /\.superpowers/);
+  assert.match(text, /- evidence\//);
+});
+```
+
 - [ ] **Step 2: Run them.** Expected: FAIL, `rules/requirements.md` does not exist.
 
 - [ ] **Step 3: Write `crew/rules/requirements.md`.** It opens like the other five (`# Crew rules: requirements`, the line that `RULES.md`, one folder up, holds the rest and is read first). The moved section follows, its words unchanged except the bullet on building, which becomes: the lead builds and runs nothing of the product; the one thing it runs is the skill's page server, and the one thing it writes outside the task's text files is a page. Then a section `## The page`, covering parts 2 to 6 of the spec in the lead's terms:
+  - where the skill's guide and crew differ, crew wins: typing `/crew` is the user's yes to the page, so the lead makes no offer and waits for no answer before it starts the server; and each confirmation gets a page, also where the guide would keep a question in the terminal;
   - when: the three confirmations, one page when nothing is open, clarifying questions in the terminal, a plan change only when it goes through the skill;
   - how: read the skill's own guide (`visual-companion.md` beside the skill) and start its server as that guide says, with the task folder as `--project-dir`, with `SUPERPOWERS_DISABLE_TELEMETRY=1` in front and `--open`; never `--host 0.0.0.0`;
   - what: copy the layout from `pages/align.html` beside this folder, a new file name for every page; which parts each of the three pages fills; a page explains and is no prototype;
@@ -432,9 +469,9 @@ test("2.0.0: the lead's brief names the requirements rules while the task has no
 
 - [ ] **Step 5: Write `crew/pages/align.html`.** A fragment: an `<h2>` and a `subtitle` line, then three `<div class="section">` blocks, each opening with `<div class="label">`: `The problem`, `The options and what differs`, `My suggestion`. Each block holds a short HTML comment saying what goes in it and which of the frame's classes fit (`split`, `cards`, `mockup`, `pros-cons`, a plain table). No script, no `onclick`, no `data-choice`.
 
-- [ ] **Step 6: `brief.js`.** `applies(dir, who)` takes the role the brief is for and adds `'requirements'`, first in the list, when `who === 'lead'` and the folder has no `plan.md`. Its one caller passes `who`.
+- [ ] **Step 6: `brief.js` and the hook's own texts.** `applies(dir, who)` takes the role the brief is for and adds `'requirements'`, first in the list, when `who === 'lead'` and the folder has no `plan.md`. Its one caller passes `who`. `outside(dir)` leaves out a folder whose name starts with a dot, as it does for such a file. In `role-hook.js`, the brainstorming refusal and the note for a session without superpowers name `rulesFile('requirements')` where they said `"Requirements", in the rules`.
 
-- [ ] **Step 7: The skills and the README.** One clause in `skills/crew/SKILL.md` and `skills/new-task/SKILL.md` where they name the brainstorming skill: the user gets a page at each confirmation. In the README, keep the section's heading (its anchor is linked) and add `### The alignment page` under it: what the user sees and when, that they answer in the terminal, "no page" and how to ask for it, plan mode, a builder (`ssh -L`), that the pages make no request outside the machine, where the pages are kept and when they go, and that on Codex the lead works the requirements out in text. Correct the bullet "The lead builds and runs nothing while planning".
+- [ ] **Step 7: The skills and the README.** One clause in `skills/crew/SKILL.md` and `skills/new-task/SKILL.md` where they name the brainstorming skill: the user gets a page at each confirmation. In the README, keep the section's heading (its anchor is linked) and add `### The alignment page` under it: what the user sees and when (the first page opens without a question: typing `/crew` asks for it), that they answer in the terminal, "no page" and how to ask for it, plan mode, a builder (`ssh -L`), that the pages make no request outside the machine, where the pages are kept and when they go, and that on Codex the lead works the requirements out in text. Correct the bullet "The lead builds and runs nothing while planning".
 
 - [ ] **Step 8: Run the whole suite and both validations.** Expected: every test passes; `RULES.md` is under 50,000 characters. A test of an older release that read a moved sentence from `RULES.md` reads it from `rulePart('requirements')` now, as the 1.9.0 split did for its five parts.
 
