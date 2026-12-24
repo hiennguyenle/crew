@@ -392,6 +392,17 @@ function rowLine(r, teamed) {
   return `${teamed ? r.name : r.role}: ${[r.job ? `running for ${ago(Date.now() - r.job.since)}` : where, r.progress, r.now && `now: ${r.now}`, r.waits && `waits for ${r.waits}`].filter(Boolean).join(' · ')}`;
 }
 
+// Who waits for whom, in one line. The rows never name the user: a wait for an answer comes first, as the one that may need
+// them, then a review. A teammate that is stopped, laid off or not spawned waits for nobody, whatever it said last.
+function waiting(rows, teamed) {
+  const rank = (r) => (r.waits === HOLDS_UP[1] ? 0 : r.waits === HOLDS_UP[0] ? 1 : 2);
+  const waits = rows
+    .filter((r) => r.waits && !['stopped', 'laid off', 'not spawned'].includes(r.state))
+    .sort((a, b) => rank(a) - rank(b))
+    .map((r) => `${teamed ? r.name : r.role} waits for ${r.waits}`);
+  return `Waiting: ${waits.join('; ') || 'nobody waits.'}`;
+}
+
 // What /crew:status shows the user. The hook ends the prompt with it, so no model call is made (role-hook.js):
 // the report page, the progress block, each teammate and who waits. Nothing here tells a model what to do.
 function shown(sessionId, argText, env) {
@@ -402,9 +413,6 @@ function shown(sessionId, argText, env) {
   if (!filesOf(state.dir).includes('plan.md')) return `${head}: task ${state.task} is being planned: there is no plan.md yet.`;
   const teamed = state.mode === 'team';
   const st = own(state, sessionId, env);
-  // The rows never name the user. A wait for an answer comes first: it is the one that may need them; then a review.
-  const rank = (r) => (r.waits === HOLDS_UP[1] ? 0 : r.waits === HOLDS_UP[0] ? 1 : 2);
-  const waits = st.rows.filter((r) => r.waits).sort((a, b) => rank(a) - rank(b)).map((r) => `${teamed ? r.name : r.role} waits for ${r.waits}`);
   return [
     `${head}: task ${state.task} · ${st.stage}`,
     '',
@@ -417,7 +425,7 @@ function shown(sessionId, argText, env) {
     ...st.rows.map((r) => rowLine(r, teamed)),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     `Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`,
-    `Waiting: ${waits.join('; ') || 'nobody waits.'}`,
+    waiting(st.rows, teamed),
   ].join('\n');
 }
 
@@ -538,4 +546,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note, shown };
+module.exports = { leadOf, team, livePanes, transcripts, activities, leadActivity, status, current, refused, own, board, line, frame, note, shown, waiting };

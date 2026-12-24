@@ -7677,3 +7677,15 @@ test('1.9.0: the note in front of a role at each moment names that part of the r
   assert.doesNotMatch(hook, /"(Onboard|More than one engineer or QA|Wait, or a new engineer)", in the (crew )?rules/);
   assert.match(fs.readFileSync(plugin('codex', 'hook.js'), 'utf8'), /Collect estimates per "Estimation" in rules\/standup\.md/);
 });
+
+test('1.9.0: the Waiting line of the status leaves out a teammate that is stopped, laid off or not spawned', () => {
+  // Seen live: after the close both teammates were "stopped", and the line still said they wait for the lead.
+  const { waiting } = require('./status.js');
+  const row = (name, state, waits) => ({ name, role: name.startsWith('qa') ? 'qa' : 'engineer', state, waits });
+  assert.equal(waiting([row('engineer-alex', 'stopped', 'lead'), row('qa-quinn', 'stopped', 'lead')], true), 'Waiting: nobody waits.');
+  assert.equal(waiting([row('engineer-alex', 'not spawned', 'lead'), row('qa-quinn', 'laid off', 'lead')], true), 'Waiting: nobody waits.');
+  // A wait for an answer comes first: it is the one that may need the user.
+  assert.equal(waiting([row('engineer-alex', 'idle', "the lead's review"), row('qa-quinn', 'idle', 'an answer'), row('engineer-ben', 'working', '')], true), "Waiting: qa-quinn waits for an answer; engineer-alex waits for the lead's review");
+  // In three terminals a row has no state, and is named by its role.
+  assert.equal(waiting([row('engineer-alex', null, 'qa')], false), 'Waiting: engineer waits for qa');
+});
