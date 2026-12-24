@@ -84,7 +84,7 @@ function after(input, state) {
     (state.mode === 'team'
       ? // An onboarded task: the approval does not end the hold on its old sessions (adoptOpen, role-hook.js).
         require('./role-hook.js').adoptOpen(state.dir, state.adopt)
-        ? `Spawn nobody yet: this task is onboarded, and first the user says that the old sessions' terminals are closed ("Onboard", in the rules). After that, leave plan mode if this session is in it, and spawn the engineer and then QA with the spawn requests of the team note.`
+        ? `Spawn nobody yet: this task is onboarded, and first the user says that the old sessions' terminals are closed ("Onboard", in ${require('./role-hook.js').rulesFile('onboard')}). After that, leave plan mode if this session is in it, and spawn the engineer and then QA with the spawn requests of the team note.`
         : `Leave plan mode if this session is in it, then spawn the engineer and then QA with the spawn requests of the team note (a "Teammates:" line in plan.md decides model and effort).`
       : `Notify the engineer and QA now, as the rules say.`)
   );

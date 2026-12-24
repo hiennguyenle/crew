@@ -269,7 +269,7 @@ function runPrompt(e, s, db, env, confirmed = false) {
       cmd +
       ' from each current worker. ' +
       (cmd === 'estimation'
-        ? 'Collect estimates per RULES.md and use $crew estimation report once all are ready.'
+        ? 'Collect estimates per "Estimation" in rules/standup.md (beside RULES.md) and use $crew estimation report once all are ready.'
         : 'Summarize completed, pending and blocked work.');
     if (cmd === 'estimation' && arg === 'report')
       extra = require('../hooks/estimate').combine(s.dir, null, {}, new Date(), Object.values(s.team));

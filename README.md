@@ -102,7 +102,7 @@ Two ways to start a task:
 | `/crew:engineer <task>` | Engineer | Writes the implementation checklist, implements after approval. | Opus 5.6 |
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
-| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and what is blocking. Reads the task files only. | any |
+| `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and who waits. The plugin answers it itself, without a model call. Reads the task files only. | any |
 | `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: the page only reads, and watching it costs no model turn. See [The office](#the-office). | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
@@ -918,7 +918,7 @@ next. If that does not appear, look at the terminal it named.
 | You cannot tell where the task stands | A handoff may have gone nowhere | Type [`/crew:status`](#status-ask-the-lead) in the lead's terminal for what the files show, or [`/crew:standup`](#standup-where-the-task-stands) to ask every role |
 | A role says the plugin blocked a message | It addressed a session outside its task, or by a stale name | Let it re-read `sessions.md`; a reopened role has a new short id there (its session id stays the same) |
 | A role asks for permission to read the task folder | The session is in manual or accept-edits mode, and the folder is not under its own (a subfolder, a linked worktree, or an older task in `~/.crew`) | Allow the folder for the session |
-| A role asks for permission to read `RULES.md` | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo | Allow the plugin's folder for the session |
+| A role asks for permission to read `RULES.md` or a file in `rules/` beside it | The session is in manual or accept-edits mode, and the plugin's folder is not in your repo. A part of the rules is read when its moment comes (a pause, a standup), so the question can come in the middle of a task | Allow the plugin's folder for the session, not the one file |
 | "This session already holds the … role" | A session works one role on one task | Open a new terminal, or `/clear` and retype |
 | The engineer or QA warns about its model | The session runs a different model from the one the role expects | `/model`, or carry on |
 | QA reports `Verdict: blocked` | It could not run the repo's tests | Tell QA how to run them, or document it in the repo's `CLAUDE.md` |
@@ -1002,11 +1002,19 @@ Type this in the lead's terminal at any time:
 /crew:status
 ```
 
-You get the dashboard's link first, then the progress block and what blocks the task:
+The plugin answers by itself. Above its answer Claude Code prints
+`Operation stopped by hook: Answered by the Crew plugin, no model call.` That line is not
+an error: it is how a plugin answers without the model (checked on Claude Code 2.1.358).
+You get the task and its stage, the dashboard's link, the progress block, a line for each
+teammate and each open plan change, and who waits:
 
 ```
+Crew status: task weather-face · change open
+
+Report page:
 report http://localhost:8765/?k=3f9c1a…
 
+Progress:
 Goal   The watch face shows the phone's weather, also offline.
 Done   2 of 4 · ✓ It builds · ✓ It shows the weather the phone sends
 Left   ☐ It shows the last weather without the phone · ☐ Battery under 1% an hour
@@ -1015,20 +1023,27 @@ Now    change 1 offline cache: building 1/3 (engineer-alex)
 Next   change 2 battery measurement
 Later  2 ideas, not in this task
 
-Blocking: QA waits for engineer-alex.
+engineer-alex: working · changes 1, 2
+qa-quinn: idle since 14:05 · ran: pass · waits for engineer-alex
+change 1 (engineer-alex): steps approved
+change 2 (engineer-alex): no steps yet
+Changes: 2 in the plan, 2 open
+Waiting: qa-quinn waits for engineer-alex
 ```
 
 - **The page.** A link to the [dashboard](#the-dashboard): click it and it opens in
   your browser. If no board serves it, `/crew:status` starts the server in the
   background. It costs no model turn. The page holds the plan change by change.
-  Typing `/crew:status` is one turn of the lead, which prints the link and the block.
+  `/crew:status` costs no turn of the lead: the plugin answers it, and the model is not
+  called.
 - **The block.** The plugin builds it from the task files. `Done` and `Left` are the
   "Done when" items of [the goal](#the-goal-and-the-later-list), `Work` counts the parts
   and plan changes, `Now` is what is being worked on, `Next` what waits its turn.
 - **You see it without asking.** In Claude Code the same block appears under the lead's
   turn whenever it changed: something was finished, new work started, or something waits
   for you. It costs no model turn. In Codex, type `$crew status`.
-- **Blocking** is who waits for whom, with anything only you can answer first.
+- **Waiting** is who waits for whom: a teammate with an unanswered question first, then
+  one that waits for the lead's review. Each teammate's own line stands above it.
 - **It interrupts nobody.** No engineer or QA is asked, and the lead writes no file and
   approves nothing. For each role's own words, hold a standup.
 - **No task name.** The lead reports on its own task. Typed in the engineer's or QA's
@@ -1667,7 +1682,7 @@ Followed by the roles from their instructions:
   lead needs the shell to read the diff: a build, a flash or a file changed
   through the shell is held by its instructions and the reminder only.
 
-The full rules the roles read are in `crew/RULES.md`.
+The full rules the roles read are in `crew/RULES.md`; five parts of them, read only when their moment comes (three terminals, standup and estimation, pause, onboard, more than one engineer or QA), are in `crew/rules/`.
 
 ## Settings and limits
 
@@ -1708,6 +1723,7 @@ The full rules the roles read are in `crew/RULES.md`.
 crew/
   .claude-plugin/plugin.json
   RULES.md                          the shared rules, read by every role
+  rules/                            five parts of the rules, read when their moment comes
   skills/<role>/SKILL.md            the three role texts
   hooks/hooks.json                  wires the hook to Claude Code's events
   hooks/role-hook.js                records the role, names the session, creates the

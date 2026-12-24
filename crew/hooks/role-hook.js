@@ -55,6 +55,12 @@ const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) |
 const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
 const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
+// Five parts of the rules are files of their own, read at their moment and not at a role's start (1.9.0):
+// three-terminals, standup, pause, onboard, more-roles. RULES.md keeps their headings; these texts name the file.
+const rulesFile = (name) => pluginFile('rules', `${name}.md`);
+// The part that a crew command, typed by the lead, calls for. /crew:doctor has none: its note is the whole procedure, word for
+// word, and most of its runs pause nobody.
+const RULES_AT = { standup: 'standup', estimation: 'standup', pause: 'pause', restart: 'pause', teleport: 'pause', migrate: 'pause', handoff: 'pause', onboard: 'onboard' };
 
 // The seats that are closed on purpose, as team names. Before 0.33.0 the lead wrote one line per event
 // in layoffs.md, "<name>: laid off ..." or "<name>: back ..."; the last line per name decides. In three
@@ -819,7 +825,38 @@ const teamsOffPlain = (task) =>
   `per role. Or, with no agent teams, open three terminals and run /crew:lead ${task}, ` +
   `/crew:engineer ${task} and /crew:qa ${task}.`;
 
-function onPrompt(input, env) {
+// The hook's own answer to a prompt: Claude Code ends the prompt there and shows the text, and no model call is made.
+// Seen on 2.1.358: the screen keeps the typed command and says "Operation stopped by hook: <stopReason>", then the text;
+// the conversation keeps the command's name and the stopReason, not the text.
+// The text goes straight to the user's terminal and holds lines from task files and from teammates: escape sequences and
+// other control codes are taken out, line breaks and tabs stay.
+const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b-\x1f\x7f]/g;
+const answered = (text) =>
+  JSON.stringify({ continue: false, stopReason: 'Answered by the Crew plugin, no model call.', systemMessage: String(text).replace(CONTROL, ''), suppressOutput: true });
+const isAnswer = (reply) => {
+  try {
+    return Boolean(reply) && JSON.parse(reply).continue === false;
+  } catch {
+    return false;
+  }
+};
+
+// One line after the note of a crew command: the part of the rules for that moment, by its full path. A role command in
+// three terminals is a join; a team's teammates are spawned and join nothing. A session without a role gets none.
+// A refusal gets none. Every refusing note says one of these: to do, send or change nothing, that nothing was stored, not to
+// take the role, or that the session holds a role already. A wording this misses costs one read, no more.
+const REFUSAL = /\b(?:Do|Send|Change) nothing(?! more| else)\b|\bNothing was stored\b|\bDo not take the role\b|already holds the \w+ role/;
+function rulesAt(input, env, note = '') {
+  const [, cmd] = /^\/crew:([a-z-]+)(?=\s|$)/.exec(String(input.prompt)) || [];
+  const state = cmd && !input.agent_type && !REFUSAL.test(note) ? readState(input.session_id, env) : null;
+  if (!state) return '';
+  const own = state.role === 'lead' && Object.hasOwn(RULES_AT, cmd) ? RULES_AT[cmd] : '';
+  const name = ROLES.includes(cmd) ? (state.mode === 'team' || state.role !== cmd ? '' : 'three-terminals') : own;
+  return name ? `RULES FOR THIS: ${rulesFile(name)} is the part of the crew rules for this moment. Read it now, unless this session has read it since its last compaction.` : '';
+}
+
+// plain: every reply is a note for the model (a copied session's first prompt, whose takeover text must reach it).
+function onPrompt(input, env, opts = {}) {
   const held = readState(input.session_id, env);
   // A teammate's pane takes no crew command: its role came with the spawn.
   const mate = teamRole(input, held);
@@ -845,9 +882,12 @@ function onPrompt(input, env) {
   // /crew:standup is not a role either: it only gets a note saying whom to ask and with what.
   const stood = /^\/crew:standup(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (stood) return output('UserPromptSubmit', standupNote(input.session_id, stood[1], env));
-  // /crew:status is no role: it gets the report page and a note with where the task stands.
+  // /crew:status is no role, and costs no model call: the plugin shows the report page and where the task stands.
   const where = /^\/crew:status(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
-  if (where) return output('UserPromptSubmit', require('./status.js').note(input.session_id, where[1], env));
+  if (where) {
+    const status = require('./status.js');
+    return opts.plain ? output('UserPromptSubmit', status.note(input.session_id, where[1], env)) : answered(status.shown(input.session_id, where[1], env));
+  }
   // /crew:visualize is no role either: it gets the link of the office page.
   const office = /^\/crew:visualize(?=\s|$)([\s\S]*)$/.exec(String(input.prompt));
   if (office) return output('UserPromptSubmit', require('./office.js').note(input.session_id, office[1], env));
@@ -1122,7 +1162,7 @@ function seatLine(sessionId, env) {
   if (/[\x00-\x1f\x7f']/.test(script)) return '';
   const cmd = (rest) => `node '${script}' ${rest}`;
   return (
-    `\nPANES: this session runs inside tmux, so you can keep the engineer and QA in panes next to you (Panes, in the rules). Run only these, as written:\n` +
+    `\nPANES: this session runs inside tmux, so you can keep the engineer and QA in panes next to you ("Panes in three terminals", in ${rulesFile('three-terminals')}). Run only these, as written:\n` +
     `${cmd(`open --session ${sessionId} --role <engineer|qa> [--resume <session id>]`)}\n` +
     `${cmd(`peek --session ${sessionId} --role <engineer|qa>`)}\n` +
     `${cmd(`type --session ${sessionId} --role <engineer|qa> --text '<one line, no single quote>'`)}`
@@ -1223,7 +1263,7 @@ function onboardMore({ task, dir }) {
     `1. Have the user confirm which session it is, by its name and short id in the session list, with the question tool.`,
     `2. Send it this request as a plain message (it is no crew notice), unchanged, to that one session only, with your own session name and short id after "Reply to: ". If no reply comes, give the user the same text to paste.`,
     ...handover({ task, dir, role: 'engineer', key: name, intro }),
-    `3. When it has handed over, record a plan change with "Engineer: ${name}" and a "Files:" line for what it worked on, sharing no file with work another engineer has open ("Wait, or a new engineer", in the rules). The user agrees to it as to any plan change.`,
+    `3. When it has handed over, record a plan change with "Engineer: ${name}" and a "Files:" line for what it worked on, sharing no file with work another engineer has open ("Wait, or a new engineer", in ${rulesFile('more-roles')}). The user agrees to it as to any plan change.`,
     `4. Ask the user to close that session's terminal, and wait for their word: it and ${name} must never work in the same checkout. Then spawn ${name} with its request below, unchanged; its "Before crew:" line points at the file.`,
     spawnRequest({ task, dir, extra: true }, name),
   ].join('\n');
@@ -1320,7 +1360,7 @@ function onSessionStart(input, env) {
         // A reopened session gets a new short id, and the guard checks notices against the short id in sessions.md.
         (input.source === 'resume'
           ? `.\nREOPENED: this session's short id has changed, so the address in sessions.md is stale and notices to it are refused. ` +
-            `Before anything else, read your session name and short id from the session list, rewrite your line in sessions.md now (Joining, step 3)` +
+            `Before anything else, read your session name and short id from the session list, rewrite your line in sessions.md now ("Joining", step 3, in ${rulesFile('three-terminals')})` +
             (role === 'lead' ? '.' : `, then send the lead the \`joined\` notice (Joining, step 4).`)
           : `, and check that your line in sessions.md still names this session (name, short id and session id); rewrite it if not.`);
   const text = [header, skill.trim()].filter(Boolean).join('\n\n');
@@ -1366,7 +1406,7 @@ function rosterIn(taskDir) {
 // The doctor's pause ask; a paused task lets it through word for word (pause.js).
 const DOCTOR_PAUSE_ASK =
   'ask: pause: finish the edit in hand and start no new step; tick what is done in your checklist; write this file in the ' +
-  'standup form, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait';
+  `standup form ${require('./pause.js').STANDUP_FORM}, saying under "In progress" exactly where you stopped; reply with one notice "ask: paused: <one line>"; then wait`;
 
 function list(dir) {
   try {
@@ -1723,7 +1763,7 @@ function onAgent(input, env) {
   if (!staffed(state.dir).includes(byName)) {
     return deny(
       `plan.md names no ${byName}. Beyond the first engineer and QA a teammate is spawned only when a part or a plan change in ` +
-        `${path.join(state.dir, 'plan.md')} carries the line "${byType === 'qa' ? 'QA' : 'Engineer'}: ${byName}" ("More than one engineer or QA", in the crew rules). ` +
+        `${path.join(state.dir, 'plan.md')} carries the line "${byType === 'qa' ? 'QA' : 'Engineer'}: ${byName}" ("More than one engineer or QA", in ${rulesFile('more-roles')}). ` +
         `Without such a line the team is name "${TEAM_NAME.engineer}", subagent_type "crew:engineer" and name "${TEAM_NAME.qa}", subagent_type "crew:qa".`
     );
   }
@@ -2050,7 +2090,7 @@ function handle(input, env, deps = {}) {
         : '';
       const start = (short) => text(onSessionStart({ ...input, source: 'resume', short }, env)).replace(/\n/, `${copyLine}\n`);
       const note = start(false);
-      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env)) : '';
+      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true })) : '';
       // Together they can pass the cap that each one keeps: then the role text is pointed at.
       const both = [note.length + said.length > 9800 ? start(true) : note, said].filter(Boolean).join('\n\n');
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
@@ -2092,6 +2132,9 @@ function handle(input, env, deps = {}) {
     if (input.hook_event_name === 'Stop') return onStop(input, env);
     if (input.hook_event_name === 'UserPromptSubmit') {
       const reply = onPrompt(input, env);
+      // The plugin's own answer goes out as it is: a twin note or a new title waits for the next prompt.
+      if (isAnswer(reply)) return reply;
+      const rules = reply ? rulesAt(input, env, (JSON.parse(reply).hookSpecificOutput || {}).additionalContext) : '';
       const twin = twinNote(input, env, deps);
       // After name.js renamed the task, the session takes its new title with the user's next prompt.
       const named = !input.agent_id && readState(input.session_id, env);
@@ -2104,9 +2147,9 @@ function handle(input, env, deps = {}) {
           fs.writeFileSync(file, JSON.stringify(rest));
         } catch {}
       }
-      if (!twin && !title) return reply;
+      if (!twin && !title && !rules) return reply;
       const out = reply ? JSON.parse(reply).hookSpecificOutput : { hookEventName: 'UserPromptSubmit' };
-      const context = [twin, out.additionalContext].filter(Boolean).join('\n\n');
+      const context = [twin, out.additionalContext, rules].filter(Boolean).join('\n\n');
       return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
     if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
@@ -2133,7 +2176,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { SESSION_RE, DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, handle };
+module.exports = { SESSION_RE, DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, rulesFile, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, handle };
 
 if (require.main === module) {
   let raw = '';

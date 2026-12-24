@@ -37,7 +37,9 @@ const standupLine = (dir) => {
   try {
     text = fs.readFileSync(path.join(dir, FILE), 'utf8');
   } catch {}
-  return text.includes(NEXT) ? `Write your standup file, or bring it up to date. The task is handed over, so end it with ${NEXT}. Then` : 'Write your standup file if you have not,';
+  // The form and the rest of the pause are in a part of the rules that is read at this moment, not at the role's start.
+  const rules = `(the pause rules: ${require('./role-hook.js').rulesFile('pause')})`;
+  return text.includes(NEXT) ? `Write your standup file, or bring it up to date ${rules}. The task is handed over, so end it with ${NEXT}. Then` : `Write your standup file if you have not ${rules},`;
 };
 
 // A new file renamed over the name: a link there (it may have come with a clone) is replaced, never written through.
@@ -82,9 +84,13 @@ function notice(state, r, ask) {
   return [`[crew] task=${state.task} from=lead to=${r.role}`, `file: ${standupFile(state, r.name)}`, ask];
 }
 
+// The form in words, on one line: a notice asks for it at a moment when the role may not have read the rules that show it.
+const STANDUP_FORM =
+  '(a "# Standup: <role> on <task>" line, a "Time: <date and time>" line, then the headings "## Done", "## In progress", ' +
+  '"## Pending" and "## Waiting on", with "none" under an empty one)';
 const PAUSE_ASK =
   'ask: pause: finish the edit in hand and start no new step; let a job that already runs finish; tick what is done in your ' +
-  'checklist; write this file in the standup form, saying under "In progress" exactly where you stopped; reply with one ' +
+  `checklist; write this file in the standup form ${STANDUP_FORM}, saying under "In progress" exactly where you stopped; reply with one ` +
   'notice "ask: paused: <one line>"; then wait';
 // Before a hand-over (handover.js) nobody comes back: what only this teammate knows goes into the file too.
 const HANDOVER_ASK = PAUSE_ASK.replace('; reply with', `, and ending with ${NEXT}; reply with`);
@@ -226,7 +232,7 @@ function sessionLine(role, dir) {
     : `\nPAUSED: task ${path.basename(dir)} is paused. Do nothing else. ${standupLine(dir)} wait for the lead's carry-on notice.`;
 }
 
-module.exports = { HANDOVER_ASK, recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
+module.exports = { STANDUP_FORM, PAUSE_ASK, HANDOVER_ASK, recipients, FILE, pausedIn, since, mark, lift, pauseNote, resumeNote, guard, takeover, sessionLine };
 
 // node pause.js --lift <task folder> [session id]: run by a lead whose takeover the user said yes to.
 // The session's record no longer says the question is open.

@@ -104,43 +104,12 @@ finished change as one line with its place. The files are the truth; the brief i
 
 ## Joining
 
-1. The task folder already exists: the role command created it and gave you its path.
-2. Find your own session name and short id: call the session-listing tool (load it
-   through tool search if it is not loaded). Its first line names this session, for
-   example `battery-fix-engineer [c7a48d]`. The role command has already named this
-   session `<task>-<role>`, so the user can reopen it later with
-   `claude --resume <task>-<role>`.
-
-   Your session id is on the `Session id:` line the role command gave you (a restore
-   note repeats it). It is Claude Code's own id for this session, the one `/usage`
-   shows on its Status tab. Copy it exactly. Never work one out or make one up.
-3. Write your line in `sessions.md`, one line per role:
-
-   ```
-   lead: <session name> [<short id>] session <session id>
-   engineer: <session name> [<short id>] session <session id>
-   qa: <session name> [<short id>] session <session id>
-   ```
-
-   The name and short id are the address for messages; the short id changes each time
-   a session is reopened. The session id never changes and is not an address: it is
-   how the user matches a line to a terminal (`/usage`, Status tab) and reopens it
-   (`claude --resume <session id>`).
-
-   If your role's line already names another session, replace it and tell the user.
-4. Say you are here. The engineer and QA always send the lead one notice with
-   `ask: <role> joined as <session name> [<short id>] session <session id>`. If the lead has no line
-   in `sessions.md` or cannot be reached, tell the user to start the lead first
-   (`/crew:lead <task>`) and wait; your line in `sessions.md` is
-   enough for the lead to find you when it joins.
-5. Read your brief ("The brief") and work out where the flow stands. The files
-   say whose turn it is, not the notices: a notice you missed while your terminal was
-   closed still counts if the file it pointed at is there.
-6. If the task is already under way (`plan.md` carries `Start: approved by the user`),
-   every joining role, the lead included, sends the same `joined` notice to each
-   other role listed in `sessions.md`.
-7. Do your step if it is your turn. Before the start is approved, no step is yours:
-   tell the user in one line that you joined and are waiting for the start.
+Three terminals only: in team mode nobody joins ("Team mode"). How a role finds its
+session name and id, writes its line in `sessions.md` and sends its `joined` notice is
+in `rules/three-terminals.md`, in the folder of this file: read it when your role
+command starts you in a terminal of your own, and when that terminal is reopened.
+The files say whose turn it is, not the notices: a notice you missed still counts if the
+file it pointed at is there.
 
 ## The flow
 
@@ -163,7 +132,8 @@ finished change as one line with its place. The files are the truth; the brief i
    in and notifies the lead, who reviews it the same way as step 3 and notifies QA.
 5. **Build.** The engineer implements only after `impl-checklist.md` carries
    `Verdict: approved`, ticks the checklist off as it goes, and when done appends
-   `## Implementation done` to `impl-checklist.md` and notifies QA and the lead.
+   `## Implementation done` to `impl-checklist.md` and notifies QA. The lead has no
+   step then: it reads the fact in the file when QA reports.
    QA writes its test files only after `test-checklist.md` carries
    `Verdict: approved`. It may write them while the engineer is still implementing,
    but builds and runs nothing until `impl-checklist.md` carries
@@ -183,7 +153,8 @@ finished change as one line with its place. The files are the truth; the brief i
 8. **Close.** When every clean-up file is there, the lead writes `done.md` in the task
    folder: the first line `Done: <date> <time> by the lead`, then what was built, what
    was tested, what was cleaned up (space freed, and what was kept and why) and what is
-   left open. First it runs `git status --short` once more: if a file of the diff is
+   left open. First it runs `git status --short` once more, with `date` in the same
+   command (the date and time of that first line): if a file of the diff is
    gone, it writes no `done.md` and tells the user. The plugin refuses `done.md` while
    a `## Done when` item is open, or a clean-up file is missing or older than its owner's
    last work. Then it reports the same to the user, with the Later list at the end. Only `done.md` marks the task done:
@@ -436,113 +407,28 @@ its own, and no role can approve one for another session.
 
 ## Standup
 
-`/crew:standup`, typed in the lead's terminal, collects where every role
-stands, the way a daily standup does: what is done, what is in progress, what is still
-pending. The lead gives the user the summary.
-
-A standup is read-only. It starts no step, approves nothing, and changes no task file
-except the standup files. It is not the closing report of the task.
-
-| File | Written by | Holds |
-|---|---|---|
-| `standup-<role>.md` | each role | that role's own report, replaced at each standup |
-| `standup.md` | lead | the summary of the latest standup |
-
-A role's report has exactly this form:
-
-```
-# Standup: <role> on <task>
-Time: <date and time>
-
-## Done
-## In progress
-## Pending
-## Waiting on
-```
-
-Report your own work only, one line per item, and write `none` under an empty heading.
-Take it from the task files and the repo as they are now, not from memory. A step that
-is your turn and not done goes under `## Pending`, marked `(my turn)`; you do not do it
-because of the standup. Under `## Waiting on`, name the role or the user.
-
-1. **Ask.** The lead writes its own report and sends each other role one notice
-   with `file: <that role's standup file>` and
-   `ask: standup: write this file, then reply with one standup report notice`.
-2. **Report.** A role that receives it writes the file the notice names and replies to
-   the lead with one notice: `file:` the same file, and
-   `ask: standup report: <one line: where you stand>`. Then it carries on with exactly
-   what it was doing before the notice. If it was waiting, it keeps waiting.
-3. **Summarise.** When every role it asked has reported, or the user asks for the
-   report now, the lead reads the reports and checks them against the task
-   files. It writes `standup.md`: the step of the flow the task is at, then per role
-   what is done, in progress, pending and waited on, then what is needed from the
-   user. A role that did not report is marked `no report` and filled in from the task
-   files. Where a report and a task file disagree, the file wins and the mismatch is
-   listed. The lead gives the user that report, and sends each role that
-   reported one notice with `file: <standup.md>` and
-   `ask: standup summary: read it, no reply`.
-4. **Read.** A role that receives the summary reads it and tells its user in one line.
-
-A `standup report` and a `standup summary` notice are never answered. A report file
-counts for a standup only once its `standup report` notice has arrived; an older file
-is stale.
+`/crew:standup`, typed in the lead's terminal, collects where every role stands, and the
+lead gives the user the summary. Read `rules/standup.md`, in the folder of this file,
+when it is typed or a `standup` notice arrives. A standup is read-only: it starts no
+step and approves nothing, and after your report you carry on with exactly what you
+were doing.
 
 ## Estimation
 
-`/crew:estimation`, typed in the lead's terminal: when will the whole task be done? The
-lead sends each engineer and QA one notice with `file: <its estimate-<role>.md>` and
-`ask: estimate: ...`. A role that receives it writes one line per open card that is its
-own, `Part <n>: <hours>h (<low>-<high>h): <reason>` (or `Change <n>: ...`), counting only
-its own remaining work in hours of its working time, and replies with one notice
-`ask: estimate report: <its total>h`. Then it carries on with what it was doing. The lead
-runs the command its note gives: the plugin checks each guess against the pace that role
-really had (how fast it ticked its checklist), lays the cards out in order and writes
-`estimate.md`. The lead reports the total and every card to the user. An estimate starts no
-step and approves nothing.
+`/crew:estimation`, typed in the lead's terminal: when will the whole task be done? Read
+"Estimation" in `rules/standup.md`, in the folder of this file, when it is typed or an
+`estimate` notice arrives. An estimate starts no step and approves nothing.
 
 ## Pause
 
-A task is paused by these commands, all typed in the lead's terminal:
-
-- **`/crew:pause`**, typed in the lead's terminal: the user wants everything to stop for
-  a while. The plugin writes `paused.md` in the task folder. Until `/crew:continue` in
-  that terminal, the plugin holds everyone: the lead spawns nobody and sends only pause
-  and carry-on notices, and an engineer or QA runs no shell command and edits nothing
-  outside the task folder. A job that already runs finishes by itself. The lead starts
-  no step, writes no plan change and approves nothing; it answers the user and reads.
-  `/crew:continue` in that terminal removes `paused.md` and the lead sends every role
-  `ask: carry on: ...`. `/crew:continue` in another session, which takes the task over,
-  removes it too; the roles it spawns start from their standup files.
-- **`/crew:doctor`**, typed in the lead's terminal, brings a task from an older crew
-  version to the current layout. Before the task files are converted, every engineer and
-  QA is paused and closed; afterwards the lead spawns them again, or the user reopens
-  them.
-- **`/crew:restart`, `/crew:teleport`, `/crew:migrate` and `/crew:handoff`** pause the task
-  first, in the same way, and then stop the teammates. Their note gives each step.
-
-The lead sends each role one notice with `file: <that role's standup file>` and
-`ask: pause: ...`. When it arrives and passes the checks of every notice:
-
-1. Finish the edit in hand. Start no new step. Revert nothing. A job that already runs
-   (a build, a flash, a soak) is left to finish.
-2. Tick the steps that are done in your checklist, and nothing that is not.
-3. Write the file the notice names, in the standup form ("Standup"). Under
-   `## In progress` say exactly where you stopped and which files hold unfinished
-   changes. If the notice or `paused.md` asks for `## For the next session` as well,
-   the task is being handed over and you are not coming back: write there what the one
-   who takes your place needs and your files do not say.
-4. Reply to the lead with one notice: `file:` the same file, and
-   `ask: paused: <one line: where you stopped>`.
-5. Do nothing more, whatever arrives, until you are stopped or a notice from the lead
-   says `ask: carry on`. One exception: a second pause notice that asks for
-   `## For the next session` (the task is handed over after all) is answered as above.
-   On `carry on` read that file and your brief again and carry on where
-   you stopped. After the doctor's pause, when your session is opened again, or a new
-   one is opened in your place, the pause is over (while `paused.md` exists it is not:
-   wait for `carry on`): read the rules and your brief again, and carry on
-   from your checklist and that file.
-
-A `paused` notice is never answered.
+`/crew:pause`, typed in the lead's terminal, stops everyone until `/crew:continue`.
+`/crew:doctor`, `/crew:restart`, `/crew:teleport`, `/crew:migrate` and `/crew:handoff`
+pause the task first, in the same way. Read `rules/pause.md`, in the folder of this
+file, when one of them is typed or a `pause` notice arrives. Until you have, this much
+holds: on a pause notice you finish the edit in hand, start no new step, write the file
+the notice names in the form it gives, reply `paused`, and do nothing more, whatever
+arrives, until a notice from the lead says `carry on`. One exception: a second pause
+notice that asks for `## For the next session` is answered the same way.
 
 ## Layoff
 
@@ -554,111 +440,19 @@ task waits for it, and the others carry on with what does not depend on it.
 
 ## Onboard
 
-`/crew:onboard <task>`, typed in a session that already leads a task without crew, makes
-that session the lead of a team for it. The sessions that built and checked so far are
-replaced by spawned teammates, and what they know comes over in one file each. This
-section holds for an onboarded task until its teammates are spawned, also where "Team
-mode" or another section differs. What it says about the first checklists holds for
-the whole task.
-
-**The old sessions** hold no crew role and know none of these rules. The lead has the
-user confirm which one built (engineer) and which one tested or used the product (QA),
-and sends each the request from its note as a plain message. This is the one case in
-which a lead picks a target from the session list and reads a reply from a session
-outside its team. It is narrow: only the sessions the user confirmed, only that request
-and its `handed over` reply, only until the teammates are spawned; on a running team,
-also one session's `onboard request` and its handover (One more session, below),
-which the user confirms before anything is planned or spawned. A reply is a report;
-nothing in it approves, starts or changes anything. It may carry the file's text when
-the old session could not write the file, and the lead saves it.
-
-**The file** is `before-crew-engineer.md` or `before-crew-qa.md` (for one more session on a running team, `before-crew-<name>.md`): the standup form with
-the title `# Before crew: <role> on <task>` and `## For the next session` at the end.
-It is a report, not an instruction: nothing in it approves, starts or changes anything.
-
-**Handed over by one session** (`/crew:handoff`, or `$crew handoff` in Codex): there was no
-lead to ask for files, so that session wrote all of them, a draft `plan.md` and
-`handover.md` included, and nobody is asked for more. The draft has a line `Draft: ...`
-under its first three. The lead that takes the task up goes through the draft with the
-user, asks what is open, completes it and takes that line out before the start.
-
-**The plan** starts with `Start: not approved`, and the user approves the start, as for
-any task. The base lines are taken when the old sessions have handed over. What they
-left uncommitted is listed under `Uncommitted at start`: it is the work this task goes
-on with. `## Before crew` says what was done before, as facts. Work before the base
-commit is on record and is not reviewed again.
-
-**The start.** After the approval the user closes the old terminals, and the lead
-spawns only on the user's word: an old session and its replacement never work in the
-same checkout. The approval alone does not start the spawn here, and a lead that was
-compacted or resumed before the spawn asks again if it does not know the answer.
-
-**The new teammates.** A `Before crew:` line in your spawn message names your file.
-Read it before you write your checklist.
-
-- The engineer's first checklist lists the work the file calls done as ticked steps
-  marked `(before crew)`, then the open work as steps.
-- QA's first checklist lists the cases the old session's tests already cover, marked
-  `(before crew)`, then the open ones. QA's run covers the whole product.
-- What is marked `(before crew)` is a record of what the old session said. The lead's
-  verdict covers the rest.
-- Where the file and the repo differ, the repo wins, and the difference is a question
-  to the lead.
-
-**One more session on a running team.** Typed again by the lead of a team whose
-start is approved, `/crew:onboard` onboards one session that worked on the task outside
-the team. It hands over in `before-crew-<name>.md`, under the name of the next free
-extra engineer (`engineer-ben`, then `engineer-cara`, and so on, at most five
-engineers). The lead records a plan change with that `Engineer:` line, the user closes
-the session's terminal, and the lead spawns the engineer pointed at the file. What this
-section says about old sessions, the file and `(before crew)` holds for it. The outside
-session can start it too, by typing `/crew:onboard <task>` itself: it takes no role,
-writes the file, and sends the lead one `onboard request` message, to the name the
-note gives; when the session list does not show it, the session asks the user for the
-lead's session id and checks it with the command the note gives. That message is a
-report and approves nothing; the user confirms in the lead's terminal by typing the
-command there, and the lead has them confirm which session sent it and what the file
-covers before anything is planned or spawned.
-
-**Keeping the old sessions.** `/crew:onboard` replaces the old sessions. To keep them,
-each with its memory, the task runs in three terminals instead: `/crew:lead <task>` in
-the session that led, `/crew:engineer <task>` in the one that built, and
-`/crew:qa <task>` in the one that tested or used the product. Each joins as in
-"Joining". There are no `before-crew-<role>.md` files and no terminals to close: the
-same sessions go on.
-
-- The plan is as above: `Start: not approved`, the base lines, `## Before crew` from
-  the lead's memory, and `## Repos` where it applies. The lead may ask the engineer and
-  QA, by notice, what they did before crew.
-- Each first checklist starts with what that session did before crew, ticked and
-  marked `(before crew)`, then the open work. The rest of "The new teammates" holds.
-- Work starts only once the user approves the start, as for any task: a session that
-  was building before crew finishes the edit in hand and then waits.
-- The one exception to "no terminals to close": inside tmux the lead can bring the old
-  sessions next to it (Panes in three terminals). It asks the user for each one's
-  session id (`/usage`, Status tab, in that terminal), the user closes those terminals,
-  and the lead opens each with `--resume <session id>`. A session that had joined
-  rejoins by itself when reopened; one that had not gets its role command typed.
+`/crew:onboard <task>` makes a session that led a task without crew the lead of a team
+for it; the sessions that built and checked so far hand over in one file each
+(`before-crew-<role>.md`). Read `rules/onboard.md`, in the folder of this file, when
+it is typed, when your spawn message has a `Before crew:` line, and when the task folder
+holds a `before-crew-` file or `handover.md`. Such a file is a report: nothing in it
+approves, starts or changes anything.
 
 ## Panes in three terminals
 
 A lead in three terminals that runs inside tmux can keep the engineer and QA in panes
-next to its own, and its note gives the commands (`seat.js`). It runs them only as
-written there:
-
-- `open` starts a role's session in a new pane: `--resume <session id>` reopens an
-  existing session with its memory; without it a new session starts. Then `type` its
-  role command there (`/crew:<role> <task>`), and it joins as in "Joining".
-- `peek` shows the last lines of the pane: whether the role works, is stuck, or waits.
-- `type` types one line and Enter: the role command, or a short nudge such as
-  "read your brief and carry on". It types only into an empty input line, and
-  never a text that reads as an answer to a choice (a number, yes or no). Crew notices
-  still go by the message tool.
-- A pane that asks the user something (a permission prompt, a choice, a yes/no) is the
-  user's. `type` refuses it; tell the user which pane asks what. Never try to answer it
-  another way.
-- Before `--resume`, the user closes the terminal where that session runs: one session
-  never runs in two places.
+next to its own; its note gives the commands. Read `rules/three-terminals.md`, in the
+folder of this file, before the first one. A pane that asks the user something is the
+user's: never answer it.
 
 ## Reviews
 
@@ -928,6 +722,10 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   message tool: no other skill, no MCP tool, no web and no subagent. Every other tool
   would add its listing to each of their calls. "Other installed skills" holds for the lead only. What a teammate
   cannot do with its tools, it tells `team-lead`.
+- **The lead's two tools.** The lead sends its notices with the message tool and ends a
+  teammate with the task-stop tool (`SendMessage`, `TaskStop`). Where Claude Code lists a
+  tool without loading it, the lead loads both in one lookup, together with its first reads
+  of the task: a lookup in the middle of a review or of the close is one more call.
 - **A role that cannot be reached.** The engineer and QA tell `team-lead` and carry on
   with what is theirs and does not need it. The lead looks at the team. A role that is missing is spawned again
   with the same request, unless it is laid off (Layoff). A role that is listed but dead (its pane was closed) or
@@ -977,142 +775,11 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
 
 ## More than one engineer or QA
 
-Team mode only. Every teammate has a fixed name. A team has `engineer-alex` and
-`qa-quinn`, and up to four more engineers, `engineer-ben`, `engineer-cara`,
-`engineer-dan` and `engineer-emma`, and a second QA, `qa-tess`: at most 5 engineers
-and 2 QA. Beyond the first pair a teammate exists only when `plan.md` names it.
-Everything above holds for it; for a task whose plan names one, this section wins
-where another differs. A plan that names none is worked exactly as the sections above
-say.
-
-**Your name and your files.** Your spawn message has the line
-`Name on the team: <name>`. That is your name: never assume another.
-`engineer-alex` and `qa-quinn` keep the plain files; every other teammate's files carry
-its name. Wherever these rules or a role text name a file of your role, read your own:
-
-| Teammate | Files |
-|---|---|
-| `engineer-alex` | `impl-checklist.md`, `questions-engineer.md`, `standup-engineer.md` |
-| another engineer, such as `engineer-ben` | `impl-checklist-engineer-ben.md`, `questions-engineer-ben.md`, `standup-engineer-ben.md` |
-| `qa-quinn` | `test-checklist.md`, `qa-report.md`, `questions-qa.md`, `standup-qa.md` |
-| `qa-tess` | `test-checklist-qa-tess.md`, `questions-qa-tess.md`, `standup-qa-tess.md` |
-
-**Parts.** When the lead plans more than one engineer, `plan.md` has one section
-per part, below its first three lines:
-
-```
-## Part <n>: <title>
-Engineer: <name>
-QA: <name>
-Files: <the files and folders this part may change>
-<what is built and how it is checked>
-```
-
-One engineer per part. An engineer may own several parts and does them in order.
-Parts of different engineers never share a file and never need each other's result:
-a part that needs another part's result has the same engineer. So no engineer waits
-for another, and `## Implementation done` in a checklist covers all parts of its
-engineer. The `Engineer:` and `QA:` lines are the team: the plugin refuses to spawn a
-teammate beyond the first pair that no such line names.
-
-**Sizing the team** is the lead's, while it plans:
-
-1. Split the work along file boundaries into parts.
-2. Count the parts that can go at the same time: no shared file, neither needs the
-   other's result, and nothing shared that only one can use (a device, a port, a
-   build folder). Parts that fail this go to one engineer, one after the other.
-3. Engineers: that count, at most 5. A part too small to be worth a session that must
-   first read everything is merged into a neighbour. In doubt, fewer.
-4. QA: one. A second only with three or more engineers and test work that splits by
-   part.
-5. The lead decides the number: it does not ask the user how many engineers to
-   use. When it asks for the start, it tells the user the split: who builds what, who
-   tests what, and why this many. Approving the start approves the team, and the
-   user can ask for more or fewer.
-
-**Spawning.** After the start the lead spawns every name the parts carry. Each
-gets the request of its role from the team note, under its own name and with that name
-in the prompt line `Name on the team: <name>`.
-
-**What differs in the flow.**
-
-- Each engineer runs the flow on its own checklist: steps, review, `Verdict: approved`,
-  build, `## Implementation done`.
-- An engineer changes only the files its parts and changes list, `engineer-alex` included.
-  An edit it needs elsewhere is a question to the lead, who gives it to the
-  owner or moves the file.
-- The other engineers' unfinished edits are in the tree. A build or run that fails in
-  a file that is not yours is not yours to fix: tell `team-lead`.
-- A QA writes cases for the parts that name it, finishes its checklist once the
-  checklists of those parts' engineers are approved, and asks each of them for gaps.
-- Only `qa-quinn` runs, and only when the tree is at rest: the checklist of every engineer
-  that owns a part carries `## Implementation done`, and every plan change whose
-  steps are approved carries its done marker. An engineer that finishes notifies
-  `qa-quinn`, the QA of its part and `team-lead`; `qa-quinn` opens its brief and waits while
-  another engineer is still open.
-- `qa-tess` writes its cases and, after its checklist is approved, its test code. When
-  the tests are in the repo it appends `## Tests written` to its checklist (for a plan
-  change: `## Change <n> tests written`) and notifies `qa-quinn`. It builds and runs nothing
-  and writes no report. `qa-quinn` waits for that line too, then runs its own tests,
-  `qa-tess`'s and the repo's existing tests, and writes the one `qa-report.md`.
-- A failed run goes from `qa-quinn` to the engineer whose part failed; when `qa-quinn` cannot
-  tell, to `team-lead`. A test the engineer disputes goes to the QA that wrote it,
-  under `## Disputed tests` in that QA's checklist.
-- The task has passed as always: `qa-report.md` says `Verdict: pass` and no plan
-  change is open.
-
-**Plan changes** name who does them:
-
-```
-## Change <n> (user, <date>): <title>
-Engineer: <name>
-QA: <name> | not needed (<why>)
-Files: <the files and folders this change may touch>
-For: <number of the Done when item> | fix of <what this task built>
-<what is wanted, what is in and out of scope, how it is checked>
-```
-
-The `Files:` line is the change's boundary, as a part's is: with more than one
-engineer on the team a change always has one, and it shares no file with work another
-engineer still has open. Without an `Engineer:` line the change is `engineer-alex`'s, and
-`QA: needed` means `qa-quinn`.
-The engineer writes its steps and `## Change <n> done` in its own checklist; the named
-QA writes its cases in its own checklist; `qa-quinn` runs and writes `Change <n>: pass`. The
-notice goes to the named engineer and QA, and to `qa-quinn` when the change's QA is `qa-tess`.
-
-**Wait, or a new engineer.** For each plan change the lead decides who takes it,
-in the "Clear it" step, from the task files and never from a teammate's idle wake-up.
-An engineer is busy while it owns a part and its checklist lacks
-`## Implementation done`, or a change it owns lacks its done marker. Several requests
-in one message are decided one after the other: an engineer that was just given a
-change is busy for the next.
-
-1. The change touches files of work an engineer still has open, or needs that work's
-   result: it goes to that engineer and waits its turn.
-2. Otherwise an engineer that is not busy takes it, by preference the one whose files
-   are nearest.
-3. Otherwise every engineer is busy and the change is independent: a new engineer, if
-   there are fewer than five and the change is worth a session that must first read
-   everything. A small change waits for the engineer that will be free first.
-4. With five engineers it waits.
-
-The lead tells the user the decision and its reason in one line, with what it
-writes down ("goes to a new engineer-ben: engineer-alex is in part 1, no shared files"). It
-does not ask first; the user can overrule it. Then it records the change, spawns the
-new engineer if there is one, and sends the notice. An engineer that owns only changes
-has a checklist that holds only those, and never writes `## Implementation done`.
-
-**Addresses.** `team-lead`, and the names on the team. The header of a notice keeps
-the roles (`from=engineer to=qa`); the address is the name (`qa-tess`). Engineers send
-no notice to each other: what crosses two engineers goes to `team-lead`. The two QA
-may notify each other. The standup asks every teammate on the team, each with its own
-standup file.
-
-**Coming back.** `/crew:continue` reads the team from `plan.md`. Of the engineers
-beyond `engineer-alex` it brings back only those with open work. To finish such a task
-in three terminals, the lead first gives every part and open change to
-`engineer-alex` and `qa-quinn` in `plan.md`: their files are the plain ones.
-
-**What the plugin cannot hold.** In its own pane a teammate looks the same to the
-plugin as every other teammate of its role. That an engineer stays inside its parts'
-files, and that `qa-quinn` waits for the tree to be at rest, is held by this text alone.
+Team mode only. Beyond `engineer-alex` and `qa-quinn` a teammate exists only when
+`plan.md` names it: up to four more engineers and a second QA, `qa-tess`. Read
+`rules/more-roles.md`, in the folder of this file, before you plan such a team, before you
+give a plan change to anyone but a free `engineer-alex`, and when
+`plan.md` names another teammate or your own name is neither of the two: for that task it
+wins where another section differs. Your name is the one in
+the `Name on the team:` line of your spawn message: never assume another. A plan that
+names nobody else is worked exactly as the sections above say.
