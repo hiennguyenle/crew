@@ -163,6 +163,8 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - `node` and `git` on your PATH. The plugin's hook is one node script with no
   dependencies.
 - All three sessions on the same machine, opened in the same repo.
+- The superpowers plugin (`superpowers@claude-plugins-official`). Claude Code installs it
+  with Crew: see "Superpowers comes with Crew" below.
 
 ## Install
 
@@ -190,6 +192,33 @@ To update later:
 claude plugin marketplace update hien-tools
 claude plugin update crew@hien-tools
 ```
+
+### Superpowers comes with Crew
+
+From 2.0.0 Crew needs the superpowers plugin. The lead works a new task out with you
+through its brainstorming skill and shows you its pages (see
+[Requirements through the brainstorming skill](#requirements-through-the-brainstorming-skill)).
+Crew names superpowers as a dependency, so installing Crew installs superpowers too.
+What follows was checked on Claude Code 2.1.358.
+
+- **The machine must know the marketplace that lists superpowers**,
+  `claude-plugins-official`. Where it does not, the install of Crew ends with
+  `dependency "superpowers@claude-plugins-official" was not installed (no marketplace you
+  have added lists it)`, and `claude plugin list` shows Crew as `failed to load`. Add the
+  marketplace, and Claude Code installs superpowers at once:
+
+  ```bash
+  claude plugin marketplace add anthropics/claude-plugins-official
+  ```
+
+- **After an update from 1.x**, look at `claude plugin list`. If Crew shows
+  `failed to load`, run `claude plugin install superpowers@claude-plugins-official`, then
+  restart open sessions.
+- **Superpowers cannot be disabled while Crew is enabled.** Claude Code refuses with
+  `superpowers is still required by crew`. To switch both off, disable Crew first.
+- **After you uninstall Crew**, `claude plugin prune` removes a superpowers that was
+  installed only for Crew.
+- Every session then carries superpowers' own start text as well as Crew's.
 
 ### Coming from `workflow` (0.13.0 or earlier)
 
@@ -815,8 +844,8 @@ approved by you.
 - The skill's own next step, a detailed implementation plan, is not taken: the engineer
   writes the steps and the lead reviews them.
 
-Without the superpowers plugin (`claude plugin install superpowers@claude-plugins-official`)
-the lead says so once and works the task out the same way itself; nothing is blocked. A
+Crew does not load without the superpowers plugin (see
+[Superpowers comes with Crew](#superpowers-comes-with-crew)). A
 task that already has its plan (continued, or taken over with `/crew:onboard`) is left
 alone. Three terminals (`/crew:lead`) are not forced: there the skill stays the lead's choice.
 

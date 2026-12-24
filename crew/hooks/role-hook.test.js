@@ -7808,3 +7808,15 @@ test("1.9.0 review: the README's status example is what the plugin prints for th
     fs.rmSync(team, { recursive: true, force: true });
   }
 });
+
+test('2.0.0: superpowers is a declared dependency of Crew', () => {
+  const manifest = JSON.parse(readPlugin('.claude-plugin', 'plugin.json'));
+  assert.deepEqual(manifest.dependencies, ['superpowers@claude-plugins-official']);
+  const market = JSON.parse(readPlugin('..', '.claude-plugin', 'marketplace.json'));
+  assert.deepEqual(market.allowCrossMarketplaceDependenciesOn, ['claude-plugins-official']);
+  // What Claude Code 2.1.358 was seen to do with the dependency, for the reader who meets it.
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  for (const said of ['claude plugin marketplace add anthropics/claude-plugins-official', '`failed to load`', 'superpowers is still required by crew', 'claude plugin prune', 'claude plugin install superpowers@claude-plugins-official'])
+    assert.ok(readme.includes(said), said);
+  assert.doesNotMatch(readme, /Without the superpowers plugin .{0,120}nothing is blocked/);
+});

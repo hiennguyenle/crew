@@ -8,6 +8,7 @@
   },
   "repository": "https://github.com/hiennguyenle/crew",
   "license": "MIT",
+  "dependencies": ["superpowers@claude-plugins-official"],
   "keywords": [
     "multi-agent",
     "team",

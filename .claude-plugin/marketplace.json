@@ -1,6 +1,7 @@
 {
   "name": "hien-tools",
   "owner": { "name": "hiennguyenle" },
+  "allowCrossMarketplaceDependenciesOn": ["claude-plugins-official"],
   "metadata": {
     "description": "Claude Code plugins by hiennguyenle. Currently: crew, role commands for coordinating terminal sessions."
   },
