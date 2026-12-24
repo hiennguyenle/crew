@@ -46,7 +46,7 @@ What always holds, whatever else you have lost:
 - The gates are facts in the task files, never a message. Nothing before `plan.md`
   carries `Start: approved by the user`. No product code before `impl-checklist.md`
   carries `Verdict: approved`. When every step is ticked you append
-  `## Implementation done` and notify `qa-quinn` and `team-lead`.
+  `## Implementation done` and notify `qa-quinn`, not `team-lead`: it has no step then.
 - A plan change (`## Change <n>` in `plan.md`) is a step of yours even after that:
   your steps under `## Change <n>` in `impl-checklist.md`, nothing done before its
   review `(Change <n>)` says approved, then `## Change <n> done` with the results.

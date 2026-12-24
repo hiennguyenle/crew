@@ -163,7 +163,8 @@ finished change as one line with its place. The files are the truth; the brief i
    in and notifies the lead, who reviews it the same way as step 3 and notifies QA.
 5. **Build.** The engineer implements only after `impl-checklist.md` carries
    `Verdict: approved`, ticks the checklist off as it goes, and when done appends
-   `## Implementation done` to `impl-checklist.md` and notifies QA and the lead.
+   `## Implementation done` to `impl-checklist.md` and notifies QA. The lead has no
+   step then: it reads the fact in the file when QA reports.
    QA writes its test files only after `test-checklist.md` carries
    `Verdict: approved`. It may write them while the engineer is still implementing,
    but builds and runs nothing until `impl-checklist.md` carries
@@ -183,7 +184,8 @@ finished change as one line with its place. The files are the truth; the brief i
 8. **Close.** When every clean-up file is there, the lead writes `done.md` in the task
    folder: the first line `Done: <date> <time> by the lead`, then what was built, what
    was tested, what was cleaned up (space freed, and what was kept and why) and what is
-   left open. First it runs `git status --short` once more: if a file of the diff is
+   left open. First it runs `git status --short` once more, with `date` in the same
+   command (the date and time of that first line): if a file of the diff is
    gone, it writes no `done.md` and tells the user. The plugin refuses `done.md` while
    a `## Done when` item is open, or a clean-up file is missing or older than its owner's
    last work. Then it reports the same to the user, with the Later list at the end. Only `done.md` marks the task done:
@@ -928,6 +930,10 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   message tool: no other skill, no MCP tool, no web and no subagent. Every other tool
   would add its listing to each of their calls. "Other installed skills" holds for the lead only. What a teammate
   cannot do with its tools, it tells `team-lead`.
+- **The lead's two tools.** The lead sends its notices with the message tool and ends a
+  teammate with the task-stop tool (`SendMessage`, `TaskStop`). Where Claude Code lists a
+  tool without loading it, the lead loads both in one lookup, together with its first reads
+  of the task: a lookup in the middle of a review or of the close is one more call.
 - **A role that cannot be reached.** The engineer and QA tell `team-lead` and carry on
   with what is theirs and does not need it. The lead looks at the team. A role that is missing is spawned again
   with the same request, unless it is laid off (Layoff). A role that is listed but dead (its pane was closed) or
@@ -1048,7 +1054,7 @@ in the prompt line `Name on the team: <name>`.
 - Only `qa-quinn` runs, and only when the tree is at rest: the checklist of every engineer
   that owns a part carries `## Implementation done`, and every plan change whose
   steps are approved carries its done marker. An engineer that finishes notifies
-  `qa-quinn`, the QA of its part and `team-lead`; `qa-quinn` opens its brief and waits while
+  `qa-quinn` and the QA of its part; `qa-quinn` opens its brief and waits while
   another engineer is still open.
 - `qa-tess` writes its cases and, after its checklist is approved, its test code. When
   the tests are in the repo it appends `## Tests written` to its checklist (for a plan

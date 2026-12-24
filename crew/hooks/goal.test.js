@@ -599,3 +599,25 @@ test('1.8.1: the README says who holds the start and the close, and the keys of 
   assert.doesNotMatch(flat, /Only you approve the start\./);
   for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '1.8.2');
 });
+
+// --- 1.9.0: three calls of the lead that did nothing on a small task (measured on 1.8.1) ---
+test('1.9.0: the lead is not woken for nothing', () => {
+  const flat = (s) => s.replace(/\s+/g, ' ');
+  const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+  const rules = flat(text('RULES.md'));
+  const eng = flat(text('skills', 'engineer', 'SKILL.md'));
+  const agent = flat(text('agents', 'engineer.md'));
+  // "Implementation done" starts QA's run and no step of the lead.
+  assert.match(rules, /appends `## Implementation done` to `impl-checklist\.md` and notifies QA\. The lead has no step then: it reads the fact in the file when QA reports\./);
+  assert.match(eng, /append `## Implementation done` to `impl-checklist\.md`, then notify QA, and not the lead: it has no step then\./);
+  assert.match(agent, /append `## Implementation done` and notify `qa-quinn`, not `team-lead`: it has no step then\./);
+  assert.doesNotMatch(rules + eng + agent, /notif(y|ies) (QA|`qa-quinn`) and (the lead|`team-lead`)\./);
+  // With more than one engineer it is the same: the lead decides who is busy from the files.
+  assert.match(rules, /An engineer that finishes notifies `qa-quinn` and the QA of its part; `qa-quinn` opens its brief/);
+  // A plan change still tells the lead: it reviews the diff and closes the change.
+  assert.match(rules, /notifies the lead, and QA when it is needed/);
+  // The two tools are loaded once, with the first reads, not one by one in the middle of a step.
+  assert.match(rules, /\*\*The lead's two tools\.\*\* .*loads both in one lookup, together with its first reads/);
+  // The date for done.md comes with the last look at the tree, not in a call of its own.
+  assert.match(rules, /runs `git status --short` once more, with `date` in the same command/);
+});
