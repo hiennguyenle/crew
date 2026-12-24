@@ -837,8 +837,9 @@ approved by you.
   `plan.md` until then.
 - The approved design is `plan.md` in the task folder. Nothing is written under `docs/`
   and nothing is committed.
-- The lead builds and runs nothing while planning: what must be tried first becomes a
-  step for the engineer.
+- The lead builds and runs nothing of the product while planning: what must be tried
+  first becomes a step for the engineer. The one program it starts is the page server of
+  the brainstorming skill (see [The alignment page](#the-alignment-page)).
 - Your approval of the design is not the start. The lead then asks for the task's name
   (when it has a working name) and for the start.
 - The skill's own next step, a detailed implementation plan, is not taken: the engineer
@@ -848,6 +849,43 @@ Crew does not load without the superpowers plugin (see
 [Superpowers comes with Crew](#superpowers-comes-with-crew)). A
 task that already has its plan (continued, or taken over with `/crew:onboard`) is left
 alone. Three terminals (`/crew:lead`) are not forced: there the skill stays the lead's choice.
+
+### The alignment page
+
+From 2.0.0 the lead shows you a page in your browser at each point where it needs your
+agreement. You see the problem, the choices and the lead's suggestion side by side
+before you decide.
+
+- **When.** Three times: what the lead understood, the ways to do it, and the design.
+  When nothing is open and there is one sensible way, it is one page. A plain
+  clarifying question comes in the terminal, with no page. The first page opens without
+  a question: typing `/crew` asks for it.
+- **What is on it.** The same three parts every time: the problem, the options and what
+  differs, and the lead's suggestion. A part with nothing to say is left out. A page
+  explains. It is no prototype of the product.
+- **Where you answer.** The page has nothing to click: you answer in the terminal, in
+  the question dialog that the lead opens in the same turn. The dialog is complete
+  without the page and its question gives the page's address, so you can also decide
+  without the browser.
+- **No page.** Say "no page" (or "just start") and the lead works in text, as before
+  2.0.0. It notes the reason in one line in the task folder (`idle/no-page`).
+- **Plan mode.** A lead in plan mode can run nothing, so it shows no page: pages need a
+  lead started outside plan mode.
+- **On a builder.** A browser does not open over ssh. The page server stays on the
+  local address, and the lead gives you the address together with the line that brings
+  the port to your machine, `ssh -L <port>:localhost:<port> <host>`.
+- **What is held.** The plugin refuses the lead's first `plan.md`, and holds the start,
+  until a page was shown or `idle/no-page` says why there is none.
+- **Where the pages are, and when they go.** In the task folder, under
+  `.superpowers/brainstorm/`, which git ignores with the rest of the task folder. The
+  plugin stops the page server when the task gets its name, when you approve the start,
+  when the task is closed and when it is cleaned up. `/crew:cleanup` removes the pages
+  with the folder.
+- **What leaves the machine.** Nothing: the page server listens on the local address
+  only. The lead is told to start it with the skill's logo request switched off
+  (`SUPERPOWERS_DISABLE_TELEMETRY=1`) and to load nothing from the web into a page.
+- **Codex.** On Codex the lead works the requirements out in text. Pages come with
+  Claude Code only.
 
 ## No junk left on the drive
 

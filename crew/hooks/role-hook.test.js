@@ -7376,7 +7376,9 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   assert.ok(!(said(on2('UserPromptSubmit', { prompt: 'go on' })).additionalContext || '').includes('REQUIREMENTS:'));
   // The texts and the wiring.
   const rules = readPlugin('RULES.md');
-  for (const part of ['## Requirements', '`superpowers:brainstorming`', '**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) assert.ok(rules.includes(part), part);
+  for (const part of ['## Requirements', '`superpowers:brainstorming`']) assert.ok(rules.includes(part), part);
+  // From 2.0.0 the section is read on demand: its bullets are in rules/requirements.md.
+  for (const part of ['## Requirements', '**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) assert.ok(rulePart('requirements').includes(part), part);
   assert.ok(readPlugin('skills', 'crew', 'SKILL.md').includes('superpowers:brainstorming'));
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
   assert.ok(hooks.PreToolUse.some((h) => h.matcher === 'Skill'));
@@ -7611,6 +7613,8 @@ const ON_DEMAND = {
   pause: ['Pause'],
   onboard: ['Onboard'],
   'more-roles': ['More than one engineer or QA'],
+  // 2.0.0: the lead's part on working a new task out, with the page rules.
+  requirements: ['Requirements'],
 };
 const ruleFile = (name) => plugin('rules', `${name}.md`);
 const stubOf = (rules, heading) => (new RegExp(`^## ${heading}\\n([\\s\\S]*?)\\n## `, 'm').exec(`${rules}\n## end`) || [0, ''])[1];
@@ -7892,4 +7896,51 @@ test('2.0.0: the start is held too, for a plan that reached the folder past the 
   assert.ok(ask().includes(path.join(dir, 'idle', 'no-page')));
   fs.writeFileSync(path.join(dir, 'idle', 'no-page'), 'planned before Crew 2.0.0\n');
   assert.equal(ask(), '');
+});
+
+test('2.0.0: the requirements rules are read on demand and say how the page works', () => {
+  const rules = readPlugin('RULES.md');
+  const part = readPlugin('rules', 'requirements.md').replace(/\s+/g, ' ');
+  // What moved keeps its words, and is no longer in RULES.md.
+  for (const phrase of ['**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) {
+    assert.ok(part.includes(phrase), phrase);
+    assert.ok(!rules.includes(phrase), `RULES.md still holds: ${phrase}`);
+  }
+  assert.doesNotMatch(part, /no mockup server/);
+  // The page rules, each by the sentence a lead acts on.
+  for (const re of [
+    /You build and run nothing of the product/,
+    /The one thing you run is the skill's page server/,
+    /Typing `\/crew` is the user's yes to the page: you make no offer and wait for no answer/,
+    /also where the skill's guide would keep a question in the terminal/,
+    /what you understood, the ways to do it, and the design/,
+    /The answer counts in the question dialog/,
+    /the question itself says that a page is open and gives its address/,
+    /Nothing on the page can be clicked/,
+    /`idle\/no-page`/,
+    /SUPERPOWERS_DISABLE_TELEMETRY=1/,
+    /with the task folder as `--project-dir`/,
+    /never `--host 0\.0\.0\.0`/,
+    /You do not stop the page server: the plugin does/,
+    /On Codex there is no page/,
+  ]) assert.match(part, re);
+  // No hook text still sends the lead to a section that moved.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8'), /"Requirements"(, in the (crew )?rules| describes)/);
+  // What holds unread stays in the stub.
+  const stub = stubOf(rules, 'Requirements').replace(/\s+/g, ' ');
+  assert.match(stub, /before it writes `plan\.md`/);
+  assert.match(stub, /You build and run nothing of the product/);
+  // Codex reads the same rules: both places say at once that the page is Claude Code's.
+  assert.match(stub, /On Claude Code it shows the user a page at each confirmation/);
+  assert.match(part, /## The page This section holds on Claude Code\. On Codex there is no page/);
+  assert.match(part, /on a page\*\*, beside the question dialog, on Claude Code/);
+  // The layout: three labelled parts in order, a fragment for the skill's server, nothing to click.
+  const page = readPlugin('pages', 'align.html');
+  assert.doesNotMatch(page, /<!DOCTYPE|<html|onclick|data-choice|<script/i);
+  const at = (label) => page.indexOf(`<div class="label">${label}`);
+  assert.ok(at('The problem') > -1 && at('The problem') < at('The options and what differs') && at('The options and what differs') < at('My suggestion'));
+  // The skills that start a new task say that a page is shown; the README says what the user sees.
+  for (const skill of ['crew', 'new-task']) assert.match(readPlugin('skills', skill, 'SKILL.md').replace(/\s+/g, ' '), /a page at each confirmation/, skill);
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  for (const re of [/### The alignment page/, /you answer in the terminal/, /pages need a lead started outside plan mode/, /ssh -L/, /On Codex the lead works the requirements out in text/]) assert.match(readme, re);
 });

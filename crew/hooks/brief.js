@@ -104,13 +104,15 @@ function build(dir, who) {
 
 // The parts of the rules that are read on demand (crew/rules/) and that this task needs, by its state: a role that is
 // spawned, restored or brought back by /crew:continue never saw the note of the moment, and learns the files here.
-function applies(dir) {
+function applies(dir, who) {
   const { staffed } = require('./role-hook.js');
   let names = [];
   try {
     names = fs.readdirSync(dir);
   } catch {}
   return [
+    // No plan yet: the lead is working the task out with the user.
+    who === 'lead' && !names.includes('plan.md') && 'requirements',
     require('./pause.js').pausedIn(dir) && 'pause',
     names.some((f) => /^before-crew-.+\.md$/.test(f) || f === 'handover.md') && 'onboard',
     // The plan names a teammate beyond the first pair. Parts of the first pair alone name nobody else.
@@ -137,7 +139,7 @@ function page(dir, who) {
     `- A finished change is history: read it only when your step touches the same code.`,
     `- evidence/ and tmp/ are logs and captures: open only a file that a report names, with Grep or its last lines.`,
   ];
-  const needs = applies(dir);
+  const needs = applies(dir, who);
   if (needs.length) head.push(`Rules this task needs beyond RULES.md, each read once and again after a compaction: ${needs.map(rulesFile).join(', ')}`);
 
   // A young task fits as it is.
@@ -227,7 +229,7 @@ function page(dir, who) {
 
 // What the folder holds besides its .md files: logs, captures, folders of an agent's own. Sizes only.
 function outside(dir) {
-  const rest = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== 'idle' && (e.isDirectory() || (e.isFile() && !e.name.endsWith('.md') && !e.name.startsWith('.'))));
+  const rest = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== 'idle' && !e.name.startsWith('.') && (e.isDirectory() || (e.isFile() && !e.name.endsWith('.md'))));
   const lines = rest.slice(0, 20).map((e) => (e.isDirectory() ? `- ${e.name}/: ${weigh(path.join(dir, e.name)) || 'empty'}, not to be read through` : `- ${e.name}: ${kb(fs.statSync(path.join(dir, e.name)).size)}`));
   return [...lines, ...(rest.length > 20 ? [`- ${rest.length - 20} more: ls`] : [])].join('\n');
 }

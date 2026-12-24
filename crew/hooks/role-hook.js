@@ -801,7 +801,7 @@ function requirementsLine(state, env, input = {}) {
   }
   return (
     `REQUIREMENTS: the superpowers plugin is not installed here, so there is no brainstorming skill. Tell the user once (claude plugin install ` +
-    `superpowers@claude-plugins-official gives it), and work the task out with the user yourself, the way "Requirements", in the rules, describes.`
+    `superpowers@claude-plugins-official gives it), and work the task out with the user yourself, the way ${rulesFile('requirements')} describes.`
   );
 }
 // PreToolUse on Skill: the lead's own call of the brainstorming skill is recorded. Never a refusal.
@@ -1936,12 +1936,12 @@ function onWrite(input, env) {
   const file = real(path.resolve(safeCwd(input.cwd) || process.cwd(), raw));
   const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
-  // The first plan.md of a new team task waits for the brainstorming skill ("Requirements", in the rules).
+  // The first plan.md of a new team task waits for the brainstorming skill (rules/requirements.md).
   if (file === path.join(real(state.dir), 'plan.md') && plansAnew(state) && !brainstormedIn(state.dir) && hasBrainstorming(env)) {
     return deny(
-      `plan.md of task ${state.task} is written after the requirements are worked out with the user through the skill ${BRAINSTORM} ("Requirements", in the rules), ` +
+      `plan.md of task ${state.task} is written after the requirements are worked out with the user through the skill ${BRAINSTORM} (${rulesFile('requirements')}), ` +
         `and you have not invoked it. Invoke it now with the Skill tool, follow it with the user until the design is approved, then write plan.md. ` +
-        `Only if that skill is not among your skills (the plugin is disabled here): tell the user once, work the task out the way "Requirements" describes, ` +
+        `Only if that skill is not among your skills (the plugin is disabled here): tell the user once, work the task out the way that file describes, ` +
         `and first write ${path.join(state.dir, 'idle', 'no-brainstorming-skill')} with one line saying so.`
     );
   }
