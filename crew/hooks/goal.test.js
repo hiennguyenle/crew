@@ -546,6 +546,23 @@ test('1.8.2: a wish the user types to a teammate is not built there, and reaches
   assert.match(text('agents', 'qa.md'), /not built or tested from here/);
 });
 
+test('1.8.2: a small request gets one line about a plain session, once, and the README says both lessons', () => {
+  const text = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\s+/g, ' ');
+  const crew = text('skills', 'crew', 'SKILL.md');
+  assert.match(crew, /\*\*A small job gets one line\.\*\*/);
+  assert.match(crew, /a typo, a rename, a one-line fix/);
+  // The skill's own argument is the request sentence: the name comes from the note.
+  assert.match(crew, /`\/crew:cleanup <task>` \(the name of the folder in the note's `Task folder:` line\), then `\/clear`/);
+  assert.match(crew, /Say it once, and do not wait for an answer to it/);
+  assert.match(text('skills', 'new-task', 'SKILL.md'), /A small job gets its one line first/);
+  // Codex has no /clear: the hint stands in the two Claude skills only.
+  assert.doesNotMatch(text('RULES.md'), /A small job gets/);
+  const readme = text('..', 'README.md');
+  assert.match(readme, /\*\*When not to use Crew\.\*\*/);
+  assert.match(readme, /\*\*When you type to a teammate\.\*\*/);
+  assert.match(readme, /Not building a wish that you type to a teammate\./);
+});
+
 test('1.8.1: the README says who holds the start and the close, and the keys of Claude Code 2.1.358', () => {
   const root = path.join(__dirname, '..', '..');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
