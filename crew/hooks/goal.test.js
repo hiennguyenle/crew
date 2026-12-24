@@ -541,9 +541,24 @@ test('1.8.2: a wish the user types to a teammate is not built there, and reaches
     assert.ok(agent.includes(`questions-${role}.md\` in their own words`), role);
     assert.match(agent, /the user's own rule for this team/, role);
     assert.match(agent, /obey "stop" or "wait" at once/, role);
-    assert.match(text('skills', role, 'SKILL.md'), /A wish the user types to you directly is a plan change too/, role);
+    // Review of 1.8.2. A run is a wish too, and showing what is there is an answer.
+    assert.match(agent, /neither is a run your approved (steps|cases) do not have/, role);
+    // The entry itself tells the lead to ask: a teammate that has only this text left still writes the line.
+    assert.ok(agent.includes('with `Options: the lead confirms it with the user`'), role);
+    // A hold has an end, and no notice is it.
+    assert.match(agent, /Then hold until the user says to go on, to you or through `team-lead`: no other notice lifts it\. Tell `team-lead` once that the user holds you/, role);
+    // The role text is all a three-terminal teammate keeps after a restore: it carries both halves.
+    const skill = text('skills', role, 'SKILL.md');
+    assert.match(skill, /A wish the user types to you directly, or a run your approved (steps|cases) do not have, goes through the lead by the user's own rule/, role);
+    assert.match(skill, /You still answer their questions, and "stop" or "wait" holds until they say go on/, role);
   }
   assert.match(text('agents', 'qa.md'), /not built or tested from here/);
+  assert.match(text('skills', 'qa', 'SKILL.md'), /do not build or test it/);
+  assert.match(rules, /showing or explaining what is already there changes nothing/);
+  assert.match(rules, /A run that the approved steps do not have \(a build, a flash, a capture, a measurement\) is such a wish/);
+  assert.match(rules, /The hold lasts until the user says to go on, to the teammate or through the lead: no other notice lifts it, and the teammate tells the lead in one line that the user holds it/);
+  assert.match(rules, /The lead leaves a held teammate alone/);
+  assert.match(text('..', 'README.md'), /"stop" or "wait" holds it until you say go on/);
 });
 
 test('1.8.2: a small request gets one line about a plain session, once, and the README says both lessons', () => {

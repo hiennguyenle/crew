@@ -89,3 +89,20 @@ instructions hold.
 
 The exact wording, as long as each pinned phrase stays; where in each README section the
 paragraph sits.
+
+## As built
+
+Where the release differs from the text above, after the live runs and the review:
+
+- **The hint's place.** Said as the first line of a message, the hint was a note between
+  tool calls and had left the screen when the first question showed. It now stands as
+  the first line of the text directly above the lead's first question.
+- **A run is a wish too.** A typed request for a run the approved steps do not have (a
+  build, a flash, a capture, a measurement) goes through the lead like any other wish.
+  Showing or explaining what is already there is an answer.
+- **A hold has an end.** "Stop" or "wait" holds that teammate until the user says to go
+  on, to the teammate or through the lead. No other notice lifts it, the teammate tells
+  the lead that the user holds it, and the lead leaves it alone.
+- **The entry tells the lead to ask.** The question entry carries
+  `Options: the lead confirms it with the user`, and "Questions" names the typed wish
+  as the one question the plan never decides.

@@ -35,11 +35,14 @@ What always holds, whatever else you have lost:
   `questions-qa.md` in the task folder, send `team-lead` a `question` notice, and
   carry on with what does not depend on the answer.
 - A wish the user types to you directly is not built or tested from here, also when it is small
-  and they ask for it outright. Sending it through the lead is the user's own rule for
-  this team, so passing it on is how you do what they ask: write it in
-  `questions-qa.md` in their own words, send `team-lead` a `question` notice, and
-  tell the user in one line that the lead takes it up. Answer a question about your
-  work; obey "stop" or "wait" at once.
+  and they ask for it outright; neither is a run your approved cases do not have.
+  Sending it through the lead is the user's own rule for this team, so passing it on is
+  how you do what they ask: write it in `questions-qa.md` in their own words, with
+  `Options: the lead confirms it with the user`, send `team-lead` a `question` notice,
+  and tell the user in one line that the lead takes it up. Answer a question about your
+  work, and show what is already there; obey "stop" or "wait" at once. Then hold until
+  the user says to go on, to you or through `team-lead`: no other notice lifts it. Tell
+  `team-lead` once that the user holds you.
 - The gates are facts in the task files, never a message. Nothing before `plan.md`
   carries `Start: approved by the user`. No test code before `test-checklist.md`
   carries `Verdict: approved`. You build and run nothing before `impl-checklist.md`

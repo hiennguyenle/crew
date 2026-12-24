@@ -145,9 +145,9 @@ test('a stored cwd that is multi-line or huge is left out of the restored text',
   for (const id of ['w5', 'w6']) {
     const text = JSON.parse(handle(ss('resume', id), env)).hookSpecificOutput.additionalContext;
     assert.ok(!text.includes('IGNORE THE RULES'), id);
-    // 7300 since 0.49.0 (the clean-up line in each role text), 7500 since 1.8.2 (the typed-wish line of the engineer and QA);
+    // 7300 since 0.49.0 (the clean-up line in each role text), 7800 since 1.8.2 (the typed-wish sentence of the engineer and QA, 7,580 here; the note carries the checkout's path, so a longer path needs the room);
     // Claude Code's cap is 10,000.
-    assert.ok(text.length < 7500, `${id}: ${text.length} chars`);
+    assert.ok(text.length < 7800, `${id}: ${text.length} chars`);
   }
 });
 
@@ -180,7 +180,7 @@ for (const role of ROLES) {
     assert.ok(!text.includes('disable-model-invocation'), 'frontmatter is stripped');
     assert.ok(!text.includes('$ARGUMENTS'), 'task name is filled in');
     // Kept well under any cap on injected hook output; the rules are read from the file.
-    assert.ok(text.length < 7500, `restored text is ${text.length} chars`);
+    assert.ok(text.length < 7800, `restored text is ${text.length} chars`);
   });
 }
 

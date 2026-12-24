@@ -943,10 +943,11 @@ The plugin blocks the question dialog in the engineer's and QA's sessions, so th
 holds even when another skill or your own Claude settings tell every session to ask.
 
 **When you type to a teammate.** You can type to the engineer or QA directly: in its
-pane, or after selecting it below the lead's input (Down, then Enter). Ask anything
-about its work, and "stop" or "wait" holds at once. A wish that changes what is built
-is not built from there, however small: the teammate passes your words to the lead,
-and the lead asks you to confirm before it becomes a plan change. The roles'
+pane, or after opening it below the lead's input (Down, pick it, Enter). Ask anything
+about its work, and "stop" or "wait" holds it until you say go on, there or through
+the lead. A wish that changes what is built is not built from there, however small,
+and neither is a run the plan does not have: the teammate passes your words to the
+lead, and the lead asks you to confirm before it becomes a plan change. The roles'
 instructions hold this, not code.
 
 What it does not cover: **permission prompts**. Those belong to Claude Code, each

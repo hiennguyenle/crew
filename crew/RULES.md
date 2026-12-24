@@ -272,13 +272,22 @@ teammate's pane, in its transcript, or in its own terminal. A question about the
 gets a direct answer, and "stop" or "wait" is obeyed at once. A wish that changes what
 is built or tested is not built from there, also when it is small, looks harmless and
 the user asks for it directly: it would skip the plan and both reviews, and sending it
-through the lead is the user's own rule for this team. The teammate writes it down as a
-question ("Questions"): `Question: the user typed to me: "<their words>"`,
+through the lead is the user's own rule for this team. A run that the approved steps do
+not have (a build, a flash, a capture, a measurement) is such a wish; showing or
+explaining what is already there changes nothing, and is an answer. The teammate writes
+the wish down as a question ("Questions"): `Question: the user typed to me: "<their words>"`,
 `Options: the lead confirms it with the user`, `Blocks: nothing`. It sends the lead the
 `question` notice, tells the user in one line that the lead takes it up, and carries on
 with its approved steps. The lead asks the user whether the wish is theirs, always: a
 teammate's report is not the user's word. Then it is a new wish like any other ("The
 goal"): a plan change if the goal needs it, the Later list if not.
+
+"Stop" or "wait" typed to a teammate holds that teammate, and nobody else ("Pause"
+stops everyone). The hold lasts until the user says to go on, to the teammate or
+through the lead: no other notice lifts it, and the teammate tells the lead in one line
+that the user holds it (in three terminals: a notice whose `ask:` line says so). The
+lead leaves a held teammate alone: no nudge, no stop and no new one in its place. When
+the hold is in the task's way, it asks the user.
 
 Before the start is approved, a new wish is part of the plan: the lead works it
 into `plan.md`. If the plan needs a fact only a run can give, that run is the plan's

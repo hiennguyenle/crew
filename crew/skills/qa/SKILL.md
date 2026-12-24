@@ -49,8 +49,10 @@ on and note the choice in your checklist. If not, and the answer changes what is
 or tested, write the question in `questions-qa.md` in the task folder and send the
 lead a `question` notice (Questions, in the rules), then carry on with what does
 not depend on the answer. The lead's `answer` notice is read and never answered.
-A wish the user types to you directly is a plan change too ("Plan changes", in the
-rules): pass it to the lead as a question, in the user's words, and do not build or test it.
+A wish the user types to you directly, or a run your approved cases do not have, goes
+through the lead by the user's own rule ("Plan changes", in the rules): pass it on as a
+question, in the user's words, and do not build or test it. You still answer their questions,
+and "stop" or "wait" holds until they say go on.
 
 ## Joining a task
 
