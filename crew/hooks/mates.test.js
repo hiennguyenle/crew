@@ -186,3 +186,175 @@ test('a session that moves to another task leaves no record behind', () => {
   assert.equal(record(C, who), 'engineer-ben\n');
   assert.deepEqual(whoIs(who), { role: 'engineer', name: 'engineer-ben', dir: C });
 });
+
+// --- the gate: an engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist ---
+
+const { fileKey } = require('./role-hook.js');
+let scenes = 0;
+const hex = (n) => n.toString(16).padStart(8, '0');
+const STEPS = '# Steps\n- [ ] step one\n';
+const REVIEW = (verdict, { n = 1, change = 0, by = 'lead' } = {}) => `\n## Review ${n} by ${by}${change ? ` (Change ${change})` : ''}\nVerdict: ${verdict}\n`;
+const DONE = '\n## Implementation done\n';
+const CHANGE = (n, engineer = '') => `\n## Change ${n}\nFor: the goal\n${engineer ? `Engineer: ${engineer}\n` : ''}Add one more line.\n`;
+// One teammate on a task of its own. mode: pane (its own session), in (inside the lead's terminal), three (a terminal
+// of its own). `plan` is added to the plan, `files` are the task's other files.
+const scene = ({ mode = 'pane', role = 'engineer', name = role === 'qa' ? 'qa-quinn' : 'engineer-alex', start = START, placed = true, plan = '', files = {}, e = env } = {}) => {
+  scenes += 1;
+  const task = `g${scenes}`;
+  let dir;
+  let who;
+  if (mode === 'three') {
+    who = { session_id: `${hex(0xb0000000 + scenes)}-aaaa-4bbb-8ccc-00000000bbbb` };
+    prompt(who.session_id, `/crew:${role} ${task}`, repo, e);
+    dir = JSON.parse(fs.readFileSync(statePath(who.session_id, e))).dir;
+    fs.mkdirSync(dir, { recursive: true });
+  } else {
+    const lead = `${hex(0xa0000000 + scenes)}-aaaa-4bbb-8ccc-00000000aaaa`;
+    dir = team(lead, task, { start, e });
+    who = mode === 'in' ? inProc(name, lead) : { session_id: `${hex(0xc0000000 + scenes)}-aaaa-4bbb-8ccc-00000000cccc`, agent_type: `crew:${role}` };
+    if (mode === 'pane' && placed) pre('Read', who, { file_path: brief(dir, fileKey(name)) }, { e });
+  }
+  fs.writeFileSync(path.join(dir, 'plan.md'), `${start}\n\n## Goal\nA file.\n${plan}`);
+  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), text);
+  return { who, dir, product: path.join(repo, 'src', 'a.js') };
+};
+const reason = (out) => (out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '');
+const edit = (who, file, { tool = 'Edit', cwd = repo, e = env } = {}) =>
+  reason(pre(tool, who, tool === 'NotebookEdit' ? { notebook_path: file, new_source: 'x' } : tool === 'Write' ? { file_path: file, content: 'x' } : { file_path: file, old_string: 'a', new_string: 'b' }, { cwd, e }));
+const SHELL = /not made through the shell either/;
+// Refused, with the way on, and with the line that ends every refusal of the gate.
+const held = (who, file, re, note, opts) => {
+  const why = edit(who, file, opts);
+  assert.match(why, re, note);
+  assert.match(why, SHELL, note);
+};
+const impl = (text, name = 'impl-checklist.md') => ({ [name]: text });
+
+test('the gate, state by state', () => {
+  for (const mode of ['pane', 'in', 'three']) {
+    // No checklist yet.
+    let s = scene({ mode });
+    held(s.who, s.product, /write .*impl-checklist\.md.* notify the lead/, mode);
+    // The task's own files and the settings folder's plans and memory are free in every state.
+    for (const free of [path.join(s.dir, 'impl-checklist.md'), path.join(s.dir, 'tmp', 'engineer', 'x.log'), path.join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 'memory', 'm.md'), path.join(env.CLAUDE_CONFIG_DIR, 'plans', 'p.md')]) {
+      assert.equal(edit(s.who, free, { tool: 'Write' }), '', `${mode} ${free}`);
+    }
+    s = scene({ mode, files: impl(STEPS) });
+    held(s.who, s.product, /has not reviewed/, mode);
+    for (const tool of ['Write', 'MultiEdit', 'NotebookEdit']) held(s.who, s.product, /has not reviewed/, `${mode} ${tool}`, { tool });
+    s = scene({ mode, files: impl(STEPS + REVIEW('rejected')) });
+    held(s.who, s.product, /rejected/, mode);
+    s = scene({ mode, files: impl(STEPS + REVIEW('approved')) });
+    for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) assert.equal(edit(s.who, s.product, { tool }), '', `${mode} ${tool}`);
+    // The last verdict counts.
+    s = scene({ mode, files: impl(STEPS + REVIEW('rejected') + REVIEW('approved', { n: 2 })) });
+    assert.equal(edit(s.who, s.product), '', mode);
+    // A fix after a failed run: the checklist stays approved after "Implementation done".
+    s = scene({ mode, files: impl(STEPS + REVIEW('approved') + DONE) });
+    assert.equal(edit(s.who, s.product), '', mode);
+  }
+
+  // QA waits for its own checklist, and for nothing else.
+  let s = scene({ role: 'qa' });
+  held(s.who, s.product, /write .*test-checklist\.md.* notify the lead/, 'qa');
+  s = scene({ role: 'qa', files: { 'test-checklist.md': STEPS, 'impl-checklist.md': STEPS + REVIEW('approved') } });
+  held(s.who, path.join(repo, 'test', 'a.test.js'), /test-checklist\.md.* has not reviewed/, 'qa');
+  s = scene({ role: 'qa', plan: CHANGE(1), files: { 'test-checklist.md': STEPS + REVIEW('approved') } });
+  assert.equal(edit(s.who, path.join(repo, 'test', 'a.test.js')), '');
+
+  // Each teammate beyond the first has a checklist of its own name.
+  const [ALEX, BEN] = [STEPS + REVIEW('approved'), STEPS];
+  for (const mode of ['pane', 'in']) {
+    s = scene({ mode, name: 'engineer-ben', files: { 'impl-checklist-engineer-ben.md': ALEX, 'impl-checklist.md': BEN } });
+    assert.equal(edit(s.who, s.product), '', mode);
+    s = scene({ mode, name: 'engineer-ben', files: { 'impl-checklist-engineer-ben.md': BEN, 'impl-checklist.md': ALEX } });
+    held(s.who, s.product, /impl-checklist-engineer-ben\.md.* has not reviewed/, mode);
+    s = scene({ mode, name: 'engineer-alex', files: { 'impl-checklist-engineer-ben.md': BEN, 'impl-checklist.md': ALEX } });
+    assert.equal(edit(s.who, s.product), '', mode);
+  }
+  s = scene({ mode: 'in', role: 'qa', name: 'qa-tess', files: { 'test-checklist.md': ALEX, 'test-checklist-qa-tess.md': BEN } });
+  held(s.who, s.product, /test-checklist-qa-tess\.md.* has not reviewed/, 'qa-tess');
+
+  // A plan change is held when the engineer has nothing else approved to build.
+  const BUILT = STEPS + REVIEW('approved') + DONE;
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(BUILT) });
+  held(s.who, s.product, /steps of change 1/, 'no steps yet');
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(`${BUILT}\n## Change 1\n- [ ] one more line\n`) });
+  held(s.who, s.product, /change 1.*review/, 'steps not reviewed');
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(`${BUILT}\n## Change 1\n- [ ] one more line\n${REVIEW('approved', { n: 2, change: 1 })}`) });
+  assert.equal(edit(s.who, s.product), '', 'steps approved');
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(`${BUILT}\n## Change 1\n- [x] one more line\n${REVIEW('approved', { n: 2, change: 1 })}\n## Change 1 done\nAdded.\n`) });
+  assert.equal(edit(s.who, s.product), '', 'done, QA not passed');
+  // Approved work is still open: the base steps, a failed run, another change.
+  s = scene({ mode: 'in', plan: CHANGE(1), files: impl(STEPS + REVIEW('approved')) });
+  assert.equal(edit(s.who, s.product), '', 'the base is not done');
+  s = scene({ mode: 'in', plan: CHANGE(1), files: { ...impl(BUILT), 'qa-report.md': 'Verdict: fail\nThe file is empty.\n' } });
+  assert.equal(edit(s.who, s.product), '', 'a failed run');
+  s = scene({ mode: 'in', plan: CHANGE(1) + CHANGE(2), files: impl(`${BUILT}\n## Change 1\n- [ ] one more line\n${REVIEW('approved', { n: 2, change: 1 })}`) });
+  assert.equal(edit(s.who, s.product), '', 'change 1 is approved and open');
+  // A change of another engineer holds only that engineer.
+  const two = { plan: CHANGE(1, 'engineer-ben'), files: { 'impl-checklist.md': BUILT, 'impl-checklist-engineer-ben.md': BUILT } };
+  s = scene({ mode: 'in', name: 'engineer-alex', ...two });
+  assert.equal(edit(s.who, s.product), '', "another engineer's change");
+  s = scene({ mode: 'in', name: 'engineer-ben', ...two });
+  held(s.who, s.product, /steps of change 1.*impl-checklist-engineer-ben\.md/, 'its own change');
+
+  // Before the start is approved nothing is held: that is another rule.
+  s = scene({ mode: 'three', start: 'Start: not approved' });
+  assert.equal(edit(s.who, s.product), '');
+  // A task from before 0.20.0: the lead's old role name.
+  s = scene({ mode: 'three', files: impl(STEPS + REVIEW('approved', { by: 'principal-engineer' })) });
+  assert.equal(edit(s.who, s.product), '');
+
+  // A pane teammate that is not placed: its brief first.
+  s = scene({ placed: false, files: impl(STEPS + REVIEW('approved')) });
+  const why = edit(s.who, s.product);
+  assert.match(why, /open your brief with the Read tool/);
+  assert.match(why, /brief-engineer\.md/);
+  assert.equal(edit(s.who, path.join(s.dir, 'impl-checklist.md'), { tool: 'Write' }), '');
+  assert.equal(edit(s.who, path.join(A, 'standup-engineer.md'), { tool: 'Write' }), '', 'a file in any task folder');
+  assert.equal(edit(s.who, path.join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 'memory', 'm.md'), { tool: 'Write' }), '');
+  // Where the old task home has no .crew in its path, a read there never reaches the hook: such a teammate passes.
+  const blind = { ...env, CREW_HOME: tmp('mates-plainhome-') };
+  s = scene({ placed: false, e: blind });
+  assert.equal(edit(s.who, s.product, { e: blind }), '');
+  s = scene({ e: blind });
+  held(s.who, s.product, /write .*impl-checklist\.md/, 'placed, in a blind home', { e: blind });
+
+  // Nobody's teammate: the lead keeps its own refusal, a session without a role is not held.
+  s = scene({ mode: 'in' });
+  const lead = edit({ session_id: s.who.session_id }, s.product);
+  assert.match(lead, /task folder/);
+  assert.doesNotMatch(lead, SHELL);
+  assert.equal(edit({ session_id: 'nobody-0002' }, s.product), '');
+});
+
+test('in flight at the update: a pane teammate without a record is refused once, then placed by the read', () => {
+  const s = scene({ placed: false, files: impl(STEPS + REVIEW('approved')) });
+  assert.match(edit(s.who, s.product), /open your brief with the Read tool/);
+  pre('Read', s.who, { file_path: brief(s.dir, 'engineer') });
+  assert.equal(edit(s.who, s.product), '');
+});
+
+test('a path that is not what it looks like is judged by where it leads', () => {
+  const s = scene({ mode: 'in' });
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.writeFileSync(s.product, 'a\n');
+  held(s.who, 'src/a.js', /write .*impl-checklist\.md/, 'relative');
+  held(s.who, path.join(s.dir, '..', '..', 'src', 'a.js'), /write .*impl-checklist\.md/, 'dots');
+  held(s.who, s.product, /write .*impl-checklist\.md/, 'a notebook', { tool: 'NotebookEdit' });
+  // A link in the task folder that points at a product file.
+  fs.symlinkSync(s.product, path.join(s.dir, 'alias.js'));
+  held(s.who, path.join(s.dir, 'alias.js'), /write .*impl-checklist\.md/, 'a link');
+  // No file named: nothing to judge.
+  assert.equal(reason(pre('Edit', s.who, {})), '');
+  assert.equal(reason(pre('Edit', s.who, { file_path: 7 })), '');
+});
+
+test('the gate comes after the pause', () => {
+  const s = scene({ mode: 'in', files: impl(STEPS) });
+  require('./pause.js').mark(s.dir);
+  const why = edit(s.who, s.product);
+  assert.match(why, /is paused/);
+  assert.doesNotMatch(why, SHELL);
+});

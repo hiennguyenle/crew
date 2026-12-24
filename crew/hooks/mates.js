@@ -4,6 +4,7 @@
 // role record). A pane teammate's task and seat are recorded when it reads its brief, whose path names both:
 // <task>/idle/mate-<session id> holds its name. The record goes with the task folder at the clean-up.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 // Required late: role-hook.js requires this file too.
@@ -133,4 +134,67 @@ function atIdle(input, env) {
   return null;
 }
 
-module.exports = { who, folders, onBrief, atIdle, recordFile };
+// A plan change of the engineer's own that it may not build yet (the states are stage()'s, in continue.js).
+const WAITING = ['no steps yet', 'steps not reviewed', 'steps rejected'];
+
+// The gate: why an engineer's or QA's edit waits, or ''. Three rules of the flow say "only after the lead approved":
+// product code after the engineer's checklist, a plan change after its steps, QA's test code after its checklist.
+// A file of the task itself is free, and so are the plans and the memory in the settings folder (as for the lead).
+// The checklists are read as the board reads them (verdict and stage, in continue.js): the last verdict of a file counts.
+function gate(input, env) {
+  const mate = who(input, env);
+  if (!mate) return '';
+  const h = hook();
+  const call = input.tool_input || {};
+  const raw = call.file_path || call.notebook_path;
+  if (typeof raw !== 'string' || !raw) return '';
+  const file = h.realPath(path.resolve(h.safeCwd(input.cwd) || process.cwd(), raw));
+  const inside = (root) => {
+    const dir = h.realPath(root);
+    return file === dir || file.startsWith(dir + path.sep);
+  };
+  const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  if (inside(path.join(config, 'plans')) || inside(path.join(config, 'projects'))) return '';
+  if (mate.unplaced) {
+    // A read reaches the hook only below a .crew folder. Where the old task home has none in its path, a teammate
+    // of a task in that home can never be placed by its read, so nobody is refused for not being placed there.
+    if (!/(^|\/)\.crew(\/|$)/.test(h.crewHome(env))) return '';
+    for (const dir of folders(input, env)) if (inside(dir)) return '';
+    return (
+      `The plugin cannot tell yet which teammate of which task this session is, so it cannot check your checklist. ` +
+      `First open your brief with the Read tool: idle/brief-${mate.role}.md in the task folder that your spawn prompt names ` +
+      `(brief-<your name>.md when you are not the first ${mate.role === 'qa' ? 'QA' : 'engineer'}). Then make this edit again.`
+    );
+  }
+  if (inside(mate.dir)) return '';
+  const { read, verdict, stage } = require('./continue.js');
+  const state = stage(mate.dir);
+  // Before the start another rule holds (no work before the start); it is the roles' to keep.
+  if (!state.approved) return '';
+  const name = `${mate.role === 'qa' ? 'test' : 'impl'}-checklist${h.fileKey(mate.name) === mate.name ? `-${mate.name}` : ''}.md`;
+  const list = path.join(mate.dir, name);
+  const wait = `Until then only the task's own files (${mate.dir}) are yours to write, and the change is not made through the shell either.`;
+  const text = read(mate.dir, name);
+  if (text === null) {
+    return `Your checklist is not there yet: write ${list} (the ${mate.role === 'qa' ? 'cases you will test' : 'steps you will take'}), notify the lead, and wait for its review. ${wait}`;
+  }
+  const last = verdict(text);
+  if (last === 'not reviewed') return `${list} is not approved yet: the lead has not reviewed it. Notify the lead if you have not, and wait for its verdict. ${wait}`;
+  if (last === 'rejected') return `${list} is not approved: the lead's last review rejected it. Fix what the review names, notify the lead, and wait for its verdict. ${wait}`;
+  if (mate.role === 'qa') return '';
+  // A plan change is held only when the engineer has nothing else approved to build: the plugin cannot tell
+  // which step an edit belongs to, and an engineer that follows the flow must never meet the gate.
+  const mine = state.changes.filter((change) => change.engineer === mate.name);
+  const waiting = mine.find((change) => WAITING.includes(change.state));
+  const open = !/^## Implementation done[ \t]*$/m.test(text) || state.result === 'fail' || mine.some((change) => change.state === 'steps approved');
+  if (!waiting || open) return '';
+  if (waiting.state === 'no steps yet') {
+    return `Plan change ${waiting.n} is yours and its steps are not written: append "## Change ${waiting.n}" with the steps of change ${waiting.n} to ${list}, notify the lead, and wait for its review. ${wait}`;
+  }
+  if (waiting.state === 'steps rejected') {
+    return `The lead's review rejected your steps of plan change ${waiting.n} (${list}). Fix what the review names, notify the lead, and wait for its verdict. ${wait}`;
+  }
+  return `Your steps of plan change ${waiting.n} (${list}) wait for the lead's review. Notify the lead if you have not, and wait for its verdict. ${wait}`;
+}
+
+module.exports = { who, folders, onBrief, atIdle, recordFile, gate };

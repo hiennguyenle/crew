@@ -1750,6 +1750,18 @@ test('the lead still writes the task files, its plan-mode plan and its memory', 
   ]) assert.equal(write(PA, file, { tool: 'Write' }), '', file);
 });
 
+// 2.1.0: an engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist
+// (mates.test.js has that gate). A test of something else has the checklists approved for the moment of its call.
+const withApproved = (dir, files, fn) => {
+  const before = files.map((file) => (fs.existsSync(path.join(dir, file)) ? fs.readFileSync(path.join(dir, file), 'utf8') : null));
+  for (const file of files) fs.writeFileSync(path.join(dir, file), '- [ ] a step\n\n## Review 1 by lead\nVerdict: approved\n');
+  try {
+    return fn();
+  } finally {
+    files.forEach((file, i) => (before[i] === null ? fs.rmSync(path.join(dir, file)) : fs.writeFileSync(path.join(dir, file), before[i])));
+  }
+};
+
 test('the write gate is for the lead and its own subagents only', () => {
   const file = path.join(repo, 'src', 'app.js');
   assert.equal(write({ session_id: 'ea' }, file), '', 'the engineer owns the product code');
@@ -1762,8 +1774,10 @@ test('the write gate is for the lead and its own subagents only', () => {
   const t = { cwd: trepo, e: tenv };
   denied(write(lead, tfile, t), /team-lead|engineer/);
   denied(write({ session_id: TP, agent_id: 'a1', agent_type: 'Explore' }, tfile, t), /engineer/);
-  assert.equal(write(mateIn('engineer'), tfile, t), '');
-  assert.equal(write(mateIn('qa'), tfile, t), '');
+  withApproved(tdir(), ['impl-checklist.md', 'test-checklist.md'], () => {
+    assert.equal(write(mateIn('engineer'), tfile, t), '');
+    assert.equal(write(mateIn('qa'), tfile, t), '');
+  });
   assert.equal(write(mateSplit('engineer'), tfile, t), '');
   assert.equal(write(lead, path.join(tdir(), 'plan.md'), t), '');
 });
@@ -1877,7 +1891,9 @@ test('nameRole knows the seven names and nothing else', () => {
 
 test('an in-process engineer-ben is an engineer, never the lead', () => {
   // the lead's write gate does not apply to it
-  assert.equal(pre('Edit', mateInAs('engineer-ben'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  withApproved(tdir(), ['impl-checklist-engineer-ben.md'], () => {
+    assert.equal(pre('Edit', mateInAs('engineer-ben'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  });
   // the question dialog is blocked, and the reason names its own question file
   denied(pre('AskUserQuestion', mateInAs('engineer-ben'), { questions: [] }), /questions-engineer-ben\.md/);
   denied(pre('AskUserQuestion', mateInAs('qa-tess'), { questions: [] }), /questions-qa-tess\.md/);

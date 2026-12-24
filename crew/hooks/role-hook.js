@@ -1932,6 +1932,9 @@ const written = (call, text) =>
       );
 
 function onWrite(input, env) {
+  // An engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist (mates.js).
+  const wait = require('./mates.js').gate(input, env);
+  if (wait) return deny(wait);
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || teamRole(input, state)) return '';
   const call = input.tool_input || {};
