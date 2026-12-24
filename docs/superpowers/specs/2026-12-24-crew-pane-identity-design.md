@@ -274,3 +274,53 @@ where the README sentences go.
 - `team_name` stays as a fallback for a pane without a record.
 - Codex's guard is not changed: it holds the first approval, as it does today.
 - The release is 2.1.0.
+
+## As built and as seen (2026-12-24)
+
+Built as designed, with these differences:
+
+- **A record is never read or removed through a link.** An `idle` folder or a record
+  that is a link came with the repo: it places nobody, and nothing is removed through it.
+- **A turn end that contradicts the session's own type changes nothing.** A
+  `teammate_name` of another role than the session's `agent_type` writes no idle time
+  and corrects no record.
+- **A pane teammate that is not placed keeps the old rule of the pause.** It is held by
+  the one paused task of its repo whose lead runs. Otherwise a team in flight at the
+  update would not be held by its own pause. The cost is the old limit, now only until
+  the teammate's first read of its brief.
+- **The not-placed refusal names the brief by its place**, `idle/brief-<role>.md` in
+  the task folder of the spawn prompt. The plugin does not know the task of a session it
+  cannot place, so it cannot give the full path.
+- **The read guard uses the placed name too.** A pane teammate beyond the first is
+  pointed at the brief of its own name when it opens a file that is too large.
+- **A dangling link in the task folder** is judged as a file of the task folder, as in
+  the lead's guard. A link to an existing product file is refused.
+
+What the runs showed (Claude Code 2.1.358, Sonnet at low effort, the scratch repo, the
+plugin from the branch with a log of every hook answer):
+
+1. **A pane team, one file, to the end** in 65 s. 48 hook calls of the two teammates,
+   none refused. `idle/mate-<session id>` held `engineer-alex` and `qa-quinn`. The real
+   hook was called by hand every 0.4 s as each teammate, for a product file: the
+   engineer was refused with no checklist, refused with the checklist not reviewed, and
+   passed 5 s later, at the lead's approval. QA the same. The engineer's own write of
+   the product file came 3 s after the approval.
+2. **A team inside the lead's terminal, to the end** in 70 s. 40 calls, none refused,
+   both idle files written, no record needed.
+3. **Two pane teams in one repo, the first paused** while its engineer ran a slow step.
+   Its teammates were refused three times (a shell command of QA, the engineer's write
+   of the product file, its next shell command), wrote their standups and answered the
+   lead; the product file was not written. The second team, started after the pause,
+   made 26 tool calls, 5 of them shell commands, with no refusal, and finished. Before
+   2.1.0 it would have been held too.
+
+In all three runs the first tool call of every pane teammate was the Read of its brief
+(6 of 6), so none met the not-placed refusal.
+
+One thing the gate did not see, as designed: in run 3 the second team's engineer wrote
+its product file with a shell command (`printf … > spices.txt`), six seconds after the
+lead's approval. The flow was followed. An early write through the shell would not have
+been stopped.
+
+Each run was cleaned up by exact paths, and the listing of the settings folder equals
+the one from before.
