@@ -261,6 +261,8 @@ test('1.9.0: the brief names the parts of the rules that the state of the task n
   assert.deepEqual(named(folder({ 'plan.md': PLAN, 'before-crew-engineer.md': '# Before crew: engineer on slate\n' })), [rule('onboard')]);
   assert.deepEqual(named(folder({ 'plan.md': PLAN, 'handover.md': '# Handover\n' }), 'lead'), [rule('onboard')]);
   assert.deepEqual(named(folder({ 'plan.md': PARTS }), 'engineer-ben'), [rule('more-roles')]);
+  // Parts that all belong to the first pair name nobody else: the plan is worked as RULES.md says.
+  assert.deepEqual(named(folder({ 'plan.md': `${PLAN}\n## Part 1: audio\nEngineer: engineer-alex\nQA: qa-quinn\nFiles: a.c\n` })), []);
   // A change given to one more engineer, without parts.
   assert.deepEqual(named(folder({ 'plan.md': `${PLAN}\n## Change 1 (user, 2026-12-24): x\nEngineer: engineer-ben\nFiles: b.c\n` }), 'qa-quinn'), [rule('more-roles')]);
   assert.deepEqual(named(folder({ 'plan.md': PLAN, 'sessions.md': 'lead: slate-lead [abc123] session x\n' }), 'engineer'), [rule('three-terminals')]);

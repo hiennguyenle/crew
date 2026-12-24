@@ -110,11 +110,11 @@ function applies(dir) {
   try {
     names = fs.readdirSync(dir);
   } catch {}
-  const plan = read(dir, 'plan.md') || '';
   return [
     require('./pause.js').pausedIn(dir) && 'pause',
     names.some((f) => /^before-crew-.+\.md$/.test(f) || f === 'handover.md') && 'onboard',
-    (/^## Part \d/m.test(plan) || staffed(dir).length > 2) && 'more-roles',
+    // The plan names a teammate beyond the first pair. Parts of the first pair alone name nobody else.
+    staffed(dir).length > 2 && 'more-roles',
     names.includes('sessions.md') && 'three-terminals',
   ].filter(Boolean);
 }

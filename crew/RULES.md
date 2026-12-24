@@ -777,7 +777,7 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
 Team mode only. Beyond `engineer-alex` and `qa-quinn` a teammate exists only when
 `plan.md` names it: up to four more engineers and a second QA, `qa-tess`. Read
 `rules/more-roles.md`, in the folder of this file, before you plan such a team, and when
-`plan.md` has a `## Part` section or names another teammate, or your own name is neither
-of the two: for that task it wins where another section differs. Your name is the one in
+`plan.md` names another teammate or your own name is neither of the two: for that task it
+wins where another section differs. Your name is the one in
 the `Name on the team:` line of your spawn message: never assume another. A plan that
 names nobody else is worked exactly as the sections above say.
