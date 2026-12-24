@@ -273,3 +273,25 @@ test('1.9.0: the brief names the parts of the rules that the state of the task n
   fs.writeFileSync(path.join(big, 'paused.md'), PAUSED);
   assert.deepEqual(named(big, 'engineer'), [rule('pause'), rule('more-roles')]);
 });
+
+// --- 2.0.0: the lead works a new task out by rules of their own, and shows pages the brief leaves out ---
+test("2.0.0: the lead's brief names the requirements rules while the task has no plan", () => {
+  const rule = (name) => path.join(__dirname, '..', 'rules', `${name}.md`);
+  const LINE = /^Rules this task needs beyond RULES\.md, each read once and again after a compaction: (.+)$/m;
+  const named = (dir, who) => ((LINE.exec(build(dir, who)) || [])[1] || '').split(', ').filter(Boolean);
+  // A task folder that is there and has no plan yet (folder() makes the folder with its first file).
+  const young = () => folder({ 'notes.md': 'a frog face\n' });
+  assert.deepEqual(named(young(), 'lead'), [rule('requirements')]);
+  assert.deepEqual(named(young(), 'engineer'), []);
+  assert.deepEqual(named(folder({ 'plan.md': PLAN }), 'lead'), []);
+});
+
+test('2.0.0: the brief does not list the folder of the pages', () => {
+  const dir = folder({ 'plan.md': PLAN });
+  fs.mkdirSync(path.join(dir, '.superpowers', 'brainstorm', '12-34', 'content'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.superpowers', 'brainstorm', '12-34', 'content', 'design.html'), '<h2>x</h2>');
+  fs.mkdirSync(path.join(dir, 'evidence'));
+  const text = build(dir, 'engineer');
+  assert.doesNotMatch(text, /\.superpowers/);
+  assert.match(text, /- evidence\//);
+});

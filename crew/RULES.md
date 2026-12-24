@@ -623,38 +623,12 @@ the clean-up only.
 
 On a team (`/crew`, `/crew:new-task`) the lead works a new task out with the user
 through the brainstorming skill, `superpowers:brainstorming`, before it writes
-`plan.md`. Invoke it with the Skill tool before you say anything else about the task.
-The plugin refuses the first `plan.md` until you have, and reminds you on every
-message of the user's until then.
-
-Follow the skill for the conversation: look at the code and the files before you ask;
-ask about what the request leaves open, one question at a time; play back what you
-understood; lay out the ways to build it and let the user pick; write the design and
-get it approved. Where the skill and crew differ, crew wins:
-
-- **The design is `plan.md`**, in the task folder, below the base lines: not a file
-  under `docs/`, and nothing is committed. It opens with the `Goal:` line and
-  `## Done when` ("The goal"): work them out with the user first, and show both when you
-  ask for the approval. It holds what the skill's design holds:
-  what is wanted and why, goals, what is out of scope, constraints, the ways
-  considered and the one chosen, and what is left to the engineer. Then what crew
-  adds: the parts, `Keep:` lines, `## Ignored at start`.
-- **You build and run nothing.** No spike, no prototype, no mockup server: what must
-  be tried first is a step for the engineer in the plan. Show a layout as text.
-- **The design approval is not the start.** When the user has approved the design, ask
-  for the task's name if it runs under a working name, for the teammates' model and
-  effort unless the user has said it, and for the start; one question
-  dialog may carry all three. Nobody is spawned before the start is approved.
-- **The skill's next step is not taken.** After the approval, invoke no planning or
-  executing skill (`superpowers:writing-plans` and the like). The engineer writes the
-  steps in `impl-checklist.md`, and you review them.
-- **If the user wants no discussion** ("just start"), the skill says how: state your
-  calls in a line each, write the plan, and ask for the start.
-
-Where the superpowers plugin is not installed, the plugin's note says so: tell the
-user once, and work the task out the same way yourself. A task taken over from before
-crew (Onboard) has its plan already and needs none of this. A plan change is cleared
-with the user as "Plan changes" says; use the skill for one whose scope is open.
+`plan.md`. On Claude Code it shows the user a page at each confirmation. Lead: read
+`rules/requirements.md`, in the folder of this file, before you work a new task out.
+Until you have, this much holds: invoke the skill with the Skill tool before you say
+anything else about the task. The design it ends with is `plan.md`, and nothing is
+committed. You build and run nothing of the product. The user's approval of the design
+is not the start. You invoke no planning or executing skill.
 
 ## Other installed skills
 

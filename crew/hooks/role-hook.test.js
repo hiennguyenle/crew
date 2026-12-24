@@ -1317,7 +1317,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1532,7 +1532,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1573,7 +1573,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1828,7 +1828,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -2050,7 +2050,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2272,7 +2272,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2754,7 +2754,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3178,7 +3178,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4424,7 +4424,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -5003,7 +5003,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5221,7 +5221,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 // 0.28.1, after the final review.
@@ -6295,7 +6295,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '1.9.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -7349,6 +7349,9 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   // The lead invokes it: recorded, never refused; the plan may be written and the reminder stops.
   assert.equal(on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } }), '');
   assert.ok(fs.existsSync(path.join(dir, 'idle', 'brainstormed')));
+  // From 2.0.0 the design is also shown on a page first (its own test is further down).
+  fs.mkdirSync(path.join(dir, '.superpowers', 'brainstorm', '1-2', 'content'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.superpowers', 'brainstorm', '1-2', 'content', 'design.html'), '<h2>x</h2>');
   assert.equal(write('plan.md'), '');
   assert.ok(!(said(on('UserPromptSubmit', { prompt: 'and it blinks' })).additionalContext || '').includes('REQUIREMENTS:'));
   // Typed by the user, it counts too; and where the skill is disabled the lead says so in a file.
@@ -7359,6 +7362,7 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   const write2 = () => said(on2('PreToolUse', { tool_name: 'Write', tool_input: { file_path: path.join(dir2, 'plan.md'), content: 'x' } })).permissionDecisionReason || '';
   assert.match(write2(), new RegExp(`first write ${path.join(dir2, 'idle', 'no-brainstorming-skill').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   on2('UserPromptSubmit', { prompt: '/superpowers:brainstorming a frog face' });
+  fs.writeFileSync(path.join(dir2, 'idle', 'no-page'), 'the user asked for no page\n');
   assert.equal(write2(), '');
   // Without the plugin: no gate, and the note says how to get the skill.
   const B3 = '50505050-cccc-4bbb-8ccc-000000000502';
@@ -7372,7 +7376,9 @@ test('0.50.0: a new team task is worked out through superpowers:brainstorming; p
   assert.ok(!(said(on2('UserPromptSubmit', { prompt: 'go on' })).additionalContext || '').includes('REQUIREMENTS:'));
   // The texts and the wiring.
   const rules = readPlugin('RULES.md');
-  for (const part of ['## Requirements', '`superpowers:brainstorming`', '**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) assert.ok(rules.includes(part), part);
+  for (const part of ['## Requirements', '`superpowers:brainstorming`']) assert.ok(rules.includes(part), part);
+  // From 2.0.0 the section is read on demand: its bullets are in rules/requirements.md.
+  for (const part of ['## Requirements', '**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) assert.ok(rulePart('requirements').includes(part), part);
   assert.ok(readPlugin('skills', 'crew', 'SKILL.md').includes('superpowers:brainstorming'));
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
   assert.ok(hooks.PreToolUse.some((h) => h.matcher === 'Skill'));
@@ -7607,6 +7613,8 @@ const ON_DEMAND = {
   pause: ['Pause'],
   onboard: ['Onboard'],
   'more-roles': ['More than one engineer or QA'],
+  // 2.0.0: the lead's part on working a new task out, with the page rules.
+  requirements: ['Requirements'],
 };
 const ruleFile = (name) => plugin('rules', `${name}.md`);
 const stubOf = (rules, heading) => (new RegExp(`^## ${heading}\\n([\\s\\S]*?)\\n## `, 'm').exec(`${rules}\n## end`) || [0, ''])[1];
@@ -7807,4 +7815,176 @@ test("1.9.0 review: the README's status example is what the plugin prints for th
   } finally {
     fs.rmSync(team, { recursive: true, force: true });
   }
+});
+
+test('2.0.0: superpowers is a declared dependency of Crew', () => {
+  const manifest = JSON.parse(readPlugin('.claude-plugin', 'plugin.json'));
+  assert.deepEqual(manifest.dependencies, ['superpowers@claude-plugins-official']);
+  const market = JSON.parse(readPlugin('..', '.claude-plugin', 'marketplace.json'));
+  assert.deepEqual(market.allowCrossMarketplaceDependenciesOn, ['claude-plugins-official']);
+  // What Claude Code 2.1.358 was seen to do with the dependency, for the reader who meets it.
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  for (const said of ['claude plugin marketplace add anthropics/claude-plugins-official', '`failed to load`', 'superpowers is still required by crew', 'claude plugin prune', 'claude plugin install superpowers@claude-plugins-official'])
+    assert.ok(readme.includes(said), said);
+  // The update was run in a scratch settings folder: it never brings the dependency, so superpowers goes in first.
+  for (const said of ['An update from 1.x does not install superpowers', '1 dependency still unresolved: superpowers@claude-plugins-official']) assert.ok(readme.includes(said), said);
+  assert.ok(readme.includes('claude plugin install superpowers@claude-plugins-official claude plugin marketplace update hien-tools claude plugin update crew@hien-tools'), 'superpowers is installed before Crew is updated');
+  assert.doesNotMatch(readme, /Without the superpowers plugin .{0,120}nothing is blocked/);
+});
+
+test('2.0.0: plan.md of a new team task waits for a page, or for a line that says why there is none', () => {
+  const withSkill = { ...tenv, CLAUDE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-pg-')) };
+  fs.mkdirSync(path.join(withSkill.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(withSkill.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'superpowers@claude-plugins-official': [{ scope: 'user' }] } }));
+  const said = (out) => (out ? JSON.parse(out).hookSpecificOutput : {});
+  const lead = (id, task, extra = {}) => {
+    const on = (hook, more) => handle({ hook_event_name: hook, session_id: id, cwd: trepo, ...extra, ...more }, withSkill);
+    const note = said(on('UserPromptSubmit', { prompt: `/crew ${task}` })).additionalContext;
+    const dir = JSON.parse(fs.readFileSync(statePath(id, withSkill))).dir;
+    const write = () => said(on('PreToolUse', { tool_name: 'Write', tool_input: { file_path: path.join(dir, 'plan.md'), content: 'Start: not approved\n' } })).permissionDecisionReason || '';
+    return { on, note, dir, write };
+  };
+  const a = lead('20202020-aaaa-4bbb-8ccc-000000000001', 'pg20');
+  // The note keeps its opening words and names the rules, the layout and the no-page file by their full paths.
+  assert.match(a.note, /REQUIREMENTS: before you say anything else about the task, invoke the skill superpowers:brainstorming with the Skill tool/);
+  for (const p of [plugin('rules', 'requirements.md'), plugin('pages', 'align.html'), path.join(a.dir, 'idle', 'no-page')]) assert.ok(a.note.includes(p), p);
+  assert.ok(fs.existsSync(path.join(a.dir, 'idle', 'aligning')), 'the new task is marked');
+  a.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
+  assert.match(a.write(), /waits for a page/);
+  assert.ok(a.write().includes(path.join(a.dir, 'idle', 'no-page')));
+  // Where a page counts: a lead whose server ran with another folder, or a skill that moved its files, reads it here.
+  assert.ok(a.write().includes(`${path.join(a.dir, '.superpowers', 'brainstorm')}${path.sep}<session>${path.sep}content`), a.write());
+  fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), ' \n');
+  assert.match(a.write(), /waits for a page/);
+  fs.writeFileSync(path.join(a.dir, 'idle', 'no-page'), 'the user asked for no page\n');
+  assert.equal(a.write(), '');
+  fs.rmSync(path.join(a.dir, 'idle', 'no-page'));
+  const content = path.join(a.dir, '.superpowers', 'brainstorm', '12-34', 'content');
+  fs.mkdirSync(content, { recursive: true });
+  assert.match(a.write(), /waits for a page/);
+  fs.writeFileSync(path.join(content, 'design.html'), '<h2>x</h2>');
+  assert.equal(a.write(), '');
+  // Plan mode: the plugin writes the reason itself, and the note says that there is no page.
+  const b = lead('20202020-aaaa-4bbb-8ccc-000000000002', 'pg21', { permission_mode: 'plan' });
+  assert.match(b.note, /This session is in plan mode/);
+  assert.match(fs.readFileSync(path.join(b.dir, 'idle', 'no-page'), 'utf8'), /^plan mode: /);
+  b.on('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } });
+  assert.equal(b.write(), '');
+  // A lead that wrote that the skill is not among its skills has no page server either: it owes no page.
+  const d = lead('20202020-aaaa-4bbb-8ccc-000000000005', 'pg24');
+  fs.writeFileSync(path.join(d.dir, 'idle', 'no-brainstorming-skill'), 'the plugin is disabled here\n');
+  assert.equal(d.write(), '');
+  // A machine without superpowers has neither gate.
+  const C = '20202020-aaaa-4bbb-8ccc-000000000003';
+  ctx(tprompt('/crew pg22', C));
+  assert.equal(pre('Write', { session_id: C }, { file_path: path.join(stateOf(C).dir, 'plan.md'), content: 'x' }), '');
+});
+
+test('2.0.0: the start is held too, for a plan that reached the folder past the write hook', () => {
+  const id = '20202020-aaaa-4bbb-8ccc-000000000004';
+  lead19('pg23', id, GOAL19.replace('Start: approved by the user', 'Start: not approved'));
+  const dir = rdir('pg23');
+  const ask = () => {
+    const out = handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Start Crew task pg23?', options: [{ label: 'Start' }, { label: 'Not yet' }] }] } }, tenv);
+    return (out && JSON.parse(out).hookSpecificOutput.permissionDecisionReason) || '';
+  };
+  fs.mkdirSync(path.join(dir, 'idle'), { recursive: true });
+  // A task planned under an older Crew has the skill's mark and no other: nothing new is asked of it.
+  fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
+  assert.equal(ask(), '');
+  fs.rmSync(path.join(dir, 'idle', 'brainstormed'));
+  // A new task carries the plugin's mark from its first note. Its plan came through the shell, and the skill was never invoked.
+  fs.writeFileSync(path.join(dir, 'idle', 'aligning'), '');
+  assert.match(ask(), /The start is not asked yet: task pg23 was not worked out through the skill superpowers:brainstorming/);
+  fs.writeFileSync(path.join(dir, 'idle', 'brainstormed'), '');
+  assert.match(ask(), /The start is not asked yet: no page was shown for task pg23/);
+  assert.ok(ask().includes(path.join(dir, 'idle', 'no-page')));
+  assert.ok(ask().includes(`${path.join(dir, '.superpowers', 'brainstorm')}${path.sep}<session>${path.sep}content`), ask());
+  fs.writeFileSync(path.join(dir, 'idle', 'no-page'), 'planned before Crew 2.0.0\n');
+  assert.equal(ask(), '');
+});
+
+test('2.0.0: the skill is recorded for a plan that came through the shell, so the start hold can be lifted', () => {
+  const start = (id, task) => {
+    const out = handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: `Start Crew task ${task}?`, options: [{ label: 'Start' }, { label: 'Not yet' }] }] } }, tenv);
+    return (out && JSON.parse(out).hookSpecificOutput.permissionDecisionReason) || '';
+  };
+  const open = (task, id) => {
+    lead19(task, id, GOAL19.replace('Start: approved by the user', 'Start: not approved'));
+    fs.mkdirSync(path.join(rdir(task), 'idle'), { recursive: true });
+    return rdir(task);
+  };
+  const skill = (id) => handle({ hook_event_name: 'PreToolUse', session_id: id, cwd: rrepo, tool_name: 'Skill', tool_input: { skill: 'superpowers:brainstorming' } }, tenv);
+  // The hold tells the lead to invoke the skill. Its call counts, though plan.md is there already.
+  const A = '20202020-aaaa-4bbb-8ccc-00000000000a';
+  const a = open('pg25', A);
+  fs.writeFileSync(path.join(a, 'idle', 'aligning'), '');
+  assert.match(start(A, 'pg25'), /was not worked out through the skill/);
+  skill(A);
+  assert.match(start(A, 'pg25'), /no page was shown for task pg25/);
+  fs.writeFileSync(path.join(a, 'idle', 'no-page'), 'the user asked for no page\n');
+  assert.equal(start(A, 'pg25'), '');
+  // The user typing the skill is the lead's invocation too.
+  const B = '20202020-aaaa-4bbb-8ccc-00000000000b';
+  const b = open('pg26', B);
+  fs.writeFileSync(path.join(b, 'idle', 'aligning'), '');
+  handle({ hook_event_name: 'UserPromptSubmit', session_id: B, cwd: rrepo, prompt: '/superpowers:brainstorming' }, tenv);
+  assert.match(start(B, 'pg26'), /no page was shown for task pg26/);
+  // A task with a plan and no mark is an older one: nothing is recorded for it, as before.
+  const C = '20202020-aaaa-4bbb-8ccc-00000000000c';
+  const c = open('pg27', C);
+  skill(C);
+  assert.ok(!fs.existsSync(path.join(c, 'idle', 'brainstormed')));
+});
+
+test('2.0.0: the requirements rules are read on demand and say how the page works', () => {
+  const rules = readPlugin('RULES.md');
+  const part = readPlugin('rules', 'requirements.md').replace(/\s+/g, ' ');
+  // What moved keeps its words, and is no longer in RULES.md.
+  for (const phrase of ['**The design is `plan.md`**', '**The design approval is not the start.**', "**The skill's next step is not taken.**"]) {
+    assert.ok(part.includes(phrase), phrase);
+    assert.ok(!rules.includes(phrase), `RULES.md still holds: ${phrase}`);
+  }
+  assert.doesNotMatch(part, /no mockup server/);
+  // The page rules, each by the sentence a lead acts on.
+  for (const re of [
+    /You build and run nothing of the product/,
+    /The one thing you run is the skill's page server/,
+    /Typing `\/crew` is the user's yes to the page: you make no offer and wait for no answer/,
+    /also where the skill's guide would keep a question in the terminal/,
+    /what you understood, the ways to do it, and the design/,
+    /The answer counts in the question dialog/,
+    /the question itself says that a page is open and gives its address/,
+    /Nothing on the page can be clicked/,
+    /`idle\/no-page`/,
+    /SUPERPOWERS_DISABLE_TELEMETRY=1/,
+    /with the task folder as `--project-dir`/,
+    /never `--host 0\.0\.0\.0`/,
+    /You do not stop the page server: the plugin does/,
+    /On Codex there is no page/,
+  ]) assert.match(part, re);
+  // No hook text still sends the lead to a section that moved.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8'), /"Requirements"(, in the (crew )?rules| describes)/);
+  // What holds unread stays in the stub.
+  const stub = stubOf(rules, 'Requirements').replace(/\s+/g, ' ');
+  assert.match(stub, /before it writes `plan\.md`/);
+  assert.match(stub, /You build and run nothing of the product/);
+  // Codex reads the same rules: both places say at once that the page is Claude Code's.
+  assert.match(stub, /On Claude Code it shows the user a page at each confirmation/);
+  assert.match(part, /## The page This section holds on Claude Code\. On Codex there is no page/);
+  assert.match(part, /on a page\*\*, beside the question dialog, on Claude Code/);
+  // The layout: three labelled parts in order, a fragment for the skill's server, nothing to click.
+  const page = readPlugin('pages', 'align.html');
+  assert.doesNotMatch(page, /<!DOCTYPE|<html|onclick|data-choice|<script/i);
+  // The skill's frame gives a plain table no spacing, and "what differs" is mostly a table.
+  assert.match(page, /<style>[^<]*\.section td[^<]*padding[^<]*<\/style>/);
+  const at = (label) => page.indexOf(`<div class="label">${label}`);
+  assert.ok(at('The problem') > -1 && at('The problem') < at('The options and what differs') && at('The options and what differs') < at('My suggestion'));
+  // The skills that start a new task say that a page is shown; the README says what the user sees.
+  for (const skill of ['crew', 'new-task']) assert.match(readPlugin('skills', skill, 'SKILL.md').replace(/\s+/g, ' '), /a page at each confirmation/, skill);
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  for (const re of [/### The alignment page/, /you answer in the terminal/, /pages need a lead started outside plan mode/, /ssh -L/, /On Codex the lead works the requirements out in text/]) assert.match(readme, re);
+  // No more than was seen: the lead may fold two confirmations into one page, and the plugin does not read the pages.
+  for (const re of [/\*\*When\.\*\* Up to three times/, /The plugin does not check what a page loads/, /A task that is migrated to Codex leaves its pages behind/, /superpowers 7\.0\.2/]) assert.match(readme, re);
+  assert.doesNotMatch(readme, /\*\*What leaves the machine\.\*\* Nothing:/);
 });

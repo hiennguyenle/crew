@@ -163,6 +163,8 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - `node` and `git` on your PATH. The plugin's hook is one node script with no
   dependencies.
 - All three sessions on the same machine, opened in the same repo.
+- The superpowers plugin (`superpowers@claude-plugins-official`). Claude Code installs it
+  with Crew: see "Superpowers comes with Crew" below.
 
 ## Install
 
@@ -190,6 +192,47 @@ To update later:
 claude plugin marketplace update hien-tools
 claude plugin update crew@hien-tools
 ```
+
+The update from 1.x to 2.0.0 needs one more line first: see
+[Superpowers comes with Crew](#superpowers-comes-with-crew).
+
+### Superpowers comes with Crew
+
+From 2.0.0 Crew needs the superpowers plugin. The lead works a new task out with you
+through its brainstorming skill and shows you its pages (see
+[Requirements through the brainstorming skill](#requirements-through-the-brainstorming-skill)).
+Crew names superpowers as a dependency, so installing Crew installs superpowers too.
+What follows was checked on Claude Code 2.1.358.
+
+- **The machine must know the marketplace that lists superpowers**,
+  `claude-plugins-official`. Where it does not, the install of Crew ends with
+  `dependency "superpowers@claude-plugins-official" was not installed (no marketplace you
+  have added lists it)`, and `claude plugin list` shows Crew as `failed to load`. Add the
+  marketplace, and Claude Code installs superpowers at once:
+
+  ```bash
+  claude plugin marketplace add anthropics/claude-plugins-official
+  ```
+
+- **An update from 1.x does not install superpowers.** `claude plugin update` ends
+  with `1 dependency still unresolved: superpowers@claude-plugins-official`, and
+  `claude plugin list` shows Crew as `failed to load` until superpowers is there. On a
+  machine with Crew 1.x, install superpowers first (and add its marketplace before
+  that, with the line above, where the machine does not know it):
+
+  ```bash
+  claude plugin install superpowers@claude-plugins-official
+  claude plugin marketplace update hien-tools
+  claude plugin update crew@hien-tools
+  ```
+
+  Then restart open sessions. If you updated Crew first, the first of the three lines
+  is the one that is missing.
+- **Superpowers cannot be disabled while Crew is enabled.** Claude Code refuses with
+  `superpowers is still required by crew`. To switch both off, disable Crew first.
+- **After you uninstall Crew**, `claude plugin prune` removes a superpowers that was
+  installed only for Crew.
+- Every session then carries superpowers' own start text as well as Crew's.
 
 ### Coming from `workflow` (0.13.0 or earlier)
 
@@ -808,17 +851,61 @@ approved by you.
   `plan.md` until then.
 - The approved design is `plan.md` in the task folder. Nothing is written under `docs/`
   and nothing is committed.
-- The lead builds and runs nothing while planning: what must be tried first becomes a
-  step for the engineer.
+- The lead builds and runs nothing of the product while planning: what must be tried
+  first becomes a step for the engineer. The one program it starts is the page server of
+  the brainstorming skill (see [The alignment page](#the-alignment-page)).
 - Your approval of the design is not the start. The lead then asks for the task's name
   (when it has a working name) and for the start.
 - The skill's own next step, a detailed implementation plan, is not taken: the engineer
   writes the steps and the lead reviews them.
 
-Without the superpowers plugin (`claude plugin install superpowers@claude-plugins-official`)
-the lead says so once and works the task out the same way itself; nothing is blocked. A
+Crew does not load without the superpowers plugin (see
+[Superpowers comes with Crew](#superpowers-comes-with-crew)). A
 task that already has its plan (continued, or taken over with `/crew:onboard`) is left
 alone. Three terminals (`/crew:lead`) are not forced: there the skill stays the lead's choice.
+
+### The alignment page
+
+From 2.0.0 the lead shows you a page in your browser at each point where it needs your
+agreement. You see the problem, the choices and the lead's suggestion side by side
+before you decide.
+
+- **When.** Up to three times: what the lead understood, the ways to do it, and the
+  design. The lead may put what it understood on the page of the ways, and when nothing
+  is open and there is one sensible way, it is one page. A plain
+  clarifying question comes in the terminal, with no page. The first page opens without
+  a question: typing `/crew` asks for it.
+- **What is on it.** The same three parts every time: the problem, the options and what
+  differs, and the lead's suggestion. A part with nothing to say is left out. A page
+  explains. It is no prototype of the product.
+- **Where you answer.** The page has nothing to click: you answer in the terminal, in
+  the question dialog that the lead opens in the same turn. The dialog is complete
+  without the page and its question gives the page's address, so you can also decide
+  without the browser.
+- **No page.** Say "no page" (or "just start") and the lead works in text, as before
+  2.0.0. It notes the reason in one line in the task folder (`idle/no-page`).
+- **Plan mode.** A lead in plan mode can run nothing, so it shows no page: pages need a
+  lead started outside plan mode.
+- **On a builder.** A browser does not open over ssh. The page server stays on the
+  local address, and the lead gives you the address together with the line that brings
+  the port to your machine, `ssh -L <port>:localhost:<port> <host>`.
+- **What is held.** The plugin refuses the lead's first `plan.md`, and holds the start,
+  until a page was shown or `idle/no-page` says why there is none.
+- **Where the pages are, and when they go.** In the task folder, under
+  `.superpowers/brainstorm/`, which git ignores with the rest of the task folder. The
+  plugin stops the page server when the task gets its name, when you approve the start,
+  when the task is closed, when it is cleaned up and when it is migrated.
+  `/crew:cleanup` removes the pages with the folder. A task that is migrated to Codex
+  leaves its pages behind: they are removed, and Codex shows none.
+- **What leaves the machine.** The page server listens on the local address only. The
+  lead is told to start it with the skill's logo request switched off
+  (`SUPERPOWERS_DISABLE_TELEMETRY=1`) and to load nothing from the web into a page. The
+  plugin does not check what a page loads.
+- **What it rests on.** The plugin finds the pages and the page server by the file
+  layout of superpowers 7.0.2. If a later superpowers moves its files, the plugin's
+  refusal says where it looks, and one line in `idle/no-page` lets the plan through.
+- **Codex.** On Codex the lead works the requirements out in text. Pages come with
+  Claude Code only.
 
 ## No junk left on the drive
 

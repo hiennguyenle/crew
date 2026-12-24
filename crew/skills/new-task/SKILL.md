@@ -26,7 +26,8 @@ missing, the plugin's hook did not run: tell the user and stop.
    line (the user confirms the name before the start).
 6. Lead the new task from the beginning, as the rules and your role text say (the same
    files as before; read them again only if you no longer have them): requirements with
-   the user through the brainstorming skill (the note's `REQUIREMENTS:` line), `plan.md`
+   the user through the brainstorming skill, with a page at each confirmation (the note's
+   `REQUIREMENTS:` line), `plan.md`
    beginning with `Start: not approved`, then the teammates' model and effort (suggest what
    the last task used if it fits) and the start approval, then the spawns.
    A small job gets its one line first: if the request is one small change with nothing

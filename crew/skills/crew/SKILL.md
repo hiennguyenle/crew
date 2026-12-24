@@ -32,7 +32,8 @@ that means for you:
 - **You start alone.** No engineer and no QA exist yet. There is no Joining, no
   `sessions.md` and no `joined` notice. Work the task out with the user through the
   skill `superpowers:brainstorming`, invoked before anything else you say about the
-  task ("Requirements", in the rules; the note's `REQUIREMENTS:` line), and write the
+  task ("Requirements", in `rules/requirements.md` beside the rules; the note's
+  `REQUIREMENTS:` line). The user gets a page at each confirmation. Write the
   approved design as `plan.md` in the task folder, beginning with
   `Start: not approved` and the two base lines.
 - **One goal, and an end.** Work out first what the user has when this is done, and how
@@ -111,8 +112,8 @@ that means for you:
   `questions-<role>.md` and a `question` notice, as the rules say.
 - **You never do their work.** If a role is missing or does not answer, bring it back
   as "Team mode" says. Do not write product code or tests yourself, and do not build,
-  run or flash anything,
-  even when the user asks you directly. What the user wants done after the start is a
+  run or flash anything of the product,
+  even when the user asks you directly. The one program you start is the page server of the brainstorming skill. What the user wants done after the start is a
   plan change if the goal needs it: you write it into `plan.md` and send it to the engineer
   (Plan changes, in the rules). If not, it is a line in `later.md`. If the team is closed, spawn who the change names first. With a busy engineer you decide whether the change waits for it or
   goes to another or a new engineer, and tell the user why ("Wait, or a new

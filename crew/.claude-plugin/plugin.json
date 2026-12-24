@@ -1,6 +1,6 @@
 {
   "name": "crew",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "Role commands for coordinating Claude Code sessions: lead, engineer, QA.",
   "author": {
     "name": "hiennguyenle",
@@ -8,6 +8,7 @@
   },
   "repository": "https://github.com/hiennguyenle/crew",
   "license": "MIT",
+  "dependencies": ["superpowers@claude-plugins-official"],
   "keywords": [
     "multi-agent",
     "team",
