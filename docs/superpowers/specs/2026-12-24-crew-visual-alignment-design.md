@@ -241,8 +241,16 @@ Built as designed, with these differences:
   fails to load, and `claude plugin list` names the command that fixes it. Where the
   marketplace is known, installing Crew brings superpowers along
   (`+ 1 dependency: superpowers`). Removing Crew leaves superpowers behind until
-  `claude plugin prune`. The README says all of this. The update of an installed Crew
-  from 1.x was not run: it would have changed the user's own install.
+  `claude plugin prune`. The README says all of this.
+- **An update from 1.x does not bring superpowers.** Run in a scratch settings folder
+  after the review, in both orders. Without the marketplace: the update ends with
+  `1 dependency still unresolved … Is the "claude-plugins-official" marketplace added?`,
+  Crew fails to load, and adding the marketplace installs superpowers at once and brings
+  Crew back. With the marketplace known and superpowers not installed: the update ends
+  with `1 dependency still unresolved` all the same, and Crew fails to load until
+  `claude plugin install superpowers@claude-plugins-official` is run. That last command
+  was seen up to its download, which was switched off for the check. The README tells
+  the reader to install superpowers before updating Crew.
 - **The page gate has one more way out.** A lead whose session holds no brainstorming
   skill writes `idle/no-brainstorming-skill`, as in 1.x. That file lifts the page gate
   too: without the skill there is no page server.

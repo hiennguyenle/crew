@@ -193,6 +193,9 @@ claude plugin marketplace update hien-tools
 claude plugin update crew@hien-tools
 ```
 
+The update from 1.x to 2.0.0 needs one more line first: see
+[Superpowers comes with Crew](#superpowers-comes-with-crew).
+
 ### Superpowers comes with Crew
 
 From 2.0.0 Crew needs the superpowers plugin. The lead works a new task out with you
@@ -211,9 +214,20 @@ What follows was checked on Claude Code 2.1.358.
   claude plugin marketplace add anthropics/claude-plugins-official
   ```
 
-- **After an update from 1.x**, look at `claude plugin list`. If Crew shows
-  `failed to load`, run `claude plugin install superpowers@claude-plugins-official`, then
-  restart open sessions.
+- **An update from 1.x does not install superpowers.** `claude plugin update` ends
+  with `1 dependency still unresolved: superpowers@claude-plugins-official`, and
+  `claude plugin list` shows Crew as `failed to load` until superpowers is there. On a
+  machine with Crew 1.x, install superpowers first (and add its marketplace before
+  that, with the line above, where the machine does not know it):
+
+  ```bash
+  claude plugin install superpowers@claude-plugins-official
+  claude plugin marketplace update hien-tools
+  claude plugin update crew@hien-tools
+  ```
+
+  Then restart open sessions. If you updated Crew first, the first of the three lines
+  is the one that is missing.
 - **Superpowers cannot be disabled while Crew is enabled.** Claude Code refuses with
   `superpowers is still required by crew`. To switch both off, disable Crew first.
 - **After you uninstall Crew**, `claude plugin prune` removes a superpowers that was

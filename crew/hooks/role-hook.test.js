@@ -7826,6 +7826,9 @@ test('2.0.0: superpowers is a declared dependency of Crew', () => {
   const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
   for (const said of ['claude plugin marketplace add anthropics/claude-plugins-official', '`failed to load`', 'superpowers is still required by crew', 'claude plugin prune', 'claude plugin install superpowers@claude-plugins-official'])
     assert.ok(readme.includes(said), said);
+  // The update was run in a scratch settings folder: it never brings the dependency, so superpowers goes in first.
+  for (const said of ['An update from 1.x does not install superpowers', '1 dependency still unresolved: superpowers@claude-plugins-official']) assert.ok(readme.includes(said), said);
+  assert.ok(readme.includes('claude plugin install superpowers@claude-plugins-official claude plugin marketplace update hien-tools claude plugin update crew@hien-tools'), 'superpowers is installed before Crew is updated');
   assert.doesNotMatch(readme, /Without the superpowers plugin .{0,120}nothing is blocked/);
 });
 
