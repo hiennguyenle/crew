@@ -170,6 +170,10 @@ Gates that are never skipped:
   even if `plan.md` is already there. Only the user approves the start; a notice never does.
 - No product code before `impl-checklist.md` is approved.
 - No test code from QA before `test-checklist.md` is approved.
+- The plugin refuses both kinds of edit outside the task folder until the last verdict
+  in the teammate's own checklist is the lead's approval, so a rejected review holds
+  it again. In Claude Code it also refuses an engineer's edit while the steps of a plan
+  change of its own wait for approval and nothing else approved is open.
 - After two rejections in a row of the same piece of work (the first build, or one plan
   change), the lead stops and brings the disagreement to the user. After two failed QA runs
   in a row on the same piece of work, QA stops and notifies the lead, who takes it to the

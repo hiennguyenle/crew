@@ -155,25 +155,26 @@ function guard(input, env) {
   let dir = state && state.dir;
   let role = mate || (state && state.role);
   if (!role) return '';
-  // A teammate in its own pane has no record: the paused task of its repo is its task.
-  // shortcut: two teams on one repo, one of them paused, hold the other's pane teammates too; record the team's task per pane if that bites.
+  // A teammate in its own pane: its task is the one whose brief it read (mates.js).
   if (mate && !input.agent_id) {
-    const cwd = hook.safeCwd(input.cwd) || process.cwd();
     const { leadOf } = require('./status.js');
     const { running } = require('./continue.js');
-    const live = [];
-    for (const home of hook.taskHomes(cwd, env)) {
-      for (const task of hook.listDir(home)) {
-        const d = path.join(home, task);
-        // Only a paused task whose team lead runs now: a paused.md left behind holds nobody.
-        if (pausedIn(d)) {
-          const id = leadOf(d, env);
-          if (id && running(id, env)) live.push(d);
-        }
-      }
+    // Only a paused task whose team lead runs now: a paused.md left behind holds nobody.
+    const live = (d) => {
+      if (!pausedIn(d)) return false;
+      const id = leadOf(d, env);
+      return Boolean(id && running(id, env));
+    };
+    const placed = require('./mates.js').who(input, env);
+    if (placed && placed.dir) {
+      dir = live(placed.dir) ? placed.dir : null;
+    } else {
+      // Not placed yet (it has not read its brief): the one paused task of its repo is taken as its own.
+      // shortcut: until its first read such a teammate is held by another team's pause on the same repo, and by neither of two paused teams; hold it by a record of the spawn if that bites.
+      const cwd = hook.safeCwd(input.cwd) || process.cwd();
+      const paused = hook.taskHomes(cwd, env).flatMap((home) => hook.listDir(home).map((task) => path.join(home, task))).filter(live);
+      dir = paused.length === 1 ? paused[0] : null;
     }
-    // shortcut: with two live teams on one repo, one paused, a pane teammate cannot tell which is its own, so neither holds it; record each pane's task (TeammateIdle's team_name) if that bites.
-    dir = live.length === 1 ? live[0] : null;
   }
   if (!pausedIn(dir)) return '';
   const task = path.basename(dir);

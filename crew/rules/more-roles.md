@@ -140,6 +140,7 @@ beyond `engineer-alex` it brings back only those with open work. To finish such 
 in three terminals, the lead first gives every part and open change to
 `engineer-alex` and `qa-quinn` in `plan.md`: their files are the plain ones.
 
-**What the plugin cannot hold.** In its own pane a teammate looks the same to the
-plugin as every other teammate of its role. That an engineer stays inside its parts'
-files, and that `qa-quinn` waits for the tree to be at rest, is held by this text alone.
+**What the plugin cannot hold.** The plugin knows which teammate a session is, and holds
+its edits until its own checklist is approved. It does not know whose part a file
+belongs to. That an engineer stays inside its parts' files, and that `qa-quinn` waits
+for the tree to be at rest, is held by this text alone.

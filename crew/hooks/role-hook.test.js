@@ -1317,7 +1317,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1532,7 +1532,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1573,7 +1573,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1750,6 +1750,18 @@ test('the lead still writes the task files, its plan-mode plan and its memory', 
   ]) assert.equal(write(PA, file, { tool: 'Write' }), '', file);
 });
 
+// 2.1.0: an engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist
+// (mates.test.js has that gate). A test of something else has the checklists approved for the moment of its call.
+const withApproved = (dir, files, fn) => {
+  const before = files.map((file) => (fs.existsSync(path.join(dir, file)) ? fs.readFileSync(path.join(dir, file), 'utf8') : null));
+  for (const file of files) fs.writeFileSync(path.join(dir, file), '- [ ] a step\n\n## Review 1 by lead\nVerdict: approved\n');
+  try {
+    return fn();
+  } finally {
+    files.forEach((file, i) => (before[i] === null ? fs.rmSync(path.join(dir, file)) : fs.writeFileSync(path.join(dir, file), before[i])));
+  }
+};
+
 test('the write gate is for the lead and its own subagents only', () => {
   const file = path.join(repo, 'src', 'app.js');
   assert.equal(write({ session_id: 'ea' }, file), '', 'the engineer owns the product code');
@@ -1762,8 +1774,10 @@ test('the write gate is for the lead and its own subagents only', () => {
   const t = { cwd: trepo, e: tenv };
   denied(write(lead, tfile, t), /team-lead|engineer/);
   denied(write({ session_id: TP, agent_id: 'a1', agent_type: 'Explore' }, tfile, t), /engineer/);
-  assert.equal(write(mateIn('engineer'), tfile, t), '');
-  assert.equal(write(mateIn('qa'), tfile, t), '');
+  withApproved(tdir(), ['impl-checklist.md', 'test-checklist.md'], () => {
+    assert.equal(write(mateIn('engineer'), tfile, t), '');
+    assert.equal(write(mateIn('qa'), tfile, t), '');
+  });
   assert.equal(write(mateSplit('engineer'), tfile, t), '');
   assert.equal(write(lead, path.join(tdir(), 'plan.md'), t), '');
 });
@@ -1828,7 +1842,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -1877,7 +1891,9 @@ test('nameRole knows the seven names and nothing else', () => {
 
 test('an in-process engineer-ben is an engineer, never the lead', () => {
   // the lead's write gate does not apply to it
-  assert.equal(pre('Edit', mateInAs('engineer-ben'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  withApproved(tdir(), ['impl-checklist-engineer-ben.md'], () => {
+    assert.equal(pre('Edit', mateInAs('engineer-ben'), { file_path: path.join(trepo, 'src', 'a.js'), old_string: 'a', new_string: 'b' }), '');
+  });
   // the question dialog is blocked, and the reason names its own question file
   denied(pre('AskUserQuestion', mateInAs('engineer-ben'), { questions: [] }), /questions-engineer-ben\.md/);
   denied(pre('AskUserQuestion', mateInAs('qa-tess'), { questions: [] }), /questions-qa-tess\.md/);
@@ -2050,7 +2066,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2272,7 +2288,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2539,9 +2555,11 @@ test('on a terminal the board marks the rows where the lead or the user holds th
 
 // --- progress: the time a teammate went idle ---
 
-const idleEvent = (teammate_name, team_name = `session-${TP.slice(0, 8)}`, e = tenv) =>
-  handle({ hook_event_name: 'TeammateIdle', session_id: 'mate-own-session', cwd: trepo, teammate_name, ...(team_name ? { team_name } : {}) }, e);
-const idleFiles = (dir = tdir()) => (fs.existsSync(path.join(dir, 'idle')) ? fs.readdirSync(path.join(dir, 'idle')).filter((f) => !f.startsWith('brief-')).sort() : []);
+// 2.1.0: the first event of a pane's session leaves its record (idle/mate-<session id>), and the record decides from
+// then on. A test of another task, or of an event that must write nothing, gives a session id of its own.
+const idleEvent = (teammate_name, team_name = `session-${TP.slice(0, 8)}`, e = tenv, session_id = 'mate-own-session') =>
+  handle({ hook_event_name: 'TeammateIdle', session_id, cwd: trepo, teammate_name, ...(team_name ? { team_name } : {}) }, e);
+const idleFiles = (dir = tdir()) => (fs.existsSync(path.join(dir, 'idle')) ? fs.readdirSync(path.join(dir, 'idle')).filter((f) => !f.startsWith('brief-') && !f.startsWith('mate-')).sort() : []);
 
 test('when a teammate goes idle the time is written into its own file in the task folder', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
@@ -2573,19 +2591,21 @@ test('an idle event that is not a crew teammate of a crew team writes nothing, a
     ['engineer-ben', `session-${TP.slice(0, 8)}/..`],
     ['engineer-ben', null],
   ]) {
-    assert.equal(idleEvent(name, team === undefined ? `session-${TP.slice(0, 8)}` : team), '', `${name} ${team}`);
+    assert.equal(idleEvent(name, team === undefined ? `session-${TP.slice(0, 8)}` : team, tenv, 'mate-nowhere'), '', `${name} ${team}`);
   }
   assert.deepEqual(idleFiles(), before);
   assert.ok(!fs.existsSync(path.join(tdir(), '..', 'x')) && !fs.existsSync(path.join(tdir(), 'x')));
   // A lead of three terminals has no team: its id as a team name writes nothing either.
-  assert.equal(idleEvent('engineer-alex', 'session-c1'), '');
+  assert.equal(idleEvent('engineer-alex', 'session-c1', tenv, 'mate-nowhere'), '');
+  assert.deepEqual(idleFiles(), before);
   // A task folder that is gone is not made again.
   const gone = '77777777-aaaa-4bbb-8ccc-000000000007';
   ctx(tprompt('/crew idlegone', gone));
   const dir = stateOf(gone).dir;
   fs.rmSync(dir, { recursive: true, force: true });
-  assert.equal(idleEvent('engineer-alex', 'session-77777777'), '');
+  assert.equal(idleEvent('engineer-alex', 'session-77777777', tenv, 'mate-nowhere'), '');
   assert.ok(!fs.existsSync(dir));
+  assert.deepEqual(idleFiles(), before);
 });
 
 // --- progress: the two commands ---
@@ -2754,7 +2774,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3178,7 +3198,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -3213,13 +3233,13 @@ test('no hook write follows a link that came with the repo', () => {
   fs.symlinkSync(outside, path.join(dir1, 'idle'));
   const LID = '4444aaaa-aaaa-4bbb-8ccc-000000000004';
   fs.writeFileSync(statePath(LID, env), JSON.stringify({ role: 'lead', task: 'linkidle1', cwd: rrepo, dir: dir1, mode: 'team', made: true }));
-  assert.equal(handle(idleEvent('engineer-alex', 'session-4444aaaa'), tenv), '');
+  assert.equal(idleEvent('engineer-alex', 'session-4444aaaa', tenv, 'mate-of-linkidle1'), '');
   require('./panes.js').showBoard({ ...tenv, TMUX: '/tmp/sock,1,0', TMUX_PANE: '%1' }, dir1, LID, { exec: () => '', now: NOW });
   assert.deepEqual(fs.readdirSync(outside), ['precious.txt']);
   assert.ok(fs.lstatSync(path.join(dir1, 'idle')).isDirectory() && fs.existsSync(path.join(dir1, 'idle', 'engineer-alex')), 'the link is replaced by a real folder');
   fs.rmSync(path.join(dir1, 'idle', 'qa-quinn'), { force: true });
   fs.symlinkSync(precious, path.join(dir1, 'idle', 'qa-quinn'));
-  assert.equal(handle(idleEvent('qa-quinn', 'session-4444aaaa'), tenv), '');
+  assert.equal(idleEvent('qa-quinn', 'session-4444aaaa', tenv, 'mate-of-linkidle1'), '');
   assert.equal(fs.readFileSync(precious, 'utf8'), 'keep me');
   assert.ok(!fs.lstatSync(path.join(dir1, 'idle', 'qa-quinn')).isSymbolicLink());
 });
@@ -4424,7 +4444,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -5003,7 +5023,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5221,7 +5241,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 // 0.28.1, after the final review.
@@ -6295,7 +6315,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.0.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -7987,4 +8007,43 @@ test('2.0.0: the requirements rules are read on demand and say how the page work
   // No more than was seen: the lead may fold two confirmations into one page, and the plugin does not read the pages.
   for (const re of [/\*\*When\.\*\* Up to three times/, /The plugin does not check what a page loads/, /A task that is migrated to Codex leaves its pages behind/, /superpowers 7\.0\.2/]) assert.match(readme, re);
   assert.doesNotMatch(readme, /\*\*What leaves the machine\.\*\* Nothing:/);
+});
+
+// --- 2.1.0: the plugin places a pane teammate and holds an edit until the checklist is approved (mates.js) ---
+test('2.1.0: the texts say what the plugin holds', () => {
+  const rules = readPlugin('RULES.md');
+  const at = (said, from = 0) => rules.indexOf(said, from);
+  const gates = at('No test code from QA before `test-checklist.md` is approved.');
+  assert.ok(gates > at('No product code before `impl-checklist.md` is approved.') && at('No product code before') > 0);
+  // A bullet of its own: it holds both rules, and it says which verdict counts.
+  const refuses = at('- The plugin refuses both kinds of edit', gates);
+  assert.ok(refuses > gates && refuses - gates < 200, 'right under the two rules');
+  assert.ok(at('the last verdict', refuses) > refuses && at('the last verdict', refuses) - refuses < 300);
+  // Codex reads this file too, and its guard holds the first approval only.
+  assert.ok(at('In Claude Code', refuses) > refuses && at('In Claude Code', refuses) - refuses < 300);
+  assert.ok(rules.length < 50000, `RULES.md: ${rules.length} characters`);
+
+  const readme = readPlugin('..', 'README.md').replace(/\s+/g, ' ');
+  for (const said of [
+    'until the lead approved its checklist',
+    'a file changed through a shell command is not stopped',
+    'before the start is approved',
+    'CREW_HOME',
+    'a pause holds its own team only',
+    // What the review of 2.1.0 found the first text to leave out.
+    'The last verdict in that file counts',
+    'is held for its first change only',
+    'the first brief of its role',
+    "or a team's task folder lies in such a place",
+    'has another `CREW_HOME` than its lead',
+  ]) {
+    assert.ok(readme.includes(said), said);
+  }
+  for (const gone of ['it holds the pane teammates of both', "the plugin checks a notice's form and address, not its task folder", 'looks the same to the plugin as every other teammate of its role']) {
+    assert.ok(!readme.includes(gone), gone);
+  }
+  const more = readPlugin('rules', 'more-roles.md').replace(/\s+/g, ' ');
+  assert.ok(!more.includes('looks the same to the plugin as every other teammate of its role'));
+  assert.ok(more.includes('waits for the tree to be at rest'));
+  for (const manifest of ['.claude-plugin', '.codex-plugin']) assert.equal(JSON.parse(readPlugin(manifest, 'plugin.json')).version, '2.1.0', manifest);
 });

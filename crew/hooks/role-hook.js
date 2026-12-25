@@ -1632,10 +1632,12 @@ function onSendMessage(input, env) {
 
   let state = readState(input.session_id, env);
   const mate = teamRole(input, state);
-  // In-process the teammate's task is the lead's; in its own pane the hook cannot know it.
+  // In-process the teammate's task is the lead's; in its own pane it is the task whose brief it read (mates.js),
+  // and before that read the hook cannot know it.
   if (mate) {
-    const known = input.agent_id ? state : null;
-    if (isNotice) return mateNotice(mate, to, message, known, mateName(input, state));
+    const placed = input.agent_id ? null : require('./mates.js').who(input, env);
+    const known = input.agent_id ? state : placed && placed.dir ? { dir: placed.dir, task: path.basename(placed.dir) } : null;
+    if (isNotice) return mateNotice(mate, to, message, known, mateName(input, state) || (placed && placed.name) || null);
     return crossTask(to, `You are the ${mate} teammate of a crew`, null, known ? known.dir : '', env, true);
   }
   // Any other call with an agent id inside a team lead's session is a subagent, not the lead.
@@ -1932,6 +1934,9 @@ const written = (call, text) =>
       );
 
 function onWrite(input, env) {
+  // An engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist (mates.js).
+  const wait = require('./mates.js').gate(input, env);
+  if (wait) return deny(wait);
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || teamRole(input, state)) return '';
   const call = input.tool_input || {};
@@ -2035,8 +2040,14 @@ const briefFor = (dir, who) => `your brief, idle/${path.basename(require('./brie
 function onRead(input, env) {
   const state = readState(input.session_id, env);
   const mate = teamRole(input, state);
-  const name = mateName(input, state);
+  // In its own pane a teammate's name is the one of the brief it read (mates.js); before that read it has none.
+  const placed = mate && !input.agent_id ? require('./mates.js').who(input, env) : null;
+  const name = mateName(input, state) || (placed && placed.name) || null;
   const no = require('./brief.js').onRead(input.tool_input || {}, name || mate || (!input.agent_id && state && state.role), Boolean(name || !mate));
+  // A teammate in its own pane reads its brief: that places it (mates.js). The record never keeps the brief from being built.
+  try {
+    require('./mates.js').onBrief(input, env);
+  } catch {}
   return no ? deny(no) : '';
 }
 
@@ -2084,18 +2095,13 @@ function onStop(input, env) {
   return JSON.stringify({ systemMessage: `${state.task}\n${text}` });
 }
 
-// A teammate's turn ended: the event runs in the teammate's own session and names its team, which
-// carries the start of the lead's session id. The time goes into the task folder, one file per
-// teammate, for the progress board (status.js). Never a refusal: that would keep the teammate working.
+// A teammate's turn ended. The time goes into the task folder, one file per teammate, for the progress board
+// (status.js). Whose task it is, mates.js says: the lead's inside its terminal, the pane's own record otherwise.
+// Never a refusal: that would keep the teammate working.
 function onIdle(input, env) {
-  const short = (/^session-([0-9a-f]{8})$/.exec(input.team_name) || [])[1];
-  if (!short || !nameRole(input.teammate_name)) return '';
-  for (const file of fs.readdirSync(path.dirname(statePath('x', env)))) {
-    const state = file.startsWith(short) ? readState(file.replace(/\.json$/, ''), env) : null;
-    if (!state || state.mode !== 'team' || !fs.existsSync(state.dir)) continue;
-    fs.writeFileSync(idleFile(state.dir, input.teammate_name), '');
-    break;
-  }
+  if (!nameRole(input.teammate_name)) return '';
+  const dir = require('./mates.js').atIdle(input, env);
+  if (dir && fs.existsSync(dir)) fs.writeFileSync(idleFile(dir, input.teammate_name), '');
   return '';
 }
 
@@ -2191,10 +2197,10 @@ function handle(input, env, deps = {}) {
       // A paused task holds everyone first (pause.js); Bash comes to this hook only for that.
       const held = require('./pause.js').guard(input, env);
       if (!held && input.tool_name === 'Bash') {
-        // A teammate in its own pane has no record: every task of its repo is looked at.
-        const own = readState(input.session_id, env);
+        // A teammate in its own pane: the task whose brief it read (mates.js). Before that read every task of its repo is looked at.
+        const own = readState(input.session_id, env) || require('./mates.js').who(input, env);
         const cwd = safeCwd(input.cwd) || process.cwd();
-        require('./brief.js').onShell((input.tool_input || {}).command, () => (own ? [own.dir] : taskHomes(cwd, env).flatMap((home) => list(home).map((task) => path.join(home, task)))));
+        require('./brief.js').onShell((input.tool_input || {}).command, () => (own && own.dir ? [own.dir] : taskHomes(cwd, env).flatMap((home) => list(home).map((task) => path.join(home, task)))));
       }
       if (held || input.tool_name === 'Bash') return held;
       if (input.tool_name === 'AskUserQuestion') return onAskUser(input, env);

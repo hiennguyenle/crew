@@ -1382,10 +1382,10 @@ shell command and edits nothing outside the task folder. The lead still answers 
 reads files. The sessions stay open and keep their memory; idle, they cost nothing. The
 dashboard, the board and the status-bar line show `paused`.
 
-One limit: with two teams at work in one repo, the plugin cannot tell which task a
-teammate in its own pane belongs to. While one of the two tasks is paused it holds the
-pane teammates of both; while both are paused it holds none of them, and only their
-instructions keep them paused.
+With two teams at work in one repo, a pause holds its own team only: the plugin knows
+the task of a teammate in its own pane from the brief that teammate opened. One limit:
+a pane teammate that has not opened its brief yet is held by the one paused task of
+its repo, whichever team it is on, and by none while two tasks are paused.
 
 Type `/crew:continue` in the same lead's terminal to go on: the plugin removes
 `paused.md`, the lead sends everyone `carry on`, and each picks up from its standup file
@@ -1752,17 +1752,33 @@ Checked by the plugin's hook, in code:
 - While a task is paused (`/crew:pause`): the lead cannot spawn an engineer or QA or
   send any notice but pause and carry on, and an engineer or QA cannot run a shell
   command or edit a file outside the task folder.
+- An engineer or QA cannot edit or create a file outside the task folder until the lead
+  approved its checklist: its own one, `impl-checklist.md` or `test-checklist.md`, or
+  the one that carries its name. The last verdict in that file counts, so a rejected
+  review of a plan change holds the teammate's other work too, until the steps are
+  fixed and approved. In Claude Code an engineer is refused again while the steps of a
+  plan change of its own wait for the lead's approval and it has nothing else approved
+  to build. An engineer that has no part of the first build is held for its first
+  change only. Each refusal names what to do next. The limits: a file changed through a
+  shell command is not stopped; nothing is held before the start is approved; and the
+  plugin knows a teammate in its own pane only from the first brief of its role that
+  teammate opened with the Read tool, so an edit before that is refused with one line
+  that asks for the read. Where `CREW_HOME` is set to a path without `.crew` in it, or
+  a team's task folder lies in such a place, a read there does not reach the plugin,
+  and a pane teammate it has not placed is not held. The same where a teammate's
+  terminal has another `CREW_HOME` than its lead and the task lies in the lead's: the
+  plugin cannot place that teammate, so it holds none that it has not placed.
 - The role and the task folder are given back to the session after resume and compaction.
 
 Followed by the roles from their instructions:
 
-- The gates and the ownership rules in [the flow](#the-flow-step-by-step).
+- The other gates and the ownership rules in [the flow](#the-flow-step-by-step).
 - Acting only on notices for their own task from a session listed for it.
 - Never approving a checklist or a report from a message.
 - Not building a wish that you type to a teammate.
 - With several engineers: each staying inside the files of its own parts, and QA
-  running only when every engineer is done. In its own pane a teammate looks the same
-  to the plugin as every other teammate of its role, so the plugin cannot hold this.
+  running only when every engineer is done. The plugin knows which teammate a session
+  is, but not whose part a file belongs to, so it cannot hold this.
 - The lead's estimate of the team size. The plugin holds who may be spawned,
   never whether the split was wise.
 - The lead running nothing itself. Shell commands are not blocked, because the
@@ -1801,8 +1817,8 @@ The full rules the roles read are in `crew/RULES.md`; five parts of them, read o
 - **Team mode is built on an experimental feature.** Agent teams may change. Teammates
   are not restored when the lead's session ends. In a pane, the engineer and QA
   run on the plugin's agent definition instead of Claude Code's default system prompt.
-  For a teammate in its own pane the plugin checks a notice's form and address, not
-  its task folder.
+  For a teammate in its own pane the plugin checks a notice against its task folder
+  once that teammate opened its brief; before that, only the notice's form and address.
 
 ## Developing the plugin
 
