@@ -2182,7 +2182,15 @@ function handle(input, env, deps = {}) {
       const context = [twin, out.additionalContext, rules].filter(Boolean).join('\n\n');
       return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
-    if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
+    if (input.hook_event_name === 'SessionStart') {
+      // A new session that is no copy of a lead (2.2.0) gets only a line for the user, when a task of this repo has no
+      // lead running. The model is told nothing and nothing is stored.
+      if (input.source === 'startup') {
+        const text = require('./continue.js').lostLine(input, env, deps);
+        return text ? JSON.stringify({ systemMessage: text }) : '';
+      }
+      return onSessionStart(input, env);
+    }
     if (input.hook_event_name === 'PostToolUse') return input.tool_name === 'AskUserQuestion' ? onAnswered(input, env) : onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'Read') return onRead(input, env);

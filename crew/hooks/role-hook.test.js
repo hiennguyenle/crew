@@ -5459,7 +5459,7 @@ test('0.28.2: nothing is carried without a derived-from entry, from a session wi
 
 test('0.28.2: hooks.json runs the session-start hook for a fork too', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
-  assert.equal(hooks.SessionStart[0].matcher, 'resume|compact|fork');
+  assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|compact|fork');
 });
 
 test('0.28.2: the copy takes the name <task>-<role>, so claude --resume <task>-lead finds it next time', () => {
@@ -5750,6 +5750,76 @@ test('2.2.0: a stale record with a live number is no second process of a resumed
     gone.forEach((f) => f());
     process.kill(other, 'SIGKILL');
   }
+});
+
+test('2.2.0: a new session is shown how to bring back a task with no lead running', () => {
+  const a = led('lost-a');
+  const me = mid();
+  const start = (extra = {}, cwd = a.repo) => handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: me, cwd, ...extra }, tenv);
+  const line = (task, lead) => `Crew task ${task} has no lead running. To bring the crew back: claude --resume ${lead}, then type /crew:continue. Or type /crew:continue ${task} in this session.`;
+  assert.deepEqual(JSON.parse(start()), { systemMessage: line('lost-a', a.other) });
+  assert.equal(fs.existsSync(statePath(me, tenv)), false, 'nothing is stored');
+  // Silent: a teammate, a scripted session, a repo without tasks, a lead that runs.
+  assert.equal(start({ agent_id: 'x1' }), '');
+  assert.equal(start({ agent_type: 'crew:qa' }), '');
+  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-bare-')));
+  git(bare, 'init', '-q');
+  assert.equal(start({}, bare), '');
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(path.join(sessions, '4242426.json'), JSON.stringify({ pid: 4242426, sessionId: me, entrypoint: 'sdk-cli' }));
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, '4242426.json'));
+  assert.equal(handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: me, cwd: a.repo }, { ...tenv, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), '');
+  runs(a.other);
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, `${process.pid}.json`));
+  // The newest lead on record is the one named. Records that cannot be read are skipped.
+  const newer = mid();
+  fs.writeFileSync(statePath(newer, tenv), JSON.stringify({ role: 'lead', task: 'lost-a', cwd: a.repo, dir: a.dir, mode: 'team' }));
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(statePath(newer, tenv), later, later);
+  for (const [n, text] of [['junk1', 'not json'], ['junk2', '{"role":"lead","mode":"team"}'], ['junk3', '{"role":"lead","mode":"team","dir":7}']]) {
+    fs.writeFileSync(statePath(`${n}-${newer}`, tenv), text);
+  }
+  assert.deepEqual(JSON.parse(start()), { systemMessage: line('lost-a', newer) });
+  // The user resumed the older lead after another session had taken the task: a lead runs, nothing to bring back.
+  runs(a.other);
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, `${process.pid}.json`));
+  // A folder that is no git repo.
+  assert.equal(start({}, fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-nogit-')))), '');
+  // A task in three terminals, a teleported one and a closed one are not named; of four, three are.
+  put(path.join(a.repo, '.crew', 'lost-3t'), { 'plan.md': APPROVED });
+  fs.writeFileSync(statePath(mid(), tenv), JSON.stringify({ role: 'lead', task: 'lost-3t', cwd: a.repo, dir: path.join(a.repo, '.crew', 'lost-3t') }));
+  for (const name of ['lost-b', 'lost-c', 'lost-d', 'lost-tp']) {
+    const dir = put(path.join(a.repo, '.crew', name), { 'plan.md': APPROVED, ...(name === 'lost-tp' ? { 'teleported.md': 'Teleported to hostb 2026-12-28 10:00\n' } : {}) });
+    fs.writeFileSync(statePath(`${name}-${newer}`, tenv), JSON.stringify({ role: 'lead', task: name, cwd: a.repo, dir, mode: 'team' }));
+  }
+  // A task whose lead let it go later (migrated, restarted, moved to a copy) is not named with the lead before it.
+  const moved = put(path.join(a.repo, '.crew', 'lost-moved'), { 'plan.md': APPROVED });
+  fs.writeFileSync(statePath(`was-${newer}`, tenv), JSON.stringify({ role: 'lead', task: 'lost-moved', cwd: a.repo, dir: moved, mode: 'team' }));
+  fs.writeFileSync(statePath(`then-${newer}`, tenv), JSON.stringify({ role: 'migrated', task: 'lost-moved', cwd: a.repo, dir: moved, mode: 'team' }));
+  fs.utimesSync(statePath(`then-${newer}`, tenv), later, later);
+  // A closed task is not named either.
+  const done = put(path.join(a.repo, '.crew', 'lost-done'), {
+    'plan.md': APPROVED,
+    ...PASSED,
+    'cleanup-engineer.md': 'Cleaned: 2026-12-28 09:58 by engineer\n',
+    'cleanup-qa.md': 'Cleaned: 2026-12-28 09:59 by qa\n',
+    'done.md': 'Done: 2026-12-28 10:00 by the lead\n',
+  });
+  fs.writeFileSync(statePath(`done-${newer}`, tenv), JSON.stringify({ role: 'lead', task: 'lost-done', cwd: a.repo, dir: done, mode: 'team' }));
+  assert.equal(cont().stage(done).closed, true, 'the fixture is a closed task');
+  const said = JSON.parse(start()).systemMessage.split('\n');
+  assert.deepEqual(said.map((l) => (/^Crew task (\S+) has no lead running\./.exec(l) || [])[1]), ['lost-a', 'lost-b', 'lost-c', undefined]);
+  assert.equal(said[3], 'and 1 more: /crew:continue lists them');
+});
+
+test('2.2.0: the plugin runs the hook at a new session too', () => {
+  const hooks = JSON.parse(readPlugin('hooks', 'hooks.json')).hooks;
+  assert.equal(hooks.SessionStart.length, 1);
+  assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|compact|fork');
 });
 
 // --- 0.30.0: the board says what each teammate does now ---

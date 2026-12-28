@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { TASK_RE, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
+const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -374,6 +374,49 @@ function sessionProcs(sessionId, env) {
 }
 const sessionRecord = (sessionId, env) => sessionProcs(sessionId, env)[0] || null;
 
+// The line at the next start (2.2.0): what a new session in a repo shows the user, without a word to the model, for
+// each unfinished task whose lead is gone (the host went down, or its terminal was closed). The lead named is the
+// newest record of the task's folder. A task whose newest record is not a team lead's was let go on purpose (migrate,
+// restart, a copy took it) or runs in three terminals, and one with any team lead running has nothing to bring back.
+function lostLine(input, env, deps = {}) {
+  try {
+    // A teammate, inside the lead's terminal or in a pane of its own.
+    if (input.agent_id || /^crew:/.test(String(input.agent_type || ''))) return '';
+    // claude -p and the SDK: nobody reads a line there.
+    const scripted = (v) => typeof v === 'string' && v !== 'cli';
+    if (scripted(env.CLAUDE_CODE_ENTRYPOINT) || scripted((sessionRecord(input.session_id, env) || {}).entrypoint)) return '';
+    const cwd = safeCwd(input.cwd);
+    const open = cwd ? tasksOf(cwd, env).filter((t) => !t.closed && !t.teleported) : [];
+    if (!open.length) return '';
+    // The role records are read once, as they are on file: readState would ask git about each old one.
+    const roles = path.dirname(statePath('x', env));
+    const byDir = new Map();
+    for (const { name } of names(roles).filter((e) => e.name.endsWith('.json') && SESSION_RE.test(e.name.slice(0, -5)))) {
+      try {
+        const file = path.join(roles, name);
+        const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!rec || typeof rec.dir !== 'string') continue;
+        const key = realPath(rec.dir);
+        if (!byDir.has(key)) byDir.set(key, []);
+        byDir.get(key).push({ id: name.slice(0, -5), lead: rec.role === 'lead' && rec.mode === 'team', at: fs.statSync(file).mtimeMs });
+      } catch {}
+    }
+    let live;
+    const lost = [];
+    for (const t of open) {
+      const recs = (byDir.get(realPath(t.dir)) || []).sort((a, b) => b.at - a.at);
+      if (!recs.length || !recs[0].lead) continue;
+      live = live || runningIds(env, deps);
+      if (recs.some((r) => r.lead && live.has(r.id))) continue;
+      lost.push(`Crew task ${t.task} has no lead running. To bring the crew back: claude --resume ${recs[0].id}, then type /crew:continue. Or type /crew:continue ${t.task} in this session.`);
+    }
+    const more = lost.length - 3;
+    return [...lost.slice(0, 3), ...(more > 0 ? [`and ${more} more: /crew:continue lists them`] : [])].join('\n');
+  } catch {
+    return '';
+  }
+}
+
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -572,7 +615,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, runningOf, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
