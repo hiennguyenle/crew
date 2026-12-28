@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { handle } = require('./hook');
 const workerSettings = { fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' };
 
@@ -338,6 +338,54 @@ test('a live owner in a different process blocks same-id resume', (t) => {
   data.pid = process.pid;
   fs.writeFileSync(file, JSON.stringify(data));
   assert.match(event('SessionStart').additionalContext, /STOP/);
+});
+test('2.2.0: an owner whose process number went to another program does not block a new lead', (t) => {
+  const { start, dir, prompt } = fixture(t);
+  start();
+  const file = path.join(dir, '.owner.json');
+  const data = JSON.parse(fs.readFileSync(file));
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  data.pid = other.pid;
+  fs.writeFileSync(file, JSON.stringify(data));
+  // The record was last written an hour before that program started.
+  const hourAgo = new Date(Date.now() - 3600e3);
+  fs.utimesSync(file, hourAgo, hourAgo);
+  assert.doesNotMatch(String(prompt('$crew continue example', { session_id: 'after-reboot' })), /Another lead may still be active/);
+  // Written just now, the same number does block: it could be the owner.
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.match(String(prompt('$crew continue example', { session_id: 'second' })), /Another lead may still be active/);
+});
+test('2.2.0: live() with a time: a younger process is not the one on record', (t) => {
+  const { live } = require('./store');
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  assert.equal(live(other.pid), true, 'without a time, as before');
+  assert.equal(live(other.pid, Date.now()), true, 'on record after the process started');
+  assert.equal(live(other.pid, Date.now() - 3600e3), false, 'on record an hour before the process started');
+  assert.equal(live(other.pid, NaN), true, 'a time that cannot be read, as before');
+  // After a restart the number can belong to another user: the age is looked at before the signal is tried.
+  const kill = process.kill;
+  process.kill = () => {
+    throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
+  };
+  try {
+    assert.equal(live(other.pid, Date.now() - 3600e3), false);
+  } finally {
+    process.kill = kill;
+  }
+});
+test('2.2.0: a lock whose holder number went to another program is taken over', (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  const lock = path.join(path.dirname(cwd), 'profile', 'crew', '.lock');
+  fs.writeFileSync(lock, String(other.pid));
+  const hourAgo = new Date(Date.now() - 3600e3);
+  fs.utimesSync(lock, hourAgo, hourAgo);
+  assert.doesNotMatch(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(lock), false);
 });
 test('a failed native dispatch allows retry after confirmed failure', (t) => {
   const { pre, event, start } = fixture(t);
