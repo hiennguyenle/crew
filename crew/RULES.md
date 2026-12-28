@@ -715,7 +715,8 @@ A role text read from its file shows `$ARGUMENTS`: it means your task's name.
   spawns the roles that are not on the team, or nobody when the task has passed. `claude --resume <task>-lead`
   brings the old lead back with its conversation; its teammates are gone, so it
   spawns both again, unless the task has passed (`/crew:continue` there names who is
-  missing). If an old engineer
+  missing). Both ways hold after the host went down: an old lead's record whose
+  process number now belongs to another program holds no task. If an old engineer
   or QA pane is still open, the user closes it first. If the team cannot
   be brought back at all, the task is not lost: with the three role commands, in
   three terminals, the user finishes it on the same task name and the same files. One

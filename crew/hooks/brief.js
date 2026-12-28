@@ -139,6 +139,11 @@ function page(dir, who) {
     `- A finished change is history: read it only when your step touches the same code.`,
     `- evidence/ and tmp/ are logs and captures: open only a file that a report names, with Grep or its last lines.`,
   ];
+  // A teammate whose own checklist is on file joins work in hand (2.2.0): the host may have gone down in the middle of a step.
+  const ownList = role === 'lead' ? '' : `${role === 'qa' ? 'test' : 'impl'}-checklist${key === role ? '' : `-${who}`}.md`;
+  if (ownList && read(dir, ownList).trim()) {
+    head.push('- Work may be in hand: the last session can have been cut off. Before your first open step, look at what is already on disk for it (git status), and keep what is there and right.');
+  }
   const needs = applies(dir, who);
   if (needs.length) head.push(`Rules this task needs beyond RULES.md, each read once and again after a compaction: ${needs.map(rulesFile).join(', ')}`);
 

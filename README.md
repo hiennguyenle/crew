@@ -415,6 +415,36 @@ stay with you; the doctor tells you when they are missing.
   - A task from before crew is not in the list: take it over with
     `/crew:onboard <task>` in the session that led it.
   - If an old engineer or QA pane is still open, close it first.
+- **After the host went down** (a power cut, a crash, a restart nobody planned): no hook
+  runs at that moment, so nothing can be told then. The task files stay as they were
+  written. There are two ways back, in a terminal in the repo:
+  - `claude --resume <the lead's session id>`, then `/crew:continue`: the old lead comes
+    back with its conversation and spawns its engineer and QA again.
+  - `claude`, then `/crew:continue <task>`: the new session becomes the lead from the
+    task files. It asks you first whether the old lead's terminal is closed.
+
+  Crew shows what to type, in two places:
+  - **At a normal exit** of a lead whose task is not finished, below Claude Code's own
+    lines:
+    `Crew task <task> is not finished. To bring the crew back: claude --resume <session id>, then type /crew:continue`.
+    Claude Code puts `SessionEnd hook [...] failed:` in front of it. That is how it
+    shows a hook's line at exit: nothing failed.
+  - **At the next start** of `claude` in that repo, for each unfinished task whose lead
+    is not running:
+    `Crew task <task> has no lead running. To bring the crew back: claude --resume <lead's session id>, then type /crew:continue. Or type /crew:continue <task> in this session.`
+    It names three tasks at most, costs no model turn, and shows at each start until
+    the task has a lead again, is closed or is removed.
+
+  After a restart the old lead's process number can belong to another program. A process
+  that started after the session's record is not read as that session, so a number
+  alone holds no task, and `/crew:continue <task>` is not refused because of it.
+  An engineer or QA that joins a task with its checklist on file is told to look at what
+  is on disk for its first open step (`git status`) and to keep what is there and right.
+
+  Limits: Codex leads and tasks run in three terminals get neither line. Crew does not
+  repair files that a power cut damaged: an empty `plan.md` reads as "start not
+  approved", an empty checklist as "not reviewed". A lock file that a cut-off git command
+  left behind (`.git/index.lock`) is yours to remove.
 - **A pane was closed by hand, or a role is stuck:** tell the lead. It stops that
   teammate and spawns it once more.
 - **The team cannot be brought back** (agent teams changed, or are off): the task is
@@ -1835,6 +1865,7 @@ crew/
   hooks/handover.js                 hands a task over (/crew:handoff) and moves it between Claude Code and Codex (/crew:migrate)
   hooks/migrate.js                  converts a task from an older version to the current layout
   hooks/continue.js                 finds the task to continue and says where it stands
+  hooks/exit.js                     the line at exit: how to bring the crew back
   hooks/status.js                   the progress board, the status-bar line, and the note for status
   hooks/brief.js                    the brief: one page per role in place of the task folder
   hooks/goal.js                     the goal, the finish line, the Later list and the progress block
