@@ -39,7 +39,19 @@ function hostPid() {
   }
   return pid;
 }
-function live(pid) {
+// When a file was last written, in ms: the time its process number went on record.
+const written = (file) => {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return undefined;
+  }
+};
+// With the time the number went on record, a process that started after it is another program's: the host went down in
+// between. That is looked at before the signal, which a process of another user answers with EPERM.
+function live(pid, since) {
+  // Required late: the hooks folder loads this file too.
+  if (Number(since) > 1e12 && !require('../hooks/continue').runningOf([{ pid, startedAt: since }]).length) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -130,7 +142,7 @@ function store(input, env) {
       throw Error('Task moved or pending. Check the destination before using $crew teleport cancel.');
     const owner = read(path.join(s.dir, '.owner.json'));
     if (owner?.token !== s.token) throw Error('Another lead now owns this task');
-    if (input.hook_event_name && (owner.host !== os.hostname() || (owner.pid !== hostPid() && live(owner.pid))))
+    if (input.hook_event_name && (owner.host !== os.hostname() || (owner.pid !== hostPid() && live(owner.pid, written(path.join(s.dir, '.owner.json'))))))
       throw Error('Another lead may still be active.');
     return s;
   }
@@ -168,7 +180,7 @@ function store(input, env) {
       fs.unlinkSync(marker);
     }
     if (!create && !old && !incoming) throw Error('Missing owner record. Refusing to take over this folder.');
-    if (old && (old.host !== os.hostname() || (!old.released && live(old.pid))))
+    if (old && (old.host !== os.hostname() || (!old.released && live(old.pid, written(owner)))))
       throw Error('Another lead may still be active. Resume it or close it first.');
     if (fs.existsSync(path.join(dir, 'teleported.md'))) throw Error('Task moved to another host');
     const token = randomUUID();
@@ -217,7 +229,7 @@ function store(input, env) {
         if (e.code !== 'EEXIST') throw e;
         if (i === 100) {
           const holder = read(lock);
-          if (Number.isSafeInteger(holder) && holder > 1 && !live(holder)) {
+          if (Number.isSafeInteger(holder) && holder > 1 && !live(holder, written(lock))) {
             // Claim the dead owner's recovery slot before unlinking its lock.
             const recovery = lock + '.' + holder;
             try {

@@ -295,3 +295,15 @@ test('2.0.0: the brief does not list the folder of the pages', () => {
   assert.doesNotMatch(text, /\.superpowers/);
   assert.match(text, /- evidence\//);
 });
+
+test('2.2.0: a teammate that joins work in hand is told to look at the disk first', () => {
+  const line = '- Work may be in hand: the last session can have been cut off. Before your first open step, look at what is already on disk for it (git status), and keep what is there and right.';
+  const dir = folder({ 'plan.md': PLAN });
+  for (const who of ['lead', 'engineer', 'qa']) assert.ok(!build(dir, who).includes(line), who);
+  fs.writeFileSync(path.join(dir, 'impl-checklist.md'), '- [x] 1. first step\n- [ ] 2. second step\n');
+  assert.ok(build(dir, 'engineer').includes(line));
+  assert.ok(!build(dir, 'qa').includes(line), 'the QA has no checklist yet');
+  fs.writeFileSync(path.join(dir, 'test-checklist.md'), '- [ ] T1 boots\n');
+  assert.ok(build(dir, 'qa').includes(line));
+  assert.ok(!build(dir, 'lead').includes(line));
+});

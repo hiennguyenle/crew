@@ -412,7 +412,9 @@ function carryRole(input, env) {
     return null;
   }
   // The copy's transcript is written only after its first prompt; until then it is known by the name it inherited.
-  const named = !from && own && /^(.+)-lead$/.exec(String(own.name || ''));
+  // A session whose transcript is there and names no origin is no copy: it kept the name of a task it gave back
+  // (continue.js leave), and would take the task again at its next event.
+  const named = !from && own && !fs.existsSync(String(input.transcript_path || '')) && /^(.+)-lead$/.exec(String(own.name || ''));
   const stored = named && TASK_RE.test(named[1]) ? fs.readdirSync(path.dirname(statePath('x', env))).map((f) => f.replace(/\.json$/, '')) : [];
   if (stored.length) {
     const leads = stored
@@ -496,21 +498,13 @@ function movedNote({ role, task, to, dir }) {
 function twinNote(input, env, deps = {}) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || state.mode !== 'team' || input.agent_id) return '';
-  const { sessionProcs, ancestors } = require('./continue.js');
+  const { sessionProcs, ancestors, runningOf } = require('./continue.js');
   const procs = sessionProcs(input.session_id, env);
   // The hook's claude process: its parent, or further up when a shell sits between.
   const mine = deps.pid ? [deps.pid] : ancestors();
   const me = procs.find((p) => mine.includes(Number(p.pid)));
   if (!me) return '';
   const own = Number(me.pid);
-  const alive = (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return e.code === 'EPERM';
-    }
-  };
   // The older process holds the team; with no start time on record, the one whose teammates' tmux server runs.
   const swarm = deps.swarm || ((pid) => {
     try {
@@ -520,12 +514,12 @@ function twinNote(input, env, deps = {}) {
       return false;
     }
   });
-  const older = procs.find((p) => {
-    const pid = Number(p.pid);
-    if (pid === own || !alive(pid)) return false;
+  // Only the other records are looked at (a record whose number went to another program is none of this session's):
+  // a lead in one process has none, and ps is not asked.
+  const older = runningOf(procs.filter((p) => Number(p.pid) !== own), deps).find((p) => {
     const a = Number(p.startedAt);
     const b = Number(me.startedAt);
-    return a > 0 && b > 0 ? a < b : swarm(pid);
+    return a > 0 && b > 0 ? a < b : swarm(Number(p.pid));
   });
   if (!older) return '';
   const mark = path.join(deps.tmp || os.tmpdir(), `crew-twin-${own}-${older.pid}`);
@@ -1091,6 +1085,10 @@ function onPrompt(input, env, opts = {}) {
   if (team && team.next) extra += newTaskLine(held, cmd.task, goal.takeLater(held.dir, dir));
   const need = team && !resumed ? requirementsLine({ role: 'lead', mode: 'team', dir, adopt: Boolean(cmd.adopt) }, env, input) : '';
   if (need) extra += `\n${need}`;
+  // A lead on record that does not read as running may still be at work (a host whose clock was set forward):
+  // the user is asked before any spawn, as /crew:continue asks.
+  const theirs = team && !resumed ? require('./continue.js').othersAsk(dir, input.session_id, env, !held) : '';
+  if (theirs) extra += `\n${theirs}`;
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {
@@ -2190,7 +2188,15 @@ function handle(input, env, deps = {}) {
       const context = [twin, out.additionalContext, rules].filter(Boolean).join('\n\n');
       return JSON.stringify({ hookSpecificOutput: { ...out, ...title, ...(context ? { additionalContext: context } : {}) } });
     }
-    if (input.hook_event_name === 'SessionStart') return onSessionStart(input, env);
+    if (input.hook_event_name === 'SessionStart') {
+      // A new session that is no copy of a lead (2.2.0) gets only a line for the user, when a task of this repo has no
+      // lead running. The model is told nothing and nothing is stored.
+      if (input.source === 'startup') {
+        const text = require('./continue.js').lostLine(input, env, deps);
+        return text ? JSON.stringify({ systemMessage: text }) : '';
+      }
+      return onSessionStart(input, env);
+    }
     if (input.hook_event_name === 'PostToolUse') return input.tool_name === 'AskUserQuestion' ? onAnswered(input, env) : onSpawned(input, env);
     if (input.hook_event_name === 'PreToolUse') {
       if (input.tool_name === 'Read') return onRead(input, env);

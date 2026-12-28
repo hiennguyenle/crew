@@ -6,8 +6,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFileSync } = require('node:child_process');
-const { TASK_RE, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -235,29 +235,33 @@ function toSpawn(dir, sessionId, env) {
 
 // The block that follows the team note once the role is taken.
 // taken: this session did not hold the task before this command, so a no can give it back.
+// The question that guards a task another session leads on record. A record that does not read as running
+// may still be a lead at work (a host whose clock was set forward), so /crew:continue and /crew <task> both ask.
+function othersAsk(dir, sessionId, env, taken = false) {
+  const others = otherLeads(dir, sessionId, env);
+  if (!others.length) return '';
+  const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
+  return (
+    `ASK FIRST: another session holds the lead role on this task: ${shown.join(', ')}` +
+    `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
+    `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
+    `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
+    `one, run claude --resume ${others[0].id} and type /crew:continue there.` +
+    (taken
+      ? ` On a no: run  node "${__filename}" leave ${sessionId}  once, which gives this session's role back, ` +
+        `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
+      : '')
+  );
+}
+
 function block(task, dir, sessionId, env, taken = false) {
   const { approved, passed, closed, text, busy } = stage(dir);
   const owed = passed && !closed ? uncleaned(dir) : [];
   const names = staffed(dir);
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
-  const others = otherLeads(dir, sessionId, env);
   const off = laidOff(dir);
-  const ask = [];
-  if (others.length) {
-    const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
-    ask.push(
-      `ASK FIRST: another session holds the lead role on this task: ${shown.join(', ')}` +
-        `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
-        `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
-        `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${others[0].id} and type /crew:continue there.` +
-        (taken
-          ? ` On a no: run  node "${__filename}" leave ${sessionId}  once, which gives this session's role back, ` +
-            `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
-          : '')
-    );
-  }
+  const ask = [othersAsk(dir, sessionId, env, taken)].filter(Boolean);
   if (read(dir, 'sessions.md') !== null) {
     ask.push(
       `ASK FIRST: this task was run in three terminals (it has a sessions.md). One way at a time: before any ` +
@@ -309,21 +313,51 @@ function block(task, dir, sessionId, env, taken = false) {
   ].join('\n');
 }
 
+// The age of each process, as `ps` prints it: "<pid> [[dd-]hh:]mm:ss", the same on macOS and Linux and free of the
+// time zone. One number that is gone makes ps exit with 1, so its output is read whatever the status.
+const AGE_RE = /^\s*(\d+)\s+(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s*$/;
+const psAges = (pids) => {
+  try {
+    return String(spawnSync('ps', ['-o', 'pid=', '-o', 'etime=', '-p', pids.join(',')], { encoding: 'utf8', timeout: 2000, env: { ...process.env, LC_ALL: 'C' } }).stdout || '');
+  } catch {
+    return '';
+  }
+};
+// A start time on record is evidence only as a time in milliseconds; nothing, zero or a time in seconds is not.
+const dated = (r) => Number(r.startedAt) > 1e12;
+// Of these records ({pid, startedAt}), the ones whose process runs and is theirs. After the host went down the records
+// stay, and a number on file can belong to another program: that one is younger than the record (Claude Code sets
+// startedAt anew at a resume, so a session's own process never is). Without evidence, no start time or no answer from
+// ps, alive means running: the rule can only turn a "running" into "not running". ps is asked once, and only when
+// there is something to decide.
+function runningOf(records, deps = {}) {
+  const { ps = psAges, now = Date.now, alive: up = alive } = deps;
+  const live = records.filter((r) => up(Number(r.pid)));
+  const ask = live.filter(dated);
+  if (!ask.length) return live;
+  const age = new Map();
+  for (const line of String(ps(ask.map((r) => Number(r.pid)))).split('\n')) {
+    const m = AGE_RE.exec(line);
+    if (m) age.set(Number(m[1]), ((Number(m[2] || 0) * 24 + Number(m[3] || 0)) * 60 + Number(m[4])) * 60 + Number(m[5]));
+  }
+  const at = now();
+  return live.filter((r) => !dated(r) || !age.has(Number(r.pid)) || at - age.get(Number(r.pid)) * 1000 <= Number(r.startedAt) + 5000);
+}
+
 // Claude Code keeps one file per running session, <config>/sessions/<pid>.json, with its session id.
-// shortcut: a pid reused after a crash reads as running, compare the file's procStart if that ever bites.
 // Read once for a whole list of sessions: a machine used for months has hundreds of lead records and session files.
-function runningIds(env) {
+function runningIds(env, deps = {}) {
   const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
-  const ids = new Set();
+  const found = [];
   for (const { name } of names(dir).filter((e) => e.name.endsWith('.json'))) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-      if (/^[1-9]\d*$/.test(String(s.pid)) && alive(Number(s.pid))) ids.add(s.sessionId);
+      if (s && /^[1-9]\d*$/.test(String(s.pid))) found.push(s);
     } catch {}
   }
-  return ids;
+  return new Set(runningOf(found, deps).map((s) => s.sessionId));
 }
-const running = (sessionId, env) => runningIds(env).has(sessionId);
+const running = (sessionId, env, deps = {}) => runningIds(env, deps).has(sessionId);
 
 // Claude Code's records of the processes that run a session, <config>/sessions/<pid>.json (entrypoint "cli" in a
 // terminal, "sdk-cli" for claude -p and the SDK; name, the session's title; startedAt). A session opened twice has two.
@@ -343,6 +377,52 @@ function sessionProcs(sessionId, env) {
   return found;
 }
 const sessionRecord = (sessionId, env) => sessionProcs(sessionId, env)[0] || null;
+
+// The line at the next start (2.2.0): what a new session in a repo shows the user, without a word to the model, for
+// each unfinished task whose lead is gone (the host went down, or its terminal was closed). The lead named is the
+// newest record of the task's folder. A task whose newest record is not a team lead's was let go on purpose (migrate,
+// restart, a copy took it) or runs in three terminals, and one with any team lead running has nothing to bring back.
+function lostLine(input, env, deps = {}) {
+  try {
+    // A teammate, inside the lead's terminal or in a pane of its own.
+    if (input.agent_id || /^crew:/.test(String(input.agent_type || ''))) return '';
+    // claude -p and the SDK: nobody reads a line there.
+    const scripted = (v) => typeof v === 'string' && v !== 'cli';
+    if (scripted(env.CLAUDE_CODE_ENTRYPOINT) || scripted((sessionRecord(input.session_id, env) || {}).entrypoint)) return '';
+    const cwd = safeCwd(input.cwd);
+    const open = cwd ? tasksOf(cwd, env).filter((t) => !t.closed && !t.teleported) : [];
+    if (!open.length) return '';
+    // The role records are read once, as they are on file: readState would ask git about each old one.
+    const roles = path.dirname(statePath('x', env));
+    const byDir = new Map();
+    for (const { name } of names(roles).filter((e) => e.name.endsWith('.json') && SESSION_RE.test(e.name.slice(0, -5)))) {
+      try {
+        const file = path.join(roles, name);
+        const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!rec || typeof rec.dir !== 'string') continue;
+        // Not a change of who leads: the mark a copy leaves on the old session (the copy holds the lead record,
+        // written a moment earlier), and a let-go mark written again when its session was told once more.
+        if (rec.role === 'moved' || rec.told) continue;
+        const key = realPath(rec.dir);
+        if (!byDir.has(key)) byDir.set(key, []);
+        byDir.get(key).push({ id: name.slice(0, -5), lead: rec.role === 'lead' && rec.mode === 'team', at: fs.statSync(file).mtimeMs });
+      } catch {}
+    }
+    let live;
+    const lost = [];
+    for (const t of open) {
+      const recs = (byDir.get(realPath(t.dir)) || []).sort((a, b) => b.at - a.at);
+      if (!recs.length || !recs[0].lead) continue;
+      live = live || runningIds(env, deps);
+      if (recs.some((r) => r.lead && live.has(r.id))) continue;
+      lost.push(`Crew task ${t.task} has no lead running. To bring the crew back: claude --resume ${recs[0].id}, then type /crew:continue. Or type /crew:continue ${t.task} in this session.`);
+    }
+    const more = lost.length - 3;
+    return [...lost.slice(0, 3), ...(more > 0 ? [`and ${more} more: /crew:continue lists them`] : [])].join('\n');
+  } catch {
+    return '';
+  }
+}
 
 const alive = (pid) => {
   try {
@@ -388,7 +468,8 @@ function takeover(sessionId, pidArg, env, deps = {}) {
   const pid = /^[1-9]\d*$/.test(String(pidArg)) ? Number(pidArg) : 0;
   // Never this process or one of its parents (the claude process that runs the command).
   if (ancestors().includes(pid)) return { refuse: `process ${pid} is this session's own process` };
-  if (!pid || !sessionProcs(sessionId, env).some((s) => Number(s.pid) === pid) || !alive(pid) || !claude(pid)) {
+  // A record of this session with that number whose process is another program's (runningOf) is not this session's.
+  if (!pid || !runningOf(sessionProcs(sessionId, env).filter((s) => Number(s.pid) === pid), deps).length || !claude(pid)) {
     return { refuse: `${String(pidArg).slice(0, 20)} is not a process of this session that runs now` };
   }
   try {
@@ -541,7 +622,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

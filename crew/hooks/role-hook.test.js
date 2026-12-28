@@ -1317,7 +1317,7 @@ test('the doctor skill works from the note, asks before the fix and never edits 
   assert.match(readme, /`\/crew:doctor`/);
   assert.match(readme, /teammateMode/);
   assert.match(readPlugin('skills', 'crew', 'SKILL.md'), /ordinary subagent/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 test('doctor judges the terminal by the teammateMode that is set, not only for "auto"', () => {
@@ -1532,7 +1532,7 @@ test('the continue skill works from the note, keeps the plan and asks before a s
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /`\/crew:continue \[task\]`/);
   assert.match(readPlugin('RULES.md'), /\/crew:continue/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // --- panes: a team whose lead did not start inside tmux still gets to see the engineer and QA ---
@@ -1573,7 +1573,7 @@ test('continue carries the panes line too, and the skills and README say what to
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /tmux new -As crew/);
   assert.match(readme, /claude-swarm/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
@@ -1842,7 +1842,7 @@ test('the rules and every role text carry the planner rule and the plan-change p
   const readme = fs.readFileSync(plugin('..', 'README.md'), 'utf8');
   assert.match(readme, /## Asking for more after the start/);
   assert.match(readme, /not blocked/, 'the README says what is held by text only');
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 test('the team skill and the restored text tell the lead it plans and does not do the work', () => {
@@ -2066,7 +2066,7 @@ test('the rules, the role texts and the agent definitions carry the parallel tea
   assert.match(readPlugin('agents', 'qa.md'), /qa-tess[\s\S]*runs nothing/);
   assert.match(readPlugin('skills', 'continue', 'SKILL.md'), /work open/);
   assert.match(readPlugin('..', 'README.md'), /## More than one engineer and QA/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 test('after a failed QA run, and for a change QA has not passed, the engineers who may have to fix are brought back', () => {
@@ -2288,7 +2288,7 @@ test('the rules and every text use the human names, and no name from before 0.20
     assert.doesNotMatch(readPlugin(...file), /engineer-[2-5]|qa-2|principal|numbered teammate/i, file.join('/'));
   }
   for (const agent of ['engineer.md', 'qa.md']) assert.match(readPlugin('agents', agent), /Name on the team:/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // --- found by the final review of 0.20.0 ---
@@ -2774,7 +2774,7 @@ test('the lead is told what to do with the board line, and the README says how t
   assert.match(readme, /^## See the progress$/m);
   assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // --- the lead closes the team when the task has passed ---
@@ -3198,7 +3198,7 @@ test('the README shows where the files are now, what happens to older tasks, and
   assert.match(readme, /subfolder or a linked\s+worktree[^]*?asks once/);
   assert.match(readme, /each time a new session takes/);
   assert.match(readme, /does not delete: anything else in your repo/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // --- found by the final review of 0.22.0 ---
@@ -4444,7 +4444,7 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   assert.match(readme, /three\s+terminals/i);
   assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 test('0.24.0: a copy that is not whole, or a task that changed since the copy, stops the run before anything moves', () => {
@@ -5023,7 +5023,7 @@ test('0.26.0: the README says how to take over a task', () => {
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
   assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // --- 0.26.0, after the final review ---
@@ -5241,7 +5241,7 @@ test('0.28.1: a name that is not stored points at adopt, and unreadable session 
   assert.equal(cont().running(me, tenv), false);
   fs.rmSync(dir, { recursive: true });
   assert.equal(cont().running(a.other, tenv), false);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 // 0.28.1, after the final review.
@@ -5459,7 +5459,7 @@ test('0.28.2: nothing is carried without a derived-from entry, from a session wi
 
 test('0.28.2: hooks.json runs the session-start hook for a fork too', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, 'hooks.json'), 'utf8')).hooks;
-  assert.equal(hooks.SessionStart[0].matcher, 'resume|compact|fork');
+  assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|compact|fork');
 });
 
 test('0.28.2: the copy takes the name <task>-<role>, so claude --resume <task>-lead finds it next time', () => {
@@ -5671,6 +5671,215 @@ test('0.29.0: the takeover command prints what it did and the spawn requests', (
     assert.ok(out.stdout.includes('name "engineer-alex", subagent_type "crew:engineer"'), out.stdout);
   } finally {
     gone();
+  }
+});
+
+// --- 2.2.0: after the host went down, a process number can belong to another program ---
+
+test('2.2.0: a session record counts as running only when its process is not younger than the record', () => {
+  const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+  const rec = (pid, startedAt) => ({ pid, sessionId: `s${pid}`, startedAt });
+  const run = (records, text) => cont().runningOf(records, { ps: () => text, now: () => now, alive: () => true }).map((r) => r.pid);
+  // The process is ten minutes old and its record nine: the real one.
+  assert.deepEqual(run([rec(700, now - 9 * 60e3)], '  700 10:00\n'), [700]);
+  // The record is two days old and the process ten minutes: another program took the number.
+  assert.deepEqual(run([rec(700, now - 2 * 864e5)], '  700 10:00\n'), []);
+  // Days and hours, and the 5 s of slack on both sides.
+  assert.deepEqual(run([rec(701, now - 864e5)], '701 1-00:00:03\n'), [701]);
+  assert.deepEqual(run([rec(701, now - 864e5 - 6000)], '701 1-00:00:00\n'), []);
+  assert.deepEqual(run([rec(702, now - 3600e3)], '702 01:00:04\n'), [702]);
+  // A lead that ran for days: the process is far older than its record. Three-digit days.
+  assert.deepEqual(run([rec(707, now - 6 * 864e5)], '707 20-00:53:58\n'), [707]);
+  assert.deepEqual(run([rec(708, now - 864e5)], '708 123-04:05:06\n'), [708]);
+  // A start time kept as text counts as its number.
+  assert.deepEqual(run([rec(709, String(now - 2 * 864e5))], '709 10:00\n'), []);
+  // No answer for a number, a line that cannot be read, no start time: as before, alive means running.
+  assert.deepEqual(run([rec(703, now - 2 * 864e5)], ''), [703]);
+  assert.deepEqual(run([rec(703, now - 2 * 864e5)], '703 soon\n'), [703]);
+  assert.deepEqual(run([rec(704, undefined), rec(705, 'x')], '704 00:01\n705 00:01\n'), [704, 705]);
+  // No evidence either: nothing, zero, empty text, a time in seconds (it would read as 1970).
+  const none = [rec(710, null), rec(711, 0), rec(712, ''), rec(713, Math.floor(now / 1000))];
+  assert.deepEqual(run(none, none.map((r) => `${r.pid} 00:01`).join('\n')), [710, 711, 712, 713]);
+  // A dead process is never running, and ps is not asked about it.
+  const asked = () => { throw new Error('ps was asked'); };
+  assert.deepEqual(cont().runningOf([rec(706, now)], { ps: asked, now: () => now, alive: () => false }), []);
+  // Nor where no start time is evidence, nor for no records at all.
+  assert.deepEqual(cont().runningOf([rec(714, 1000)], { ps: asked, now: () => now, alive: () => true }).map((r) => r.pid), [714]);
+  assert.deepEqual(cont().runningOf([], { ps: asked }), []);
+});
+
+test('2.2.0: a lead record whose process number went to another program does not hold the task', () => {
+  const a = led('reboot-a');
+  const me = mid();
+  const other = loner();
+  const gone = [procFile(other, a.other, Date.now() - 2 * 864e5)];
+  try {
+    assert.equal(cont().running(a.other, tenv), false);
+    const note = a.type(me, '/crew:continue reboot-a').additionalContext;
+    assert.match(note, /CREW CONTINUE for task reboot-a\./);
+    assert.match(note, /ASK FIRST: another session holds the lead role on this task/);
+    assert.doesNotMatch(note, /running now/);
+    // A bare continue in a third session does not send the user to a terminal that is not there.
+    assert.doesNotMatch(a.type(mid(), '/crew:continue').additionalContext, /running now/);
+    // The same id on a second record, the real one: the session is running.
+    gone.push(procFile(process.pid, a.other, Date.now()));
+    assert.equal(cont().running(a.other, tenv), true);
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
+test('2.2.0: /crew <task> asks about a lead on record that does not read as running, as /crew:continue does', () => {
+  const a = led('reboot-b');
+  const me = mid();
+  const other = loner();
+  const gone = [procFile(other, a.other, Date.now() - 2 * 864e5)];
+  try {
+    assert.equal(cont().running(a.other, tenv), false);
+    const note = a.type(me, '/crew reboot-b').additionalContext;
+    assert.match(note, /CREW TEAM MODE/);
+    assert.match(note, new RegExp(`ASK FIRST: another session holds the lead role on this task: ${a.other}`));
+    assert.match(note, new RegExp(`leave ${me} `), 'a session that had no role is told how to give it back');
+    // Typed again by the session that now holds the task: the question again, and no command that would drop its role.
+    const again = a.type(me, '/crew reboot-b').additionalContext;
+    assert.match(again, /ASK FIRST: another session holds the lead role on this task/);
+    assert.doesNotMatch(again, new RegExp(`leave ${me} `));
+    // No other lead on record: nothing to ask.
+    const b = led('reboot-c');
+    fs.rmSync(statePath(b.other, tenv));
+    assert.doesNotMatch(b.type(mid(), '/crew reboot-c').additionalContext, /another session holds the lead role/);
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
+test('2.2.0: a stale record with a live number is no second process of a resumed lead, and takeover leaves it alone', () => {
+  const id = lo('tw-reboot', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
+  const other = loner();
+  const me = 4242425;
+  const gone = [procFile(other, id, Date.now() - 2 * 864e5), procFile(me, id, Date.now())];
+  try {
+    const note = handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: mrepo, prompt: 'where are we?' }, tenv, { pid: me, tmp: twinTmp() });
+    assert.doesNotMatch(note, /TWIN/);
+    // A lead in one process: there is nothing to decide, so ps is not asked at its prompts.
+    const single = lo('tw-single', {}, ['team-lead', 'qa-quinn']);
+    gone.push(procFile(process.pid, single, Date.now()));
+    const asked = () => { throw new Error('ps was asked'); };
+    const plain = handle({ hook_event_name: 'UserPromptSubmit', session_id: single, cwd: mrepo, prompt: 'x' }, tenv, { pid: process.pid, tmp: twinTmp(), ps: asked });
+    assert.match(plain, /CREW: you are the lead of task tw-single\./);
+    assert.match(cont().takeover(id, other, tenv, { exec: () => {} }).refuse, /is not a process of this session that runs now/);
+    assert.equal(alive(other), true, 'the other program was not stopped');
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
+test('2.2.0: a new session is shown how to bring back a task with no lead running', () => {
+  const a = led('lost-a');
+  const me = mid();
+  const start = (extra = {}, cwd = a.repo) => handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: me, cwd, ...extra }, tenv);
+  const line = (task, lead) => `Crew task ${task} has no lead running. To bring the crew back: claude --resume ${lead}, then type /crew:continue. Or type /crew:continue ${task} in this session.`;
+  assert.deepEqual(JSON.parse(start()), { systemMessage: line('lost-a', a.other) });
+  assert.equal(fs.existsSync(statePath(me, tenv)), false, 'nothing is stored');
+  // Silent: a teammate, a scripted session, a repo without tasks, a lead that runs.
+  assert.equal(start({ agent_id: 'x1' }), '');
+  assert.equal(start({ agent_type: 'crew:qa' }), '');
+  const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-bare-')));
+  git(bare, 'init', '-q');
+  assert.equal(start({}, bare), '');
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(path.join(sessions, '4242426.json'), JSON.stringify({ pid: 4242426, sessionId: me, entrypoint: 'sdk-cli' }));
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, '4242426.json'));
+  assert.equal(handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: me, cwd: a.repo }, { ...tenv, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), '');
+  runs(a.other);
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, `${process.pid}.json`));
+  // The newest lead on record is the one named. Records that cannot be read are skipped.
+  const newer = mid();
+  fs.writeFileSync(statePath(newer, tenv), JSON.stringify({ role: 'lead', task: 'lost-a', cwd: a.repo, dir: a.dir, mode: 'team' }));
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(statePath(newer, tenv), later, later);
+  for (const [n, text] of [['junk1', 'not json'], ['junk2', '{"role":"lead","mode":"team"}'], ['junk3', '{"role":"lead","mode":"team","dir":7}']]) {
+    fs.writeFileSync(statePath(`${n}-${newer}`, tenv), text);
+  }
+  assert.deepEqual(JSON.parse(start()), { systemMessage: line('lost-a', newer) });
+  // The user resumed the older lead after another session had taken the task: a lead runs, nothing to bring back.
+  runs(a.other);
+  assert.equal(start(), '');
+  fs.rmSync(path.join(sessions, `${process.pid}.json`));
+  // A folder that is no git repo.
+  assert.equal(start({}, fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-nogit-')))), '');
+  // A task in three terminals, a teleported one and a closed one are not named; of four, three are.
+  put(path.join(a.repo, '.crew', 'lost-3t'), { 'plan.md': APPROVED });
+  fs.writeFileSync(statePath(mid(), tenv), JSON.stringify({ role: 'lead', task: 'lost-3t', cwd: a.repo, dir: path.join(a.repo, '.crew', 'lost-3t') }));
+  for (const name of ['lost-b', 'lost-c', 'lost-d', 'lost-tp']) {
+    const dir = put(path.join(a.repo, '.crew', name), { 'plan.md': APPROVED, ...(name === 'lost-tp' ? { 'teleported.md': 'Teleported to hostb 2026-12-28 10:00\n' } : {}) });
+    fs.writeFileSync(statePath(`${name}-${newer}`, tenv), JSON.stringify({ role: 'lead', task: name, cwd: a.repo, dir, mode: 'team' }));
+  }
+  // A task whose lead let it go later (migrated, restarted, moved to a copy) is not named with the lead before it.
+  const moved = put(path.join(a.repo, '.crew', 'lost-moved'), { 'plan.md': APPROVED });
+  fs.writeFileSync(statePath(`was-${newer}`, tenv), JSON.stringify({ role: 'lead', task: 'lost-moved', cwd: a.repo, dir: moved, mode: 'team' }));
+  fs.writeFileSync(statePath(`then-${newer}`, tenv), JSON.stringify({ role: 'migrated', task: 'lost-moved', cwd: a.repo, dir: moved, mode: 'team' }));
+  fs.utimesSync(statePath(`then-${newer}`, tenv), later, later);
+  // A closed task is not named either.
+  const done = put(path.join(a.repo, '.crew', 'lost-done'), {
+    'plan.md': APPROVED,
+    ...PASSED,
+    'cleanup-engineer.md': 'Cleaned: 2026-12-28 09:58 by engineer\n',
+    'cleanup-qa.md': 'Cleaned: 2026-12-28 09:59 by qa\n',
+    'done.md': 'Done: 2026-12-28 10:00 by the lead\n',
+  });
+  fs.writeFileSync(statePath(`done-${newer}`, tenv), JSON.stringify({ role: 'lead', task: 'lost-done', cwd: a.repo, dir: done, mode: 'team' }));
+  assert.equal(cont().stage(done).closed, true, 'the fixture is a closed task');
+  const said = JSON.parse(start()).systemMessage.split('\n');
+  assert.deepEqual(said.map((l) => (/^Crew task (\S+) has no lead running\./.exec(l) || [])[1]), ['lost-a', 'lost-b', 'lost-c', undefined]);
+  assert.equal(said[3], 'and 1 more: /crew:continue lists them');
+});
+
+test('2.2.0: the start line names the lead that holds the task now, after a copy and after an old session was told again', () => {
+  const start = (repo) => (JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: mid(), cwd: repo }, tenv) || '{}').systemMessage || '');
+  const later = new Date(Date.now() + 5000);
+  // A copy took the role: its record is written first and the old session's mark right after it, so the mark is the newer file.
+  const a = led('lost-cp');
+  const copy = mid();
+  fs.writeFileSync(statePath(copy, tenv), fs.readFileSync(statePath(a.other, tenv)));
+  fs.writeFileSync(statePath(a.other, tenv), JSON.stringify({ role: 'moved', task: 'lost-cp', cwd: a.repo, dir: a.dir, to: copy }));
+  fs.utimesSync(statePath(a.other, tenv), later, later);
+  assert.match(start(a.repo), new RegExp(`^Crew task lost-cp has no lead running\\. To bring the crew back: claude --resume ${copy},`));
+  // A session that let the task go (/crew:restart) was resumed later: its mark is written again, with told.
+  const b = led('lost-told');
+  const told = mid();
+  fs.writeFileSync(statePath(told, tenv), JSON.stringify({ role: 'restarted', task: 'lost-told', cwd: b.repo, dir: b.dir, made: true, told: true }));
+  fs.utimesSync(statePath(told, tenv), later, later);
+  assert.match(start(b.repo), new RegExp(`^Crew task lost-told has no lead running\\. To bring the crew back: claude --resume ${b.other},`));
+});
+
+test('2.2.0: the plugin runs the hook at a new session too', () => {
+  const hooks = JSON.parse(readPlugin('hooks', 'hooks.json')).hooks;
+  assert.equal(hooks.SessionStart.length, 1);
+  assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|compact|fork');
+});
+
+test('2.2.0: a session that gave its task back does not take it again by the name it kept', () => {
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const old = lo('lv-kept', {}, ['team-lead']);
+  const me = mid();
+  // It ran turns of its own: its transcript is there and names no session it was copied from.
+  const tx = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'own.jsonl');
+  fs.writeFileSync(tx, [{ type: 'mode', mode: 'normal' }, { type: 'user', message: { content: '/crew:continue lv-kept' } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  fs.writeFileSync(path.join(sessions, 'k1.json'), JSON.stringify({ pid: 999996, sessionId: me, kind: 'interactive', entrypoint: 'cli', name: 'lv-kept-lead' }));
+  try {
+    for (const event of ['Stop', 'UserPromptSubmit']) handle({ hook_event_name: event, session_id: me, cwd: mrepo, transcript_path: tx, prompt: 'hi' }, tenv);
+    assert.equal(readState(me, tenv), null, 'no role is taken');
+    assert.equal(readState(old, tenv).role, 'lead', 'the old lead keeps the task');
+  } finally {
+    fs.rmSync(path.join(sessions, 'k1.json'));
   }
 });
 
@@ -6315,7 +6524,7 @@ test('0.37.0: the skill, the rules and the README say how one more session comes
   const readme = readPlugin('..', 'README.md');
   assert.match(readme, /^### D\. One more session on a running team$/m);
   assert.match(readme, /\(#d-one-more-session-on-a-running-team\)/);
-  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.1.0');
+  assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.2.0');
 });
 
 test('0.37.0: /crew:onboard typed in a session outside a running team hands over and asks its lead', () => {
@@ -8045,5 +8254,22 @@ test('2.1.0: the texts say what the plugin holds', () => {
   const more = readPlugin('rules', 'more-roles.md').replace(/\s+/g, ' ');
   assert.ok(!more.includes('looks the same to the plugin as every other teammate of its role'));
   assert.ok(more.includes('waits for the tree to be at rest'));
-  for (const manifest of ['.claude-plugin', '.codex-plugin']) assert.equal(JSON.parse(readPlugin(manifest, 'plugin.json')).version, '2.1.0', manifest);
+  for (const manifest of ['.claude-plugin', '.codex-plugin']) assert.equal(JSON.parse(readPlugin(manifest, 'plugin.json')).version, '2.2.0', manifest);
+});
+
+test('2.2.0: the texts say how the crew comes back after the host went down', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  const rules = readPlugin('RULES.md');
+  for (const phrase of [
+    'After the host went down',
+    'Crew task <task> is not finished. To bring the crew back: claude --resume <session id>, then type /crew:continue',
+    'has no lead running',
+    '`SessionEnd hook [...] failed:`',
+    'started after the session',
+    'Codex leads and tasks run in three terminals get neither line',
+    'files that a power cut damaged',
+  ]) assert.ok(readme.includes(phrase), `README: ${phrase}`);
+  assert.match(rules, /After the lead's terminal was closed[\s\S]{0,900}after the host went down/);
+  assert.ok(rules.length < 50000, `RULES.md: ${rules.length} characters`);
+  for (const manifest of ['.claude-plugin', '.codex-plugin']) assert.equal(JSON.parse(readPlugin(manifest, 'plugin.json')).version, '2.2.0');
 });
