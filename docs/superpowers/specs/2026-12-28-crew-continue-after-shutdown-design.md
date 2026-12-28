@@ -241,9 +241,10 @@ Seen with Claude Code 2.1.358 on macOS, in scratch teams with tmux panes:
   two processes. `ps` put the process start 1 s after the record's start time (it counts
   whole seconds), well inside the 5 s allowance.
 - **The exit line.** `/exit` with the team running, "Exit and stop tasks": Claude Code's
-  resume line, its label, then the Crew line. The exit status stays 0. No teammate's
-  pane prints the line. A session with no role, and one that gave its role back, exit
-  in silence.
+  resume line, its label, then the Crew line. The exit status stays 0. The teammates'
+  panes close with the lead, so nothing could be read in them: that a teammate's exit is
+  silent rests on the test. A session with no role, and one that gave its role back,
+  exit in silence.
 - **Work in hand.** A team that joined files already on disk checked them and did not
   write them again.
 - **Time.** With 1,000 role records, 300 session files and 30 tasks: the exit script
@@ -252,5 +253,30 @@ Seen with Claude Code 2.1.358 on macOS, in scratch teams with tmux panes:
   lead and left the planted one, whose number was alive. That is the case the age rule is
   for.
 
-Not checked: a real restart of the host, and Linux (the form of `ps -o etime=` there,
-and a resumed session's start time).
+Not checked: a real restart of the host, a real copy or fork of a lead after the fix
+(tests only), and Linux (the form of `ps -o etime=` there, and a resumed session's start
+time).
+
+A limit on Linux, read from how `ps` works there and not measured: it counts a process's
+age from the boot clock, and a record's start time is the wall clock. If the host's clock
+is set forward by more than 5 s while a lead runs (a paused virtual machine, a large time
+correction), that lead reads as not running. Another session's `/crew:continue <task>` or
+`/crew <task>` is then not refused, but asks first whether the old terminal is closed,
+and the start line shows for that task. Also then: a second process of that lead's
+session gets no note about two processes, and a pane teammate that has not read its
+brief yet is not held by that lead's pause. A clock set back errs the other way: a stale
+record reads as running, as before 2.2.0. On macOS both times are wall clock, so a change
+of the clock does not matter.
+
+Found by the review of the whole branch and fixed:
+
+- **`/crew <task>` asks too.** It took a task whose lead did not read as running without
+  the question that `/crew:continue` asks. Before 2.2.0 an alive process number always
+  meant a refusal, so the question was the only guard left. Both commands now give the
+  same line.
+- **The start line names a copied lead.** The mark a copy leaves on the old session is
+  written a moment after the copy's own record, and a let-go mark is written again when
+  its session is told once more. Neither is a change of who leads, so neither counts as
+  the newest record now.
+- **A test for the Codex lead that resumes its own session** with an old owner record on
+  a number that went to another program. The code was right; nothing guarded it.

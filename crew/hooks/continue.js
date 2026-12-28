@@ -235,29 +235,33 @@ function toSpawn(dir, sessionId, env) {
 
 // The block that follows the team note once the role is taken.
 // taken: this session did not hold the task before this command, so a no can give it back.
+// The question that guards a task another session leads on record. A record that does not read as running
+// may still be a lead at work (a host whose clock was set forward), so /crew:continue and /crew <task> both ask.
+function othersAsk(dir, sessionId, env, taken = false) {
+  const others = otherLeads(dir, sessionId, env);
+  if (!others.length) return '';
+  const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
+  return (
+    `ASK FIRST: another session holds the lead role on this task: ${shown.join(', ')}` +
+    `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
+    `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
+    `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
+    `one, run claude --resume ${others[0].id} and type /crew:continue there.` +
+    (taken
+      ? ` On a no: run  node "${__filename}" leave ${sessionId}  once, which gives this session's role back, ` +
+        `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
+      : '')
+  );
+}
+
 function block(task, dir, sessionId, env, taken = false) {
   const { approved, passed, closed, text, busy } = stage(dir);
   const owed = passed && !closed ? uncleaned(dir) : [];
   const names = staffed(dir);
   const numbered = names.length > 2;
   const members = teamMembers(sessionId, env);
-  const others = otherLeads(dir, sessionId, env);
   const off = laidOff(dir);
-  const ask = [];
-  if (others.length) {
-    const shown = others.slice(0, 3).map((o) => `${o.id}${o.team.length ? ` (its team lists ${o.team.join(' and ')})` : ''}`);
-    ask.push(
-      `ASK FIRST: another session holds the lead role on this task: ${shown.join(', ')}` +
-        `${others.length > 3 ? ` and ${others.length - 3} more` : ''}. Two crews on one task would write over each other. ` +
-        `Before any spawn, ask the user once whether that terminal and its engineer and QA panes are closed, and ` +
-        `spawn only after a yes. Tell them the other way too: to get that session's conversation back, close this ` +
-        `one, run claude --resume ${others[0].id} and type /crew:continue there.` +
-        (taken
-          ? ` On a no: run  node "${__filename}" leave ${sessionId}  once, which gives this session's role back, ` +
-            `spawn nobody, do nothing more as the lead, and tell the user what the command printed.`
-          : '')
-    );
-  }
+  const ask = [othersAsk(dir, sessionId, env, taken)].filter(Boolean);
   if (read(dir, 'sessions.md') !== null) {
     ask.push(
       `ASK FIRST: this task was run in three terminals (it has a sessions.md). One way at a time: before any ` +
@@ -396,6 +400,9 @@ function lostLine(input, env, deps = {}) {
         const file = path.join(roles, name);
         const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
         if (!rec || typeof rec.dir !== 'string') continue;
+        // Not a change of who leads: the mark a copy leaves on the old session (the copy holds the lead record,
+        // written a moment earlier), and a let-go mark written again when its session was told once more.
+        if (rec.role === 'moved' || rec.told) continue;
         const key = realPath(rec.dir);
         if (!byDir.has(key)) byDir.set(key, []);
         byDir.get(key).push({ id: name.slice(0, -5), lead: rec.role === 'lead' && rec.mode === 'team', at: fs.statSync(file).mtimeMs });
@@ -615,7 +622,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

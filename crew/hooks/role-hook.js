@@ -1085,6 +1085,10 @@ function onPrompt(input, env, opts = {}) {
   if (team && team.next) extra += newTaskLine(held, cmd.task, goal.takeLater(held.dir, dir));
   const need = team && !resumed ? requirementsLine({ role: 'lead', mode: 'team', dir, adopt: Boolean(cmd.adopt) }, env, input) : '';
   if (need) extra += `\n${need}`;
+  // A lead on record that does not read as running may still be at work (a host whose clock was set forward):
+  // the user is asked before any spawn, as /crew:continue asks.
+  const theirs = team && !resumed ? require('./continue.js').othersAsk(dir, input.session_id, env, !held) : '';
+  if (theirs) extra += `\n${theirs}`;
   // The older place wins (taskDir). A folder of the same name in the repo is then left alone, and said out loud.
   const twin = twinOf(dir, cwd || process.cwd(), env, repo);
   if (twin) {

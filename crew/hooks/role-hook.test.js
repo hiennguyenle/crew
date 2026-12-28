@@ -5730,6 +5730,31 @@ test('2.2.0: a lead record whose process number went to another program does not
   }
 });
 
+test('2.2.0: /crew <task> asks about a lead on record that does not read as running, as /crew:continue does', () => {
+  const a = led('reboot-b');
+  const me = mid();
+  const other = loner();
+  const gone = [procFile(other, a.other, Date.now() - 2 * 864e5)];
+  try {
+    assert.equal(cont().running(a.other, tenv), false);
+    const note = a.type(me, '/crew reboot-b').additionalContext;
+    assert.match(note, /CREW TEAM MODE/);
+    assert.match(note, new RegExp(`ASK FIRST: another session holds the lead role on this task: ${a.other}`));
+    assert.match(note, new RegExp(`leave ${me} `), 'a session that had no role is told how to give it back');
+    // Typed again by the session that now holds the task: the question again, and no command that would drop its role.
+    const again = a.type(me, '/crew reboot-b').additionalContext;
+    assert.match(again, /ASK FIRST: another session holds the lead role on this task/);
+    assert.doesNotMatch(again, new RegExp(`leave ${me} `));
+    // No other lead on record: nothing to ask.
+    const b = led('reboot-c');
+    fs.rmSync(statePath(b.other, tenv));
+    assert.doesNotMatch(b.type(mid(), '/crew reboot-c').additionalContext, /another session holds the lead role/);
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
 test('2.2.0: a stale record with a live number is no second process of a resumed lead, and takeover leaves it alone', () => {
   const id = lo('tw-reboot', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
   const other = loner();
@@ -5814,6 +5839,24 @@ test('2.2.0: a new session is shown how to bring back a task with no lead runnin
   const said = JSON.parse(start()).systemMessage.split('\n');
   assert.deepEqual(said.map((l) => (/^Crew task (\S+) has no lead running\./.exec(l) || [])[1]), ['lost-a', 'lost-b', 'lost-c', undefined]);
   assert.equal(said[3], 'and 1 more: /crew:continue lists them');
+});
+
+test('2.2.0: the start line names the lead that holds the task now, after a copy and after an old session was told again', () => {
+  const start = (repo) => (JSON.parse(handle({ hook_event_name: 'SessionStart', source: 'startup', session_id: mid(), cwd: repo }, tenv) || '{}').systemMessage || '');
+  const later = new Date(Date.now() + 5000);
+  // A copy took the role: its record is written first and the old session's mark right after it, so the mark is the newer file.
+  const a = led('lost-cp');
+  const copy = mid();
+  fs.writeFileSync(statePath(copy, tenv), fs.readFileSync(statePath(a.other, tenv)));
+  fs.writeFileSync(statePath(a.other, tenv), JSON.stringify({ role: 'moved', task: 'lost-cp', cwd: a.repo, dir: a.dir, to: copy }));
+  fs.utimesSync(statePath(a.other, tenv), later, later);
+  assert.match(start(a.repo), new RegExp(`^Crew task lost-cp has no lead running\\. To bring the crew back: claude --resume ${copy},`));
+  // A session that let the task go (/crew:restart) was resumed later: its mark is written again, with told.
+  const b = led('lost-told');
+  const told = mid();
+  fs.writeFileSync(statePath(told, tenv), JSON.stringify({ role: 'restarted', task: 'lost-told', cwd: b.repo, dir: b.dir, made: true, told: true }));
+  fs.utimesSync(statePath(told, tenv), later, later);
+  assert.match(start(b.repo), new RegExp(`^Crew task lost-told has no lead running\\. To bring the crew back: claude --resume ${b.other},`));
 });
 
 test('2.2.0: the plugin runs the hook at a new session too', () => {

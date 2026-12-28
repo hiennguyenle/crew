@@ -339,6 +339,20 @@ test('a live owner in a different process blocks same-id resume', (t) => {
   fs.writeFileSync(file, JSON.stringify(data));
   assert.match(event('SessionStart').additionalContext, /STOP/);
 });
+test('2.2.0: a lead that resumes its own session after the host went down is not stopped by its old owner record', (t) => {
+  const { start, dir, event } = fixture(t);
+  start();
+  const file = path.join(dir, '.owner.json');
+  const data = JSON.parse(fs.readFileSync(file));
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  data.pid = other.pid;
+  fs.writeFileSync(file, JSON.stringify(data));
+  // The record was last written an hour before the program that now has its number started.
+  const hourAgo = new Date(Date.now() - 3600e3);
+  fs.utimesSync(file, hourAgo, hourAgo);
+  assert.doesNotMatch(JSON.stringify(event('SessionStart') || ''), /STOP|Another lead may still be active/);
+});
 test('2.2.0: an owner whose process number went to another program does not block a new lead', (t) => {
   const { start, dir, prompt } = fixture(t);
   start();

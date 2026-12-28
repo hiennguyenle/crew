@@ -445,6 +445,12 @@ stay with you; the doctor tells you when they are missing.
   repair files that a power cut damaged: an empty `plan.md` reads as "start not
   approved", an empty checklist as "not reviewed". A lock file that a cut-off git command
   left behind (`.git/index.lock`) is yours to remove.
+
+  On Linux the rule leans on the host's clock. If the clock is set forward by more than
+  5 seconds while a lead runs (a paused virtual machine, a large time correction), that
+  lead reads as not running. `/crew:continue <task>` and `/crew <task>` in another
+  session are then not refused: they ask first whether the old terminal and its panes
+  are closed. Answer no while that lead is at work.
 - **A pane was closed by hand, or a role is stuck:** tell the lead. It stops that
   teammate and spawns it once more.
 - **The team cannot be brought back** (agent teams changed, or are off): the task is
