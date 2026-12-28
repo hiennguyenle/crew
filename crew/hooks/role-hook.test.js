@@ -5674,6 +5674,84 @@ test('0.29.0: the takeover command prints what it did and the spawn requests', (
   }
 });
 
+// --- 2.2.0: after the host went down, a process number can belong to another program ---
+
+test('2.2.0: a session record counts as running only when its process is not younger than the record', () => {
+  const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+  const rec = (pid, startedAt) => ({ pid, sessionId: `s${pid}`, startedAt });
+  const run = (records, text) => cont().runningOf(records, { ps: () => text, now: () => now, alive: () => true }).map((r) => r.pid);
+  // The process is ten minutes old and its record nine: the real one.
+  assert.deepEqual(run([rec(700, now - 9 * 60e3)], '  700 10:00\n'), [700]);
+  // The record is two days old and the process ten minutes: another program took the number.
+  assert.deepEqual(run([rec(700, now - 2 * 864e5)], '  700 10:00\n'), []);
+  // Days and hours, and the 5 s of slack on both sides.
+  assert.deepEqual(run([rec(701, now - 864e5)], '701 1-00:00:03\n'), [701]);
+  assert.deepEqual(run([rec(701, now - 864e5 - 6000)], '701 1-00:00:00\n'), []);
+  assert.deepEqual(run([rec(702, now - 3600e3)], '702 01:00:04\n'), [702]);
+  // A lead that ran for days: the process is far older than its record. Three-digit days.
+  assert.deepEqual(run([rec(707, now - 6 * 864e5)], '707 20-00:53:58\n'), [707]);
+  assert.deepEqual(run([rec(708, now - 864e5)], '708 123-04:05:06\n'), [708]);
+  // A start time kept as text counts as its number.
+  assert.deepEqual(run([rec(709, String(now - 2 * 864e5))], '709 10:00\n'), []);
+  // No answer for a number, a line that cannot be read, no start time: as before, alive means running.
+  assert.deepEqual(run([rec(703, now - 2 * 864e5)], ''), [703]);
+  assert.deepEqual(run([rec(703, now - 2 * 864e5)], '703 soon\n'), [703]);
+  assert.deepEqual(run([rec(704, undefined), rec(705, 'x')], '704 00:01\n705 00:01\n'), [704, 705]);
+  // No evidence either: nothing, zero, empty text, a time in seconds (it would read as 1970).
+  const none = [rec(710, null), rec(711, 0), rec(712, ''), rec(713, Math.floor(now / 1000))];
+  assert.deepEqual(run(none, none.map((r) => `${r.pid} 00:01`).join('\n')), [710, 711, 712, 713]);
+  // A dead process is never running, and ps is not asked about it.
+  const asked = () => { throw new Error('ps was asked'); };
+  assert.deepEqual(cont().runningOf([rec(706, now)], { ps: asked, now: () => now, alive: () => false }), []);
+  // Nor where no start time is evidence, nor for no records at all.
+  assert.deepEqual(cont().runningOf([rec(714, 1000)], { ps: asked, now: () => now, alive: () => true }).map((r) => r.pid), [714]);
+  assert.deepEqual(cont().runningOf([], { ps: asked }), []);
+});
+
+test('2.2.0: a lead record whose process number went to another program does not hold the task', () => {
+  const a = led('reboot-a');
+  const me = mid();
+  const other = loner();
+  const gone = [procFile(other, a.other, Date.now() - 2 * 864e5)];
+  try {
+    assert.equal(cont().running(a.other, tenv), false);
+    const note = a.type(me, '/crew:continue reboot-a').additionalContext;
+    assert.match(note, /CREW CONTINUE for task reboot-a\./);
+    assert.match(note, /ASK FIRST: another session holds the lead role on this task/);
+    assert.doesNotMatch(note, /running now/);
+    // A bare continue in a third session does not send the user to a terminal that is not there.
+    assert.doesNotMatch(a.type(mid(), '/crew:continue').additionalContext, /running now/);
+    // The same id on a second record, the real one: the session is running.
+    gone.push(procFile(process.pid, a.other, Date.now()));
+    assert.equal(cont().running(a.other, tenv), true);
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
+test('2.2.0: a stale record with a live number is no second process of a resumed lead, and takeover leaves it alone', () => {
+  const id = lo('tw-reboot', {}, ['team-lead', 'engineer-alex', 'qa-quinn']);
+  const other = loner();
+  const me = 4242425;
+  const gone = [procFile(other, id, Date.now() - 2 * 864e5), procFile(me, id, Date.now())];
+  try {
+    const note = handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd: mrepo, prompt: 'where are we?' }, tenv, { pid: me, tmp: twinTmp() });
+    assert.doesNotMatch(note, /TWIN/);
+    // A lead in one process: there is nothing to decide, so ps is not asked at its prompts.
+    const single = lo('tw-single', {}, ['team-lead', 'qa-quinn']);
+    gone.push(procFile(process.pid, single, Date.now()));
+    const asked = () => { throw new Error('ps was asked'); };
+    const plain = handle({ hook_event_name: 'UserPromptSubmit', session_id: single, cwd: mrepo, prompt: 'x' }, tenv, { pid: process.pid, tmp: twinTmp(), ps: asked });
+    assert.match(plain, /CREW: you are the lead of task tw-single\./);
+    assert.match(cont().takeover(id, other, tenv, { exec: () => {} }).refuse, /is not a process of this session that runs now/);
+    assert.equal(alive(other), true, 'the other program was not stopped');
+  } finally {
+    gone.forEach((f) => f());
+    process.kill(other, 'SIGKILL');
+  }
+});
+
 // --- 0.30.0: the board says what each teammate does now ---
 
 test('0.30.0: a change\'s steps under a heading with text, and an engineer\'s every open change', () => {

@@ -496,21 +496,13 @@ function movedNote({ role, task, to, dir }) {
 function twinNote(input, env, deps = {}) {
   const state = readState(input.session_id, env);
   if (!state || state.role !== 'lead' || state.mode !== 'team' || input.agent_id) return '';
-  const { sessionProcs, ancestors } = require('./continue.js');
+  const { sessionProcs, ancestors, runningOf } = require('./continue.js');
   const procs = sessionProcs(input.session_id, env);
   // The hook's claude process: its parent, or further up when a shell sits between.
   const mine = deps.pid ? [deps.pid] : ancestors();
   const me = procs.find((p) => mine.includes(Number(p.pid)));
   if (!me) return '';
   const own = Number(me.pid);
-  const alive = (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return e.code === 'EPERM';
-    }
-  };
   // The older process holds the team; with no start time on record, the one whose teammates' tmux server runs.
   const swarm = deps.swarm || ((pid) => {
     try {
@@ -520,12 +512,12 @@ function twinNote(input, env, deps = {}) {
       return false;
     }
   });
-  const older = procs.find((p) => {
-    const pid = Number(p.pid);
-    if (pid === own || !alive(pid)) return false;
+  // Only the other records are looked at (a record whose number went to another program is none of this session's):
+  // a lead in one process has none, and ps is not asked.
+  const older = runningOf(procs.filter((p) => Number(p.pid) !== own), deps).find((p) => {
     const a = Number(p.startedAt);
     const b = Number(me.startedAt);
-    return a > 0 && b > 0 ? a < b : swarm(pid);
+    return a > 0 && b > 0 ? a < b : swarm(Number(p.pid));
   });
   if (!older) return '';
   const mark = path.join(deps.tmp || os.tmpdir(), `crew-twin-${own}-${older.pid}`);

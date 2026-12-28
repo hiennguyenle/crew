@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { TASK_RE, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
@@ -309,21 +309,51 @@ function block(task, dir, sessionId, env, taken = false) {
   ].join('\n');
 }
 
+// The age of each process, as `ps` prints it: "<pid> [[dd-]hh:]mm:ss", the same on macOS and Linux and free of the
+// time zone. One number that is gone makes ps exit with 1, so its output is read whatever the status.
+const AGE_RE = /^\s*(\d+)\s+(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s*$/;
+const psAges = (pids) => {
+  try {
+    return String(spawnSync('ps', ['-o', 'pid=', '-o', 'etime=', '-p', pids.join(',')], { encoding: 'utf8', timeout: 2000, env: { ...process.env, LC_ALL: 'C' } }).stdout || '');
+  } catch {
+    return '';
+  }
+};
+// A start time on record is evidence only as a time in milliseconds; nothing, zero or a time in seconds is not.
+const dated = (r) => Number(r.startedAt) > 1e12;
+// Of these records ({pid, startedAt}), the ones whose process runs and is theirs. After the host went down the records
+// stay, and a number on file can belong to another program: that one is younger than the record (Claude Code sets
+// startedAt anew at a resume, so a session's own process never is). Without evidence, no start time or no answer from
+// ps, alive means running: the rule can only turn a "running" into "not running". ps is asked once, and only when
+// there is something to decide.
+function runningOf(records, deps = {}) {
+  const { ps = psAges, now = Date.now, alive: up = alive } = deps;
+  const live = records.filter((r) => up(Number(r.pid)));
+  const ask = live.filter(dated);
+  if (!ask.length) return live;
+  const age = new Map();
+  for (const line of String(ps(ask.map((r) => Number(r.pid)))).split('\n')) {
+    const m = AGE_RE.exec(line);
+    if (m) age.set(Number(m[1]), ((Number(m[2] || 0) * 24 + Number(m[3] || 0)) * 60 + Number(m[4])) * 60 + Number(m[5]));
+  }
+  const at = now();
+  return live.filter((r) => !dated(r) || !age.has(Number(r.pid)) || at - age.get(Number(r.pid)) * 1000 <= Number(r.startedAt) + 5000);
+}
+
 // Claude Code keeps one file per running session, <config>/sessions/<pid>.json, with its session id.
-// shortcut: a pid reused after a crash reads as running, compare the file's procStart if that ever bites.
 // Read once for a whole list of sessions: a machine used for months has hundreds of lead records and session files.
-function runningIds(env) {
+function runningIds(env, deps = {}) {
   const dir = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
-  const ids = new Set();
+  const found = [];
   for (const { name } of names(dir).filter((e) => e.name.endsWith('.json'))) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-      if (/^[1-9]\d*$/.test(String(s.pid)) && alive(Number(s.pid))) ids.add(s.sessionId);
+      if (s && /^[1-9]\d*$/.test(String(s.pid))) found.push(s);
     } catch {}
   }
-  return ids;
+  return new Set(runningOf(found, deps).map((s) => s.sessionId));
 }
-const running = (sessionId, env) => runningIds(env).has(sessionId);
+const running = (sessionId, env, deps = {}) => runningIds(env, deps).has(sessionId);
 
 // Claude Code's records of the processes that run a session, <config>/sessions/<pid>.json (entrypoint "cli" in a
 // terminal, "sdk-cli" for claude -p and the SDK; name, the session's title; startedAt). A session opened twice has two.
@@ -388,7 +418,8 @@ function takeover(sessionId, pidArg, env, deps = {}) {
   const pid = /^[1-9]\d*$/.test(String(pidArg)) ? Number(pidArg) : 0;
   // Never this process or one of its parents (the claude process that runs the command).
   if (ancestors().includes(pid)) return { refuse: `process ${pid} is this session's own process` };
-  if (!pid || !sessionProcs(sessionId, env).some((s) => Number(s.pid) === pid) || !alive(pid) || !claude(pid)) {
+  // A record of this session with that number whose process is another program's (runningOf) is not this session's.
+  if (!pid || !runningOf(sessionProcs(sessionId, env).filter((s) => Number(s.pid) === pid), deps).length || !claude(pid)) {
     return { refuse: `${String(pidArg).slice(0, 20)} is not a process of this session that runs now` };
   }
   try {
@@ -541,7 +572,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, toSpawn, running, runningIds, runningOf, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
