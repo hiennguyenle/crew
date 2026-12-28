@@ -427,7 +427,7 @@ stay with you; the doctor tells you when they are missing.
   - **At a normal exit** of a lead whose task is not finished, below Claude Code's own
     lines:
     `Crew task <task> is not finished. To bring the crew back: claude --resume <session id>, then type /crew:continue`.
-    Claude Code puts `SessionEnd hook [...] failed:` in front of it. That is how it
+    Claude Code puts a line `SessionEnd hook [...] failed:` above it. That is how it
     shows a hook's line at exit: nothing failed.
   - **At the next start** of `claude` in that repo, for each unfinished task whose lead
     is not running:

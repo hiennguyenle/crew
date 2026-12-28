@@ -33,7 +33,8 @@ if (require.main === module) {
       line = exitLine(JSON.parse(raw), process.env);
     } catch {}
     if (!line) return;
-    process.stderr.write(`${line}\n`);
+    // Claude Code prints its own label first ("SessionEnd hook [...] failed:"): the line break gives the line a row of its own.
+    process.stderr.write(`\n${line}\n`);
     process.exitCode = 2;
   });
 }

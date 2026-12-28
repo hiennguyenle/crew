@@ -202,3 +202,55 @@ By hand, in a scratch team on this Mac:
 
 Not checkable from here: a real restart, and Linux. The user gets the commands for a
 builder.
+
+## As built and as seen (2026-12-28)
+
+Built as designed, with these differences:
+
+- **A start time is evidence only when it is a date in milliseconds** (above 1e12). A
+  record with any other value reads as before: alive means running.
+- **The exit line starts with a line break.** Claude Code prints its own label first
+  (`SessionEnd hook [...] failed:`) and keeps the break, so the Crew line stands on a row
+  of its own below it.
+- **The start line comes after the copy handling.** A copied lead session also starts
+  with `startup` and must take its role first, so the start line is decided behind that
+  step. A new session pays that step's lookups at its start.
+- **A role record counts for the start line only when its file name is a session id.**
+- **One `ps` call remains at a tool call:** the pause guard asks who is running for a
+  pane teammate, and only while its task is paused. Those calls are refused anyway.
+- **A defect older than this design, found by the live run and fixed here.** A session
+  that answered "No" to the old-session question gives its role back and keeps the name
+  `<task>-lead`. At its next event it was taken for a copy of the old lead by that name
+  and got the role again, so both new lines named the wrong session. The name now
+  counts only while the session's transcript does not exist yet, which is the one moment
+  it was made for.
+
+Seen with Claude Code 2.1.358 on macOS, in scratch teams with tmux panes:
+
+- **The start line.** Four tasks without a lead: three lines and `and 1 more:
+  /crew:continue lists them`, under `SessionStart:startup says:`, with no model turn. With
+  the lead running: no line for its task, and `/crew:continue <task>` is refused there as
+  before. In a teammate's pane: nothing. In `claude -p`: nothing.
+- **The planted record.** A lead and its two pane teammates were killed (`kill -9`), and
+  a session record of the lead was put on a live process with a start time two days
+  back. Crew 2.1.0 answers "led by another session that is running now". This build
+  takes the task and asks first whether the old terminal and its panes are closed. After
+  "No" the session holds no role, the old lead keeps the task, and the exit is silent.
+- **The resumed lead.** `claude --resume <id>`, then `/crew:continue`, with the planted
+  record still on file: both teammates came back, and the transcript holds no note about
+  two processes. `ps` put the process start 1 s after the record's start time (it counts
+  whole seconds), well inside the 5 s allowance.
+- **The exit line.** `/exit` with the team running, "Exit and stop tasks": Claude Code's
+  resume line, its label, then the Crew line. The exit status stays 0. No teammate's
+  pane prints the line. A session with no role, and one that gave its role back, exit
+  in silence.
+- **Work in hand.** A team that joined files already on disk checked them and did not
+  write them again.
+- **Time.** With 1,000 role records, 300 session files and 30 tasks: the exit script
+  41 to 43 ms, the start hook 116 to 130 ms, and 57 to 65 ms in a folder with no tasks.
+- **Claude Code's own sweep.** At its next start it removed the session file of the dead
+  lead and left the planted one, whose number was alive. That is the case the age rule is
+  for.
+
+Not checked: a real restart of the host, and Linux (the form of `ps -o etime=` there,
+and a resumed session's start time).

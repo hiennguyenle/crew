@@ -63,7 +63,8 @@ const closed = (d, fn) => {
 test('a lead whose task is not finished sees how to bring the crew back', () => {
   const r = run({ hook_event_name: 'SessionEnd', session_id: id, cwd: repo, reason: 'prompt_input_exit' });
   assert.equal(r.status, 2);
-  assert.equal(r.stderr, `Crew task t1 is not finished. To bring the crew back: claude --resume ${id}, then type /crew:continue\n`);
+  // The line break in front puts it on a row of its own, below Claude Code's label ("SessionEnd hook [...] failed:").
+  assert.equal(r.stderr, `\nCrew task t1 is not finished. To bring the crew back: claude --resume ${id}, then type /crew:continue\n`);
   assert.equal(r.stdout, '');
   for (const reason of ['other', 'logout']) assert.equal(run({ hook_event_name: 'SessionEnd', session_id: id, cwd: repo, reason }).status, 2);
   // Before the start is approved the task is not finished either.
