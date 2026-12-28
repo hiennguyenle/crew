@@ -5822,6 +5822,24 @@ test('2.2.0: the plugin runs the hook at a new session too', () => {
   assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|compact|fork');
 });
 
+test('2.2.0: a session that gave its task back does not take it again by the name it kept', () => {
+  const sessions = path.join(env.CLAUDE_CONFIG_DIR, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const old = lo('lv-kept', {}, ['team-lead']);
+  const me = mid();
+  // It ran turns of its own: its transcript is there and names no session it was copied from.
+  const tx = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tx-')), 'own.jsonl');
+  fs.writeFileSync(tx, [{ type: 'mode', mode: 'normal' }, { type: 'user', message: { content: '/crew:continue lv-kept' } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  fs.writeFileSync(path.join(sessions, 'k1.json'), JSON.stringify({ pid: 999996, sessionId: me, kind: 'interactive', entrypoint: 'cli', name: 'lv-kept-lead' }));
+  try {
+    for (const event of ['Stop', 'UserPromptSubmit']) handle({ hook_event_name: event, session_id: me, cwd: mrepo, transcript_path: tx, prompt: 'hi' }, tenv);
+    assert.equal(readState(me, tenv), null, 'no role is taken');
+    assert.equal(readState(old, tenv).role, 'lead', 'the old lead keeps the task');
+  } finally {
+    fs.rmSync(path.join(sessions, 'k1.json'));
+  }
+});
+
 // --- 0.30.0: the board says what each teammate does now ---
 
 test('0.30.0: a change\'s steps under a heading with text, and an engineer\'s every open change', () => {

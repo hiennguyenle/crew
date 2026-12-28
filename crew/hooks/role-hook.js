@@ -412,7 +412,9 @@ function carryRole(input, env) {
     return null;
   }
   // The copy's transcript is written only after its first prompt; until then it is known by the name it inherited.
-  const named = !from && own && /^(.+)-lead$/.exec(String(own.name || ''));
+  // A session whose transcript is there and names no origin is no copy: it kept the name of a task it gave back
+  // (continue.js leave), and would take the task again at its next event.
+  const named = !from && own && !fs.existsSync(String(input.transcript_path || '')) && /^(.+)-lead$/.exec(String(own.name || ''));
   const stored = named && TASK_RE.test(named[1]) ? fs.readdirSync(path.dirname(statePath('x', env))).map((f) => f.replace(/\.json$/, '')) : [];
   if (stored.length) {
     const leads = stored
