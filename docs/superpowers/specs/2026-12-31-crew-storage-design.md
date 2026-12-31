@@ -321,3 +321,56 @@ Not part of the plugin, and the user's to decide:
 11. A `## Kept` line counts only with a size, a reason and an "until"; no patterns.
 12. The lead measures the whole work area before the close, and `done.md` carries the
     figure.
+
+## As built and as seen (2026-12-31)
+
+Built as designed, with these differences:
+
+- **The lead writes in the work area only in its own part and the mark.** A teammate's
+  part holds its workspace, which is product code.
+- **A second QA is held at `## Tests written`** (for a plan change: `## Change <n> tests
+  written`), since it writes no report.
+- **A role's part is found under its file key and under its full name** (`engineer` and
+  `engineer-alex`): crews on Codex name the folder by the full name.
+- **A `Keep:` line whose path lies outside the work area covers nothing there.**
+- **A plan line that is refused never falls back to `tmp/`:** the task then has no work
+  area that is its own, and every write there, "done", pass and close says so.
+- **The conversion of `/crew:doctor` is unchanged.** It removes the original after the
+  copy, so leaving `tmp/` out of the copy would have deleted it.
+- **`/crew:cleanup` removes a marked work area only when it is a real folder,** never
+  through a link, and its last line names the work area that went with the task.
+- **The clean-up notice has two forms,** one after a pass (keep what the next change
+  uses) and one at the close (remove what no `Keep:` line names). The plugin gives the
+  closing one in the refusal of `done.md`.
+- **The cut-off is the file time of `done.md`:** a task closed before 1 January 2027
+  stays closed. The suite was run once with the cut-off a year earlier: only the test
+  that pins the date fails, so nothing else depends on today's date.
+
+Seen in a live run, with scratch teams on a scratch repo:
+
+- **A task with `tmp/` as its work area** ran from the spawn to `done.md` in about two
+  minutes. The engineer removed the build folder nothing needed, named the other in
+  `## Kept` (a line of the required form on the first try) and then wrote its "done"
+  line, which the plugin let through. QA wrote its pass and its record in one shell
+  command. The lead sent the plugin's notice after the pass, then the closing one, and
+  closed with an empty work area. No write was refused, and none wrongly.
+- **Three of the four finishing lines were written through the shell,** which the check
+  on a write does not see. What holds in every case is the pass and the close, which
+  read the drive.
+- **A task with a work area outside the task folder** closed with one folder kept: a
+  `Keep:` line with the full path, the measured `On the drive:` line in `done.md`, and
+  `/crew:cleanup` named the work area before it removed it with the task. A folder
+  beside it that carried another task's mark was left alone.
+- **Two defects, found by that run and fixed here.** A lead that made the folder and
+  its mark before it named them in `plan.md` was refused; either order works now. And
+  the refusal of a folder with another task's mark spoke of writing the mark, so the
+  lead tried to write over it. Now a lead never takes such a folder: the refusal sends
+  it to another one, and only the user can free the first by removing its mark. On the
+  fixed plugin a lead asked the user to choose between a fresh folder and freeing the
+  old one, and wrote the line and the mark for the fresh one.
+- **A task closed on 30 December 2026** with a folder in a role's part is listed as
+  closed; the same files dated 2 January 2027 are listed as passed and not closed.
+
+Not seen live: a refused "done" line, pass or `done.md` (the roles cleaned up first),
+a work area outside the repo's own folder (the flag that adds a folder to a session
+opens a trust question that only the user answers), and Codex crews.
