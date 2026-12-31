@@ -17,8 +17,10 @@ enough:
 | What | Size |
 |---|---|
 | Work area of one task **after its close**, 663 entries | 915 GB |
-| of that, one QA's folder | 313 GB |
-| of that, about 30 build folders, one per change | 101 GB |
+| What that task's close note says was left | about 350 GB |
+| of the 915: one QA's folder, which QA's own record counts as 1.8 GB | 312 GB |
+| of the 915: 30 build folders, one per change | 82 GB |
+| of the 915: in no record at all, 396 small entries | 12 GB |
 | Free space on that drive three weeks into the task, before its first clean-up | 294 GB |
 | Free space after that first clean-up | 1,193 GB |
 | A second crew's task folder after one evening, five roles (one engineer: 71 GB) | 125 GB |
@@ -36,11 +38,15 @@ The causes, read from the task files and the folders:
 2. **Nothing is reused.** Each teammate makes a new workspace and a new build folder
    for every change, named by the change or the date (`build-<change>-...`,
    `<role>-<change>-ws`).
-3. **The record is taken at its word.** Every role of the measured task wrote its
-   `cleanup-<role>.md`, so the close passed, with 915 GB still there. A record may put
-   anything under "Kept" ("the builds about which nobody has decided"), the record of a
-   role that is gone says "not cleaned", and nothing looks at the drive. The records
-   speak of about 350 GB left; the drive holds 915.
+3. **What stays is decided at the end, in bulk, on wrong sums.** At the close of the
+   measured task almost all the space had a name in a record or a list: folders "left
+   on the user's word" (the user chose to close and have them listed), builds and trees
+   kept with a reason (the image in use, ways back), and whole groups by pattern ("the
+   15 build folders of ... and their trees"). Only 12 GB were in no record. But nobody
+   had measured the whole: one QA's record counts 1.8 GB for itself where its folder
+   holds 312, and the close note speaks of about 350 GB where the drive holds 915. The
+   plugin takes any record that starts with "Cleaned:". The user decided on less than
+   half the truth.
 4. **It is outside what the rule sees.** The work is in folders outside the repo and
    outside `tmp/<role>/`, where the start record and the git-ignore test do not apply.
 5. **The compiler cache does not help.** On all three machines it is limited to 5 GB,
@@ -49,7 +55,7 @@ The causes, read from the task files and the folders:
 
 When one crew was asked, its QA removed 71 folders in two and a half hours and lost
 nothing. The teammates know what can go. They are not asked often enough, nothing
-makes them decide, and nothing checks what they say.
+makes them decide entry by entry, and nobody gives the user the real sum.
 
 ## Goals
 
@@ -59,10 +65,12 @@ makes them decide, and nothing checks what they say.
 2. A change is not finished with leftovers nobody named: an engineer cleans its part
    before it reports a change done, QA before it passes one. Nobody waits for another
    role's clean-up, so the team still works in parallel.
-3. Nothing stays without a name: each folder a teammate leaves has a reason and an end.
+3. Nothing stays without a name: each folder a teammate leaves has a measured size, a
+   reason and an end.
 4. Builds are reused. Teammates still build at the same time.
 5. At the close the task's work area is gone, except what a `Keep:` line names. The
-   plugin looks at the drive for that, not at what a record says.
+   plugin looks at the drive for that, and the user has seen the measured size of what
+   stays before they agree to it.
 
 ## Not goals
 
@@ -172,7 +180,8 @@ Rules that every role has from its start:
 - The record is `cleanup-<role>.md`, as today. Its `## Kept` names **every entry that
   is left directly in the role's part**, one line each:
   ``- `<name>`: <size>; <why>; until <when>``. "Until" is the close, a change's pass, or
-  the user's answer. An entry whose "until" has come goes at this clean-up.
+  the user's answer. An entry whose "until" has come goes at this clean-up. The size is
+  measured (`du`), not guessed, and a group is not named by a pattern: one line an entry.
 - **"Nobody has decided" is not a reason.** A role that cannot decide asks the lead
   ("Questions"), the lead asks the user, and the answer is a `Keep:` line or the
   entry goes.
@@ -195,9 +204,14 @@ Rules that every role has from its start:
   no `Keep:` line names", and the leftovers as today. The plugin gives it in the
   refusal of `done.md`. A task without a `## Done when` list gets it there too, and
   not at every pass.
-- `Keep: <full path>; <why>` in `plan.md` is the user's word, written by the lead. It
-  names one entry, a role's part, or the whole work area: the user can close with
-  leftovers on purpose, and then the plan says so and `done.md` lists them.
+- `Keep: <full path>; <size>; <why>` in `plan.md` is the user's word, written by the
+  lead. It names one entry, a role's part, or the whole work area: the user can close
+  with leftovers on purpose, and then the plan says so and `done.md` lists them.
+- **The lead measures before the close.** Before it asks the user about anything that
+  is to stay, the lead measures the whole work area and each part once (`du`, run in
+  the background). Those figures stand in the question to the user, in each `Keep:`
+  line and in `done.md`, as the line `On the drive: <size> in <work area>`. A sum taken
+  from the records is not a measurement.
 - A role that is gone: the lead lists that role's part and removes it, except what a
   `Keep:` line names, and writes the record as today ("not cleaned, <name> is gone" with
   the role's `## Leftovers`). The work area holds only what the task made, so this is
@@ -207,7 +221,8 @@ Rules that every role has from its start:
 
 - `workArea(dir)`: the marked folder of the `Work area:` line, or `<task folder>/tmp`.
 - **Unnamed entries** of a role: the entries directly in its part whose name does not
-  stand in backticks in a `## Kept` line of its record.
+  stand in backticks in a `## Kept` line of its record. A line names its entry only
+  when it has all four parts: the name, a size, a reason and an "until".
 - **A change is not done with unnamed entries.** A write to a role's checklist that
   adds a "done" heading, or to QA's report that adds a pass, is refused while that
   role's part holds an unnamed entry. The check goes by the file, so it holds whoever
@@ -218,7 +233,9 @@ Rules that every role has from its start:
   area holds an entry that no `Keep:` line covers (the line's path is the entry, inside
   it, or above it): every entry directly in the work area that is not a role's part,
   and every entry directly in each part, the parts of the lead and of roles that were
-  laid off included. The refusal lists them and gives the closing notice.
+  laid off included. The refusal lists them and gives the closing notice. While the
+  work area still holds an entry, `done.md` is also refused without its line
+  `On the drive: <size> in <work area>`.
 - `/crew:status` shows, per role, how many entries its part holds.
 - A folder is listed one level deep, at most 500 entries. No size is measured.
 - **Old tasks.** A task whose `done.md` is older than this release stays closed, also
@@ -255,8 +272,10 @@ and to the report.
   not seen; the rule "directly in your part" is what holds there.
 - What a role makes outside its part is not seen. The `## Leftovers` list and the rule
   hold there, as today.
-- The plugin does not know sizes, and it cannot judge a reason. A role can still name
-  everything as kept; the count in `/crew:status` is what shows it to the user.
+- The plugin does not measure, and it cannot judge a reason. A role can still name
+  everything as kept, and a size in a record can be wrong. The count in `/crew:status`
+  and the lead's one measurement before the close are what show it to the user; the
+  measurement is a rule, and the plugin checks only that its line is there.
 
 ## Left to the builder
 
@@ -299,3 +318,6 @@ Not part of the plugin, and the user's to decide:
 8. `/crew:status` shows the number of entries per role. Sizes are not measured.
 9. The clean-up steps move to `crew/rules/cleanup.md`, read when a clean-up is due.
 10. The first engineer checks the build cache once per task and the lead tells the user.
+11. A `## Kept` line counts only with a size, a reason and an "until"; no patterns.
+12. The lead measures the whole work area before the close, and `done.md` carries the
+    figure.
