@@ -559,3 +559,26 @@ test('2.3.0: a work area outside the task folder is a teammate\'s to write once 
     held(s.who, s.product, /write .*impl-checklist\.md.* notify the lead/, mode);
   }
 });
+
+test('2.3.0: a teammate\'s own "done" and QA\'s pass wait for the part, however the teammate runs', () => {
+  const log = (dir, key) => (fs.mkdirSync(path.join(dir, 'tmp', key), { recursive: true }), fs.writeFileSync(path.join(dir, 'tmp', key, 'x.log'), ''));
+  for (const mode of ['pane', 'in', 'three']) {
+    const s = scene({ mode, plan: CHANGE(1), files: impl(`${STEPS}${REVIEW('approved')}${DONE}\n## Change 1\n- [x] a\n${REVIEW('approved', { n: 2, change: 1 })}`) });
+    log(s.dir, 'engineer');
+    const done = () => reason(pre('Edit', s.who, { file_path: path.join(s.dir, 'impl-checklist.md'), old_string: '- [x] a\n', new_string: '- [x] a\n## Change 1 done\n' }));
+    assert.match(done(), /engineer-alex has not cleaned up: 1 entry in .*tmp\/engineer that cleanup-engineer\.md does not name: x\.log\./, mode);
+    fs.writeFileSync(path.join(s.dir, 'cleanup-engineer.md'), 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `x.log`: 1 KB; the run QA asked for; until Change 1 passes\n');
+    assert.equal(done(), '', mode);
+    // QA's report: a pass is held, a fail never.
+    const q = scene({ mode, role: 'qa' });
+    log(q.dir, 'qa');
+    const report = (text) => reason(pre('Write', q.who, { file_path: path.join(q.dir, 'qa-report.md'), content: text }));
+    assert.match(report('Verdict: pass\n'), /qa-quinn has not cleaned up: 1 entry/, mode);
+    assert.equal(report('Verdict: fail\n'), '', mode);
+  }
+  // A second QA writes no report: its "Tests written" is its finish line.
+  const t = scene({ role: 'qa', name: 'qa-tess' });
+  log(t.dir, 'qa-tess');
+  const written = () => reason(pre('Write', t.who, { file_path: path.join(t.dir, 'test-checklist-qa-tess.md'), content: '- [x] t\n## Tests written\n' }));
+  assert.match(written(), /qa-tess has not cleaned up: 1 entry in .*tmp\/qa-tess that cleanup-qa-tess\.md does not name/);
+});

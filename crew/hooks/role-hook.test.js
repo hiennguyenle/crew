@@ -8298,3 +8298,62 @@ test('2.3.0: the lead writes in the work area only in its own part and the mark'
   // A file beside the work area is as far from the lead as before.
   assert.match(why(path.join(path.dirname(out), 'other.txt')), /writes only in the task folder/);
 });
+
+test('2.3.0: a done line and a pass wait while the role\'s part holds an entry its record does not name', () => {
+  const { finishRefusal, ownerOf, partKeys } = require('./continue.js');
+  assert.equal(ownerOf('impl-checklist.md'), 'engineer-alex');
+  assert.equal(ownerOf('impl-checklist-engineer-ben.md'), 'engineer-ben');
+  assert.equal(ownerOf('impl-checklist-engineer-alex.md'), null);
+  assert.equal(ownerOf('qa-report.md'), 'qa-quinn');
+  assert.equal(ownerOf('test-checklist-qa-tess.md'), 'qa-tess');
+  assert.equal(ownerOf('test-checklist.md'), null);
+  assert.equal(ownerOf('plan.md'), null);
+  assert.deepEqual(partKeys('engineer-alex'), ['engineer', 'engineer-alex']);
+  assert.deepEqual(partKeys('qa-tess'), ['qa-tess']);
+  const C = '23232323-aaaa-4bbb-8ccc-000000000231';
+  ctx(tprompt('/crew fin23', C));
+  const dir = stateOf(C).dir;
+  const put = (f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+  const LIST = '- [x] one\n## Implementation done\n## Change 1\n- [x] a\n';
+  const DONE = `${LIST}## Change 1 done\n`;
+  put('plan.md', 'Start: approved by the user\n## Change 1\nEngineer: engineer-alex\n');
+  put('impl-checklist.md', LIST);
+  // Nothing in the part: nothing is held.
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), '');
+  for (const n of ['ws', 'build-debug', 'c1.log', 't1', 't2', 't3', 't4']) put(`tmp/engineer/${n}/x`, '');
+  const no = finishRefusal(dir, 'impl-checklist.md', LIST, DONE);
+  assert.match(no, /engineer-alex has not cleaned up: 7 entries in .*tmp\/engineer that cleanup-engineer\.md does not name: build-debug, c1\.log, t1, t2, t3 \(and 2 more\)/);
+  assert.ok(no.includes('- `<name>`: <size>; <why>; until <when>'), no);
+  assert.ok(no.includes(path.join(dir, 'cleanup-engineer.md')) && no.includes(path.join('rules', 'cleanup.md')), no);
+  // The first build's line is held the same way, and a line that was there already is not.
+  assert.match(finishRefusal(dir, 'impl-checklist.md', '- [x] one\n', LIST), /has not cleaned up: 7 entries/);
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', DONE, `${DONE}- [x] late\n`), '');
+  // The hook holds whoever writes the file, and only a write that adds such a line.
+  const edit = (to) => {
+    const out = pre('Edit', { session_id: C }, { file_path: path.join(dir, 'impl-checklist.md'), old_string: '- [x] a\n', new_string: to });
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  assert.match(edit('- [x] a\n## Change 1 done\n'), /has not cleaned up: 7 entries/);
+  assert.equal(edit('- [x] a\n- [ ] b\n'), '');
+  // Removed, and the rest named with a size, a reason and an until: the line goes through.
+  for (const n of ['c1.log', 't1', 't2', 't3', 't4']) fs.rmSync(path.join(dir, 'tmp', 'engineer', n), { recursive: true });
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n- `build-debug`: old\n');
+  assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /1 entry in .* does not name: build-debug\./);
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n- `build-debug`: 3 GB; the debug build, built in place; until the close\n');
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), '');
+  assert.equal(edit('- [x] a\n## Change 1 done\n'), '');
+  // A part named by the role's own name counts too.
+  put('tmp/engineer-alex/extra/x', '');
+  assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /1 entry in .* does not name: extra\./);
+  fs.rmSync(path.join(dir, 'tmp', 'engineer-alex'), { recursive: true });
+  // QA's pass, and a fail that is never held.
+  put('tmp/qa/out.log', '');
+  assert.match(finishRefusal(dir, 'qa-report.md', 'Verdict: fail\n', 'Verdict: pass\nChange 1: pass\n'), /qa-quinn has not cleaned up: 1 entry in .*tmp\/qa that cleanup-qa\.md does not name: out\.log\./);
+  assert.equal(finishRefusal(dir, 'qa-report.md', 'Verdict: pass\n', 'Verdict: fail\nChange 1: fail\n'), '');
+  // More than the listing takes: never passed because it was cut.
+  for (let i = 0; i < 510; i++) put(`tmp/qa/n${i}`, '');
+  assert.match(finishRefusal(dir, 'qa-report.md', null, 'Verdict: pass\n'), /qa-quinn has not cleaned up: more than 500 entries in .*tmp\/qa\./);
+  // A work area outside the task folder that is not marked: said so, and no folder is read.
+  put('plan.md', 'Start: approved by the user\nWork area: /nowhere/fin23\n## Change 1\nEngineer: engineer-alex\n');
+  assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /does not carry this task's mark yet/);
+});

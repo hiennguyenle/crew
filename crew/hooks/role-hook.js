@@ -1932,6 +1932,17 @@ const written = (call, text) =>
       );
 
 function onWrite(input, env) {
+  // A "done" or a pass waits for the role's part of the work area (continue.js). By the file: whoever writes it is held.
+  const target = (input.tool_input || {}).file_path;
+  if (typeof target === 'string' && target) {
+    const at = real(path.resolve(safeCwd(input.cwd) || process.cwd(), target));
+    const { ownerOf, finishRefusal, read } = require('./continue.js');
+    if (ownerOf(path.basename(at)) && fs.existsSync(path.join(path.dirname(at), 'plan.md'))) {
+      const before = read(path.dirname(at), path.basename(at));
+      const no = finishRefusal(path.dirname(at), path.basename(at), before, written(input.tool_input, before || ''));
+      if (no) return deny(no);
+    }
+  }
   // An engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist (mates.js).
   const wait = require('./mates.js').gate(input, env);
   if (wait) return deny(wait);

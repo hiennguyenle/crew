@@ -1050,3 +1050,34 @@ test('2.3.0: a marked work area outside the checkout is the task\'s own, and the
   assert.match(add(path.join(out, 'engineer-alex', 'note.txt')).permissionDecisionReason, /lead writes only its own part/);
   assert.match(add(path.join(path.dirname(out), 'other.txt'), child).permissionDecisionReason, /Outside this checkout/);
 });
+test('2.3.0: a worker\'s done line and QA\'s pass wait for its part of the work area', (t) => {
+  const { start, dir, write, pre, root, event } = fixture(t);
+  start();
+  const worker = (id, seat) => {
+    const child = { agent_id: id, transcript_path: path.join(root, `${id}.jsonl`) };
+    fs.writeFileSync(child.transcript_path, JSON.stringify({ type: 'session_meta', payload: { id, parent_thread_id: 'lead1', agent_path: `/root/${seat}` } }) + '\n');
+    pre('spawn_agent', { task_name: seat, ...workerSettings });
+    event('SubagentStart', child);
+    return child;
+  };
+  const eng = worker('eng', 'engineer_alex');
+  const qa = worker('qa', 'qa_quinn');
+  const by = (who, body) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}\n*** End Patch` }, ...who });
+  const put = (file, text = '') => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
+  write('impl-checklist.md', '- [x] parser\n\n## Review 1 by lead\nVerdict: approved\n');
+  const done = '*** Update File: .crew-codex/example/impl-checklist.md\n@@\n+## Implementation done';
+  assert.equal(by(eng, done).permissionDecision, undefined);
+  // A Codex worker's part carries its full name.
+  put('tmp/engineer-alex/c1.log');
+  assert.match(by(eng, done).permissionDecisionReason, /engineer-alex has not cleaned up: 1 entry in .*tmp\/engineer-alex that cleanup-engineer\.md does not name: c1\.log\./);
+  assert.equal(by(eng, '*** Update File: .crew-codex/example/impl-checklist.md\n@@\n+- [x] lexer').permissionDecision, undefined);
+  write('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer-alex\n## Kept\n- `c1.log`: 1 KB; the log of the first build; until the close\n');
+  assert.equal(by(eng, done).permissionDecision, undefined);
+  // The report: a new first line "Verdict: pass" and a change's pass are held, a fail is not.
+  put('tmp/qa-quinn/out.log');
+  assert.match(by(qa, '*** Add File: .crew-codex/example/qa-report.md\n+Verdict: pass').permissionDecisionReason, /qa-quinn has not cleaned up: 1 entry/);
+  assert.equal(by(qa, '*** Add File: .crew-codex/example/qa-report.md\n+Verdict: fail').permissionDecision, undefined);
+  write('qa-report.md', 'Verdict: fail\n');
+  assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n-Verdict: fail\n+Verdict: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
+  assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n+Change 1: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
+});

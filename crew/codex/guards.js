@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
-const { stage, uncleaned, verdict, read, areaOwed } = require('../hooks/continue');
+const { stage, uncleaned, verdict, read, areaOwed, finishRefusal } = require('../hooks/continue');
 const { area, MARK } = require('../hooks/area');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
@@ -154,6 +154,14 @@ function checkFile(s, m, file, command) {
       if (base !== checklist(m.name)) return 'Edit only your assigned checklist.';
     }
     if (base === 'qa-report.md' && m?.name !== 'qa-quinn') return 'Only qa-quinn writes the report.';
+    if (path.dirname(file) === s.dir) {
+      // A "done" or a pass waits for the role's part of the work area. The patch's own lines stand first, so a new
+      // "Verdict: pass" is read as the report's first line.
+      const before = read(s.dir, base);
+      const added = command.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
+      const no = finishRefusal(s.dir, base, before, `${added.join('\n')}\n${before || ''}`);
+      if (no) return no;
+    }
     if (m && ['plan.md', 'paused.md', 'done.md', 'teleported.md'].includes(base)) return 'Lead only.';
     if (!m && base === 'plan.md' && s.skill && !s.brainstormed) return 'Load the full brainstorming skill first.';
     if (!m && file === path.join(s.dir, 'plan.md')) {

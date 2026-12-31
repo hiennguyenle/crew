@@ -80,6 +80,42 @@ function areaOwed(dir) {
   return areaText(dir, area.lineRefusal(dir, read(dir, 'plan.md')) || `${work.path} does not carry this task's mark yet`);
 }
 
+// The role that a file of the task reports for: an engineer's checklist, the report of the QA that runs, the checklist
+// of a QA that writes no report. null for every other file.
+function ownerOf(base) {
+  if (base === 'qa-report.md') return TEAM_NAME.qa;
+  const [, kind, name] = /^(impl|test)-checklist(?:-([a-z]+(?:-[a-z0-9]+)?))?\.md$/.exec(base) || [];
+  if (!kind) return null;
+  const role = kind === 'impl' ? 'engineer' : 'qa';
+  if (!name) return role === 'engineer' ? TEAM_NAME.engineer : null;
+  return nameRole(name) === role && fileKey(name) === name ? name : null;
+}
+// The folders of a role's part in the work area: named like its files, or by its own name.
+const partKeys = (name) => [...new Set([fileKey(name), name])];
+
+// Why a write that leaves this file of the task with `after` is refused, or '': a line that reports work as finished (a
+// "done" heading, a pass) waits while the role's part of the work area holds an entry its clean-up record does not
+// name (2.3.0). The check goes by the file, so it holds whoever writes it.
+function finishRefusal(dir, base, before, after) {
+  const owner = ownerOf(base);
+  if (!owner || !area.finishes(base, before, after)) return '';
+  const owed = areaOwed(dir);
+  if (owed) return owed;
+  const record = `cleanup-${fileKey(owner)}.md`;
+  const left = area.unnamed(dir, partKeys(owner), read(dir, record));
+  if (!left.length) return '';
+  const parts = partKeys(owner).map((key) => path.join(area.area(dir).path, key));
+  const part = parts.find((p) => fs.existsSync(p)) || parts[0];
+  const what =
+    left[0] === area.MORE
+      ? `${area.MORE} in ${part}`
+      : `${left.length} ${left.length === 1 ? 'entry' : 'entries'} in ${part} that ${record} does not name: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` (and ${left.length - 5} more)` : ''}`;
+  return (
+    `${owner} has not cleaned up: ${what}. Before this line is written: remove what no open or planned work needs, copy what a report cites to evidence/, ` +
+    `and write ${path.join(dir, record)} anew, its "## Kept" with one line an entry: - \`<name>\`: <size>; <why>; until <when> (${rulesFile('cleanup')}). Then write the line again.`
+  );
+}
+
 // Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
 // not laid off. A file older than its owner's last work (its checklist; for the QA that runs, the report) is from
 // before that work: the task built again since.
@@ -640,7 +676,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, areaLineRefusal, areaOwed, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, areaLineRefusal, areaOwed, ownerOf, partKeys, finishRefusal, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
