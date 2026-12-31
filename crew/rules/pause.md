@@ -9,8 +9,9 @@ A task is paused by these commands, all typed in the lead's terminal:
 - **`/crew:pause`**, typed in the lead's terminal: the user wants everything to stop for
   a while. The plugin writes `paused.md` in the task folder. Until `/crew:continue` in
   that terminal, the plugin holds everyone: the lead spawns nobody and sends only pause
-  and carry-on notices, and an engineer or QA runs no shell command and edits nothing
-  outside the task folder. A job that already runs finishes by itself. The lead starts
+  and carry-on notices, and an engineer or QA runs no shell command and edits neither a
+  file outside the task folder nor a workspace's code inside it. A job that already runs
+  finishes by itself. The lead starts
   no step, writes no plan change and approves nothing; it answers the user and reads.
   `/crew:continue` in that terminal removes `paused.md` and the lead sends every role
   `ask: carry on: ...`. `/crew:continue` in another session, which takes the task over,

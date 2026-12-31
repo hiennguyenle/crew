@@ -6764,6 +6764,8 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   ctx(tprompt('/crew pz1', PZ));
   const dir = stateOf(PZ).dir;
   fs.writeFileSync(path.join(dir, 'plan.md'), `${APPROVED}## Part 1: x\nEngineer: engineer-alex\n`);
+  // Both checklists are approved: the checklist gate holds no product edit, so what is refused below is the pause's doing.
+  for (const list of ['impl-checklist.md', 'test-checklist.md']) fs.writeFileSync(path.join(dir, list), '- [ ] a step\n\n## Review 1 by lead\nVerdict: approved\n');
   const teams = path.join(tenv.CLAUDE_CONFIG_DIR, 'teams', `session-${PZ.slice(0, 8)}`);
   fs.mkdirSync(teams, { recursive: true });
   fs.writeFileSync(path.join(teams, 'config.json'), JSON.stringify({ members: [{ name: 'team-lead' }, { name: 'engineer-alex' }, { name: 'qa-quinn' }] }));
@@ -6780,7 +6782,11 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   // A workspace in the task folder: a clone in the engineer's part of the work area.
   const wsFile = path.join(dir, 'tmp', 'engineer', 'ws', 'src', 'a.c');
   fs.mkdirSync(path.join(dir, 'tmp', 'engineer', 'ws', '.git'), { recursive: true });
-  assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'Write', ...inProc('engineer-alex'), cwd: trepo, tool_input: { file_path: wsFile, content: 'x' } }, tenv), '');
+  // A pane teammate that read its brief is placed on the task; one that did not is placed nowhere.
+  const placed = { session_id: '22222229-aaaa-4bbb-8ccc-000000000040', agent_type: 'crew:engineer' };
+  assert.equal(pre('Read', placed, { file_path: path.join(dir, 'idle', 'brief-engineer.md') }), '');
+  // Not paused: the workspace's code is the engineer's to write, through the whole hook.
+  for (const who of [inProc('engineer-alex'), placed]) assert.equal(write(who, wsFile), '');
 
   const note = ctx(tprompt('/crew:pause', PZ)).additionalContext;
   assert.match(note, /^CREW PAUSE: task pz1 is paused, since \d{4}-\d\d-\d\d \d\d:\d\d/);
@@ -6804,21 +6810,25 @@ test('0.40.0: /crew:pause marks the task, gives the pause notices, and the hook 
   denied(tsend(me, 'engineer-alex', 'hey, try the flash again'), /only the pause and carry-on notices/);
   assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: PZ, cwd: trepo, tool_input: { to: 'some-other-session', message: 'hi' } }, tenv), '');
   // Teammates, in-process and in their own pane: no shell, no edits outside the task folder; the standup file is fine.
-  for (const who of [inProc('engineer-alex'), inProc('qa-quinn'), mateSplit('engineer')]) {
+  for (const who of [inProc('engineer-alex'), inProc('qa-quinn'), mateSplit('engineer'), placed]) {
+    const qa = /qa/.test(who.agent_type);
     denied(bash(who), /Run nothing now: a job that already runs goes on by itself/);
     denied(write(who, path.join(trepo, 'src.c')), /Edit nothing but the task files now/);
-    assert.equal(write(who, path.join(dir, 'standup-engineer.md')), '');
+    assert.equal(write(who, path.join(dir, qa ? 'standup-qa.md' : 'standup-engineer.md')), '');
     // 2.3.2: a workspace's code in the task folder is product code; a log beside it is not.
     denied(write(who, wsFile), /Edit nothing but the task files now/);
-    assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'Write', ...who, cwd: trepo, tool_input: { file_path: path.join(dir, 'tmp', 'engineer', 'build.log'), content: 'x' } }, tenv), '');
-    assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'Edit', ...who, cwd: trepo, tool_input: { file_path: path.join(dir, 'impl-checklist.md'), old_string: 'a', new_string: 'b' } }, tenv), '');
+    // The whole hook, so that no later check refuses what a paused teammate must still write: a log, and its checklist's tick.
+    assert.equal(write(who, path.join(dir, 'tmp', qa ? 'qa' : 'engineer', 'build.log')), '');
+    assert.equal(pre('Edit', who, { file_path: path.join(dir, qa ? 'test-checklist.md' : 'impl-checklist.md'), old_string: '- [ ] a step', new_string: '- [x] a step' }), '');
   }
   // The lead's writes are as before: the pause check holds none of them.
   for (const file of [path.join(dir, 'handover.md'), wsFile]) assert.equal(require('./pause.js').guard({ hook_event_name: 'PreToolUse', tool_name: 'Write', ...me, cwd: trepo, tool_input: { file_path: file, content: 'x' } }, tenv), '');
-  // The texts say where a paused teammate's edit is refused.
-  for (const text of [fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8'), readPlugin('skills', 'pause', 'SKILL.md')]) {
-    assert.match(text.replace(/\s+/g, ' '), /outside the task folder,? (and|or) (of )?a workspace's code inside it/);
-  }
+  // The texts say where a paused teammate's edit is refused: the README where it describes the pause and where it lists
+  // what is enforced, the pause skill, the rules every role is sent to at a pause, and the note the lead gets.
+  const rule = /outside the task folder,? (and|or|nor) (of )?a workspace's code inside it/g;
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  assert.equal((flat(fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8')).match(rule) || []).length, 2);
+  for (const text of [readPlugin('skills', 'pause', 'SKILL.md'), readPlugin('rules', 'pause.md'), note]) assert.equal((flat(text).match(rule) || []).length, 1, text.slice(0, 60));
   // A session with no role is not held.
   assert.equal(bash({ session_id: 'nobody-0000' }), '');
   // A resumed or compacted session is told.

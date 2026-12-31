@@ -59,3 +59,22 @@ notice asks for both.
   and a teammate in its own pane: a workspace file in `tmp/` is refused during the pause;
   a log beside it and the standup file go through; before the pause nothing is held.
 - The whole suite, `claude plugin validate`, and one fresh reviewer on the branch.
+
+## As built
+
+One condition in the pause's write check, as designed. One fresh reviewer probed 21 path
+forms for five kinds of teammate in three states, on the change and on the code before
+it: with approved checklists a paused teammate's write to workspace code was free before
+and is refused now, and the standup file, the checklists' ticks and the logs in
+`tmp/<role>/` stay writable. It found nothing to fix in the code. After the review:
+
+- The rule is also in the README's section on pausing, in `crew/rules/pause.md` (the
+  file every role is sent to at a pause) and in the note the lead gets at `/crew:pause`.
+  The design had named two texts only.
+- The test now has approved checklists, so that it is the pause and not the checklist
+  gate that refuses, a pane teammate that read its brief, and it sends the log and the
+  tick through the whole hook.
+
+Left as it is: the pause texts still say "finish the edit in hand", and the plugin
+refuses a product edit from the moment of the pause, as it has for code outside the task
+folder since 0.40.0. A teammate with a change half made is refused once and stops.
