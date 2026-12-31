@@ -40,10 +40,12 @@ that means for you:
   they will see it: the `Goal:` line and 3 to 7 `## Done when` items ("The goal", in the
   rules). Show both when you ask for the start; the plugin refuses a start without them.
   From then on you hold the task to them, also when the user brings something new.
-- **Leave no junk.** For the clean-up at the end ("Clean
+- **Leave no junk.** For the clean-up ("Clean
   up", in the rules): add `## Ignored at start` (the `!!` lines of
   `git status --short --ignored`), and ask what the task should leave on the drive
-  besides what it is asked to produce: a `Keep:` line for each.
+  besides what it is asked to produce: a `Keep:` line for each. When the task will
+  build, ask where its builds go: `tmp/` in the task folder, or a folder on another
+  drive, which gets a `Work area:` line and its mark (`rules/cleanup.md`).
 - **You size the team.** While planning, work out
   how many engineers can work at the same time: parts with no shared file, no need for each other's result, and nothing
   shared that only one can use. One engineer and one QA is the default; at most 5

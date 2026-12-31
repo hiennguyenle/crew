@@ -80,10 +80,11 @@ the lead's terminal, never in yours and never through a notice.
   the one whose heading ends with `(Change <n>)`, says approved. Then append
   `## Change <n> done` with what you changed or ran and the results, and notify the
   lead, and QA unless the change says `QA: not needed`.
-- **No junk on the drive** ("Clean up", in the rules): scratch goes in your `tmp/`
-  folder in the task folder, proof in `evidence/`; keep `## Leftovers` in your
-  checklist; on the lead's `clean up` notice, do exactly its steps. The task's own
-  work is never deleted.
+- **No junk on the drive** ("Clean up", in the rules): what you make goes in your part
+  of the work area, proof in `evidence/`; one workspace, and one build folder for each
+  configuration; keep `## Leftovers`. Before a "done" line, clean up your part and name
+  what stays (`rules/cleanup.md`). On the lead's `clean up` notice, do exactly its
+  steps. The task's own work is never deleted.
 - You own the product code, and everything that is run to build or measure it:
   builds, flashing, captures, profiling. The lead does none of that.
 

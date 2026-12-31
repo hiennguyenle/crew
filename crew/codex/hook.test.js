@@ -560,7 +560,7 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
 test('2.0.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '2.2.1');
+  assert.equal(codex.version, '2.3.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -1026,4 +1026,127 @@ test('1.8.0: $crew visualize gives the office lines, and no task takes that name
   assert.ok(!fs.existsSync(path.join(cwd, '.crew-codex', 'visualize')), 'visualize is a command, not a task name');
   start();
   assert.match(typed('$crew visualize'), /CREW OFFICE for task example\.\nOffice page:\nThe office needs the live page, and CREW_REPORT=file keeps pages off the network: there is no office with that setting\.\nGive the lines under "Office page:" unchanged/);
+});
+test('2.3.0: a marked work area outside the checkout is the task\'s own, and the lead writes only its part and the mark', (t) => {
+  const { start, dir, pre, root, event } = fixture(t);
+  start();
+  const child = { agent_id: 'eng', transcript_path: path.join(root, 'agent.jsonl') };
+  fs.writeFileSync(child.transcript_path, JSON.stringify({ type: 'session_meta', payload: { id: 'eng', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }) + '\n');
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
+  event('SubagentStart', child);
+  const add = (file, who = {}) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+x\n*** End Patch` }, ...who });
+  // tmp/ in the task folder: the lead's own part only; a worker anywhere, as before.
+  assert.equal(add('.crew-codex/example/tmp/lead/note.txt').permissionDecision, undefined);
+  assert.match(add('.crew-codex/example/tmp/engineer-alex/ws/main.c').permissionDecisionReason, /lead writes only its own part/);
+  assert.equal(add('.crew-codex/example/tmp/engineer-alex/note.txt', child).permissionDecision, undefined);
+  const out = path.join(fs.realpathSync(root), 'work', 'example');
+  fs.appendFileSync(path.join(dir, 'plan.md'), `Work area: ${out}\n`);
+  assert.equal(event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${path.join(out, '.crew-task')}\n+${fs.realpathSync(dir)}\n*** End Patch` } }).permissionDecision, undefined);
+  assert.match(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecisionReason, /\.crew-task with the one line/);
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, '.crew-task'), `${fs.realpathSync(dir)}\n`);
+  assert.equal(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecision, undefined);
+  assert.equal(add(path.join(out, 'lead', 'note.txt')).permissionDecision, undefined);
+  // The mark is the lead's: a worker that wrote another line into it would lock the task out of its own folder.
+  assert.match(add(path.join(out, '.crew-task'), child).permissionDecisionReason, /Only the lead writes the mark of the work area/);
+  assert.match(add(path.join(out, 'engineer-alex', 'note.txt')).permissionDecisionReason, /lead writes only its own part/);
+  assert.match(add(path.join(path.dirname(out), 'other.txt'), child).permissionDecisionReason, /Outside this checkout/);
+});
+test('2.3.0: a Codex lead writes the mark of a fresh folder before the plan names it, and never over another task\'s mark', (t) => {
+  const { start, dir, root, event } = fixture(t);
+  start();
+  const add = (file, text = fs.realpathSync(dir)) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+${text}\n*** End Patch` } });
+  const out = path.join(fs.realpathSync(root), 'work', 'example');
+  assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
+  assert.match(add(path.join(path.dirname(out), 'other', '.crew-task')).permissionDecisionReason, /lead can only edit its own task/);
+  // The mark's line is the task folder: another text would lock the task out of its own folder.
+  assert.match(add(path.join(out, '.crew-task'), 'example').permissionDecisionReason, /first line is the task folder's full path/);
+  // A folder that holds something already is not the lead's to mark.
+  const used = path.join(fs.realpathSync(root), 'used', 'example');
+  fs.mkdirSync(path.join(used, '2019'), { recursive: true });
+  const no = add(path.join(used, '.crew-task')).permissionDecisionReason;
+  assert.match(no, /holds 1 entry already \(2019\)/);
+  assert.match(no, /Take a fresh folder/);
+  assert.match(no, /Only the user can give this one to the task, by writing .*\.crew-task themself/);
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, '.crew-task'), '/somewhere/.crew-codex/older\n');
+  for (const line of [false, true]) {
+    if (line) fs.appendFileSync(path.join(dir, 'plan.md'), `Work area: ${out}\n`);
+    const taken = add(path.join(out, '.crew-task')).permissionDecisionReason;
+    assert.match(taken, /carries the mark of another task \(\/somewhere\/\.crew-codex\/older\)/, String(line));
+    assert.match(taken, /Take another folder/);
+  }
+  fs.writeFileSync(path.join(out, '.crew-task'), `${fs.realpathSync(dir)}\n`);
+  assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
+  // A line that names a folder around the task folder (written past the hook): the lead can still take it out of its plan.
+  const around = path.dirname(path.dirname(fs.realpathSync(dir)));
+  fs.writeFileSync(path.join(dir, 'plan.md'), fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').replace(`Work area: ${out}\n`, `Work area: ${around}\n`));
+  assert.ok(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').includes(`Work area: ${around}\n`));
+  const cut = event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: .crew-codex/example/plan.md\n@@\n-Work area: ${around}\n*** End Patch` } });
+  assert.equal(cut.permissionDecision, undefined, cut.permissionDecisionReason);
+});
+
+test('2.3.0: a worker\'s done line and QA\'s pass wait for its part of the work area', (t) => {
+  const { start, dir, write, pre, root, event } = fixture(t);
+  start();
+  const worker = (id, seat) => {
+    const child = { agent_id: id, transcript_path: path.join(root, `${id}.jsonl`) };
+    fs.writeFileSync(child.transcript_path, JSON.stringify({ type: 'session_meta', payload: { id, parent_thread_id: 'lead1', agent_path: `/root/${seat}` } }) + '\n');
+    pre('spawn_agent', { task_name: seat, ...workerSettings });
+    event('SubagentStart', child);
+    return child;
+  };
+  const eng = worker('eng', 'engineer_alex');
+  const qa = worker('qa', 'qa_quinn');
+  const by = (who, body) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n${body}\n*** End Patch` }, ...who });
+  const put = (file, text = '') => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
+  write('impl-checklist.md', '- [x] parser\n\n## Review 1 by lead\nVerdict: approved\n');
+  const done = '*** Update File: .crew-codex/example/impl-checklist.md\n@@\n+## Implementation done';
+  assert.equal(by(eng, done).permissionDecision, undefined);
+  // A Codex worker's part carries its full name.
+  put('tmp/engineer-alex/c1.log');
+  assert.match(by(eng, done).permissionDecisionReason, /engineer-alex has not cleaned up: 1 entry in .*tmp\/engineer-alex that cleanup-engineer\.md does not name: c1\.log\./);
+  assert.equal(by(eng, '*** Update File: .crew-codex/example/impl-checklist.md\n@@\n+- [x] lexer').permissionDecision, undefined);
+  write('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer-alex\n## Kept\n- `c1.log`: 1 KB; the log of the first build; until the close\n');
+  assert.equal(by(eng, done).permissionDecision, undefined);
+  // The report: a new first line "Verdict: pass" and a change's pass are held, a fail is not.
+  put('tmp/qa-quinn/out.log');
+  assert.match(by(qa, '*** Add File: .crew-codex/example/qa-report.md\n+Verdict: pass').permissionDecisionReason, /qa-quinn has not cleaned up: 1 entry/);
+  assert.equal(by(qa, '*** Add File: .crew-codex/example/qa-report.md\n+Verdict: fail').permissionDecision, undefined);
+  write('qa-report.md', 'Verdict: fail\n');
+  assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n-Verdict: fail\n+Verdict: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
+  assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n+Change 1: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
+});
+test('2.3.0: a Codex close names who owes a clean-up, then what no Keep line covers, then the measured line', (t) => {
+  const { patch, write, start, dir, event } = fixture(t);
+  start();
+  const close = (more = '') => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: .crew-codex/example/done.md\n+Done: now${more}\n*** End Patch` } });
+  write('impl-checklist.md', '## Review 1 by lead\nVerdict: approved\n## Implementation done\n');
+  write('test-checklist.md', '## Review 1 by lead\nVerdict: approved\n');
+  write('qa-report.md', 'Verdict: pass\n');
+  assert.match(close().permissionDecisionReason, /Cleanup owed: engineer-alex, qa-quinn\./);
+  for (const r of ['engineer', 'qa']) write('cleanup-' + r + '.md', 'Cleaned: now\n');
+  assert.equal(close().permissionDecision, undefined);
+  const ws = path.join(fs.realpathSync(dir), 'tmp', 'engineer-alex', 'ws');
+  fs.mkdirSync(ws, { recursive: true });
+  assert.match(close().permissionDecisionReason, /Cleanup owed: engineer-alex\./);
+  write('cleanup-engineer.md', 'Cleaned: now\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  assert.match(close().permissionDecisionReason, /1 entry of the work area .* is covered by no "Keep:" line of plan\.md: .*tmp\/engineer-alex\/ws\./);
+  fs.appendFileSync(path.join(dir, 'plan.md'), `Keep: ${ws}; 12 GB; the user wants the tree\n`);
+  for (const f of ['qa-report.md', 'impl-checklist.md', 'cleanup-engineer.md', 'cleanup-qa.md']) fs.utimesSync(path.join(dir, f), new Date(), new Date());
+  assert.match(close().permissionDecisionReason, /lacks the line "On the drive: <size> in /);
+  assert.equal(close(`\n+On the drive: 12 GB in ${path.dirname(path.dirname(ws))}`).permissionDecision, undefined);
+  assert.equal(patch('*** Add File: .crew-codex/example/done.md\n+Done: now'), 'deny');
+});
+test('2.3.0: a task that moves to another host or tool leaves its work area behind', (t) => {
+  const { start, dir, write } = fixture(t);
+  start();
+  fs.mkdirSync(path.join(dir, 'tmp', 'engineer-alex', 'ws'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tmp', 'engineer-alex', 'ws', 'big.o'), 'x');
+  fs.mkdirSync(path.join(dir, 'evidence'));
+  fs.writeFileSync(path.join(dir, 'evidence', 'shot.txt'), 'x');
+  write('impl-checklist.md', '- [x] parser\n');
+  const files = Object.keys(require('./transfer').snapshot(dir));
+  assert.ok(files.includes('impl-checklist.md') && files.includes(path.join('evidence', 'shot.txt')), files.join(' '));
+  assert.ok(!files.some((f) => f.startsWith('tmp')), files.join(' '));
 });

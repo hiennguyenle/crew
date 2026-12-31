@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
+const area = require('./area.js');
+const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine, rulesFile } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -51,21 +52,142 @@ const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(
 // shortcut: the day is read from the file's time, so a closed task copied without its file times is read as new and
 // asks for its clean-up files; read the date of its "Done:" line instead if that turns up.
 const CLEANUP_SINCE = Date.UTC(2026, 11, 24);
+// A done.md from this day on (2.3.0) closes the task only when its work area holds nothing that no "Keep:" line covers,
+// and says what is on the drive. An older close stands, whatever its work area holds. Read from the file's time, as above.
+const STORAGE_SINCE = Date.UTC(2027, 0, 1);
 function closedIn(dir) {
   try {
     const done = fs.statSync(path.join(dir, 'done.md'));
     // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
     const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir) && (done.mtimeMs < CLEANUP_SINCE || !uncleaned(dir).length);
+    const text = fs.readFileSync(path.join(dir, 'done.md'), 'utf8');
+    const recent = done.mtimeMs >= STORAGE_SINCE;
+    return (
+      /^Done: /.test(text) &&
+      done.mtimeMs >= latest &&
+      !require('./goal.js').openItems(dir) &&
+      (done.mtimeMs < CLEANUP_SINCE || !uncleaned(dir, { drive: recent }).length) &&
+      (!recent || !closeRefusal(dir, text))
+    );
   } catch {
     return false;
   }
 }
 
-// Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
+// A folder outside the task folder is the task's work area only with its mark (area.js). The words for a "Work area:"
+// line or a folder that is not in order: one text for the plan, the write gates, a "done" and the close.
+// A folder with another task's mark is never taken by writing over the mark: seen live, a text that spoke of the mark
+// there sent the lead to do exactly that.
+const takenText = (dir) =>
+  `Take another folder: the line is "Work area: <full path that ends in /${path.basename(dir)}>". Only the user can give this one to the task, by ` +
+  `removing its ${area.MARK} themself; a lead never writes over another task's mark (${rulesFile('cleanup')}).`;
+const notOwn = (why, how) => `plan.md names a work area that is not this task's own: ${why}. ${how}`;
+const areaText = (dir, why) =>
+  notOwn(
+    why,
+    why.startsWith(area.TAKEN)
+      ? takenText(dir)
+      : `The line is "Work area: <full path that ends in /${path.basename(dir)}>"; ` +
+          `the lead makes that folder and writes <that path>/${area.MARK} with the one line ${dir}, before anyone builds there (${rulesFile('cleanup')}).`
+  );
+// A folder that holds something and is not yet the task's: what was there before the task is not the task's, and a close
+// or /crew:cleanup would remove it. The lead never marks such a folder. The words follow takenText, which a lead was seen
+// to answer by asking the user; nothing here speaks of emptying the folder or of a command.
+const usedWhy = (at) => {
+  const names = area.held(at);
+  return names.length ? `${at} holds ${names.length} ${names.length === 1 ? 'entry' : 'entries'} already (${some(names)}) and does not carry this task's mark` : '';
+};
+const usedText = (dir) =>
+  `Take a fresh folder: the line is "Work area: <full path that ends in /${path.basename(dir)}>", and the lead writes its ${area.MARK} before anyone builds there. ` +
+  `Only the user can give this one to the task, by writing its ${area.MARK} themself (its first line: ${dir}); a lead never marks a folder that holds something ` +
+  `already, because what was there before the task is not the task's (${rulesFile('cleanup')}).`;
+// The lead and a work area's mark: '' when it may write this file, the refusal when the folder is another task's, and
+// null when the file is no mark that could make a folder this task's (the usual rules decide). The mark may come before
+// the line in plan.md: a lead makes the folder first as often as it names it first.
+// `text` is the mark as the write would leave it, when the caller knows it: any first line but the task folder's path
+// would lock the task out of its own folder.
+function markRefusal(dir, file, text) {
+  if (path.basename(file) !== area.MARK) return null;
+  const at = path.dirname(file);
+  const why = area.lineRefusal(dir, `Work area: ${at}\n`);
+  if (why) return why.startsWith(area.TAKEN) ? `${file} is not this task's to write: ${why}. ${takenText(dir)}` : null;
+  let now = null;
+  try {
+    now = fs.readFileSync(file, 'utf8');
+  } catch {}
+  // Its own mark (the user gave it the folder, or the lead made it) may be written again.
+  const used = area.owns(dir, now) ? '' : usedWhy(at);
+  if (used) return `${file} is not the lead's to write: ${used}. ${usedText(dir)}`;
+  if (typeof text === 'string' && !area.owns(dir, text)) {
+    return `The mark's first line is the task folder's full path, ${dir}, and nothing else: with another line the folder is not this task's.`;
+  }
+  return '';
+}
+// Why a plan with this text is refused for its line, or ''.
+const areaLineRefusal = (dir, plan) => {
+  const why = area.lineRefusal(dir, plan);
+  return why ? areaText(dir, why) : '';
+};
+// Why the task's work area cannot be used as it stands on the drive, or ''.
+function areaOwed(dir) {
+  const work = area.area(dir);
+  if (!work.external || work.marked) return '';
+  const line = area.lineRefusal(dir, read(dir, 'plan.md'));
+  if (line) return areaText(dir, line);
+  const used = usedWhy(work.path);
+  return used ? notOwn(used, usedText(dir)) : areaText(dir, `${work.path} does not carry this task's mark yet`);
+}
+// A work area folder that is not on the drive holds nothing: removed with its mark once it was empty, or on a drive that
+// is not mounted. Only the checks that read what is left ask this; a write there still waits for the folder and its mark.
+const gone = (dir) => {
+  const work = area.area(dir);
+  return work.external && path.isAbsolute(work.path) && !fs.existsSync(work.path);
+};
+
+// The role that a file of the task reports for: an engineer's checklist, the report of the QA that runs, the checklist
+// of a QA that writes no report. null for every other file.
+function ownerOf(base) {
+  if (base === 'qa-report.md') return TEAM_NAME.qa;
+  const [, kind, name] = /^(impl|test)-checklist(?:-([a-z]+(?:-[a-z0-9]+)?))?\.md$/.exec(base) || [];
+  if (!kind) return null;
+  const role = kind === 'impl' ? 'engineer' : 'qa';
+  if (!name) return role === 'engineer' ? TEAM_NAME.engineer : null;
+  return nameRole(name) === role && fileKey(name) === name ? name : null;
+}
+// The folders of a role's part in the work area: named like its files, or by its own name.
+const partKeys = (name) => [...new Set([fileKey(name), name])];
+
+// Why a write that leaves this file of the task with `after` is refused, or '': a line that reports work as finished (a
+// "done" heading, a pass) waits while the role's part of the work area holds an entry its clean-up record does not
+// name (2.3.0). The check goes by the file, so it holds whoever writes it.
+function finishRefusal(dir, base, before, after) {
+  const owner = ownerOf(base);
+  if (!owner || !area.finishes(base, before, after)) return '';
+  const owed = gone(dir) ? '' : areaOwed(dir);
+  if (owed) return owed;
+  const record = `cleanup-${fileKey(owner)}.md`;
+  const left = area.unnamed(dir, partKeys(owner), read(dir, record));
+  if (!left.length) return '';
+  const parts = partKeys(owner).map((key) => path.join(area.area(dir).path, key));
+  const part = parts.find((p) => fs.existsSync(p)) || parts[0];
+  const what =
+    left[0] === area.MORE
+      ? `${area.MORE} in ${part}`
+      : `${left.length} ${left.length === 1 ? 'entry' : 'entries'} in ${part} that ${record} does not name: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` (and ${left.length - 5} more)` : ''}`;
+  // A line that is there and not in the form reads "does not name" otherwise, and the role looks for a missing line.
+  const half = area.halfKept(read(dir, record)).filter((name) => left.includes(name));
+  const form = half.length ? ` (${half.length === 1 ? 'a line' : 'lines'} for ${some(half)} ${half.length === 1 ? 'is' : 'are'} there, but not in the form below)` : '';
+  return (
+    `${owner} has not cleaned up: ${what}${form}. Before this line is written: remove what no open or planned work needs, copy what a report cites to evidence/, ` +
+    `and write ${path.join(dir, record)} anew, its "## Kept" with one line an entry: - \`<name>\`: <size>; <why>; until <when> (${rulesFile('cleanup')}). Then write the line again.`
+  );
+}
+
+// Who still owes its clean-up file (rules/cleanup.md): each engineer and QA that worked on the task and is
 // not laid off. A file older than its owner's last work (its checklist; for the QA that runs, the report) is from
-// before that work: the task built again since.
-function uncleaned(dir) {
+// before that work: the task built again since. With `drive` (2.3.0) a role also owes it while its part of the work
+// area holds an entry that its file does not name.
+function uncleaned(dir, { drive = true } = {}) {
   const off = laidOff(dir);
   const mtime = (f) => fs.statSync(path.join(dir, f)).mtimeMs;
   return staffed(dir).filter((name) => {
@@ -76,11 +198,74 @@ function uncleaned(dir) {
     try {
       const file = `cleanup-${fileKey(name)}.md`;
       const last = nameRole(name) === 'qa' && first && fs.existsSync(path.join(dir, 'qa-report.md')) ? 'qa-report.md' : work;
-      return !(/^Cleaned: /.test(fs.readFileSync(path.join(dir, file), 'utf8')) && mtime(file) >= mtime(last));
+      const record = fs.readFileSync(path.join(dir, file), 'utf8');
+      if (!(/^Cleaned: /.test(record) && mtime(file) >= mtime(last))) return true;
+      return drive && area.unnamed(dir, partKeys(name), record).length > 0;
     } catch {
       return true;
     }
   });
+}
+
+// What the work area holds that no "Keep:" line covers, by who removes it. roles: the roles of the task, not laid
+// off, whose part holds some. rest: what is the lead's to remove (its own part, a laid-off role's, an entry in no part).
+function closeLeft(dir) {
+  const names = staffed(dir);
+  const off = laidOff(dir);
+  const all = area.uncovered(dir, [...names.flatMap(partKeys), 'lead']);
+  const roles = new Set();
+  const rest = [];
+  for (const p of all) {
+    const cut = p.endsWith(`: ${area.MORE}`);
+    const [key, inner] = area.under(dir, cut ? p.slice(0, -`: ${area.MORE}`.length) : p);
+    const name = (cut || inner !== undefined) && names.find((n) => !off.includes(n) && partKeys(n).includes(key));
+    if (name) roles.add(name);
+    else rest.push(p);
+  }
+  return { all, roles: names.filter((n) => roles.has(n)), rest };
+}
+const some = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` (and ${list.length - 5} more)` : ''}`;
+
+// Why a done.md with this text does not close the task for what its work area holds, or '' (2.3.0): an entry that no
+// "Keep:" line of plan.md covers, or no line that says what is left on the drive.
+// closeGap: what stands in the way, by its kind; closeWhy: the same in a few words, for a done.md that is there.
+function closeGap(dir, done) {
+  const owed = gone(dir) ? '' : areaOwed(dir);
+  if (owed) return { owed };
+  const { all } = closeLeft(dir);
+  if (all.length) return { all };
+  return area.holds(dir, [...staffed(dir).flatMap(partKeys), 'lead']) && !area.measured(done) ? { line: true } : null;
+}
+function closeWhy(dir) {
+  let done;
+  try {
+    if (fs.statSync(path.join(dir, 'done.md')).mtimeMs < STORAGE_SINCE) return '';
+    done = fs.readFileSync(path.join(dir, 'done.md'), 'utf8');
+  } catch {
+    return '';
+  }
+  const gap = closeGap(dir, done);
+  if (!gap) return '';
+  if (gap.owed) return "the work area that plan.md names is not this task's own";
+  if (gap.all) return `${gap.all.length} ${gap.all.length === 1 ? 'entry' : 'entries'} of the work area ${gap.all.length === 1 ? 'is' : 'are'} covered by no "Keep:" line of plan.md`;
+  return 'it lacks the line "On the drive: <size> in <work area>"';
+}
+function closeRefusal(dir, done) {
+  const gap = closeGap(dir, done);
+  if (!gap) return '';
+  if (gap.owed) return gap.owed;
+  const work = area.area(dir).path;
+  const all = gap.all || [];
+  if (all.length) {
+    return (
+      `${all.length} ${all.length === 1 ? 'entry' : 'entries'} of the work area ${work} ${all.length === 1 ? 'is' : 'are'} covered by no "Keep:" line of plan.md: ${some(all)}. ` +
+      `A close leaves only what the user wants kept: for each such thing the plan gets a line "Keep: <full path>; <size>; <why>", with the size as measured; everything else is removed first (${rulesFile('cleanup')}).`
+    );
+  }
+  return (
+    `done.md lacks the line "On the drive: <size> in ${work}": the work area still holds what the plan keeps. Measure it once (du -sh ${work}, in the background) ` +
+    `and write the line with that figure; a sum taken from the records is not a measurement.`
+  );
 }
 
 // The note for any command that would take up here a task teleported away; '' when it was not.
@@ -176,7 +361,7 @@ function stage(dir) {
       tests === null ? 'no test-checklist.md' : `test-checklist ${verdict(tests)}`,
       qa === null ? 'no qa-report.md' : `QA verdict ${result || 'missing'}`,
       ...open,
-      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : fs.existsSync(path.join(dir, 'done.md')) && uncleaned(dir).length ? `clean-up owed: ${uncleaned(dir).join(', ')}` : 'no done.md'})`] : []),
+      ...(passed ? [closed ? 'closed by the lead (done.md)' : `not closed by the lead (${require('./goal.js').openItems(dir) ? '"Done when" items open' : fs.existsSync(path.join(dir, 'done.md')) && uncleaned(dir).length ? `clean-up owed: ${uncleaned(dir).join(', ')}` : closeWhy(dir) ? `done.md is there and does not close it: ${closeWhy(dir)}` : 'no done.md'})`] : []),
       ...(teleported ? [`teleported to ${teleported}`] : []),
     ].join('; '),
   };
@@ -274,7 +459,7 @@ function block(task, dir, sessionId, env, taken = false) {
     `Where the files stand: ${text}.`,
     ...names.map((name) => {
       // Once the task has passed nobody stays open: each teammate is a Claude Code process of its own.
-      // After the pass a teammate stays only for its clean-up ("Clean up", in the rules).
+      // After the pass a teammate stays only for its clean-up (rules/cleanup.md).
       const owes = passed && !closed && owed.includes(name);
       if (members.includes(name)) {
         if (owes) return `${name}: on the team, clean-up not done. Send it the clean up notice (CREW CLOSE gives it); stop it once done.md is written.`;
@@ -622,7 +807,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, areaLineRefusal, areaOwed, markRefusal, ownerOf, partKeys, finishRefusal, closeLeft, closeRefusal, closeWhy, some, STORAGE_SINCE, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

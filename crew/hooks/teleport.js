@@ -199,7 +199,7 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
   if (copied) say('4/5 The task folder is there already, whole.');
   else {
     say('4/5 Copying the task folder ...');
-    const pack = spawnSync('tar', ['-C', crew, '-cf', '-', '--exclude', `${task}/idle`, '--exclude', `${task}/sessions.md`, '--exclude', `${task}/${MARK}`, '--exclude', `${task}/${COPIED}`, task], {
+    const pack = spawnSync('tar', ['-C', crew, '-cf', '-', '--exclude', `${task}/idle`, '--exclude', `${task}/sessions.md`, '--exclude', `${task}/${MARK}`, '--exclude', `${task}/${COPIED}`, '--exclude', `${task}/tmp`, task], {
       maxBuffer: 1 << 30,
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
@@ -213,6 +213,9 @@ function teleport(host, dir, sessionId, wanted, { yes = false, cwd = process.cwd
     );
     if (!unpack.ok) stop(`copying the task folder to ${host} failed (${unpack.err.slice(0, 300) || 'tar'}); the partial copy there was removed. Run this again.`);
   }
+  // The work area (area.js) is left out of the copy: workspaces and builds, which can be many times the rest.
+  const work = require('./area.js').area(dir).path;
+  if (fs.existsSync(work)) say(`    The work area stays on this host (${work}): builds do not move between hosts. /crew:cleanup ${task} here removes it with the task folder.`);
 
   // This host lets the task go before the lead starts there: two crews must never run it.
   const when = new Date();

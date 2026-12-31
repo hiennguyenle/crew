@@ -542,3 +542,45 @@ test("a task in a home that this hook does not have: its teammate is not asked f
   fs.writeFileSync(statePath('66666666-aaaa-4bbb-8ccc-0000000000c1', mine), JSON.stringify({ role: 'lead', task: 'faraway', cwd: repo, dir }));
   assert.match(edit(who, product, { e: mine }), /open your brief with the Read tool/);
 });
+
+test('2.3.0: a work area outside the task folder is a teammate\'s to write once it carries the task\'s mark', () => {
+  for (const mode of ['pane', 'in', 'three']) {
+    const out = path.join(tmp('mates-wa-'), `g${scenes + 1}`);
+    const s = scene({ mode, plan: `Work area: ${out}\n` });
+    const file = path.join(out, 'engineer', 'run.log');
+    // No mark: the folder is not this task's, whatever the plan says.
+    assert.match(edit(s.who, file, { tool: 'Write' }), /\.crew-task with the one line/, mode);
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, '.crew-task'), '/some/other/.crew/task\n');
+    assert.match(edit(s.who, file, { tool: 'Write' }), /mark of another task/, mode);
+    fs.writeFileSync(path.join(out, '.crew-task'), `${s.dir}\n`);
+    // Free like tmp/ in the task folder: no checklist is asked for.
+    assert.equal(edit(s.who, file, { tool: 'Write' }), '', mode);
+    // The mark is the lead's: a teammate that wrote another line into it would lock the task out of its own folder.
+    assert.match(edit(s.who, path.join(out, '.crew-task'), { tool: 'Write' }), /mark of the work area is the lead's to write/, mode);
+    held(s.who, s.product, /write .*impl-checklist\.md.* notify the lead/, mode);
+  }
+});
+
+test('2.3.0: a teammate\'s own "done" and QA\'s pass wait for the part, however the teammate runs', () => {
+  const log = (dir, key) => (fs.mkdirSync(path.join(dir, 'tmp', key), { recursive: true }), fs.writeFileSync(path.join(dir, 'tmp', key, 'x.log'), ''));
+  for (const mode of ['pane', 'in', 'three']) {
+    const s = scene({ mode, plan: CHANGE(1), files: impl(`${STEPS}${REVIEW('approved')}${DONE}\n## Change 1\n- [x] a\n${REVIEW('approved', { n: 2, change: 1 })}`) });
+    log(s.dir, 'engineer');
+    const done = () => reason(pre('Edit', s.who, { file_path: path.join(s.dir, 'impl-checklist.md'), old_string: '- [x] a\n', new_string: '- [x] a\n## Change 1 done\n' }));
+    assert.match(done(), /engineer-alex has not cleaned up: 1 entry in .*tmp\/engineer that cleanup-engineer\.md does not name: x\.log\./, mode);
+    fs.writeFileSync(path.join(s.dir, 'cleanup-engineer.md'), 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `x.log`: 1 KB; the run QA asked for; until Change 1 passes\n');
+    assert.equal(done(), '', mode);
+    // QA's report: a pass is held, a fail never.
+    const q = scene({ mode, role: 'qa' });
+    log(q.dir, 'qa');
+    const report = (text) => reason(pre('Write', q.who, { file_path: path.join(q.dir, 'qa-report.md'), content: text }));
+    assert.match(report('Verdict: pass\n'), /qa-quinn has not cleaned up: 1 entry/, mode);
+    assert.equal(report('Verdict: fail\n'), '', mode);
+  }
+  // A second QA writes no report: its "Tests written" is its finish line.
+  const t = scene({ role: 'qa', name: 'qa-tess' });
+  log(t.dir, 'qa-tess');
+  const written = () => reason(pre('Write', t.who, { file_path: path.join(t.dir, 'test-checklist-qa-tess.md'), content: '- [x] t\n## Tests written\n' }));
+  assert.match(written(), /qa-tess has not cleaned up: 1 entry in .*tmp\/qa-tess that cleanup-qa-tess\.md does not name/);
+});

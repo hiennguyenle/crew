@@ -2,7 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
-const { stage, uncleaned, verdict, read } = require('../hooks/continue');
+const { stage, uncleaned, verdict, read, areaOwed, markRefusal, finishRefusal, closeRefusal } = require('../hooks/continue');
+const { area, MARK } = require('../hooks/area');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
 
@@ -115,9 +116,33 @@ function ready(s) {
     verdict(read(s.dir, 'test-checklist.md') || '') === 'approved'
   );
 }
+// The lines a patch gives a mark file, or undefined when it writes none: the mark's first line must be the task folder.
+function markText(patch) {
+  const lines = patch.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\*\*\* (Add|Update) File: /.test(l) && path.basename(l.trim()) === MARK);
+  if (at < 0) return undefined;
+  const end = lines.findIndex((l, i) => i > at && l.startsWith('*** '));
+  return lines.slice(at + 1, end < 0 ? undefined : end).filter((l) => l.startsWith('+')).map((l) => l.slice(1)).join('\n');
+}
 function checkFile(s, m, file, command) {
   const inTask = within(s.dir, file),
     base = path.basename(file);
+  // The work area: tmp/ in the task, or a marked folder outside it, which is then the task's own too. The lead writes
+  // only its own part and the mark: a worker's part holds its workspace.
+  if (!m) {
+    const no = markRefusal(s.dir, file, markText(command));
+    if (no !== null) return no || undefined;
+  }
+  const work = area(s.dir);
+  // The task's own files are no part of a work area outside it: a refused line that names a folder around the task
+  // folder would otherwise keep the lead from taking that line out of its plan.
+  if (path.isAbsolute(work.path) && within(work.path, file) && !(work.external && inTask)) {
+    const mark = file === path.join(work.path, MARK);
+    if (!work.marked) return areaOwed(s.dir);
+    if (m && mark && work.external) return 'Only the lead writes the mark of the work area.';
+    if (!m && !mark && !within(path.join(work.path, 'lead'), file)) return 'The lead writes only its own part of the work area (lead/) and the mark.';
+    if (work.external) return;
+  }
   if (!m && !inTask) return 'The lead can only edit its own task.';
   if (inTask) {
     if (['teleported.md', 'paused.md'].includes(base) || base.startsWith('.') || file === s.dir) return 'Internal task record.';
@@ -137,13 +162,21 @@ function checkFile(s, m, file, command) {
           header?.[1] !== name ||
           fs.existsSync(file)
         )
-          return 'Only record a missing worker after recovery, using the Cleaned header in RULES.md.';
+          return 'Only record a missing worker after recovery, using the Cleaned header in rules/cleanup.md.';
       }
     }
     if (m && /^(impl|test)-checklist/.test(base)) {
       if (base !== checklist(m.name)) return 'Edit only your assigned checklist.';
     }
     if (base === 'qa-report.md' && m?.name !== 'qa-quinn') return 'Only qa-quinn writes the report.';
+    if (path.dirname(file) === s.dir) {
+      // A "done" or a pass waits for the role's part of the work area. The patch's own lines stand first, so a new
+      // "Verdict: pass" is read as the report's first line.
+      const before = read(s.dir, base);
+      const added = command.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
+      const no = finishRefusal(s.dir, base, before, `${added.join('\n')}\n${before || ''}`);
+      if (no) return no;
+    }
     if (m && ['plan.md', 'paused.md', 'done.md', 'teleported.md'].includes(base)) return 'Lead only.';
     if (!m && base === 'plan.md' && s.skill && !s.brainstormed) return 'Load the full brainstorming skill first.';
     if (!m && file === path.join(s.dir, 'plan.md')) {
@@ -153,6 +186,14 @@ function checkFile(s, m, file, command) {
     if (!m && base === 'done.md') {
       const open = openItems(s.dir);
       if (open) return open;
+      // After the pass the refusal says who owes what: a clean-up file, then what no "Keep:" line covers, then the measured line.
+      if (stage(s.dir).passed) {
+        const owe = uncleaned(s.dir);
+        if (owe.length) return `Cleanup owed: ${owe.join(', ')}. Each cleans its part of the work area and writes its cleanup file, "Cleaned: ..." first, with every entry it keeps under "## Kept".`;
+        const added = command.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
+        const no = closeRefusal(s.dir, added.join('\n'));
+        if (no) return no;
+      }
       if (!ready(s)) return 'Finish implementation, QA and cleanup first.';
     }
     return;

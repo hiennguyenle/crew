@@ -9,7 +9,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const goal = require('./goal.js');
-const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState } = require('./role-hook.js');
+const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState, staffed, repoRoot, realPath } = require('./role-hook.js');
+const area = require('./area.js');
+const partKeys = (name) => require('./continue.js').partKeys(name);
 
 function list(dir) {
   try {
@@ -37,6 +39,8 @@ function firstLine(file) {
 function filesIn(dir, prefix = '') {
   const out = [];
   for (const e of list(dir)) {
+    // The work area (area.js) can hold whole source trees and builds: it is counted one level deep, never walked.
+    if (!prefix && e.name === 'tmp') continue;
     const rel = prefix + e.name;
     if (e.isDirectory()) out.push(...filesIn(path.join(dir, e.name), `${rel}/`));
     else out.push({ name: rel, bytes: fs.lstatSync(path.join(dir, e.name)).size });
@@ -63,6 +67,12 @@ function inspect(cwd, task, env) {
   // lstat: a link is no task folder, and what it points at is not the plugin's to list or delete.
   const exists = fs.existsSync(dir) && fs.lstatSync(dir).isDirectory();
   const files = exists ? filesIn(dir) : [];
+  // The work area: tmp/ in the folder, or the marked folder plan.md names. One without this task's mark is not the task's.
+  const work = area.area(dir);
+  // Never the checkout this was called for, or a folder that holds it, whatever carries the mark (area.js refuses such a
+  // line where it can tell; here the checkout is known).
+  if (work.external && path.isAbsolute(work.path) && [cwd, repoRoot(cwd)].some((p) => area.within(realPath(work.path), realPath(p)))) Object.assign(work, { marked: false, repo: true });
+  const parts = exists ? [...staffed(dir).flatMap(partKeys), 'lead'] : [];
   // What a conversion run (/crew:doctor) that did not finish left next to the task, in either place: its stage and
   // its lock, and the original it set aside. The original goes only when the folder here is the converted
   // one (it still carries the run's mark); next to any other folder it may be the task itself.
@@ -77,6 +87,7 @@ function inspect(cwd, task, env) {
     // The same task name in the other place: it is unused while this folder exists, and listed once this one is gone.
     twin: exists ? twinOf(dir, cwd, env) : null,
     files,
+    area: { ...work, entries: exists && work.marked ? area.all(dir, parts).length : 0 },
     left,
     aside,
     bytes: files.reduce((n, f) => n + f.bytes, 0),
@@ -95,6 +106,15 @@ function statusOf(info) {
   return `plan "${info.plan || 'no plan.md'}"; QA report "${info.verdict || 'no qa-report.md'}"`;
 }
 
+// What the answer says about the work area. Its size is not measured here: a hook has seconds.
+function workLine(work) {
+  const count = `${work.entries} ${work.entries === 1 ? 'entry' : 'entries'}`;
+  const size = 'not measured: du -sh shows the size';
+  if (!work.external) return work.entries ? [`Work area: ${work.path}, ${count} (${size}); it goes with the folder.`] : [];
+  if (!work.marked) return [`Left alone: ${work.path} (plan.md names it as the work area, but ${work.repo ? 'it holds this checkout' : "it does not carry this task's mark"})`];
+  return [`Also removed: ${work.path} (this task's work area, ${count}, ${size})`];
+}
+
 function describe(info) {
   if (!info.exists) {
     // The task as it was may be in there: never deleted from here.
@@ -106,6 +126,7 @@ function describe(info) {
   return [
     `Folder: ${info.dir}`,
     ...info.files.map((f) => `  ${f.name}  ${human(f.bytes)}`),
+    ...workLine(info.area),
     ...info.left.map((p) => `Also removed: ${p} (left by a conversion run (/crew:doctor) that did not finish)`),
     ...info.aside.map((p) => `Left alone: ${p} (a conversion run (/crew:doctor) set the task aside there, and it may be the task itself)`),
     ...(info.twin ? [`Also: ${info.twin} (the same task name in the other place; it is left alone, and listed once the folder above is removed)`] : []),
@@ -124,6 +145,27 @@ function describeTasks(cwd, env) {
 function remove(cwd, task, env) {
   const info = inspect(cwd, task, env);
   if (!info || !info.exists) return info;
+  // A work area outside the folder goes only with this task's mark; a link never. It goes first, and its mark last: a
+  // part that cannot be removed (a module cache is read-only) then still carries the mark, and the task folder is still
+  // there, so the next run finds both. Listed whole, not as a hook lists it.
+  const work = info.area;
+  if (work.external && work.marked && fs.lstatSync(work.path, { throwIfNoEntry: false })?.isDirectory()) {
+    const left = [];
+    for (const name of fs.readdirSync(work.path)) {
+      if (name === area.MARK) continue;
+      try {
+        fs.rmSync(path.join(work.path, name), { recursive: true, force: true });
+      } catch (e) {
+        left.push(`${path.join(work.path, name)} (${e.code || e.message})`);
+      }
+    }
+    if (left.length) {
+      work.failed = left.join(', ');
+      return info;
+    }
+    fs.rmSync(work.path, { recursive: true, force: true });
+    work.removed = true;
+  }
   // No page server is left behind a folder that is gone (pages.js).
   require('./pages.js').stopServers(info.dir);
   fs.rmSync(info.dir, { recursive: true, force: true });
@@ -191,9 +233,16 @@ if (require.main === module) {
       process.exitCode = 1;
     } else if (!info.exists) {
       console.log(describe(info));
+    } else if (doDelete && info.area.failed) {
+      console.error(
+        `The work area of task ${task} could not be removed whole: ${info.area.failed}. Nothing else was removed: the task folder and the work area's mark are still there. ` +
+          `Run /crew:cleanup ${task} again once what is left can be removed (a read-only folder is made writable first).`
+      );
+      process.exitCode = 1;
     } else if (doDelete) {
       const n = info.records.length;
-      console.log(`Deleted ${info.dir} (${human(info.bytes)}, ${info.files.length} files) and ${n} role record${n === 1 ? '' : 's'}.`);
+      const work = info.area.removed ? `, and its work area ${info.area.path} (not measured)` : '';
+      console.log(`Deleted ${info.dir} (${human(info.bytes)}, ${info.files.length} files) and ${n} role record${n === 1 ? '' : 's'}${work}.`);
     } else {
       console.log(describe(info));
     }

@@ -599,7 +599,7 @@ test('1.8.1: the README says who holds the start and the close, and the keys of 
   assert.match(flat, /two teams at work in one repo/);
   assert.match(flat, /`\/crew:status` costs no turn of the lead: the plugin answers it/);
   assert.doesNotMatch(flat, /Only you approve the start\./);
-  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '2.2.1');
+  for (const f of ['crew/.claude-plugin/plugin.json', 'crew/.codex-plugin/plugin.json']) assert.equal(JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).version, '2.3.0');
 });
 
 // --- 1.9.0: three calls of the lead that did nothing on a small task (measured on 1.8.1) ---
@@ -623,4 +623,36 @@ test('1.9.0: the lead is not woken for nothing', () => {
   assert.match(rules, /\*\*The lead's two tools\.\*\* .*loads both in one lookup, together with its first reads/);
   // The date for done.md comes with the last look at the tree, not in a call of its own.
   assert.match(rules, /runs `git status --short` once more, with `date` in the same command/);
+});
+
+test('2.3.0: a plan whose Work area line is not the task\'s own folder is refused, in both tools', () => {
+  const goal = require('./goal.js');
+  const dir = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wa-'))), '.crew', 'alpha');
+  fs.mkdirSync(dir, { recursive: true });
+  const plan = (line) => `Goal: g\n${line}\n## Done when\n- [ ] 1. one\n- [ ] 2. two\n- [ ] 3. three\n`;
+  const bad = goal.refusal('', plan('Work area: /data/shared'), dir);
+  assert.match(bad, /last part.*alpha/);
+  // The refusal says what the line and the mark look like, and where the rules stand.
+  assert.ok(bad.includes(`.crew-task with the one line ${dir}`) && bad.includes(path.join('rules', 'cleanup.md')), bad);
+  // A good line adds nothing, and without the task folder the line is not looked at.
+  assert.equal(goal.refusal('', plan('Work area: /data/work/alpha'), dir), goal.refusal('', plan('Work area: /data/work/alpha')));
+  assert.equal(goal.refusal('', plan('Work area: /data/shared')), goal.refusal('', plan('Work area: /data/work/alpha')));
+  // A folder that carries another task's mark: the refusal sends the lead to another folder, not to the mark.
+  const taken = path.join(path.dirname(path.dirname(dir)), 'drive', 'alpha');
+  fs.mkdirSync(taken, { recursive: true });
+  fs.writeFileSync(path.join(taken, '.crew-task'), '/x/.crew/older\n');
+  const no = goal.refusal('', plan(`Work area: ${taken}`), dir);
+  assert.match(no, /carries the mark of another task \(\/x\/\.crew\/older\)/);
+  assert.match(no, /Take another folder/);
+  assert.match(no, /Only the user can give this one to the task, by removing .*\.crew-task themself/);
+  assert.doesNotMatch(no, /the lead makes that folder and writes/);
+  fs.writeFileSync(path.join(dir, 'plan.md'), plan(''));
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n+Work area: relative/alpha\n'), /full path/);
+  // A line that is refused (written past the hook) can be taken out or put right by a patch: the plan is judged as the patch leaves it.
+  fs.writeFileSync(path.join(dir, 'plan.md'), plan('Work area: /data/shared'));
+  assert.equal(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n'), '');
+  assert.equal(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n+Work area: /data/work/alpha\n'), '');
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n+Work area: /data/other\n'), /last part.*alpha/);
+  // A patch elsewhere leaves the line in, and says what is wrong with it.
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n+A note.\n'), /last part.*alpha/);
 });

@@ -14,7 +14,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { statePath, readState, staffed, nameRole, fileKey, laidOff } = require('./role-hook.js');
-const { stage, read, verdict } = require('./continue.js');
+const { stage, read, verdict, partKeys } = require('./continue.js');
+const area = require('./area.js');
 const { activity } = require('./activity.js');
 const goal = require('./goal.js');
 
@@ -152,6 +153,23 @@ function livePanes(dir, sessionId, exec = run) {
   }
 }
 
+// How many entries each role's part of the work area holds (area.js): one level deep, never measured. A role with
+// nothing there has no row.
+function parts(dir, off) {
+  const work = area.area(dir);
+  if (!work.marked) return [];
+  return staffed(dir)
+    .filter((name) => !off.includes(name))
+    .map((name) => {
+      const lists = partKeys(name).map((key) => area.entries(path.join(work.path, key)));
+      return { name, entries: lists.reduce((n, l) => n + l.names.length, 0), more: lists.some((l) => l.more) };
+    })
+    .filter((part) => part.entries);
+}
+// The line of the status answer; none while every part is empty.
+const partsLine = (dir, list) =>
+  list.length ? [`Work area ${area.area(dir).path}: ${list.map((p) => `${p.name} ${p.more ? area.MORE : `${p.entries} ${p.entries === 1 ? 'entry' : 'entries'}`}`).join(', ')}`] : [];
+
 function status(dir, { members = null, panes = null, now = Date.now(), activities = null } = {}) {
   const st = stage(dir);
   const owners = st.engineers.filter((e) => e.owns);
@@ -250,7 +268,7 @@ function status(dir, { members = null, panes = null, now = Date.now(), activitie
   });
   // A paused task says so first, whatever stage it stopped in (pause.js).
   const paused = require('./pause.js').pausedIn(dir);
-  return { task: path.basename(dir), stage: paused ? `paused (${word})` : word, rows, changes: st.changes, goal: goal.goalLines(dir), items: goal.goalOf(dir).items };
+  return { task: path.basename(dir), stage: paused ? `paused (${word})` : word, rows, changes: st.changes, goal: goal.goalLines(dir), items: goal.goalOf(dir).items, parts: parts(dir, off) };
 }
 
 const two = (n) => String(n).padStart(2, '0');
@@ -426,6 +444,7 @@ function shown(sessionId, argText, env) {
     ...st.rows.map((r) => rowLine(r, teamed)),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
     `Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`,
+    ...partsLine(state.dir, st.parts || []),
     waiting(st.rows, teamed),
   ].join('\n');
 }
@@ -448,6 +467,7 @@ function note(sessionId, argText, env) {
     ...(names.includes('plan.md') ? [`Changes: ${changeCount(state.dir)} in the plan, ${st.changes.length} open`, ...reportPage(state, sessionId, env), 'Progress:', goal.progress(state.dir, st.rows)] : []),
     ...st.rows.map((r) => rowLine(r, teamed)),
     ...st.changes.map((c) => `change ${c.n} (${c.engineer}): ${c.state}`),
+    ...partsLine(state.dir, st.parts || []),
     ...(names.includes('plan.md')
       ? ['Files to read:', ...names.map((name) => path.join(state.dir, name))]
       : ['No plan.md yet: the task is in planning. Say that in one line and stop.']),
