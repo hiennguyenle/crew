@@ -1958,7 +1958,8 @@ function onWrite(input, env) {
       if (no) return deny(no);
     }
   }
-  // An engineer's or QA's edit outside the task folder waits for the lead's approval of its checklist (mates.js).
+  // An engineer's or QA's edit of product code, in the checkout or in a workspace, waits for the lead's approval of its
+  // checklist (mates.js).
   const wait = require('./mates.js').gate(input, env);
   if (wait) return deny(wait);
   const state = readState(input.session_id, env);

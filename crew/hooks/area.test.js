@@ -211,3 +211,30 @@ test('a Keep line may be a list item and may quote its path; prose and a line wi
   assert.deepEqual(A.keeps(dir, `Keep: ${p}; 1 GB\n`), []);
   assert.deepEqual(A.keeps(dir, 'Keep: the export in dist/\n'), []);
 });
+
+test('2.3.1: a file of a git checkout below a root is told apart from what lies beside it', () => {
+  const { checkout } = require('./area.js');
+  const root = tmp();
+  const ws = path.join(root, 'engineer', 'ws');
+  fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+  // Folders that are not on the drive yet.
+  assert.equal(checkout(root, path.join(ws, 'src', 'new', 'a.c')), true);
+  assert.equal(checkout(root, path.join(ws, '.git', 'config')), true);
+  assert.equal(checkout(root, path.join(root, 'engineer', 'build.log')), false);
+  // A git worktree: .git is a file.
+  const tree = path.join(root, 'qa', 'wt');
+  fs.mkdirSync(tree, { recursive: true });
+  fs.writeFileSync(path.join(tree, '.git'), 'gitdir: /elsewhere\n');
+  assert.equal(checkout(root, path.join(tree, 'a.c')), true);
+  // The root is not looked at, and nothing above it: a root inside a repo holds no checkout by that.
+  fs.mkdirSync(path.join(root, '.git'));
+  assert.equal(checkout(root, path.join(root, 'notes.md')), false);
+  assert.equal(checkout(path.join(root, 'engineer'), path.join(root, 'engineer', 'build.log')), false);
+  // Not below the root.
+  assert.equal(checkout(path.join(root, 'qa'), path.join(ws, 'src', 'a.c')), false);
+  // Either side may come through a link.
+  const link = path.join(tmp(), 'l');
+  fs.symlinkSync(root, link);
+  assert.equal(checkout(link, path.join(ws, 'src', 'a.c')), true);
+  assert.equal(checkout(root, path.join(link, 'engineer', 'ws', 'src', 'a.c')), true);
+});

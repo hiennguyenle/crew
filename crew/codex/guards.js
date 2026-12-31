@@ -3,7 +3,7 @@ const path = require('node:path');
 const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
 const { stage, uncleaned, verdict, read, areaOwed, markRefusal, finishRefusal, closeRefusal } = require('../hooks/continue');
-const { area, MARK } = require('../hooks/area');
+const { area, MARK, checkout } = require('../hooks/area');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
 
@@ -134,6 +134,15 @@ function checkFile(s, m, file, command) {
     if (no !== null) return no || undefined;
   }
   const work = area(s.dir);
+  // A workspace's code (a git checkout in the task folder or in its marked work area outside) is product code and waits
+  // for the worker's approved checklist. Decided here and ended here: the rules below for the task's own records go by
+  // a file's name at any depth (plan.md, a dot file, cleanup-*), and a workspace's file is no record of the task.
+  const root = !m ? '' : inTask ? s.dir : work.external && work.marked && path.isAbsolute(work.path) && within(work.path, file) ? work.path : '';
+  if (root && checkout(root, file)) {
+    if (path.relative(root, file).split(path.sep).includes('.git')) return 'Separate task or repository records.';
+    if (verdict(read(s.dir, checklist(m.name)) || '') !== 'approved') return 'Checklist review required.';
+    return;
+  }
   // The task's own files are no part of a work area outside it: a refused line that names a folder around the task
   // folder would otherwise keep the lead from taking that line out of its plan.
   if (path.isAbsolute(work.path) && within(work.path, file) && !(work.external && inTask)) {

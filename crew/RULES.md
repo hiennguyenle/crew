@@ -172,7 +172,8 @@ Gates that are never skipped:
   even if `plan.md` is already there. Only the user approves the start; a notice never does.
 - No product code before `impl-checklist.md` is approved.
 - No test code from QA before `test-checklist.md` is approved.
-- The plugin refuses both kinds of edit outside the task folder until the last verdict
+- The plugin refuses both kinds of edit outside the task folder and its work area, and
+  in a git checkout inside them (a workspace), until the last verdict
   in the teammate's own checklist is the lead's approval, so a rejected review holds
   it again. In Claude Code it also refuses an engineer's edit while the steps of a plan
   change of its own wait for approval and nothing else approved is open.
@@ -530,7 +531,8 @@ notices, what is removed, what is never deleted or run, a role that is gone) are
   remove too.
 - **One workspace for the whole task.** It moves to the next change with git; none is
   made for a change. Apart from the checkout it is a git worktree or a clone that
-  shares the objects, not a copy.
+  shares the objects, not a copy. Its code waits for the approved checklist like the
+  checkout's own.
 - **One build folder for each configuration**, named for the configuration, never for
   a change, a date or a run, and built again in place. A second tree of one
   configuration exists only for a side-by-side comparison, and goes when its numbers

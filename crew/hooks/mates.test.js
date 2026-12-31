@@ -562,6 +562,51 @@ test('2.3.0: a work area outside the task folder is a teammate\'s to write once 
   }
 });
 
+test('2.3.1: a workspace\'s code waits for the approved checklist, in the task folder and in a marked work area', () => {
+  const OK = impl(STEPS + REVIEW('approved'));
+  // A workspace: a clone (.git is a folder) or a git worktree (.git is a file).
+  const clone = (at) => (fs.mkdirSync(path.join(at, '.git'), { recursive: true }), path.join(at, 'src', 'a.c'));
+  const tree = (at) => (fs.mkdirSync(at, { recursive: true }), fs.writeFileSync(path.join(at, '.git'), 'gitdir: /elsewhere\n'), path.join(at, 'a.c'));
+  const code = (dir) => [clone(path.join(dir, 'tmp', 'engineer', 'ws')), clone(path.join(dir, 'clone')), tree(path.join(dir, 'tmp', 'engineer', 'wt'))];
+  for (const mode of ['pane', 'in', 'three']) {
+    let s = scene({ mode });
+    for (const file of code(s.dir)) held(s.who, file, /write .*impl-checklist\.md.* notify the lead/, `${mode} ${file}`);
+    // The refusal names what stays free, and what is no checkout stays free.
+    for (const file of code(s.dir)) assert.match(edit(s.who, file), /only the task's own files \(.*\) and its work area are yours to write, a workspace \(a git checkout\) in them excepted, and/, mode);
+    assert.equal(edit(s.who, path.join(s.dir, 'tmp', 'engineer', 'build.log'), { tool: 'Write' }), '', mode);
+    assert.equal(edit(s.who, path.join(s.dir, 'impl-checklist.md'), { tool: 'Write' }), '', mode);
+    s = scene({ mode, files: impl(STEPS) });
+    held(s.who, code(s.dir)[0], /has not reviewed/, mode);
+    s = scene({ mode, files: OK });
+    for (const file of code(s.dir)) assert.equal(edit(s.who, file), '', `${mode} ${file}`);
+    // A plan change that waits for its steps holds the workspace as it holds the checkout.
+    s = scene({ mode, plan: CHANGE(1), files: impl(STEPS + REVIEW('approved') + DONE) });
+    held(s.who, code(s.dir)[0], /steps of change 1/, mode);
+    // Before the start is approved nothing is held.
+    s = scene({ mode, start: 'Start: not approved' });
+    assert.equal(edit(s.who, code(s.dir)[0]), '', mode);
+  }
+  // A marked work area outside the task folder: the answers that came first still come first.
+  const out = path.join(tmp('mates-ws-'), `g${scenes + 1}`);
+  let s = scene({ plan: `Work area: ${out}\n` });
+  const file = clone(path.join(out, 'engineer', 'ws'));
+  // Not marked: the folder is not this task's, and it holds something already.
+  assert.match(edit(s.who, file), /does not carry this task's mark/);
+  fs.writeFileSync(path.join(out, '.crew-task'), `${s.dir}\n`);
+  held(s.who, file, /write .*impl-checklist\.md.* notify the lead/, 'outside');
+  assert.equal(edit(s.who, path.join(out, 'engineer', 'build.log'), { tool: 'Write' }), '');
+  assert.match(edit(s.who, path.join(out, '.crew-task'), { tool: 'Write' }), /mark of the work area is the lead's to write/);
+  fs.writeFileSync(path.join(s.dir, 'impl-checklist.md'), STEPS + REVIEW('approved'));
+  assert.equal(edit(s.who, file), '');
+  // QA is held by its own checklist.
+  s = scene({ role: 'qa' });
+  held(s.who, clone(path.join(s.dir, 'tmp', 'qa', 'ws')), /write .*test-checklist\.md/, 'qa');
+  // A teammate the plugin cannot place yet: its brief first, for a workspace in any task folder.
+  s = scene({ placed: false, files: OK });
+  assert.match(edit(s.who, code(s.dir)[0]), /open your brief with the Read tool/);
+  assert.equal(edit(s.who, path.join(s.dir, 'tmp', 'engineer', 'build.log'), { tool: 'Write' }), '');
+});
+
 test('2.3.0: a teammate\'s own "done" and QA\'s pass wait for the part, however the teammate runs', () => {
   const log = (dir, key) => (fs.mkdirSync(path.join(dir, 'tmp', key), { recursive: true }), fs.writeFileSync(path.join(dir, 'tmp', key, 'x.log'), ''));
   for (const mode of ['pane', 'in', 'three']) {
