@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { area, MARK, checkout } = require('./area.js');
 
 // Required late: role-hook.js requires this file too.
 const hook = () => require('./role-hook.js');
@@ -197,21 +198,25 @@ function gate(input, env) {
     // A teammate that can never be placed is not refused for it: a session id that cannot name a file, or a machine
     // with a task folder that no read reaches (blind).
     if (!safeId(input) || blind(env)) return '';
-    for (const dir of folders(input, env)) if (inside(dir)) return '';
+    // A task folder's own files are free; a workspace's code in it is product code, which waits for the brief.
+    for (const dir of folders(input, env)) if (inside(dir) && !checkout(dir, file)) return '';
     return (
       `The plugin cannot tell yet which teammate of which task this session is, so it cannot check your checklist. ` +
       `First open your brief with the Read tool: idle/brief-${mate.role}.md in the task folder that your spawn prompt names ` +
       `(brief-<your name>.md when you are not the first ${mate.role === 'qa' ? 'QA' : 'engineer'}). Then make this edit again.`
     );
   }
-  if (inside(mate.dir)) return '';
-  // The task's work area outside the task folder is free like tmp/ in it, once it carries the task's mark (area.js).
-  const work = require('./area.js').area(mate.dir);
-  if (work.external && path.isAbsolute(work.path) && inside(work.path)) {
+  // The task's own files are free, and so is its work area outside the task folder once that carries the task's mark
+  // (area.js). A file of a git checkout in either is a workspace's code: product code, held by the checks below.
+  const own = inside(mate.dir);
+  if (own && !checkout(mate.dir, file)) return '';
+  const work = area(mate.dir);
+  if (!own && work.external && path.isAbsolute(work.path) && inside(work.path)) {
     if (!work.marked) return require('./continue.js').areaOwed(mate.dir);
     // The mark says whose the folder is: with another line in it the task is locked out of its own work area.
-    const mark = path.join(h.realPath(work.path), require('./area.js').MARK);
-    return file === mark ? `The mark of the work area is the lead's to write (${mark}). If it is wrong, notify the lead.` : '';
+    const mark = path.join(h.realPath(work.path), MARK);
+    if (file === mark) return `The mark of the work area is the lead's to write (${mark}). If it is wrong, notify the lead.`;
+    if (!checkout(work.path, file)) return '';
   }
   const { read, verdict, stage, built } = require('./continue.js');
   const state = stage(mate.dir);
@@ -219,7 +224,7 @@ function gate(input, env) {
   if (!state.approved) return '';
   const name = `${mate.role === 'qa' ? 'test' : 'impl'}-checklist${h.fileKey(mate.name) === mate.name ? `-${mate.name}` : ''}.md`;
   const list = path.join(mate.dir, name);
-  const wait = `Until then only the task's own files (${mate.dir}) are yours to write, and the change is not made through the shell either.`;
+  const wait = `Until then only the task's own files (${mate.dir}) and what lies in no git checkout in the work area are yours to write, and the change is not made through the shell either.`;
   const text = read(mate.dir, name);
   if (text === null) {
     return `Your checklist is not there yet: write ${list} (the ${mate.role === 'qa' ? 'cases you will test' : 'steps you will take'}), notify the lead, and wait for its review. ${wait}`;

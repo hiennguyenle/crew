@@ -34,6 +34,16 @@ const within = (a, b) => {
 };
 // An entry's own name is kept as it is: an entry that is a link is itself the entry, not what it points at.
 const place = (p) => path.join(real(path.dirname(p)), path.basename(p));
+// Whether a file lies in a git checkout below `root`: a folder between the two holds .git (a folder in a clone, a file
+// in a git worktree). The root itself is not looked at, and nothing above it: a task folder inside a repo is no
+// checkout by that. The file need not be there yet: its first folder that is on the drive is resolved.
+const checkout = (root, file) => {
+  const top = real(root);
+  let dir = path.dirname(path.resolve(file));
+  while (!fs.existsSync(dir) && dir !== path.dirname(dir)) dir = path.dirname(dir);
+  for (dir = real(dir); within(top, dir) && dir !== top; dir = path.dirname(dir)) if (fs.existsSync(path.join(dir, '.git'))) return true;
+  return false;
+};
 const first = (t) => t.split('\n')[0].trim();
 
 // The path of the plan's "Work area:" line, as written; null without one.
@@ -210,4 +220,4 @@ function finishes(base, before, after) {
   return false;
 }
 
-module.exports = { MARK, CAP, MORE, TAKEN, within, owns, areaLine, lineRefusal, area, held, entries, kept, halfKept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };
+module.exports = { MARK, CAP, MORE, TAKEN, within, checkout, owns, areaLine, lineRefusal, area, held, entries, kept, halfKept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };
