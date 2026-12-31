@@ -50,14 +50,18 @@ How the other repos are found:
 
 **Where tasks are looked for.** In each repo found as above: `.crew/` (Claude Code), the
 repo's folder in the shared home (older Claude Code tasks) and `.crew-codex/` (Codex). A
-folder counts as a task by the rule the other commands use (its name is a task name). A
-task found twice is listed once. A record that names a folder that is gone is skipped.
+folder counts as a task by the rule the other commands use (its name is a task name). In
+one tool a name is one task, as for the other commands; the same name in both tools is
+two tasks. A record that names a folder that is gone, or a folder that is no task home,
+is skipped: only `.crew` and `.crew-codex` of a repo, a repo's folder in the shared home
+and Codex's fallback folder hold tasks.
 
 **One status per task**, the first that applies:
 
 | Status | When |
 |---|---|
 | moved | teleported to another host |
+| handed over | let go by its lead for a team that comes later, in either tool |
 | done | closed by the lead |
 | paused | a pause is in force |
 | passed | QA passed it, the lead has not closed it |
@@ -86,9 +90,15 @@ To go on with one: open Claude Code (or Codex) in its repo and type /crew:contin
 ```
 
 **Order and caps.** The session's repo first, then the others by their newest change. In
-a repo: tasks with a running lead, then the unfinished ones, then done, each by newest
-change. At most 20 tasks a repo and 200 in all; what is left out is counted ("and 7
-more").
+a repo: tasks with a running lead, then the other unfinished ones, then the finished
+ones, each by newest change. Every unfinished task is printed; of the finished ones the
+3 newest of a repo, with the rest counted ("and 7 more done"). A hook's answer is cut at
+10,000 characters, so the whole text stays under 9,000 and ends with a count of what it
+left out ("and 12 more tasks in 3 repos").
+
+**Time.** The prompt hook has 5 seconds. The listing reads every record folder once,
+starts no process per record or per task, and stops reading after 1.5 seconds: it prints
+what it has and counts the rest.
 
 **Answering.** In Claude Code the plugin answers the command itself, with no model call,
 as `/crew:status` does, from any session with or without a role. Where a hook cannot end
