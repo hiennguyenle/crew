@@ -35,6 +35,14 @@ function list(dir, state) {
   }
 }
 
+// A store that is a link came with the repo and could point anywhere: only a real folder holds tasks.
+const real = (dir) => {
+  try {
+    return fs.lstatSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+};
 // Where the tasks of a repo can be, in the order that decides which folder is the task when a name is there twice.
 function homesOf(repo, env) {
   const { oldTaskDir, inRepo } = hook();
@@ -45,7 +53,7 @@ function homesOf(repo, env) {
     [path.join(repo, '.crew-codex'), 'codex'],
     [path.dirname(fallback(repo, 'x', env)), 'codex'],
   ]
-    .filter(([home]) => home)
+    .filter(([home]) => home && real(home))
     .map(([home, tool]) => ({ home, repo, tool }));
 }
 

@@ -157,8 +157,16 @@ test('a record that points elsewhere lists nothing', () => {
   m.codexRecord(6, 'not json either');
   fs.writeFileSync(path.join(m.repo('ff'), '.crew'), 'a file');
   m.record(7, { role: 'lead', task: 't', dir: path.join(m.root, 'repos', 'ff', '.crew', 't'), cwd: path.join(m.root, 'repos', 'ff') });
+  // A store that is a link came with the repo and could point anywhere: what it points at is not listed, in either tool.
+  const linked = m.repo('ll');
+  fs.symlinkSync(docs, path.join(linked, '.crew-codex'));
+  fs.symlinkSync(docs, path.join(linked, '.crew'));
+  m.codexRecord(8, { repo: linked, task: 'notes', dir: path.join(linked, '.crew-codex', 'notes'), cwd: linked });
+  // So is a task folder that is a link.
+  fs.symlinkSync(path.join(docs, 'notes'), path.join(a, '.crew', 'linked-task'));
   const got = rows(a, m.env);
   assert.deepEqual(got.repos.map((r) => r.tasks.map((t) => t.task)), [['real-task']]);
+  assert.deepEqual(rows(linked, m.env).repos, [], 'from inside the repo with the links, too');
   assert.equal(got.skipped, 2, 'the two records that are no JSON');
   const out = text(a, m.env);
   assert.doesNotMatch(out, /notes|taxes|gone/);
