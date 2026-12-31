@@ -205,6 +205,9 @@ function gate(input, env) {
     );
   }
   if (inside(mate.dir)) return '';
+  // The task's work area outside the task folder is free like tmp/ in it, once it carries the task's mark (area.js).
+  const work = require('./area.js').area(mate.dir);
+  if (work.external && path.isAbsolute(work.path) && inside(work.path)) return work.marked ? '' : require('./continue.js').areaOwed(mate.dir);
   const { read, verdict, stage, built } = require('./continue.js');
   const state = stage(mate.dir);
   // Before the start another rule holds (no work before the start); it is the roles' to keep.

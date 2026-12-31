@@ -34,7 +34,10 @@ const changes = (plan) => new Map([...(plan || '').matchAll(/^## Change (\d+)\b[
 
 // Why the lead's write to plan.md is refused, or ''. Only what this write brings in is held to it: a task that was
 // approved before 1.5.0, and a change that is in the plan already, stay as they are.
-function refusal(before, after) {
+function refusal(before, after, dir) {
+  // With the task folder: the "Work area:" line names the task's own folder (area.js).
+  const area = dir ? require('./continue.js').areaLineRefusal(dir, after) : '';
+  if (area) return area;
   const { goal, items } = parse(after);
   const approved = (plan) => (plan || '').split('\n')[0].trim() === APPROVED;
   if (approved(after) && !approved(before) && !(goal && items.length)) {
@@ -72,6 +75,10 @@ function patchRefusal(dir, patch) {
   const before = read(dir, 'plan.md') || '';
   const added = patch.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
   const boxes = added.filter((l) => /^[-*] \[/.test(l)).join('\n');
+  // The line the patch brings in is the one that counts: the line it takes out is still in `before`.
+  const line = added.filter((l) => /^Work area:/.test(l)).pop();
+  const area = require('./continue.js').areaLineRefusal(dir, line === undefined ? before : line);
+  if (area) return area;
   return refusal(before, `${before.replace(/^## Done when\b.*$/m, (m) => `${m}\n${boxes}`)}\n${added.join('\n')}`);
 }
 

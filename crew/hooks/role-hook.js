@@ -1943,6 +1943,23 @@ function onWrite(input, env) {
   const file = real(path.resolve(safeCwd(input.cwd) || process.cwd(), raw));
   const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
+  // In the work area (area.js) the lead writes only its own part and the mark: a teammate's part holds its workspace, and
+  // that is product code. A folder outside the task folder is the task's only once the mark says so.
+  const work = require('./area.js').area(state.dir);
+  const at = path.isAbsolute(work.path) ? real(work.path) : '';
+  if (at && (file === at || file.startsWith(at + path.sep))) {
+    const mine = path.join(at, 'lead');
+    const mark = path.join(at, require('./area.js').MARK);
+    if (file === mark) return '';
+    if (!work.marked) return deny(require('./continue.js').areaOwed(state.dir));
+    if (file === mine || file.startsWith(mine + path.sep)) return '';
+    const part = path.relative(at, file).split(path.sep)[0];
+    const name = TEAMMATES.includes(part) ? TEAM_NAME[part] : nameRole(part) ? part : '';
+    return deny(
+      `${raw.slice(0, 300)} is in ${name ? `${name}'s part of the work area` : 'the work area'}: the lead writes only ${mine} and the mark (${mark}). ` +
+        (name ? `Send ${name} what you need changed there.` : `What a role's part needs, that role writes.`)
+    );
+  }
   // The first plan.md of a new team task waits for the brainstorming skill (rules/requirements.md).
   if (file === path.join(real(state.dir), 'plan.md') && plansAnew(state) && !brainstormedIn(state.dir) && hasBrainstorming(env)) {
     return deny(
@@ -1964,7 +1981,7 @@ function onWrite(input, env) {
   if (file === path.join(real(state.dir), 'plan.md')) {
     const before = require('./continue.js').read(state.dir, 'plan.md');
     // The approval of the start is the plugin's to write, from the user's answer in the dialog (start.js).
-    const no = require('./start.js').ownWrite(before, written(call, before || ''), state.task) || goal.refusal(before, written(call, before || ''));
+    const no = require('./start.js').ownWrite(before, written(call, before || ''), state.task) || goal.refusal(before, written(call, before || ''), state.dir);
     if (no) return deny(no);
   }
   // The close waits for the finish line, then for the clean-up: done.md is refused while an engineer or QA that worked on the task owes its file.

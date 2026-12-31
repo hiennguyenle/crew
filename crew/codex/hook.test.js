@@ -1027,3 +1027,26 @@ test('1.8.0: $crew visualize gives the office lines, and no task takes that name
   start();
   assert.match(typed('$crew visualize'), /CREW OFFICE for task example\.\nOffice page:\nThe office needs the live page, and CREW_REPORT=file keeps pages off the network: there is no office with that setting\.\nGive the lines under "Office page:" unchanged/);
 });
+test('2.3.0: a marked work area outside the checkout is the task\'s own, and the lead writes only its part and the mark', (t) => {
+  const { start, dir, pre, root, event } = fixture(t);
+  start();
+  const child = { agent_id: 'eng', transcript_path: path.join(root, 'agent.jsonl') };
+  fs.writeFileSync(child.transcript_path, JSON.stringify({ type: 'session_meta', payload: { id: 'eng', parent_thread_id: 'lead1', agent_path: '/root/engineer_alex' } }) + '\n');
+  pre('spawn_agent', { task_name: 'engineer_alex', ...workerSettings });
+  event('SubagentStart', child);
+  const add = (file, who = {}) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+x\n*** End Patch` }, ...who });
+  // tmp/ in the task folder: the lead's own part only; a worker anywhere, as before.
+  assert.equal(add('.crew-codex/example/tmp/lead/note.txt').permissionDecision, undefined);
+  assert.match(add('.crew-codex/example/tmp/engineer-alex/ws/main.c').permissionDecisionReason, /lead writes only its own part/);
+  assert.equal(add('.crew-codex/example/tmp/engineer-alex/note.txt', child).permissionDecision, undefined);
+  const out = path.join(fs.realpathSync(root), 'work', 'example');
+  fs.appendFileSync(path.join(dir, 'plan.md'), `Work area: ${out}\n`);
+  assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
+  assert.match(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecisionReason, /\.crew-task with the one line/);
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, '.crew-task'), `${fs.realpathSync(dir)}\n`);
+  assert.equal(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecision, undefined);
+  assert.equal(add(path.join(out, 'lead', 'note.txt')).permissionDecision, undefined);
+  assert.match(add(path.join(out, 'engineer-alex', 'note.txt')).permissionDecisionReason, /lead writes only its own part/);
+  assert.match(add(path.join(path.dirname(out), 'other.txt'), child).permissionDecisionReason, /Outside this checkout/);
+});

@@ -542,3 +542,20 @@ test("a task in a home that this hook does not have: its teammate is not asked f
   fs.writeFileSync(statePath('66666666-aaaa-4bbb-8ccc-0000000000c1', mine), JSON.stringify({ role: 'lead', task: 'faraway', cwd: repo, dir }));
   assert.match(edit(who, product, { e: mine }), /open your brief with the Read tool/);
 });
+
+test('2.3.0: a work area outside the task folder is a teammate\'s to write once it carries the task\'s mark', () => {
+  for (const mode of ['pane', 'in', 'three']) {
+    const out = path.join(tmp('mates-wa-'), `g${scenes + 1}`);
+    const s = scene({ mode, plan: `Work area: ${out}\n` });
+    const file = path.join(out, 'engineer', 'run.log');
+    // No mark: the folder is not this task's, whatever the plan says.
+    assert.match(edit(s.who, file, { tool: 'Write' }), /\.crew-task with the one line/, mode);
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, '.crew-task'), '/some/other/.crew/task\n');
+    assert.match(edit(s.who, file, { tool: 'Write' }), /mark of another task/, mode);
+    fs.writeFileSync(path.join(out, '.crew-task'), `${s.dir}\n`);
+    // Free like tmp/ in the task folder: no checklist is asked for.
+    assert.equal(edit(s.who, file, { tool: 'Write' }), '', mode);
+    held(s.who, s.product, /write .*impl-checklist\.md.* notify the lead/, mode);
+  }
+});

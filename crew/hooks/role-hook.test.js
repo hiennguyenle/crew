@@ -8273,3 +8273,28 @@ test('2.2.0: the texts say how the crew comes back after the host went down', ()
   assert.ok(rules.length < 50000, `RULES.md: ${rules.length} characters`);
   for (const manifest of ['.claude-plugin', '.codex-plugin']) assert.equal(JSON.parse(readPlugin(manifest, 'plugin.json')).version, '2.2.1');
 });
+
+test('2.3.0: the lead writes in the work area only in its own part and the mark', () => {
+  const C = '23232323-aaaa-4bbb-8ccc-000000000230';
+  ctx(tprompt('/crew wa23', C));
+  const dir = stateOf(C).dir;
+  const why = (file) => {
+    const out = pre('Write', { session_id: C }, { file_path: file, content: 'x' });
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  assert.equal(why(path.join(dir, 'tmp', 'lead', 'notes.txt')), '');
+  assert.match(why(path.join(dir, 'tmp', 'engineer', 'ws', 'main.c')), /engineer-alex's part of the work area/);
+  assert.match(why(path.join(dir, 'tmp', 'engineer-ben', 'ws', 'main.c')), /engineer-ben's part of the work area/);
+  assert.match(why(path.join(dir, 'tmp', 'loose.txt')), /is in the work area: the lead writes only .*tmp\/lead and the mark/);
+  const out = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wa-out-'))), 'wa23');
+  fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\nWork area: ${out}\n`);
+  assert.equal(why(path.join(out, '.crew-task')), '');
+  // Not this task's folder until the mark says so.
+  assert.match(why(path.join(out, 'lead', 'notes.txt')), /\.crew-task with the one line/);
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, '.crew-task'), `${dir}\n`);
+  assert.equal(why(path.join(out, 'lead', 'notes.txt')), '');
+  assert.match(why(path.join(out, 'qa', 'run.log')), /qa-quinn's part of the work area/);
+  // A file beside the work area is as far from the lead as before.
+  assert.match(why(path.join(path.dirname(out), 'other.txt')), /writes only in the task folder/);
+});

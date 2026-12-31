@@ -624,3 +624,19 @@ test('1.9.0: the lead is not woken for nothing', () => {
   // The date for done.md comes with the last look at the tree, not in a call of its own.
   assert.match(rules, /runs `git status --short` once more, with `date` in the same command/);
 });
+
+test('2.3.0: a plan whose Work area line is not the task\'s own folder is refused, in both tools', () => {
+  const goal = require('./goal.js');
+  const dir = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wa-'))), '.crew', 'alpha');
+  fs.mkdirSync(dir, { recursive: true });
+  const plan = (line) => `Goal: g\n${line}\n## Done when\n- [ ] 1. one\n- [ ] 2. two\n- [ ] 3. three\n`;
+  const bad = goal.refusal('', plan('Work area: /data/shared'), dir);
+  assert.match(bad, /last part.*alpha/);
+  // The refusal says what the line and the mark look like, and where the rules stand.
+  assert.ok(bad.includes(`.crew-task with the one line ${dir}`) && bad.includes(path.join('rules', 'cleanup.md')), bad);
+  // A good line adds nothing, and without the task folder the line is not looked at.
+  assert.equal(goal.refusal('', plan('Work area: /data/work/alpha'), dir), goal.refusal('', plan('Work area: /data/work/alpha')));
+  assert.equal(goal.refusal('', plan('Work area: /data/shared')), goal.refusal('', plan('Work area: /data/work/alpha')));
+  fs.writeFileSync(path.join(dir, 'plan.md'), plan(''));
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n+Work area: relative/alpha\n'), /full path/);
+});

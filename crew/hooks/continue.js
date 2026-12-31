@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine } = require('./role-hook.js');
+const area = require('./area.js');
+const { TASK_RE, SESSION_RE, safeCwd, realPath, mateLine, repoRoot, taskHomes, statePath, readState, teamMembers, nameRole, fileKey, TEAM_NAME, staffed, laidOff, adoptOpen, spawnRequest, draftLine, rulesFile } = require('./role-hook.js');
 
 // An engineer's checklist carries its name; the first engineer's keeps the plain one.
 const checklist = (name) => (fileKey(name) === 'engineer' ? 'impl-checklist' : `impl-checklist-${name}`);
@@ -60,6 +61,23 @@ function closedIn(dir) {
   } catch {
     return false;
   }
+}
+
+// A folder outside the task folder is the task's work area only with its mark (area.js). The words for a "Work area:"
+// line or a folder that is not in order: one text for the plan, the write gates, a "done" and the close.
+const areaText = (dir, why) =>
+  `plan.md names a work area that is not this task's own: ${why}. The line is "Work area: <full path that ends in /${path.basename(dir)}>"; ` +
+  `the lead makes that folder and writes <that path>/${area.MARK} with the one line ${dir} (${rulesFile('cleanup')}).`;
+// Why a plan with this text is refused for its line, or ''.
+const areaLineRefusal = (dir, plan) => {
+  const why = area.lineRefusal(dir, plan);
+  return why ? areaText(dir, why) : '';
+};
+// Why the task's work area cannot be used as it stands on the drive, or ''.
+function areaOwed(dir) {
+  const work = area.area(dir);
+  if (!work.external || work.marked) return '';
+  return areaText(dir, area.lineRefusal(dir, read(dir, 'plan.md')) || `${work.path} does not carry this task's mark yet`);
 }
 
 // Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
@@ -622,7 +640,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, areaLineRefusal, areaOwed, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {
