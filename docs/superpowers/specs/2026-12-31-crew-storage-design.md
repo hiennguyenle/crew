@@ -178,12 +178,16 @@ Rules that every role has from its start:
   entry goes.
 - **A role's own workspace** is a checkout, so it holds tracked files, which "Never
   deleted" protects in the task's checkout. **The user's decision:** a role removes its
-  own workspace when nothing is only there. It first writes into its record that every
-  change in the workspace is committed on a branch of the task or saved as a patch in
-  `evidence/`, with the branch and the commit. Then it removes a worktree with
-  `git worktree remove`, which refuses one that holds changes and leaves no stale entry
-  in the checkout it came from; a clone after the same was shown. A workspace that
-  fails this stays, named in `## Kept` with what is only there. Nobody asks the user.
+  own workspace when nothing is only there. A workspace is one git repo or a tree of
+  several with no git at its top. For every repo in it the role writes into its record:
+  nothing is uncommitted, and its commits are on a branch that exists **outside the
+  workspace** (in the checkout it came from, or on the remote) or are saved as a patch
+  in `evidence/`. A branch inside a clone is inside the workspace and does not count.
+  Then a repo that is a worktree is released with `git worktree remove`, which refuses
+  one that holds changes and leaves no stale entry in the checkout it came from, and
+  the folder is deleted. Files in it outside any repo are looked at first; what a
+  report cites goes to `evidence/`. A workspace that fails this stays, named in
+  `## Kept` with what is only there. Nobody asks the user.
 - **At the task's pass** (QA's verdict `pass`, no change open) the lead's notice goes
   out as today; the plugin writes it: "review your part: remove what no open or planned
   change needs; keep your one workspace and one build folder per configuration".
