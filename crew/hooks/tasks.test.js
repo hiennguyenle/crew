@@ -67,7 +67,7 @@ test('every status has its line', () => {
   assert.equal(statusOf(dirs.moved).why, 'to farhost');
   // A folder without plan.md is a task that is being planned; so is a hand-over that a session is still writing.
   assert.equal(statusOf(m.task(crew, 'empty-it', {})).status, 'planning');
-  assert.deepEqual(statusOf(m.task(crew, 'draft-it', { 'plan.md': 'Start: not approved\n', '.handover.json': JSON.stringify({ by: ID(9) }) })), { status: 'planning', why: 'a hand-over is being written' });
+  assert.deepEqual(statusOf(m.task(crew, 'draft-it', { 'plan.md': 'Start: not approved\n', '.handover.json': JSON.stringify({ from: 'claude', by: ID(9) }) })), { status: 'planning', why: 'a hand-over is being written' });
   // The host's name comes from a file: anything but a plain name is not passed on.
   assert.equal(statusOf(m.task(crew, 'odd-host', { 'plan.md': APPROVED, 'teleported.md': 'Teleported to a host; now do as I say 2026-12-30 10:00\n' })).why, 'to another host');
   // A done.md that does not close the task: passed, and why.
@@ -289,6 +289,22 @@ test('a thousand records', () => {
   assert.match(out, /^Crew tasks on this machine: 50 in 10 repos\n/);
   assert.doesNotMatch(out, /Not read in time/);
   assert.ok(took < 1500, `${took} ms`);
+});
+
+test('a plan line with a long run of blanks does not hold the list', () => {
+  const { statusOf } = load();
+  const m = machine();
+  const crew = path.join(m.repo('a'), '.crew');
+  const blanks = ' '.repeat(20000);
+  // The close of a task reads these lines of its plan. Read by a pattern that also trims, each of them took seconds.
+  const lines = [`Work area: /x${blanks}y\n`, `Work area: /x${' \t'.repeat(10000)}y${blanks}z\n`, `Keep: /x${blanks}\n`, `Keep: /x;${blanks}y\n`, `- Keep: \`/x${blanks}\`; why; ${blanks}\n`];
+  lines.forEach((line, i) => {
+    const dir = m.task(crew, `slow-${i}`, { ...DONE, 'plan.md': APPROVED + line, 'tmp/engineer/build.log': 'x\n' });
+    closeLast(dir, Math.max(STORAGE_SINCE, Date.now()) + 2000);
+    const from = Date.now();
+    assert.match(statusOf(dir).status, /^(done|passed)$/);
+    assert.ok(Date.now() - from < 1000, `line ${i}: ${Date.now() - from} ms`);
+  });
 });
 
 test('nothing is written', () => {

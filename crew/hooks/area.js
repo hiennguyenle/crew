@@ -49,9 +49,16 @@ const first = (t) => t.split('\n')[0].trim();
 // The path of the plan's "Work area:" line, as written; null without one.
 // How lineRefusal starts when the folder is another task's: the texts then send the lead to another folder.
 const TAKEN = 'that folder carries the mark of another task';
+// The blanks at a line's end are cut here and not by the pattern that reads the line: a pattern that also trims takes
+// time with the square of a long run of blanks, and a plan can come with a cloned repo.
+const cut = (s) => {
+  let end = s.length;
+  while (end && (s[end - 1] === ' ' || s[end - 1] === '\t')) end -= 1;
+  return s.slice(0, end);
+};
 function areaLine(plan) {
-  const m = /^Work area:[ \t]*(\S.*?)[ \t]*$/m.exec(plan || '');
-  return m ? m[1] : null;
+  const m = /^Work area:[ \t]*(\S.*)$/m.exec(plan || '');
+  return m ? cut(m[1]) : null;
 }
 
 // Why a plan with this text is refused for its "Work area:" line; '' when the line is in order or not there.
@@ -136,8 +143,10 @@ function halfKept(record) {
 function keeps(dir, plan = text(path.join(dir, 'plan.md'))) {
   const at = real(area(dir).path);
   const out = [];
-  for (const [, p] of (plan || '').matchAll(/^(?:[-*][ \t]+)?Keep:[ \t]*`?([^;`\n]+?)`?[ \t]*;[ \t]*[^;\n]+;[ \t]*\S/gm)) {
-    if (path.isAbsolute(p) && within(at, place(p))) out.push(place(p));
+  for (const [, raw] of (plan || '').matchAll(/^(?:[-*][ \t]+)?Keep:([^;\n]*);[^;\n]+;[ \t]*\S/gm)) {
+    // The path, without the blanks and the backticks around it.
+    const p = cut(raw.replace(/^[ \t]*`?/, '')).replace(/`$/, '');
+    if (!p.includes('`') && path.isAbsolute(p) && within(at, place(p))) out.push(place(p));
   }
   return out;
 }

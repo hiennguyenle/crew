@@ -7889,8 +7889,6 @@ test('1.9.0: in a copied session the first /crew:status keeps the note for the m
 });
 
 test('2.4.0: in a copied session the first /crew:tasks keeps the note for the model, under the length a hook may answer', () => {
-  const old = lo('cp-tasks', { 'plan.md': GOAL19 }, ['team-lead']);
-  const copy = mid();
   // Another repo with more tasks than fit, known through the old shared home of this one call.
   const far = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-far-')));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-far-home-'));
@@ -7898,17 +7896,33 @@ test('2.4.0: in a copied session the first /crew:tasks keeps the note for the mo
   fs.writeFileSync(path.join(home, 'far-000000', 'repo.txt'), `${far}\n`);
   for (let i = 0; i < 300; i++) fs.mkdirSync(path.join(far, '.crew', `a-task-with-a-long-name-that-fills-its-line-${i}`), { recursive: true });
   const e = { ...tenv, CREW_HOME: home };
-  const out = JSON.parse(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: '/crew:tasks' }), e));
-  assert.equal(out.continue, undefined);
-  const note = out.hookSpecificOutput.additionalContext;
-  assert.match(note, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-tasks/);
-  assert.match(note, /^CREW TASKS: .*as it is, in a code block.*Take no role/m);
-  assert.match(note, /^Crew tasks on this machine: \d+ in \d+ repos$/m);
-  assert.match(note, /^and \d+ more tasks in \d+ repos?$/m);
-  assert.match(note, /\$crew continue <task> in Codex\.$/, 'the list is whole to its last line');
-  assert.ok(note.length < 10000, `${note.length} characters`);
+  // The first prompt of a copy of the lead of task `name`; `busy`: the session it was copied from still runs.
+  const first = (name, busy) => {
+    const old = lo(name, { 'plan.md': GOAL19 }, ['team-lead']);
+    const copy = mid();
+    if (busy) runs(old);
+    try {
+      const out = JSON.parse(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: '/crew:tasks' }), e));
+      assert.equal(out.continue, undefined);
+      const note = out.hookSpecificOutput.additionalContext;
+      assert.ok(note.startsWith(`CREW ROLE ACTIVE. This session holds the lead role on task ${name}`));
+      assert.match(note, /^CREW TASKS: .*as it is, in a code block.*Take no role/m);
+      assert.match(note, /^Crew tasks on this machine: \d+ in \d+ repos$/m);
+      assert.match(note, /^and \d+ more tasks in \d+ repos?$/m);
+      assert.match(note, /\$crew continue <task> in Codex\.$/, 'the list is whole to its last line');
+      assert.ok(note.length < 10000, `${note.length} characters`);
+      return { note, copy };
+    } finally {
+      if (busy) fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${process.pid}.json`));
+    }
+  };
+  const { copy } = first('cp-tasks', false);
   // From its second prompt on the copy is answered like any session.
   assert.equal(JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, prompt: '/crew:tasks' }, e)).continue, false);
+  // The role text grows with the names and paths in it, and by the lines about an original that still runs: the list
+  // gets the room that is left, and still ends with what it left out and how to go on.
+  const { note } = first(`cp-${'a-long-task-name-'.repeat(4)}`.slice(0, 64), true);
+  assert.match(note, /^COPY: the session this one was copied from/m);
 });
 
 test('1.9.0: the status skill is the fallback only, and the README says the command costs no turn', () => {

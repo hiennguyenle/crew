@@ -136,7 +136,8 @@ function statusOf(dir) {
   // The host's name comes from a file of the task: only a plain name is passed on.
   if (s.teleported) return { status: 'moved', why: `to ${/^[A-Za-z0-9._-]{1,64}$/.test(s.teleported) ? s.teleported : 'another host'}` };
   const mark = json(path.join(dir, require('./handover.js').MARK)) || {};
-  if (typeof mark.from === 'string') return { status: 'handed over', why: '' };
+  // A hand-over that is still being written carries `by` beside `from`: its task is no hand-over yet.
+  if (typeof mark.from === 'string' && !mark.by) return { status: 'handed over', why: '' };
   if (s.closed) return { status: 'done', why: '' };
   if (require('./pause.js').pausedIn(dir)) return { status: 'paused', why: '' };
   if (s.passed) {

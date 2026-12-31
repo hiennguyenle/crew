@@ -879,7 +879,8 @@ function onPrompt(input, env, opts = {}) {
   if (/^\/crew:tasks(?=\s|$)/.test(String(input.prompt))) {
     const tasks = require('./tasks.js');
     const cwd = safeCwd(input.cwd) || process.cwd();
-    return opts.plain ? output('UserPromptSubmit', tasks.note(cwd, env, { limit: 6000 })) : answered(tasks.text(cwd, env));
+    const room = Math.max(400, Math.min(6000, opts.room ? opts.room() : 6000));
+    return opts.plain ? output('UserPromptSubmit', tasks.note(cwd, env, { limit: room })) : answered(tasks.text(cwd, env));
   }
   const held = readState(input.session_id, env);
   // A teammate's pane takes no crew command: its role came with the spawn.
@@ -2197,7 +2198,8 @@ function handle(input, env, deps = {}) {
         : '';
       const start = (short) => text(onSessionStart({ ...input, source: 'resume', short }, env)).replace(/\n/, `${copyLine}\n`);
       const note = start(false);
-      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true })) : '';
+      // The list of /crew:tasks takes the room that the short role text leaves, whatever the length of its paths.
+      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true, room: () => 9800 - start(true).length })) : '';
       // Together they can pass the cap that each one keeps: then the role text is pointed at.
       const both = [note.length + said.length > 9800 ? start(true) : note, said].filter(Boolean).join('\n\n');
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.
