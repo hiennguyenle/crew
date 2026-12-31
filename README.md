@@ -19,6 +19,15 @@ prompt hook delivery, Node, Crew version and availability of brainstorming. This
 does not test every hook or change settings. Allow enough native threads for the whole
 team. The full five-engineer, two-QA roster was probed with `-c agents.max_threads=8`.
 
+**If every command answers "Crew is busy".** Codex stops a hook that runs longer than its
+time limit, and it can stop it while the hook holds Crew's lock or clears a dead holder's.
+Up to 2.2.0 the limit was 10 seconds, which a heavily loaded machine reaches, and what a
+stopped hook left stayed until, with no Codex command running, you removed
+`~/.codex/crew/.lock` and every folder `~/.codex/crew/.lock.<number>` by hand. Since 2.2.1
+the limit is 30 seconds, and the next hook clears what a stopped one left, at the latest
+35 seconds later. If Codex asks you to review the hooks again after the update, the time
+limit is what changed.
+
 You choose the model and effort of the engineer and QA: say it in the request, or pick
 it when the lead suggests one before the start. The default is `gpt-6.2-sol` with low
 reasoning effort. The lead keeps its selected model and effort. If upgrading with workers

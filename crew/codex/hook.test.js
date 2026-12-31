@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { handle } = require('./hook');
 const workerSettings = { fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' };
 
@@ -401,6 +401,106 @@ test('2.2.0: a lock whose holder number went to another program is taken over', 
   assert.doesNotMatch(String(prompt('where are we?')), /Crew is busy/);
   assert.equal(fs.existsSync(lock), false);
 });
+// Codex kills a hook at its time limit, wherever it is. Seen on a loaded host: one died holding the lock, the next
+// one 133 ms into clearing it, and from then on every hook answered "Crew is busy".
+const lockOf = (cwd) => path.join(path.dirname(cwd), 'profile', 'crew', '.lock');
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
+const aged = (file) => {
+  const hourAgo = new Date(Date.now() - 3600e3);
+  fs.utimesSync(file, hourAgo, hourAgo);
+};
+test("2.2.1: the marker of a hook that was killed while it cleared a dead holder's lock does not lock the others out", (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  fs.mkdirSync(lock + '.' + pid);
+  aged(lock);
+  aged(lock + '.' + pid);
+  assert.doesNotMatch(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(lock), false);
+  assert.equal(fs.existsSync(lock + '.' + pid), false);
+});
+test("2.2.1: a marker that was just made is its claimer's, and the others wait", (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  aged(lock);
+  fs.mkdirSync(lock + '.' + pid);
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+  assert.equal(fs.existsSync(lock + '.' + pid), true);
+});
+test('2.2.1: a lock that its writer left empty is waited for while it is new, and taken over once it is old', (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd);
+  fs.writeFileSync(lock, '');
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(lock), true);
+  aged(lock);
+  assert.doesNotMatch(String(prompt('where are we?')), /CREW STOP/);
+  assert.equal(fs.existsSync(lock), false);
+});
+// A `ps` of the test's own, found before the real one.
+const fakePs = (t, root, body) => {
+  const bin = path.join(root, 'bin'),
+    PATH = process.env.PATH;
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'ps'), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+  process.env.PATH = bin + path.delimiter + PATH;
+  t.after(() => (process.env.PATH = PATH));
+};
+const holder = (t) => {
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  return other.pid;
+};
+test('2.2.1: an old lock whose holder still runs stays when ps gives no answer', (t) => {
+  const { start, prompt, cwd, root } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = holder(t);
+  fs.writeFileSync(lock, String(pid));
+  aged(lock);
+  fakePs(t, root, 'exit 1');
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+});
+test('2.2.1: a lock that was just taken is waited for without a ps process, which is slow to start on a loaded host', (t) => {
+  const { start, prompt, cwd, root } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = holder(t),
+    asked = path.join(root, 'ps-was-asked');
+  fs.writeFileSync(lock, String(pid));
+  fakePs(t, root, `echo asked >> '${asked}'; exit 1`);
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(asked), false);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+});
+test('2.2.1: a marker that holds something is not removed', (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  fs.mkdirSync(lock + '.' + pid);
+  fs.writeFileSync(path.join(lock + '.' + pid, 'note'), 'not of Crew');
+  aged(lock);
+  aged(lock + '.' + pid);
+  assert.match(String(prompt('where are we?')), /CREW STOP: ENOTEMPTY/);
+  assert.equal(fs.readFileSync(path.join(lock + '.' + pid, 'note'), 'utf8'), 'not of Crew');
+});
+test('2.2.1: what a killed hook left counts as left over only after every hook time limit has passed', () => {
+  const limits = (JSON.stringify(require('./hooks.json')).match(/"timeout":\d+/g) || []).map((m) => Number(m.split(':')[1]));
+  // On a loaded host a hook took seconds to start, and at 10 s most were stopped: a stopped hook checks nothing.
+  assert.deepEqual(limits, Array(6).fill(30));
+  assert.ok(require('./store').STALE > Math.max(...limits) * 1000);
+});
 test('a failed native dispatch allows retry after confirmed failure', (t) => {
   const { pre, event, start } = fixture(t);
   start();
@@ -460,7 +560,7 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
 test('2.0.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '2.2.0');
+  assert.equal(codex.version, '2.2.1');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
