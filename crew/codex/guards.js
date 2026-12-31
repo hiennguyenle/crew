@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
-const { stage, uncleaned, verdict, read, areaOwed, finishRefusal, closeRefusal } = require('../hooks/continue');
+const { stage, uncleaned, verdict, read, areaOwed, markRefusal, finishRefusal, closeRefusal } = require('../hooks/continue');
 const { area, MARK } = require('../hooks/area');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
@@ -121,10 +121,14 @@ function checkFile(s, m, file, command) {
     base = path.basename(file);
   // The work area: tmp/ in the task, or a marked folder outside it, which is then the task's own too. The lead writes
   // only its own part and the mark: a worker's part holds its workspace.
+  if (!m) {
+    const no = markRefusal(s.dir, file);
+    if (no !== null) return no || undefined;
+  }
   const work = area(s.dir);
   if (path.isAbsolute(work.path) && within(work.path, file)) {
     const mark = file === path.join(work.path, MARK);
-    if (!work.marked) return !m && mark ? undefined : areaOwed(s.dir);
+    if (!work.marked) return areaOwed(s.dir);
     if (!m && !mark && !within(path.join(work.path, 'lead'), file)) return 'The lead writes only its own part of the work area (lead/) and the mark.';
     if (work.external) return;
   }
@@ -147,7 +151,7 @@ function checkFile(s, m, file, command) {
           header?.[1] !== name ||
           fs.existsSync(file)
         )
-          return 'Only record a missing worker after recovery, using the Cleaned header in RULES.md.';
+          return 'Only record a missing worker after recovery, using the Cleaned header in rules/cleanup.md.';
       }
     }
     if (m && /^(impl|test)-checklist/.test(base)) {

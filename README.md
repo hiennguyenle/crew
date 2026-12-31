@@ -1013,8 +1013,10 @@ measures nothing: twenty build folders inside one workspace, a wrong size in a r
 and anything a role makes outside its part are held by the rules, not by the plugin. A
 "done" line written through the shell passes the check; the task's pass and the close
 read the drive again. A teammate may write in its part before its checklist is
-approved, so a workspace there is not held by that gate. A lead can write the mark
-file of a folder that carries another task's mark; the rules tell it to ask you first.
+approved, so a workspace there is not held by that gate. A folder that carries
+another task's mark is never taken over by a lead: you remove that mark yourself when the
+folder is to change hands (through the shell a lead could still write over it, which the
+rules forbid).
 A task that was running before 2.3.0 with its builds in a folder of its own gets the
 `Work area:` line and the mark from its lead. A task closed before 1 January 2027
 stays closed, whatever its work area holds. After a teleport, or a move between Claude

@@ -637,6 +637,15 @@ test('2.3.0: a plan whose Work area line is not the task\'s own folder is refuse
   // A good line adds nothing, and without the task folder the line is not looked at.
   assert.equal(goal.refusal('', plan('Work area: /data/work/alpha'), dir), goal.refusal('', plan('Work area: /data/work/alpha')));
   assert.equal(goal.refusal('', plan('Work area: /data/shared')), goal.refusal('', plan('Work area: /data/work/alpha')));
+  // A folder that carries another task's mark: the refusal sends the lead to another folder, not to the mark.
+  const taken = path.join(path.dirname(path.dirname(dir)), 'drive', 'alpha');
+  fs.mkdirSync(taken, { recursive: true });
+  fs.writeFileSync(path.join(taken, '.crew-task'), '/x/.crew/older\n');
+  const no = goal.refusal('', plan(`Work area: ${taken}`), dir);
+  assert.match(no, /carries the mark of another task \(\/x\/\.crew\/older\)/);
+  assert.match(no, /Take another folder/);
+  assert.match(no, /Only the user can give this one to the task, by removing .*\.crew-task themself/);
+  assert.doesNotMatch(no, /the lead makes that folder and writes/);
   fs.writeFileSync(path.join(dir, 'plan.md'), plan(''));
   assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n+Work area: relative/alpha\n'), /full path/);
 });

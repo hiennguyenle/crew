@@ -8306,6 +8306,38 @@ test('2.3.0: the lead writes in the work area only in its own part and the mark'
   assert.match(why(path.join(path.dirname(out), 'other.txt')), /writes only in the task folder/);
 });
 
+// Seen in the live run of 2.3.0: a lead made the folder and its mark first and named it in plan.md after, and was
+// refused; and a refusal that spoke of the mark sent it to write over the mark of another task.
+test('2.3.0: the lead writes the mark of a fresh folder before plan.md names it, and never over another task\'s mark', () => {
+  const C = '23232323-aaaa-4bbb-8ccc-000000000234';
+  ctx(tprompt('/crew wb23', C));
+  const dir = stateOf(C).dir;
+  const why = (file) => {
+    const out = pre('Write', { session_id: C }, { file_path: file, content: `${dir}\n` });
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wb-out-')));
+  const out = path.join(base, 'wb23');
+  assert.equal(why(path.join(out, '.crew-task')), '');
+  fs.mkdirSync(out, { recursive: true });
+  assert.equal(why(path.join(out, '.crew-task')), '');
+  // A folder that could never be the task's is as far from the lead as any other file.
+  assert.match(why(path.join(base, 'other', '.crew-task')), /writes only in the task folder/);
+  // Another task's mark: not the lead's to take, before plan.md names the folder and after.
+  fs.writeFileSync(path.join(out, '.crew-task'), '/somewhere/.crew/older\n');
+  for (const plan of ['', `Start: approved by the user\nWork area: ${out}\n`]) {
+    if (plan) fs.writeFileSync(path.join(dir, 'plan.md'), plan);
+    const taken = why(path.join(out, '.crew-task'));
+    assert.match(taken, /carries the mark of another task \(\/somewhere\/\.crew\/older\)/, plan);
+    assert.match(taken, /Take another folder/);
+    assert.match(taken, /Only the user can give this one to the task, by removing .*\.crew-task themself/);
+    assert.doesNotMatch(taken, /the lead makes that folder and writes/);
+  }
+  // Its own mark may be written again.
+  fs.writeFileSync(path.join(out, '.crew-task'), `${dir}\n`);
+  assert.equal(why(path.join(out, '.crew-task')), '');
+});
+
 test('2.3.0: a done line and a pass wait while the role\'s part holds an entry its record does not name', () => {
   const { finishRefusal, ownerOf, partKeys } = require('./continue.js');
   assert.equal(ownerOf('impl-checklist.md'), 'engineer-alex');
@@ -8508,7 +8540,10 @@ test('2.3.0: /crew:cleanup names the work area without walking it, and removes o
   fs.writeFileSync(path.join(out, '.crew-task'), `${dir2}\n`);
   const marked = cleanup.describe(cleanup.inspect(repo, 'wa2', env));
   assert.ok(marked.includes(`Also removed: ${out} (this task's work area, 2 entries, not measured: du -sh shows the size)`), marked);
-  cleanup.remove(repo, 'wa2', env);
+  // Seen in the live run: the line after the removal said nothing of the work area that went with it.
+  const gone = execFileSync('node', [plugin('hooks', 'cleanup.js'), 'wa2', '--cwd', repo, '--delete'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.match(gone, /^Deleted .*wa2 \(.*\) and \d+ role records?, and its work area /);
+  assert.ok(gone.includes(out), gone);
   assert.equal(fs.existsSync(out), false);
   assert.equal(fs.existsSync(dir2), false);
   // With another task's mark, or none: left alone, and said so.

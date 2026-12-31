@@ -8,7 +8,8 @@ One part of the crew rules, read when its moment comes: a clean-up is due (befor
 
 **The work area and its mark.** The work area is `tmp/` in the task folder, and then it needs no line and no mark. When the builds are to lie elsewhere (another drive, a place the user names), the lead writes `Work area: <full path>` into `plan.md`. The path is absolute, lies outside the task folder, and its last part is the task's name. The lead makes that folder and writes `<work area>/.crew-task` with one line, the task folder's full path. Until the mark is there the folder is not the task's: the plugin refuses writes into it, every "done" and pass, and the close, and says so.
 
-- A folder that carries the mark of another task is not yours. The plugin refuses the line. Take another path, or ask the user first: only when they say that folder is this task's (the same task after a move between Claude Code and Codex on one machine) do you write the mark anew.
+- The line and the mark may be written in either order.
+- A folder that carries the mark of another task is not yours, and a lead never writes over that mark: the plugin refuses the line and the mark. Take another path. Only the user can give that folder to this task (the same task after a move between Claude Code and Codex on one machine): they remove its `.crew-task` themself, and then you write the mark and the line.
 - After a teleport, or a move between Claude Code and Codex, the work area did not come along: builds do not move between hosts. With `tmp/` the team builds again in the new task folder. With a `Work area:` line the lead makes the folder on the new host and writes its mark, or changes the line.
 - A task that was running before this rule and has its builds in a folder of its own: the lead writes the line and the mark for that folder, if its last part is the task's name. If it is not, the user decides whether the folder is renamed or the builds move.
 

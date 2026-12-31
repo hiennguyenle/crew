@@ -118,7 +118,7 @@ If replies are missing, report affected workers and check for running commands.
 Only the user may abandon outstanding replies through the $crew restart picker.
 Exit the released session. Use a fresh lead to continue an open task.
 After recovery, try to assign any missing cleanup first. If a worker is gone and
-cannot be replaced, follow the missing-worker rule in RULES.md. Add its cleanup
+cannot be replaced, follow the rule for a role that is gone in `rules/cleanup.md`, beside RULES.md. Add its cleanup
 file alone, starting with `Cleaned: YYYY-MM-DD HH:MM by the lead: not cleaned, <name> is gone`.
 List its leftovers and tell the user what remains.
 

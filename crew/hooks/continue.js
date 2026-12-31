@@ -76,9 +76,26 @@ function closedIn(dir) {
 
 // A folder outside the task folder is the task's work area only with its mark (area.js). The words for a "Work area:"
 // line or a folder that is not in order: one text for the plan, the write gates, a "done" and the close.
+// A folder with another task's mark is never taken by writing over the mark: seen live, a text that spoke of the mark
+// there sent the lead to do exactly that.
+const takenText = (dir) =>
+  `Take another folder: the line is "Work area: <full path that ends in /${path.basename(dir)}>". Only the user can give this one to the task, by ` +
+  `removing its ${area.MARK} themself; a lead never writes over another task's mark (${rulesFile('cleanup')}).`;
 const areaText = (dir, why) =>
-  `plan.md names a work area that is not this task's own: ${why}. The line is "Work area: <full path that ends in /${path.basename(dir)}>"; ` +
-  `the lead makes that folder and writes <that path>/${area.MARK} with the one line ${dir} (${rulesFile('cleanup')}).`;
+  `plan.md names a work area that is not this task's own: ${why}. ` +
+  (why.startsWith(area.TAKEN)
+    ? takenText(dir)
+    : `The line is "Work area: <full path that ends in /${path.basename(dir)}>"; ` +
+      `the lead makes that folder and writes <that path>/${area.MARK} with the one line ${dir} (${rulesFile('cleanup')}).`);
+// The lead and a work area's mark: '' when it may write this file, the refusal when the folder is another task's, and
+// null when the file is no mark that could make a folder this task's (the usual rules decide). The mark may come before
+// the line in plan.md: a lead makes the folder first as often as it names it first.
+function markRefusal(dir, file) {
+  if (path.basename(file) !== area.MARK) return null;
+  const why = area.lineRefusal(dir, `Work area: ${path.dirname(file)}\n`);
+  if (!why) return '';
+  return why.startsWith(area.TAKEN) ? `${file} is not this task's to write: ${why}. ${takenText(dir)}` : null;
+}
 // Why a plan with this text is refused for its line, or ''.
 const areaLineRefusal = (dir, plan) => {
   const why = area.lineRefusal(dir, plan);
@@ -731,7 +748,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, areaLineRefusal, areaOwed, ownerOf, partKeys, finishRefusal, closeLeft, closeRefusal, some, STORAGE_SINCE, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, areaLineRefusal, areaOwed, markRefusal, ownerOf, partKeys, finishRefusal, closeLeft, closeRefusal, some, STORAGE_SINCE, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

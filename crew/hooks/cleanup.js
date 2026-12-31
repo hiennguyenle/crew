@@ -148,6 +148,7 @@ function remove(cwd, task, env) {
   // A work area outside the folder goes only with this task's mark, read while the folder was still there; a link never.
   if (info.area.external && info.area.marked && fs.lstatSync(info.area.path, { throwIfNoEntry: false })?.isDirectory()) {
     fs.rmSync(info.area.path, { recursive: true, force: true });
+    info.area.removed = true;
   }
   for (const p of info.left) fs.rmSync(p, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
@@ -215,7 +216,8 @@ if (require.main === module) {
       console.log(describe(info));
     } else if (doDelete) {
       const n = info.records.length;
-      console.log(`Deleted ${info.dir} (${human(info.bytes)}, ${info.files.length} files) and ${n} role record${n === 1 ? '' : 's'}.`);
+      const work = info.area.removed ? `, and its work area ${info.area.path} (not measured)` : '';
+      console.log(`Deleted ${info.dir} (${human(info.bytes)}, ${info.files.length} files) and ${n} role record${n === 1 ? '' : 's'}${work}.`);
     } else {
       console.log(describe(info));
     }

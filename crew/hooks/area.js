@@ -36,6 +36,8 @@ const place = (p) => path.join(real(path.dirname(p)), path.basename(p));
 const first = (t) => t.split('\n')[0].trim();
 
 // The path of the plan's "Work area:" line, as written; null without one.
+// How lineRefusal starts when the folder is another task's: the texts then send the lead to another folder.
+const TAKEN = 'that folder carries the mark of another task';
 function areaLine(plan) {
   const m = /^Work area:[ \t]*(\S.*?)[ \t]*$/m.exec(plan || '');
   return m ? m[1] : null;
@@ -50,7 +52,7 @@ function lineRefusal(dir, plan) {
   if (path.basename(line) !== task) return `its last part is not the task's name, ${task}`;
   if (within(real(dir), place(line))) return 'it must lie outside the task folder (inside it the work area is tmp/, and needs no line)';
   const mark = text(path.join(line, MARK));
-  if (mark !== null && real(first(mark)) !== real(dir)) return `that folder carries the mark of another task (${first(mark).slice(0, 200) || 'an empty mark'})`;
+  if (mark !== null && real(first(mark)) !== real(dir)) return `${TAKEN} (${first(mark).slice(0, 200) || 'an empty mark'})`;
   return '';
 }
 
@@ -177,4 +179,4 @@ function finishes(base, before, after) {
   return false;
 }
 
-module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };
+module.exports = { MARK, CAP, MORE, TAKEN, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };

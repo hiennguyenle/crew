@@ -55,8 +55,9 @@ const nameRole = (name) => TEAMMATES.find((role) => SEATS[role].includes(name) |
 const fileKey = (name) => (name === TEAM_NAME[nameRole(name)] ? nameRole(name) : name);
 const OTHER_SEATS = TEAM_ORDER.filter((name) => fileKey(name) === name && !Object.values(NUMBERED).flat().includes(name));
 const pluginFile = (...parts) => path.join(__dirname, '..', ...parts);
-// Five parts of the rules are files of their own, read at their moment and not at a role's start (1.9.0):
-// three-terminals, standup, pause, onboard, more-roles. RULES.md keeps their headings; these texts name the file.
+// Parts of the rules are files of their own, read at their moment and not at a role's start (1.9.0):
+// three-terminals, standup, pause, onboard, more-roles, then requirements (2.0.0) and cleanup (2.3.0). RULES.md keeps
+// their headings; these texts name the file.
 const rulesFile = (name) => pluginFile('rules', `${name}.md`);
 // The part that a crew command, typed by the lead, calls for. /crew:doctor has none: its note is the whole procedure, word for
 // word, and most of its runs pause nobody.
@@ -1969,13 +1970,15 @@ function onWrite(input, env) {
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
   // In the work area (area.js) the lead writes only its own part and the mark: a teammate's part holds its workspace, and
   // that is product code. A folder outside the task folder is the task's only once the mark says so.
+  const noMark = require('./continue.js').markRefusal(state.dir, file);
+  if (noMark !== null) return noMark ? deny(noMark) : '';
   const work = require('./area.js').area(state.dir);
   const at = path.isAbsolute(work.path) ? real(work.path) : '';
   if (at && (file === at || file.startsWith(at + path.sep))) {
     const mine = path.join(at, 'lead');
     const mark = path.join(at, require('./area.js').MARK);
-    if (file === mark) return '';
     if (!work.marked) return deny(require('./continue.js').areaOwed(state.dir));
+    if (file === mark) return '';
     if (file === mine || file.startsWith(mine + path.sep)) return '';
     const part = path.relative(at, file).split(path.sep)[0];
     const name = TEAMMATES.includes(part) ? TEAM_NAME[part] : nameRole(part) ? part : '';
