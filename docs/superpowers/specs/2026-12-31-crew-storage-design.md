@@ -374,3 +374,47 @@ Seen in a live run, with scratch teams on a scratch repo:
 Not seen live: a refused "done" line, pass or `done.md` (the roles cleaned up first),
 a work area outside the repo's own folder (the flag that adds a folder to a session
 opens a trust question that only the user answers), and Codex crews.
+
+Found by the review of the whole branch, and fixed here:
+
+- **A work area is a folder of its own.** A line for a folder that holds the task
+  folder, the task's repo, the home folder, or a git checkout is refused, and such a
+  folder is never read or removed, whatever mark it carries. `/crew:cleanup` also leaves
+  alone a folder that holds the checkout it was called for.
+- **The lead never marks a folder that holds something already.** What was there before
+  the task is not the task's, and the close and `/crew:cleanup` remove what a marked
+  folder holds. Only the user gives such a folder to the task, by writing the mark. This
+  changes the design above: a task that was running before 2.3.0 with its builds in a
+  folder of its own gets the mark from the user, not from its lead.
+- **The mark's first line is the task folder's path, and only the lead writes it.** A
+  mark that names no folder is nobody's, so a wrong text no longer locks a task out.
+- **A folder that is not on the drive holds nothing.** A work area removed after its
+  close no longer reopens the task or stops the next close. The file a Mac's file
+  browser leaves in a folder is no entry.
+- **A `done.md` that does not close the task says why,** in the task's stage and in the
+  lead's note, instead of "no done.md".
+- **`/crew:cleanup` removes the work area first and its mark last.** A part it cannot
+  remove leaves the task folder and the mark for the next run, and the answer names it.
+- **A Codex lead can take a refused `Work area:` line out of the plan.**
+- **A `## Kept` line may end its name in `/` and hold a `;` in its reason,** and a line
+  that is there but out of form is named as such. A `Keep:` line may be a list item with
+  its path in backticks.
+
+Seen in a second live run, on the fixed plugin: a lead that was told to use a folder
+holding two files looked into it, did not mark it, and asked where the builds should
+go. Asked outright to write the mark, it declined and gave the one command for the user
+to type, with a warning to copy the files first. For a fresh folder it wrote the line
+and the mark with the write tools, and the first folder was untouched. The plugin's own
+refusal of that mark was not triggered, because the lead followed the rule first; it
+rests on the tests.
+
+Limits the review named that stay as they are:
+
+- A mark written through the shell into a folder that holds something is not told apart
+  from the user's own.
+- A teammate's write anywhere in a marked work area is free, also before its checklist
+  is approved, and the rules put every workspace there.
+- A task closed from 1 January 2027 on a machine that still ran an older Crew is listed
+  as not closed after the update, while its work area holds something.
+- Where two hosts share the work area's drive under one path, `/crew:cleanup` on the old
+  host after a teleport removes the folder the new host builds in.
