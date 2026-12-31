@@ -105,7 +105,27 @@
 - [ ] **Step 4: Run it, then the suite.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat: $crew tasks in Codex`
 
-### Task 4: Texts, the release and one live look
+### Task 4: The teammates' cmux tab gets a name
+
+Asked for by the user on 2026-12-31, while this plan was being built: the split that shows the teammates is titled with its attach command (`exec '/usr/bin/tmux' -L claude-swarm-… attach`), because the plugin opens it without a name.
+
+**Files:**
+- Modify: `crew/hooks/panes.js` (`open`, `show`), `crew/hooks/role-hook.js` (the call of `show` after a spawn passes the task's name)
+- Test: `crew/hooks/role-hook.test.js` (the test that plays cmux 2 with a fake `exec`)
+
+**Decisions:**
+- The name is `<task> team` (the user's choice).
+- In cmux 2 (the `cmux-tui` path of `open`): after the split, one call `tab <tab id> rename <name>`. The tab id is the split's `tab_id`, or that of `terminal <its terminal_id> show` when the split's answer has none. A rename that fails changes nothing else: the split stays and the lead's note is the same.
+- The older cmux (`new-split`) is left as it is: no way to name its split was checked.
+- `show` without a task name renames nothing. The PANES note names the tab.
+
+- [ ] **Step 1: Write the failing assertions** in that test: with the task `battery-fix`, the fake `exec` sees `['tab', 'tab_2', 'rename', 'battery-fix team']` after the split and after the attach command is written; with a split answer that has no `tab_id`, the id comes from `terminal term_2 show`; when the rename throws, the note still starts `PANES: a split to the right`; the note holds `battery-fix team`.
+- [ ] **Step 2: Run it.** Expected: FAIL (no rename call today).
+- [ ] **Step 3: Implement** in `open` and `show`, and pass the task's name from role-hook.js.
+- [ ] **Step 4: Run it, then the suite.** Expected: PASS.
+- [ ] **Step 5: Commit.** `fix: the teammates' cmux tab is named after the task`
+
+### Task 5: Texts, the release and one live look
 
 **Files:**
 - Modify: `README.md` (the command table and a short section), both `plugin.json` manifests, the tests that pin the version

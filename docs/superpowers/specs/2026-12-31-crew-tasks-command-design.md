@@ -110,6 +110,15 @@ the command; `tasks` in the Codex skill's command list.
 
 **Version 2.4.0** in both manifests.
 
+## Also in 2.4.0: the teammates' tab in cmux
+
+Asked for on 2026-12-31. When a lead runs in cmux, the plugin opens a split that shows
+the teammates' tmux session. The split's tab has no name, so cmux shows its command
+(`exec '/usr/bin/tmux' -L claude-swarm-… attach`). The plugin now names the tab
+`<task> team` right after it opens the split, with one rename call of cmux 2 (seen live:
+the tab has no name before the call and keeps the given one after it). A split opened
+through the older cmux command is left as it is.
+
 ## Limits, named
 
 - A repo is found through the shared home or a session record. A repo with neither (the
