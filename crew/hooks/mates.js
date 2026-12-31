@@ -178,7 +178,8 @@ const WAITING = ['no steps yet', 'steps not reviewed', 'steps rejected'];
 
 // The gate: why an engineer's or QA's edit waits, or ''. Three rules of the flow say "only after the lead approved":
 // product code after the engineer's checklist, a plan change after its steps, QA's test code after its checklist.
-// A file of the task itself is free, and so are the plans and the memory in the settings folder (as for the lead).
+// A file of the task itself is free, a workspace's code in it excepted, and so are the plans and the memory in the
+// settings folder (as for the lead).
 // The checklists are read as the board reads them (verdict and stage, in continue.js): the last verdict of a file counts.
 function gate(input, env) {
   const mate = who(input, env);
@@ -224,7 +225,7 @@ function gate(input, env) {
   if (!state.approved) return '';
   const name = `${mate.role === 'qa' ? 'test' : 'impl'}-checklist${h.fileKey(mate.name) === mate.name ? `-${mate.name}` : ''}.md`;
   const list = path.join(mate.dir, name);
-  const wait = `Until then only the task's own files (${mate.dir}) and what lies in no git checkout in the work area are yours to write, and the change is not made through the shell either.`;
+  const wait = `Until then only the task's own files (${mate.dir}) and its work area are yours to write, a workspace (a git checkout) in them excepted, and the change is not made through the shell either.`;
   const text = read(mate.dir, name);
   if (text === null) {
     return `Your checklist is not there yet: write ${list} (the ${mate.role === 'qa' ? 'cases you will test' : 'steps you will take'}), notify the lead, and wait for its review. ${wait}`;

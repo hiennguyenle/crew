@@ -1086,6 +1086,14 @@ test('2.3.1: a Codex worker\'s patch to workspace code waits for its checklist',
   fs.writeFileSync(path.join(dir, 'plan.md'), fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').replace(`Work area: ${out}\n`, ''));
   assert.equal(add(code[0]).permissionDecision, undefined);
   assert.equal(add(`${part}/ws/.git/config`).permissionDecisionReason, 'Separate task or repository records.');
+  // A workspace's file is no record of the task, whatever its name: the rules for the task's own records do not reach it.
+  const NAMES = ['.gitignore', 'docs/plan.md', 'done.md', 'cleanup-old.js', 'impl-checklist-view.tsx', 'qa-report.md'];
+  for (const name of NAMES) assert.equal(add(`${part}/ws/${name}`).permissionDecision, undefined, name);
+  // A clone beside tmp/ in the task folder counts like one in it.
+  fs.mkdirSync(path.join(dir, 'clone', '.git'), { recursive: true });
+  assert.equal(add('.crew-codex/example/clone/src/a.c').permissionDecision, undefined);
+  write('impl-checklist.md', '## Review 1 by lead\nVerdict: rejected\n');
+  for (const file of ['.crew-codex/example/clone/src/a.c', `${part}/ws/.gitignore`, `${part}/ws/docs/plan.md`]) assert.equal(add(file).permissionDecisionReason, 'Checklist review required.', file);
 });
 test('2.3.0: a Codex lead writes the mark of a fresh folder before the plan names it, and never over another task\'s mark', (t) => {
   const { start, dir, root, event } = fixture(t);

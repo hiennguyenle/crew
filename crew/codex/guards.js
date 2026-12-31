@@ -135,12 +135,13 @@ function checkFile(s, m, file, command) {
   }
   const work = area(s.dir);
   // A workspace's code (a git checkout in the task folder or in its marked work area outside) is product code and waits
-  // for the worker's approved checklist. Decided here: the checks for product code below refuse a path with the task
-  // home in it, and one outside the checkout, whatever the checklist says.
+  // for the worker's approved checklist. Decided here and ended here: the rules below for the task's own records go by
+  // a file's name at any depth (plan.md, a dot file, cleanup-*), and a workspace's file is no record of the task.
   const root = !m ? '' : inTask ? s.dir : work.external && work.marked && path.isAbsolute(work.path) && within(work.path, file) ? work.path : '';
   if (root && checkout(root, file)) {
     if (path.relative(root, file).split(path.sep).includes('.git')) return 'Separate task or repository records.';
     if (verdict(read(s.dir, checklist(m.name)) || '') !== 'approved') return 'Checklist review required.';
+    return;
   }
   // The task's own files are no part of a work area outside it: a refused line that names a folder around the task
   // folder would otherwise keep the lead from taking that line out of its plan.

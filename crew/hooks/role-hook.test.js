@@ -8863,6 +8863,11 @@ test('2.3.0: the rules say how a task keeps its work area small, and the clean-u
   assert.match(readme, /git checkout in the task folder or the work area waits for the approved checklist/);
   assert.match(steps, /waits for your approved checklist/);
   assert.match(flat, /One workspace for the whole task\.\*\* [^-]*waits for the approved checklist/);
+  // No text says the opposite: a file inside one repo of a tree is held, and the gate is not "outside the task folder" only.
+  assert.doesNotMatch(readme, /no git at its top and sources unpacked/);
+  assert.match(readme, /a file inside one of its repos is held and a file at the tree's top is free/);
+  assert.match(readme, /cannot edit or create a file outside the task folder and its work area, or a file of a git checkout inside them \(a workspace\), until the lead approved its checklist/);
+  assert.match(flat, /refuses both kinds of edit outside the task folder and its work area, and in a git checkout inside them \(a workspace\), until the last verdict/);
   for (const text of [
     'the lead writes a `Keep: <full path>; <size>; <why>` line',
     'A folder that holds something already is never marked by a lead',

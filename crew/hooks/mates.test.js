@@ -572,7 +572,7 @@ test('2.3.1: a workspace\'s code waits for the approved checklist, in the task f
     let s = scene({ mode });
     for (const file of code(s.dir)) held(s.who, file, /write .*impl-checklist\.md.* notify the lead/, `${mode} ${file}`);
     // The refusal names what stays free, and what is no checkout stays free.
-    assert.match(edit(s.who, code(s.dir)[0]), /no git checkout in the work area/, mode);
+    for (const file of code(s.dir)) assert.match(edit(s.who, file), /only the task's own files \(.*\) and its work area are yours to write, a workspace \(a git checkout\) in them excepted, and/, mode);
     assert.equal(edit(s.who, path.join(s.dir, 'tmp', 'engineer', 'build.log'), { tool: 'Write' }), '', mode);
     assert.equal(edit(s.who, path.join(s.dir, 'impl-checklist.md'), { tool: 'Write' }), '', mode);
     s = scene({ mode, files: impl(STEPS) });
