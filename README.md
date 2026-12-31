@@ -956,6 +956,7 @@ before you decide.
 
 A task must not fill the drive with what it needed only while it ran, and its builds
 must not pile up day by day while it runs.
+Since 2.3.0 the plugin holds a task to that at every change, not only at the close.
 
 **One work area per task.** Everything a task makes that is not its work lies in one
 place: `tmp/` inside the task folder, or a folder you name when the lead asks where the
