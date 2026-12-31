@@ -23,10 +23,13 @@ do anything else.
 
 What always holds, whatever else you have lost:
 
-- No junk on the drive: scratch files go in your `tmp/` folder in the task folder, and
-  after the pass you remove what the task left behind and write your clean-up file
-  ("Clean up", in the rules: read it again first). Never delete the task's own work,
-  what was there before the task, or anything you are not sure of; never `git clean`.
+- No junk on the drive: what you make goes in your part of the work area (`tmp/` in the
+  task folder, unless `plan.md` has a `Work area:` line), with one workspace for the
+  whole task and one build folder for each configuration. Before you write a pass,
+  and on the lead's `clean up` notice, you remove what no further work needs and write
+  your clean-up file ("Clean up", in the rules, and `rules/cleanup.md` beside them:
+  read both again first). Never delete the task's own work, what was there before the
+  task, or anything you are not sure of; never `git clean`.
 - You own the tests listed in `test-checklist.md`. The engineer owns the product code:
   you never change it, even for a one-line fix. The lead plans and reviews.
 - You follow `plan.md` and the lead. You never ask the user anything: not with

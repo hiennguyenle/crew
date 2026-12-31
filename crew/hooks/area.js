@@ -166,14 +166,14 @@ const under = (dir, p) => path.relative(real(area(dir).path), p).split(path.sep)
 const measured = (done) => /^On the drive:[ \t]*\S.*? in \/\S/m.test(done || '');
 
 // The lines that report work as finished, as the stage reads them (continue.js): an engineer's "done" headings, QA's
-// passes, and for a QA that writes no report its "Tests written".
+// passes, and for a QA that writes no report its "Tests written" (for a plan change: "Change <n> tests written").
 const lines = (t, re) => new Set([...(t || '').matchAll(re)].map((m) => m[1]));
 const added = (before, after, re) => [...lines(after, re)].some((line) => !lines(before, re).has(line));
 const passed = (t) => /^Verdict: pass$/.test(first(t || ''));
 function finishes(base, before, after) {
   if (/^impl-checklist(-[a-z0-9-]+)?\.md$/.test(base)) return added(before, after, /^## (Implementation done[ \t]*$|Change \d+ done\b)/gm);
   if (base === 'qa-report.md') return (passed(after) && !passed(before)) || added(before, after, /^(Change \d+: pass)[ \t]*$/gm);
-  if (/^test-checklist-[a-z0-9-]+\.md$/.test(base)) return added(before, after, /^## (Tests written)[ \t]*$/gm);
+  if (/^test-checklist-[a-z0-9-]+\.md$/.test(base)) return added(before, after, /^## (Tests written|Change \d+ tests written)[ \t]*$/gm);
   return false;
 }
 

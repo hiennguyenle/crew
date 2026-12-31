@@ -1878,7 +1878,7 @@ function real(p) {
 // this way (the lead needs the shell to read the diff); the role text holds that.
 const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 // The lead's close is open: QA passed, no plan change is open, and done.md is not written after the latest report.
-// The clean-up notice for each name, as the lead sends it after the pass ("Clean up", in the rules).
+// The clean-up notice for each name, as the lead sends it after the pass (rules/cleanup.md).
 // The tmp folder is named by its full path: "tmp" alone could be the repo's own, or /tmp.
 // Two forms (2.3.0). After a pass the role keeps what its next change uses again: its one workspace, one build folder
 // for each configuration. At the close (the form the refusal of done.md gives) everything goes that no "Keep:" line names.
@@ -1889,7 +1889,7 @@ const cleanAsk = (part, closing = false) =>
     : `ask: clean up: the task passed. Stop what you started; review ${part} and your ## Leftovers: remove what no open or planned change needs, ` +
       `keep your one workspace and one build folder for each configuration; `) +
   `never the task's work, what plan.md asks for or keeps, or what was there before; no git clean and no clean or prune command of a tool; write this file; then send ` +
-  `the lead one notice "ask: cleaned: <space freed>, <n> kept" ("Clean up", in the rules)`;
+  `the lead one notice "ask: cleaned: <space freed>, <n> kept" (${rulesFile('cleanup')})`;
 // A role's part of the work area: the folder that is there, named like its files or by its own name.
 function partOf(dir, name) {
   const parts = require('./continue.js').partKeys(name).map((key) => path.join(require('./area.js').area(dir).path, key));
@@ -2022,7 +2022,7 @@ function onWrite(input, env) {
       const roles = staffed(state.dir).filter((name) => owe.includes(name) || left.roles.includes(name));
       return deny(
         `Task ${state.task} is not closed yet: ` +
-          (owe.length ? `${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up ("Clean up", in the rules), or built again since. ` : `${no} `) +
+          (owe.length ? `${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up (${rulesFile('cleanup')}), or built again since. ` : `${no} `) +
           (roles.length
             ? `Send each one its notice, unchanged:\n${cleanNotices(state, roles, true)}\n` +
               `Write done.md when each file is there with the first line "Cleaned: ...". One that is not on the team is spawned first, for the clean-up only. ` +
@@ -2038,7 +2038,7 @@ function onWrite(input, env) {
   if (owner) {
     const name = TEAMMATES.includes(owner) ? TEAM_NAME[owner] : owner;
     if (nameRole(name) && teamMembers(input.session_id, env).includes(name)) {
-      return deny(`${name} is on the team and writes ${path.basename(file)} itself, after it has cleaned up. Send it the clean up notice ("Clean up", in the rules) and wait for its "cleaned" notice.`);
+      return deny(`${name} is on the team and writes ${path.basename(file)} itself, after it has cleaned up. Send it the clean up notice (${rulesFile('cleanup')}) and wait for its "cleaned" notice.`);
     }
   }
   if (own.some((dir) => file === dir || file.startsWith(dir + path.sep))) return '';
@@ -2271,7 +2271,7 @@ function handle(input, env, deps = {}) {
   return '';
 }
 
-module.exports = { SESSION_RE, DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, rulesFile, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, brainstormedIn, handle };
+module.exports = { cleanAsk, SESSION_RE, DOCTOR_PAUSE_ASK, teamRoleOf: teamRole, rosterOf: rosterIn, addressOf: address, listDir: list, denyWith: deny, WRITE_TOOL_NAMES: WRITE_TOOLS, realPath: real, taskPart, movedTo, safeCwd, nameRole, fileKey, TEAM_NAME, staffed, ROLES, TASK_RE, parseRoleCommand, parseTeamCommand, statePath, crewHome, repoRoot, inRepo, crewIgnore, oldTaskDir, taskDir, taskHomes, twinOf, idleFile, readState, teamMembers, teamBlock, folderNote, unnamedIn, COMMANDS, REMOVED, laidOff, spawnRequest, rulesFile, mateChoice, mateLine, adoptOpen, draftLine, writeLine, keepMark, brainstormedIn, handle };
 
 if (require.main === module) {
   let raw = '';

@@ -111,6 +111,8 @@ test('finishes: the lines that report work finished', () => {
   assert.equal(f('qa-report.md', 'Verdict: pass\n', 'Verdict: pass\nChange 4: pass\n'), true);
   assert.equal(f('qa-report.md', 'Verdict: pass\n', 'Verdict: fail\nChange 4: fail\n'), false);
   assert.equal(f('test-checklist-qa-tess.md', '- [x] t\n', '- [x] t\n## Tests written\n'), true);
+  // A second QA's line for a plan change (rules/more-roles.md).
+  assert.equal(f('test-checklist-qa-tess.md', '## Tests written\n', '## Tests written\n## Change 2 tests written\n'), true);
   assert.equal(f('test-checklist.md', '', '## Tests written\n'), false);
   assert.equal(f('plan.md', '', '## Change 3 done\n'), false);
 });

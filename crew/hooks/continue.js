@@ -127,7 +127,7 @@ function finishRefusal(dir, base, before, after) {
   );
 }
 
-// Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
+// Who still owes its clean-up file (rules/cleanup.md): each engineer and QA that worked on the task and is
 // not laid off. A file older than its owner's last work (its checklist; for the QA that runs, the report) is from
 // before that work: the task built again since. With `drive` (2.3.0) a role also owes it while its part of the work
 // area holds an entry that its file does not name.
@@ -383,7 +383,7 @@ function block(task, dir, sessionId, env, taken = false) {
     `Where the files stand: ${text}.`,
     ...names.map((name) => {
       // Once the task has passed nobody stays open: each teammate is a Claude Code process of its own.
-      // After the pass a teammate stays only for its clean-up ("Clean up", in the rules).
+      // After the pass a teammate stays only for its clean-up (rules/cleanup.md).
       const owes = passed && !closed && owed.includes(name);
       if (members.includes(name)) {
         if (owes) return `${name}: on the team, clean-up not done. Send it the clean up notice (CREW CLOSE gives it); stop it once done.md is written.`;

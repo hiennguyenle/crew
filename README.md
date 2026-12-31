@@ -954,29 +954,71 @@ before you decide.
 
 ## No junk left on the drive
 
-A task must not fill the drive with what it needed only while it ran.
+A task must not fill the drive with what it needed only while it ran, and its builds
+must not pile up day by day while it runs.
 
-While they work, every role keeps its scratch files (drafts, temporary scripts, logs,
-downloads) in its own `tmp/` folder inside the task folder, not in `/tmp`, the home
-folder or the repo. Proof that a report cites (a screenshot, a capture) goes in
-`evidence/` and is kept. The lead records in `plan.md` which ignored files and folders
-were already there at the start. The engineer and QA keep a `## Leftovers` list in
-their checklists: what their commands leave behind that is not the task's work (build
-output, caches, containers, emulators, processes left running), each marked `new` or
-`was there`.
+**One work area per task.** Everything a task makes that is not its work lies in one
+place: `tmp/` inside the task folder, or a folder you name when the lead asks where the
+builds should go (another drive, for example). For that the lead writes
+`Work area: <full path>` into `plan.md`; the path ends in the task's name, and the
+folder carries a mark file, `.crew-task`, with the task folder's path, so two tasks
+never share one and a clean-up never takes another task's builds. Each role has its
+own part there (`<work area>/engineer/`, `<work area>/qa/`, ...), and all roles build
+at the same time, each in its part.
+
+**Reuse.** Each role has one workspace for the whole task (a git worktree or a clone
+that shares the objects, moved to the next change with git) and one build folder for
+each configuration, named for the configuration and built again in place. What a
+report cites (a screenshot, the part of a log, the numbers) is copied to `evidence/`,
+so the tree it came from can go. Before its first build the first engineer looks
+whether the project's compiler or build cache is on, has room and is shared between
+folders, and the lead tells you if it is not. Changing the cache is yours.
+
+**A clean-up at every change.** Before an engineer reports a change done, and before
+QA passes one, it removes from its part what no open or planned work needs and writes
+`cleanup-<role>.md` anew. Every entry that is left is named there with its measured
+size, the reason and until when it stays. The plugin refuses the "done" line or the
+pass while the part holds an entry that is not named. `/crew:status` shows how many
+entries each role's part holds.
+
+The lead records in `plan.md` which ignored files and folders were already there at
+the start. The engineer and QA keep a `## Leftovers` list in their checklists: what
+their commands leave behind outside their part that is not the task's work (build
+output in the checkout, caches, containers, emulators, processes left running), each
+marked `new` or `was there`.
 
 When QA passes, and before the task is closed:
 
-1. The lead sends the engineer and QA a `clean up` notice.
-2. Each one stops the processes it started, deletes its `tmp/` folder and each `new`
-   leftover that git ignores, and writes `cleanup-<role>.md`: what it removed and how
-   much space that freed, what it kept and why, and what it stopped.
+1. The lead sends the engineer and QA a `clean up` notice. After a pass they keep what
+   the next change uses again: the workspace and the build folders.
+2. To close, the lead measures the work area once (`du`) and asks you about anything
+   that is to stay. Each such thing gets a line `Keep: <full path>; <size>; <why>` in
+   `plan.md`. Everything else in the work area is removed: each role its own part, with
+   each `new` leftover that git ignores, and the lead the rest.
 3. The lead checks that no file of the diff is gone, writes `done.md` with the clean-up
-   in it, and gives you the closing report.
+   in it and the line `On the drive: <size> in <work area>` for what stays, and gives
+   you the closing report.
 
 The plugin refuses the lead's `done.md` while an engineer or QA that worked on the task
-has not written its clean-up file, or has built again since. After a resume the lead
-spawns a teammate that still owes its clean-up, for the clean-up only.
+has not written its clean-up file, or has built again since; while the work area holds
+an entry that no `Keep:` line covers; and while it holds anything and `done.md` does
+not say how much. After a resume the lead spawns a teammate that still owes its
+clean-up, for the clean-up only. A role removes its own workspace only when nothing is
+only there: nothing uncommitted, and its commits on a branch outside the workspace or
+saved as a patch in `evidence/`.
+
+**What the plugin does not see.** It lists one level deep, at most 500 entries, and
+measures nothing: twenty build folders inside one workspace, a wrong size in a record,
+and anything a role makes outside its part are held by the rules, not by the plugin. A
+"done" line written through the shell passes the check; the task's pass and the close
+read the drive again. A teammate may write in its part before its checklist is
+approved, so a workspace there is not held by that gate. A lead can write the mark
+file of a folder that carries another task's mark; the rules tell it to ask you first.
+A task that was running before 2.3.0 with its builds in a folder of its own gets the
+`Work area:` line and the mark from its lead. A task closed before 1 January 2027
+stays closed, whatever its work area holds. After a teleport, or a move between Claude
+Code and Codex, the work area did not come along: builds do not move between hosts,
+and `/crew:cleanup <task>` on the old host removes what stayed.
 
 **What is kept:** whatever the plan asks the task to produce (a package, a report, an
 export), and anything you name while planning: the lead writes a `Keep: <path>` line
@@ -992,7 +1034,8 @@ is the task's, it keeps it and says so. Nobody runs `git clean`, or a tool's own
 or prune command.
 
 The task folder itself, with its plan, checklists and reports, stays until you remove
-it with `/crew:cleanup <task>` (below).
+it with `/crew:cleanup <task>` (below). That also removes `tmp/` in it, and a work area
+outside the task folder when it carries the task's mark; the command names it first.
 
 ## Cleaning up a task
 

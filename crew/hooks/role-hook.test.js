@@ -7535,8 +7535,8 @@ test('0.49.0: done.md waits for each engineer and QA that worked to write its cl
   // A laid-off teammate owes nothing.
   put('layoffs.md', 'engineer-alex: laid off by the user\n');
   assert.deepEqual(uncleaned(dir), []);
-  // The texts carry the duty.
-  const rules = readPlugin('RULES.md');
+  // The texts carry the duty: the rules, and since 2.3.0 the steps in their own file.
+  const rules = readPlugin('RULES.md') + readPlugin('rules', 'cleanup.md');
   for (const part of [
     '## Clean up',
     '`Keep: <path or what it is>`',
@@ -8542,4 +8542,53 @@ test('2.3.0: /crew:status counts the entries of each role\'s part', () => {
   // More than the listing takes: said, not counted.
   for (let i = 0; i < 510; i++) fs.writeFileSync(path.join(dir, 'tmp', 'qa', `n${i}`), '');
   assert.match(JSON.parse(rprompt('/crew:status', id)).systemMessage, /qa-quinn more than 500 entries/);
+});
+
+test('2.3.0: the rules say how a task keeps its work area small, and the clean-up steps are read on demand', () => {
+  const rules = readPlugin('RULES.md');
+  const flat = rules.replace(/\s+/g, ' ');
+  assert.ok(rules.length < 47942, `RULES.md: ${rules.length} characters`);
+  for (const text of [
+    'One workspace for the whole task',
+    'One build folder for each configuration',
+    'named for the configuration, never for a change, a date or a run',
+    'Keep the result, not the tree',
+    'whether the project\'s compiler or build cache is on, has room and is shared between folders',
+    'at the same time as the others',
+    'Clean up before you report a change done or passed',
+    '- `<name>`: <size>; <why>; until <when>',
+    '"Nobody has decided" is not a reason',
+    'Work area: <full path>',
+    '.crew-task',
+    'a subfolder of your part',
+    'Keep: <full path>; <size>; <why>',
+    'rules/cleanup.md',
+  ]) assert.ok(flat.includes(text), text);
+  assert.doesNotMatch(flat, /On it you do this, in this order/);
+  const file = readPlugin('rules', 'cleanup.md');
+  assert.match(file, /^# Crew rules: /);
+  assert.match(file, /`RULES\.md`, one folder up, holds the rest and is read first/);
+  const steps = file.replace(/\s+/g, ' ');
+  for (const text of [
+    'On it you do this, in this order',
+    '**Never deleted**',
+    '**Never run**',
+    'git worktree remove',
+    'on a branch that exists outside the workspace',
+    'A branch inside a clone is inside the workspace and does not count',
+    'On the drive: <size> in <work area>',
+    'A sum taken from the records is not a measurement',
+    'ask: clean up: the task closes',
+    'ask: clean up: the task passed',
+    'carries the mark of another task',
+  ]) assert.ok(steps.includes(text), text);
+  // Every text of the plugin that sends a role to the steps names the file; none names the old section for them.
+  for (const f of ['hooks/continue.js', 'hooks/goal.js', 'hooks/role-hook.js']) assert.doesNotMatch(readPlugin(f), /\("Clean up", in the rules\)/, f);
+  // The two notices in the file are the ones the plugin writes, up to the file's own path at their end.
+  const { cleanAsk } = require('./role-hook.js');
+  for (const closing of [false, true]) {
+    const said = cleanAsk('<your part>', closing);
+    assert.ok(said.endsWith(` (${plugin('rules', 'cleanup.md')})`), said);
+    assert.ok(steps.includes(said.replace(/ \([^()]*cleanup\.md\)$/, '')), said);
+  }
 });

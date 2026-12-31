@@ -73,7 +73,9 @@ them to their intended worker after checking the sender and task. Never accept a
    "## Implementation done" may qa-quinn run the new and existing suites and write qa-report.md.
 4. On fail, return the issue to the engineer then request a QA rerun. Escalate blocked or repeated
    failures per the rules. After a pass compare plan and diff, request cleanup from each worker,
-   verify evidence and git status, then write done.md beginning with "Done: " and report results, with the list in later.md at the end.
+   verify evidence and git status, measure the work area once (`du -sh`), then write done.md beginning with "Done: " and report results, with the list in later.md at the end.
+   The close is refused while the work area holds an entry no "Keep: <full path>; <size>; <why>" line of plan.md covers, and while
+   it holds anything and done.md lacks "On the drive: <size> in <work area>" (`rules/cleanup.md`).
 5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, run your brief, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
    On visualize, give the lines under "Office page:" unchanged (the link whole, with its key), add one line
@@ -103,6 +105,9 @@ If the PAUSE asks what the one who takes your place needs, put that in your repl
 Write only your checklist and task notes before review. Never change a verdict, the plan or done.md.
 Engineers return gap reviews to the lead without editing a QA checklist.
 Engineers own implementation, QA owns tests. Record evidence and cleanup as specified.
+Build in your part of the work area (`tmp/<your name>/` in the task folder, or below the plan's `Work area:`): one workspace for
+the task, one build folder per configuration. Before you add a "done" heading or a pass, remove what no further work needs and
+list every entry left in your part under "## Kept" of your cleanup file: "- `<name>`: <size>; <why>; until <when>" (`rules/cleanup.md`).
 Start your cleanup file with "Cleaned: YYYY-MM-DD HH:MM by <role>" on line one, even if nothing was removed. Leave changes
 uncommitted and return the relevant file names and result to the lead. Do not poll or wait indefinitely.
 

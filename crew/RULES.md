@@ -67,7 +67,7 @@ Sessions in different worktrees of the same repo get the same task folder.
 | `teleported.md` | plugin | the task moved to another host with `/crew:teleport`; `/crew:continue` here says where |
 | `handover.md` | lead, or a session from before crew | what the next lead cannot read elsewhere, written when the task is handed over (`/crew:handoff`, `/crew:migrate`, and the same in Codex): the user's decisions that are not in the plan, what is open, the next step |
 | `cleanup-<role>.md` | engineer, qa (the lead, for one that is gone) | what it removed after the pass, how much space that freed, and what it kept and why (see "Clean up") |
-| `tmp/<role>/` | every role | its scratch files: drafts, temporary scripts, logs, downloads; deleted at clean-up |
+| `tmp/<role>/` | every role | its part of the work area: workspace, build folders, logs, scratch; removed at the close (see "Clean up") |
 | `evidence/` | engineer, qa | what a report or a checklist cites as proof: a screenshot, a capture, a log; kept |
 | `done.md` | lead | the lead's close: `Done: <date> <time> by the lead`, then what was built, tested and left open |
 | `layoffs.md` | user | which seats are closed on purpose, from tasks before 0.33.0 (see "Layoff") |
@@ -146,9 +146,9 @@ file it pointed at is there.
    who takes it to the user. It does not notify the engineer, and the task waits.
 7. **Clean up.** The lead reads `qa-report.md` and the diff against `plan.md`, ticks the
    `## Done when` items they prove, and sorts what stands under `## Noticed` in the
-   checklists. If the diff matches and every item is ticked, it sends the engineer and QA the `clean up` notice. Each removes what the
-   task left on the drive, writes its `cleanup-<role>.md` and notifies the lead (see
-   "Clean up"). If not, the lead writes a plan change instead and tells
+   checklists. If the diff matches and every item is ticked, it sends the engineer and QA the `clean up` notice. Each removes what no
+   further work needs, writes its `cleanup-<role>.md` and notifies the lead
+   (`rules/cleanup.md`). If not, the lead writes a plan change instead and tells
    the user, and nobody cleans up yet.
 8. **Close.** When every clean-up file is there, the lead writes `done.md` in the task
    folder: the first line `Done: <date> <time> by the lead`, then what was built, what
@@ -156,8 +156,10 @@ file it pointed at is there.
    left open. First it runs `git status --short` once more, with `date` in the same
    command (the date and time of that first line): if a file of the diff is
    gone, it writes no `done.md` and tells the user. The plugin refuses `done.md` while
-   a `## Done when` item is open, or a clean-up file is missing or older than its owner's
-   last work. Then it reports the same to the user, with the Later list at the end. Only `done.md` marks the task done:
+   a `## Done when` item is open, a clean-up file is missing or older than its owner's
+   last work, the work area holds an entry that no `Keep:` line covers, or it holds
+   anything and `done.md` lacks the line `On the drive: <size> in <work area>`
+   (`rules/cleanup.md`). Then it reports the same to the user, with the Later list at the end. Only `done.md` marks the task done:
    the dashboard, the board and the status line show `done` from then on, and
    `passed, not closed` before. Until it is written, every turn of the
    lead carries a reminder from the plugin. A plan change or a QA run after it reopens
@@ -298,7 +300,7 @@ plan change:
    `impl-checklist.md` and notifies the lead, who reviews them as in step 3 of
    the flow. The heading of that review ends with `(Change <n>)`.
 5. **Do it.** Only after that review says approved does the engineer do the change,
-   ticking the steps off. When done it appends `## Change <n> done` to
+   ticking the steps off. When done it cleans up its part ("Clean up") and appends `## Change <n> done` to
    `impl-checklist.md`, with what it changed or ran and the results (the numbers, or
    where a log or capture lies), and notifies the lead, and QA when it is needed.
 6. **Test it.** When QA is needed, QA appends `## Change <n>` with its cases to
@@ -505,101 +507,69 @@ same two commands in each repo listed there, with the base commit its line gives
 
 ## Clean up
 
-A task must not leave junk on the drive. Every role keeps its scratch in one place
-while it works, and after the pass the engineer and QA remove what the task left
-behind and nobody needs. What the task built for the user, and everything that was
-there before it, stays.
+A task must not leave junk on the drive, and its builds must not pile up while it
+runs. Every role keeps what it makes in one place, uses it again instead of making it
+anew, and cleans up before it reports a change done or passed. What the task built for
+the user, and everything that was there before it, stays. The steps of a clean-up (the
+notices, what is removed, what is never deleted or run, a role that is gone) are in
+`rules/cleanup.md`, in the folder of this file: read it when a clean-up is due.
 
 **While you work**
 
-- **Scratch goes in your `tmp/` folder in the task folder**: `tmp/<role>/` (any but
-  the first engineer and QA of a team: `tmp/<your name>/`, like your other files).
-  Drafts, temporary scripts, logs, downloads, copies of files to compare. Not in
-  `/tmp`, not in the home folder, not in the repo. Git does not see the task folder,
-  so nothing of it reaches a commit. If a tool can only write elsewhere, that file is
-  yours to remove at clean-up too.
-- **Proof goes in `evidence/` in the task folder**, not in `tmp/`: a screenshot, a
-  capture or a log that a report or a checklist cites. It is kept.
+- **The work area** is `tmp/` in the task folder, or the folder that a line
+  `Work area: <full path>` in `plan.md` names. The lead asks the user where builds go
+  when the task will build; the path ends in the task's name, and the lead writes
+  `<work area>/.crew-task` with the task folder's full path, the mark that makes the
+  folder this task's.
+- **Your part** is `<work area>/<role>/` (`<your name>/` for any but the first engineer
+  and QA; the lead's is `lead/`). Everything you make that is not the task's work goes
+  directly in it: workspaces, git worktrees, build folders, logs, downloads, scripts.
+  Not in `/tmp`, not in the home folder, not in the repo. A long build's `TMPDIR` is a
+  subfolder of your part. If a tool can only write elsewhere, that file is yours to
+  remove too.
+- **One workspace for the whole task.** It moves to the next change with git; none is
+  made for a change. Apart from the checkout it is a git worktree or a clone that
+  shares the objects, not a copy.
+- **One build folder for each configuration**, named for the configuration, never for
+  a change, a date or a run, and built again in place. A second tree of one
+  configuration exists only for a side-by-side comparison, and goes when its numbers
+  are written down.
+- **Keep the result, not the tree.** What a report or a checklist cites (a screenshot,
+  the part of a log, the numbers) is copied to `evidence/` in the task folder, which
+  is kept. The tree can then go.
+- **The build cache.** Before its first build the first engineer looks whether the
+  project's compiler or build cache is on, has room and is shared between folders. If
+  not, it tells the lead once, and the lead tells the user with the numbers. Changing
+  it is the user's.
+- **In parallel.** Each role builds in its own part, at the same time as the others.
 - **The start is recorded.** With the base lines the lead writes `## Ignored at start`
   into `plan.md`: the `!!` lines of `git status --short --ignored`, for each repo of
   the task. A path listed there, or inside a folder listed there, **was there before
   the task**, whatever a later command did to it.
-- **Keep a `## Leftovers` list** in your checklist (`impl-checklist.md`,
-  `test-checklist.md`): one line for each thing a command of yours leaves behind that
-  is not the task's work and not in your `tmp/`. The line gives the path, what made
-  it, and `new` or `was there`. That covers build output, caches, virtual
-  environments, installed tools, containers, images and volumes, emulators and
-  simulators, databases, and processes you leave running (with how to stop each).
-  Look before your first build or run, and check `## Ignored at start`: what exists
-  already is `was there`.
+- **Keep a `## Leftovers` list** in your checklist: one line for each thing a command
+  of yours leaves behind that is not the task's work and not in your part. The line
+  gives the path, what made it, and `new` or `was there`. That covers build output,
+  caches, virtual environments, installed tools, containers, images and volumes,
+  emulators and simulators, databases, and processes you leave running (with how to
+  stop each). Look before your first build or run, and check `## Ignored at start`.
 - **The task's work is never a leftover**: product code, tests, fixtures, snapshots,
   migrations, lock files and generated sources, written by hand or by a command. No
   role commits, so these are untracked files, and they are what the task is for.
 
+**Clean up before you report a change done or passed.** Before an engineer writes
+`## Implementation done` or `## Change <n> done`, and before QA writes a pass (a second
+QA: `## Tests written`): remove from your part what no open or planned work needs, and
+write `cleanup-<role>.md` anew. Its `## Kept` names every entry left directly in your
+part, one line each: ``- `<name>`: <size>; <why>; until <when>``, the size measured
+(`du -sh`), and no pattern for a group. The plugin refuses the line while an entry is
+not named. "Nobody has decided" is not a reason: ask the lead ("Questions"), who asks
+the user. A `fail` is not held.
+
 **What the plan keeps.** Whatever `plan.md` asks the task to produce (a package, a
-report, an export) is kept. A line `Keep: <path or what it is>` in `plan.md` names
-other output the user wants left on the drive; the lead asks while planning.
-
-**After the pass** the lead sends each engineer and QA this notice, with the full
-path of its `tmp/` folder in the `ask:` line:
-
-```
-[crew] task=<task> from=lead to=<role>
-file: <task folder>/cleanup-<role>.md
-ask: clean up: the task passed ...
-```
-
-On it you do this, in this order, and nothing else:
-
-1. Stop every process you started and left running. Stop a container without removing
-   its volumes (`docker stop`, or `docker compose down` without `-v`).
-2. Measure, then delete, your own `tmp/` folder, by the full path the notice gives.
-3. Measure, then delete, each `new` line of your `## Leftovers`, one path at a time, by
-   its own name, and only when all of this holds: nothing below says to keep it; and,
-   inside a repo, `git check-ignore -q <path>` says git ignores it. An untracked file
-   that git does not ignore is work to commit: it stays.
-4. Write `cleanup-<role>.md` (named like your other files). The first line is
-   `Cleaned: <date> <time> by <role>`, then `## Removed` (each path and its size, and
-   the total freed), `## Kept` (each path, its size and why) and `## Stopped`. Write
-   it last, after any change to your checklist.
-5. Notify the lead: `ask: cleaned: <space freed>, <n> kept`.
-
-**Never deleted**, whatever is on your list. Each goes under `## Kept` with its size,
-and the user decides:
-
-- the task's work (above), and anything `plan.md` asks for or a `Keep:` line names;
-- a file git tracks, and an untracked file git does not ignore;
-- anything that was there before the task, even when your builds added to it;
-- a config or secrets file (`.env`, `*.local`, editor and IDE settings);
-- a volume or a database, unless its own `## Leftovers` line says `new`;
-- a shared cache that other work uses too (the package manager's, the build tool's);
-- build output another task shares: if `.crew/` holds another task without `done.md`;
-- another role's files, anything of another task, the task folder's own files;
-- anything you are not sure is the task's.
-
-**Never run** to clean up: `git clean` in any form, `git stash`, `git checkout -- .`,
-`git restore .`, `git reset --hard`; a tool's own clean or prune command
-(`flutter clean`, `gradle clean`, `docker system prune`, `npm cache clean`,
-`simctl erase`); or a delete by a pattern or a folder name you have not looked at
-first. List what a path holds, then delete that path.
-
-**When the record is missing.** If `plan.md` has no `## Ignored at start` (a task
-from before this rule) or your checklist has no `## Leftovers`, delete only your own
-`tmp/` folder, and list under `## Kept` what you think the task made.
-
-A second `clean up` notice while you clean, or after you have: answer `cleaned` again
-and delete nothing more, unless you built again since.
-
-**The lead** keeps its own scratch in `tmp/lead/`. After the `clean up` notice it
-writes nothing into a checklist. Before `done.md` it removes what is left of the
-task folder's `tmp/`, by its full path. A plan change or a new QA run after a
-clean-up builds again: the clean-up is then done again before the next close. A role
-that was laid off or never worked on the task writes no clean-up file. For a role
-that is gone and cannot be asked, the lead writes the file itself: first line
-`Cleaned: <date> <time> by the lead: not cleaned, <name> is gone`, then the lines of
-that role's `## Leftovers`, and it tells the user what is still on the drive. After a
-resume the engineer and QA are gone: the lead spawns one that owes its clean-up, for
-the clean-up only.
+report, an export) is kept. A line `Keep: <path or what it is>` names other output the
+user wants left; the lead asks while planning. For something in the work area the line
+is `Keep: <full path>; <size>; <why>`: at the close everything there that no such line
+covers is removed, and `done.md` says what is left on the drive.
 
 ## Working in one checkout
 

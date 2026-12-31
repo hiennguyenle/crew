@@ -79,7 +79,8 @@ in the prompt line `Name on the team: <name>`.
   another engineer is still open.
 - `qa-tess` writes its cases and, after its checklist is approved, its test code. When
   the tests are in the repo it appends `## Tests written` to its checklist (for a plan
-  change: `## Change <n> tests written`) and notifies `qa-quinn`. It builds and runs nothing
+  change: `## Change <n> tests written`) and notifies `qa-quinn`; like a "done" or a pass, that
+  line waits until its part of the work area is cleaned up ("Clean up"). It builds and runs nothing
   and writes no report. `qa-quinn` waits for that line too, then runs its own tests,
   `qa-tess`'s and the repo's existing tests, and writes the one `qa-report.md`.
 - A failed run goes from `qa-quinn` to the engineer whose part failed; when `qa-quinn` cannot
