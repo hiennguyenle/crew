@@ -1,0 +1,168 @@
+// The work area of a task: where its workspaces, build folders and scratch lie, and which of them the task's texts
+// say may stay (2.3.0). It is tmp/ in the task folder, or the folder that a line "Work area: <full path>" in plan.md
+// names and that carries the task's mark. Each role's part is one folder in it.
+//
+// A hook has seconds: a folder is listed one level deep, at most CAP entries, and nothing is measured.
+// This file requires nothing of the plugin, so every other file can require it.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MARK = '.crew-task';
+const CAP = 500;
+const MORE = `more than ${CAP} entries`;
+
+const text = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
+const real = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+// `b` is `a` or lies in it. By the parts of the path: /w/a-ws2 is not inside /w/a-ws.
+const within = (a, b) => {
+  const rel = path.relative(a, b);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+};
+// An entry's own name is kept as it is: an entry that is a link is itself the entry, not what it points at.
+const place = (p) => path.join(real(path.dirname(p)), path.basename(p));
+const first = (t) => t.split('\n')[0].trim();
+
+// The path of the plan's "Work area:" line, as written; null without one.
+function areaLine(plan) {
+  const m = /^Work area:[ \t]*(\S.*?)[ \t]*$/m.exec(plan || '');
+  return m ? m[1] : null;
+}
+
+// Why a plan with this text is refused for its "Work area:" line; '' when the line is in order or not there.
+function lineRefusal(dir, plan) {
+  const line = areaLine(plan);
+  if (line === null) return '';
+  const task = path.basename(dir);
+  if (!path.isAbsolute(line)) return `"${line}" is not a full path`;
+  if (path.basename(line) !== task) return `its last part is not the task's name, ${task}`;
+  if (within(real(dir), place(line))) return 'it must lie outside the task folder (inside it the work area is tmp/, and needs no line)';
+  const mark = text(path.join(line, MARK));
+  if (mark !== null && real(first(mark)) !== real(dir)) return `that folder carries the mark of another task (${first(mark).slice(0, 200) || 'an empty mark'})`;
+  return '';
+}
+
+// { path, external, marked }. A folder outside the task folder is the task's only with its mark; a line that would be
+// refused gives no mark, so nothing falls back to tmp/ in silence.
+function area(dir) {
+  const plan = text(path.join(dir, 'plan.md'));
+  const line = areaLine(plan);
+  if (line === null) return { path: path.join(dir, 'tmp'), external: false, marked: true };
+  if (lineRefusal(dir, plan)) return { path: line, external: true, marked: false };
+  const at = path.resolve(line);
+  const mark = text(path.join(at, MARK));
+  return { path: at, external: true, marked: mark !== null && real(first(mark)) === real(dir) };
+}
+
+// What a folder holds, one level deep: sorted names without the mark, cut at CAP.
+function entries(folder) {
+  let names = [];
+  try {
+    names = fs.readdirSync(folder);
+  } catch {}
+  names = names.filter((name) => name !== MARK).sort();
+  return { names: names.slice(0, CAP), more: names.length > CAP };
+}
+
+// The entries a clean-up record keeps. A line names its entry only with a size, a reason and an "until":
+//   - `<name>`: <size>; <why>; until <when>
+function kept(record) {
+  const names = new Set();
+  const head = /^## Kept[ \t]*$/m.exec(record || '');
+  if (!head) return names;
+  const rest = record.slice(head.index + head[0].length);
+  const end = rest.search(/^## /m);
+  for (const [, name] of (end < 0 ? rest : rest.slice(0, end)).matchAll(/^- `([^`\n]+)`: [^;\n]+; [^;\n]+; until \S/gm)) names.add(name);
+  return names;
+}
+
+// The paths of the plan's "Keep: <full path>; <size>; <why>" lines that are the work area or lie in it. A line in
+// prose, or one for a path elsewhere, covers nothing here.
+function keeps(dir, plan = text(path.join(dir, 'plan.md'))) {
+  const at = real(area(dir).path);
+  const out = [];
+  for (const [, p] of (plan || '').matchAll(/^Keep:[ \t]*([^;\n]+?)[ \t]*;[ \t]*[^;\n]+;[ \t]*\S/gm)) {
+    if (path.isAbsolute(p) && within(at, place(p))) out.push(place(p));
+  }
+  return out;
+}
+
+// A Keep path covers an entry when it is the entry, lies in it, or is above it.
+const covered = (p, keepPaths) => keepPaths.some((k) => within(k, p) || within(p, k));
+
+// The names in a role's part (its folders `keys`) that neither its record keeps nor a Keep line covers.
+// A folder that is not the task's is never read.
+function unnamed(dir, keys, record) {
+  const a = area(dir);
+  if (!a.marked) return [];
+  const at = real(a.path);
+  const named = kept(record);
+  const keep = keeps(dir);
+  const out = new Set();
+  for (const key of keys) {
+    const { names, more } = entries(path.join(at, key));
+    // A listing that was cut proves nothing: the part is not clean.
+    if (more) return [MORE];
+    for (const name of names) if (!named.has(name) && !covered(path.join(at, key, name), keep)) out.add(name);
+  }
+  return [...out].sort();
+}
+
+const isDir = (p) => {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+// For the close: the full paths, directly in the work area or directly in a part of it, that no Keep line covers.
+function uncovered(dir, partNames) {
+  const a = area(dir);
+  if (!a.marked) return [];
+  const at = real(a.path);
+  const keep = keeps(dir);
+  const out = [];
+  const top = entries(at);
+  if (top.more && !covered(at, keep)) out.push(`${at}: ${MORE}`);
+  for (const name of top.names) {
+    const p = path.join(at, name);
+    if (!(partNames.includes(name) && isDir(p))) {
+      if (!covered(p, keep)) out.push(p);
+      continue;
+    }
+    const inner = entries(p);
+    if (inner.more && !covered(p, keep)) out.push(`${p}: ${MORE}`);
+    for (const n of inner.names) if (!covered(path.join(p, n), keep)) out.push(path.join(p, n));
+  }
+  return out.sort();
+}
+
+// done.md says what is left on the drive, as the lead measured it: "On the drive: <size> in <work area>".
+const measured = (done) => /^On the drive:[ \t]*\S.*? in \/\S/m.test(done || '');
+
+// The lines that report work as finished, as the stage reads them (continue.js): an engineer's "done" headings, QA's
+// passes, and for a QA that writes no report its "Tests written".
+const lines = (t, re) => new Set([...(t || '').matchAll(re)].map((m) => m[1]));
+const added = (before, after, re) => [...lines(after, re)].some((line) => !lines(before, re).has(line));
+const passed = (t) => /^Verdict: pass$/.test(first(t || ''));
+function finishes(base, before, after) {
+  if (/^impl-checklist(-[a-z0-9-]+)?\.md$/.test(base)) return added(before, after, /^## (Implementation done[ \t]*$|Change \d+ done\b)/gm);
+  if (base === 'qa-report.md') return (passed(after) && !passed(before)) || added(before, after, /^(Change \d+: pass)[ \t]*$/gm);
+  if (/^test-checklist-[a-z0-9-]+\.md$/.test(base)) return added(before, after, /^## (Tests written)[ \t]*$/gm);
+  return false;
+}
+
+module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, uncovered, measured, finishes };
