@@ -203,7 +203,8 @@ function guard(input, env) {
     const raw = call.file_path || call.notebook_path;
     const file = typeof raw === 'string' && raw ? hook.realPath(path.resolve(hook.safeCwd(input.cwd) || process.cwd(), raw)) : '';
     const own = hook.realPath(dir);
-    if (!(file === own || file.startsWith(own + path.sep))) {
+    // A workspace in the task folder (a git checkout in the role's part of the work area) holds product code.
+    if (!(file === own || file.startsWith(own + path.sep)) || require('./area.js').checkout(own, file)) {
       return hook.denyWith(`${held} Edit nothing but the task files now (your standup file, your checklist's ticks). Wait for the lead's carry-on notice.`);
     }
   }

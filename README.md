@@ -1856,7 +1856,7 @@ Checked by the plugin's hook, in code:
   lead's can.
 - While a task is paused (`/crew:pause`): the lead cannot spawn an engineer or QA or
   send any notice but pause and carry on, and an engineer or QA cannot run a shell
-  command or edit a file outside the task folder.
+  command or edit a file outside the task folder or a workspace's code inside it.
 - An engineer or QA cannot edit or create a file outside the task folder and its work
   area, or a file of a git checkout inside them (a workspace), until the lead
   approved its checklist: its own one, `impl-checklist.md` or `test-checklist.md`, or
