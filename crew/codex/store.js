@@ -5,11 +5,16 @@ const { createHash, randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { TASK_RE, repoRoot } = require('../hooks/role-hook');
 
-function read(file) {
+// A record's text; null when it is not there.
+function text(file) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return null;
   if (!stat.isFile()) throw Error('Unsafe record ' + file);
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return fs.readFileSync(file, 'utf8');
+}
+function read(file) {
+  const raw = text(file);
+  return raw === null ? null : JSON.parse(raw);
 }
 function save(file, data) {
   const tmp = file + '.' + randomUUID();
@@ -58,6 +63,40 @@ function live(pid, since) {
   } catch (e) {
     if (e.code === 'ESRCH') return false;
     throw e;
+  }
+}
+// Codex kills a hook at its time limit (hooks.json), wherever it is: holding the lock, between creating it and writing
+// its number, or while it clears a dead holder's. What such a hook left is nobody's once every hook that could have
+// made it is gone, so this is longer than any of those limits.
+const STALE = 15000;
+const stale = (file) => Date.now() - written(file) > STALE;
+// Remove a lock that nobody holds. One hook clears at a time: it takes the slot with mkdir and looks at the lock
+// again inside it, so the lock of a hook that took it meanwhile stays.
+function clear(lock) {
+  const was = text(lock);
+  if (was === null) return;
+  const holder = Number(was);
+  const numbered = Number.isSafeInteger(holder) && holder > 1;
+  // No number in it: its writer was killed between creating it and writing it (seen: 2 of about 1,100 killed hooks).
+  // shortcut: such a lock is waited out for STALE, with "Crew is busy" until then; create the lock by link from a
+  // temp file if that wait shows up in use.
+  if (numbered ? live(holder, written(lock)) : !stale(lock)) return;
+  const slot = lock + '.' + (numbered ? holder : 'empty');
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.mkdirSync(slot);
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      // A slot is held for an instant. An old one is of a hook that was killed in it: without this, every later hook gave up.
+      if (tries || !stale(slot)) return;
+      fs.rmSync(slot, { recursive: true, force: true });
+    }
+  }
+  try {
+    if (text(lock) === was) fs.rmSync(lock, { force: true });
+  } finally {
+    fs.rmSync(slot, { recursive: true, force: true });
   }
 }
 // The ids of every worker this session led; null when one never reported its id. Codex may still run them.
@@ -217,7 +256,7 @@ function store(input, env) {
       members: Object.values(s.team).filter((w) => w.id).map((w) => ({ name: w.name, isActive: w.active, activity: w.activity, ticks: w.ticks })),
     });
   }
-  // Serialize worker and lead hooks. A dead hook cannot leave the session locked forever.
+  // Serialize worker and lead hooks. A hook that was killed cannot leave the others locked out (clear, above).
   function locked(fn) {
     folder(db, true);
     const lock = path.join(db, '.lock');
@@ -227,24 +266,9 @@ function store(input, env) {
         break;
       } catch (e) {
         if (e.code !== 'EEXIST') throw e;
-        if (i === 100) {
-          const holder = read(lock);
-          if (Number.isSafeInteger(holder) && holder > 1 && !live(holder, written(lock))) {
-            // Claim the dead owner's recovery slot before unlinking its lock.
-            const recovery = lock + '.' + holder;
-            try {
-              fs.mkdirSync(recovery);
-            } catch (err) {
-              if (err.code === 'EEXIST') continue;
-              throw err;
-            }
-            try {
-              if (read(lock) === holder) fs.unlinkSync(lock);
-            } finally {
-              fs.rmdirSync(recovery);
-            }
-          }
-        }
+        // At the start of the wait, for what was left before it, and once more for a holder that died during it. A
+        // hook that looks only at the end of its wait is itself killed while it clears.
+        if (i === 5 || i === 100) clear(lock);
         if (i === 149) throw Error('Crew is busy. Retry.');
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
       }
@@ -257,4 +281,4 @@ function store(input, env) {
   }
   return { home, db, file, cwd: input.cwd, project, load, claim, handOff, update, locked };
 }
-module.exports = { detached, store, read, save, folder, within, live };
+module.exports = { detached, store, read, save, folder, within, live, STALE };

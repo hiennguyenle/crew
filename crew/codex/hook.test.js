@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { handle } = require('./hook');
 const workerSettings = { fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low' };
 
@@ -401,6 +401,55 @@ test('2.2.0: a lock whose holder number went to another program is taken over', 
   assert.doesNotMatch(String(prompt('where are we?')), /Crew is busy/);
   assert.equal(fs.existsSync(lock), false);
 });
+// Codex kills a hook at its time limit, wherever it is. Seen on a loaded host: one died holding the lock, the next
+// one 133 ms into clearing it, and from then on every hook answered "Crew is busy".
+const lockOf = (cwd) => path.join(path.dirname(cwd), 'profile', 'crew', '.lock');
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
+const aged = (file) => {
+  const hourAgo = new Date(Date.now() - 3600e3);
+  fs.utimesSync(file, hourAgo, hourAgo);
+};
+test("2.2.1: the marker of a hook that was killed while it cleared a dead holder's lock does not lock the others out", (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  fs.mkdirSync(lock + '.' + pid);
+  aged(lock);
+  aged(lock + '.' + pid);
+  assert.doesNotMatch(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(lock), false);
+  assert.equal(fs.existsSync(lock + '.' + pid), false);
+});
+test("2.2.1: a marker that was just made is its claimer's, and the others wait", (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  aged(lock);
+  fs.mkdirSync(lock + '.' + pid);
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+  assert.equal(fs.existsSync(lock + '.' + pid), true);
+});
+test('2.2.1: a lock that its writer left empty is waited for while it is new, and taken over once it is old', (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd);
+  fs.writeFileSync(lock, '');
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(lock), true);
+  aged(lock);
+  assert.doesNotMatch(String(prompt('where are we?')), /CREW STOP/);
+  assert.equal(fs.existsSync(lock), false);
+});
+test('2.2.1: what a killed hook left counts as left over only after every hook time limit has passed', () => {
+  const limits = (JSON.stringify(require('./hooks.json')).match(/"timeout":\d+/g) || []).map((m) => Number(m.split(':')[1]));
+  assert.ok(limits.length);
+  assert.ok(require('./store').STALE > Math.max(...limits) * 1000);
+});
 test('a failed native dispatch allows retry after confirmed failure', (t) => {
   const { pre, event, start } = fixture(t);
   start();
@@ -460,7 +509,7 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
 test('2.0.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '2.2.0');
+  assert.equal(codex.version, '2.2.1');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
