@@ -52,6 +52,10 @@ a write to product code in the task's own checkout is held.
   walks from the file's folder up to the work area's root and looks for `.git` in each
   folder on the way. The root itself is not looked at (2.3.0 refuses a work area that
   is a checkout).
+- **The root** is the task folder for a file of the task folder, so a clone beside
+  `tmp/` counts like one in it, and the work area's folder for a marked work area
+  outside the task folder. The walk never goes above the root: a task folder that lies
+  inside a repo (every Codex task folder does) is no checkout by that.
 - **Claude Code** (`crew/hooks/mates.js`): a file in the task folder or in a marked
   work area stays free unless that function says it is workspace code. Workspace code
   falls through to the checks that are there today: no checklist yet, not reviewed,
