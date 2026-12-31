@@ -1012,8 +1012,11 @@ saved as a patch in `evidence/`.
 measures nothing: twenty build folders inside one workspace, a wrong size in a record,
 and anything a role makes outside its part are held by the rules, not by the plugin. A
 "done" line written through the shell passes the check; the task's pass and the close
-read the drive again. A teammate may write in its part before its checklist is
-approved, so a workspace there is not held by that gate. A folder that carries
+read the drive again. Since 2.3.1 a file of a git checkout in the task folder or the
+work area waits for the approved checklist, as the checkout's own code does; logs, build
+folders and scratch outside a checkout stay free. A tree of several repos with no git at
+its top and sources unpacked without git are not seen as a workspace, and a write through
+the shell is not seen at all. A folder that carries
 another task's mark is never taken over by a lead: you remove that mark yourself when the
 folder is to change hands. A folder that holds something already is never marked by a
 lead, since the close and `/crew:cleanup` remove what a marked folder holds: you write

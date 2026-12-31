@@ -530,7 +530,8 @@ notices, what is removed, what is never deleted or run, a role that is gone) are
   remove too.
 - **One workspace for the whole task.** It moves to the next change with git; none is
   made for a change. Apart from the checkout it is a git worktree or a clone that
-  shares the objects, not a copy.
+  shares the objects, not a copy. Its code waits for the approved checklist like the
+  checkout's own.
 - **One build folder for each configuration**, named for the configuration, never for
   a change, a date or a run, and built again in place. A second tree of one
   configuration exists only for a side-by-side comparison, and goes when its numbers
