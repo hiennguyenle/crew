@@ -9,7 +9,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const goal = require('./goal.js');
-const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState } = require('./role-hook.js');
+const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState, staffed } = require('./role-hook.js');
+const area = require('./area.js');
+const partKeys = (name) => require('./continue.js').partKeys(name);
 
 function list(dir) {
   try {
@@ -37,6 +39,8 @@ function firstLine(file) {
 function filesIn(dir, prefix = '') {
   const out = [];
   for (const e of list(dir)) {
+    // The work area (area.js) can hold whole source trees and builds: it is counted one level deep, never walked.
+    if (!prefix && e.name === 'tmp') continue;
     const rel = prefix + e.name;
     if (e.isDirectory()) out.push(...filesIn(path.join(dir, e.name), `${rel}/`));
     else out.push({ name: rel, bytes: fs.lstatSync(path.join(dir, e.name)).size });
@@ -63,6 +67,9 @@ function inspect(cwd, task, env) {
   // lstat: a link is no task folder, and what it points at is not the plugin's to list or delete.
   const exists = fs.existsSync(dir) && fs.lstatSync(dir).isDirectory();
   const files = exists ? filesIn(dir) : [];
+  // The work area: tmp/ in the folder, or the marked folder plan.md names. One without this task's mark is not the task's.
+  const work = area.area(dir);
+  const parts = exists ? [...staffed(dir).flatMap(partKeys), 'lead'] : [];
   // What a conversion run (/crew:doctor) that did not finish left next to the task, in either place: its stage and
   // its lock, and the original it set aside. The original goes only when the folder here is the converted
   // one (it still carries the run's mark); next to any other folder it may be the task itself.
@@ -77,6 +84,7 @@ function inspect(cwd, task, env) {
     // The same task name in the other place: it is unused while this folder exists, and listed once this one is gone.
     twin: exists ? twinOf(dir, cwd, env) : null,
     files,
+    area: { ...work, entries: exists ? area.all(dir, parts).length : 0 },
     left,
     aside,
     bytes: files.reduce((n, f) => n + f.bytes, 0),
@@ -95,6 +103,15 @@ function statusOf(info) {
   return `plan "${info.plan || 'no plan.md'}"; QA report "${info.verdict || 'no qa-report.md'}"`;
 }
 
+// What the answer says about the work area. Its size is not measured here: a hook has seconds.
+function workLine(work) {
+  const count = `${work.entries} ${work.entries === 1 ? 'entry' : 'entries'}`;
+  const size = 'not measured: du -sh shows the size';
+  if (!work.external) return work.entries ? [`Work area: ${work.path}, ${count} (${size}); it goes with the folder.`] : [];
+  if (!work.marked) return [`Left alone: ${work.path} (plan.md names it as the work area, but it does not carry this task's mark)`];
+  return [`Also removed: ${work.path} (this task's work area, ${count}, ${size})`];
+}
+
 function describe(info) {
   if (!info.exists) {
     // The task as it was may be in there: never deleted from here.
@@ -106,6 +123,7 @@ function describe(info) {
   return [
     `Folder: ${info.dir}`,
     ...info.files.map((f) => `  ${f.name}  ${human(f.bytes)}`),
+    ...workLine(info.area),
     ...info.left.map((p) => `Also removed: ${p} (left by a conversion run (/crew:doctor) that did not finish)`),
     ...info.aside.map((p) => `Left alone: ${p} (a conversion run (/crew:doctor) set the task aside there, and it may be the task itself)`),
     ...(info.twin ? [`Also: ${info.twin} (the same task name in the other place; it is left alone, and listed once the folder above is removed)`] : []),
@@ -127,6 +145,10 @@ function remove(cwd, task, env) {
   // No page server is left behind a folder that is gone (pages.js).
   require('./pages.js').stopServers(info.dir);
   fs.rmSync(info.dir, { recursive: true, force: true });
+  // A work area outside the folder goes only with this task's mark, read while the folder was still there; a link never.
+  if (info.area.external && info.area.marked && fs.lstatSync(info.area.path, { throwIfNoEntry: false })?.isDirectory()) {
+    fs.rmSync(info.area.path, { recursive: true, force: true });
+  }
   for (const p of info.left) fs.rmSync(p, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
   // The last task takes the folder that held it along: .crew with the ignore file the plugin wrote, or the

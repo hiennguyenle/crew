@@ -177,4 +177,4 @@ function finishes(base, before, after) {
   return false;
 }
 
-module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, uncovered, holds, under, measured, finishes };
+module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };

@@ -6960,6 +6960,9 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   fs.writeFileSync(path.join(dir, 'standup-engineer-alex.md'), '## In progress\nstep 3\n');
   fs.writeFileSync(path.join(dir, 'sessions.md'), 'engineer: a-session [aaaaaa]\n');
   fs.writeFileSync(path.join(dir, 'idle', 'engineer-alex'), '1');
+  // 2.3.0: the work area holds a workspace and a build; they do not travel.
+  fs.mkdirSync(path.join(dir, 'tmp', 'engineer', 'ws'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tmp', 'engineer', 'ws', 'big.o'), 'x');
   const old = new Date('2026-12-01T10:00:00Z');
   fs.utimesSync(path.join(dir, 'plan.md'), old, old);
   const L = '55555551-aaaa-4bbb-8ccc-000000000420';
@@ -7015,6 +7018,9 @@ test('0.42.0: teleport.js checks the host, pushes wip/<task>, checks it out ther
   assert.equal(fs.statSync(path.join(bdir, 'plan.md')).mtimeMs, old.getTime());
   assert.ok(fs.existsSync(path.join(bdir, 'standup-engineer-alex.md')) && fs.existsSync(path.join(bdir, 'paused.md')));
   assert.ok(!fs.existsSync(path.join(bdir, 'sessions.md')) && !fs.existsSync(path.join(bdir, 'idle')));
+  // 2.3.0: the work area stayed, and the run said so.
+  assert.ok(!fs.existsSync(path.join(bdir, 'tmp')) && fs.existsSync(path.join(dir, 'tmp', 'engineer', 'ws', 'big.o')));
+  assert.ok(once.stdout.includes(`The work area stays on this host (${path.join(dir, 'tmp')}): builds do not move between hosts. /crew:cleanup tp1 here removes it with the task folder.`), once.stdout);
   assert.equal(execFileSync('git', ['-C', there, 'status', '--porcelain'], { encoding: 'utf8' }), '');
   // The lead there, in tmux, with team mode on and /crew:continue as its first prompt.
   assert.match(fs.readFileSync(path.join(B, 'tmux.log'), 'utf8'), /new-session -d -s crew-tp1 -c .*b dir's\/repo /);
@@ -8468,4 +8474,72 @@ test('2.3.0: a done.md written past the hook closes nothing while the work area 
   put('done.md', `Done: 2027-01-02 10:00 by the lead\nOn the drive: 12 GB in ${path.join(dir, 'tmp')}\n`);
   dated('2027-01-02');
   assert.equal(stage(dir).closed, true);
+});
+
+test('2.3.0: /crew:cleanup names the work area without walking it, and removes one outside the task folder only with the task\'s mark', () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cl23-')));
+  execFileSync('git', ['init', '-q', repo]);
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cl23-out-')));
+  const task = (name, plan) => {
+    const dir = path.join(repo, '.crew', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\n${plan}`);
+    return dir;
+  };
+  const tree = (root) => {
+    fs.mkdirSync(path.join(root, 'engineer', 'ws', 'deep'), { recursive: true });
+    for (const f of ['ws/a.c', 'ws/b.c', 'ws/deep/c.c', 'run.log']) fs.writeFileSync(path.join(root, 'engineer', f), 'x');
+  };
+  // tmp/ in the task folder: counted one level deep, never listed file by file, gone with the folder.
+  const dir = task('wa1', '');
+  tree(path.join(dir, 'tmp'));
+  const info = cleanup.inspect(repo, 'wa1', env);
+  assert.deepEqual(info.files.map((f) => f.name), ['plan.md']);
+  assert.deepEqual(info.area, { path: path.join(dir, 'tmp'), external: false, marked: true, entries: 2 });
+  const text = cleanup.describe(info);
+  assert.ok(text.includes(`Work area: ${path.join(dir, 'tmp')}, 2 entries (not measured: du -sh shows the size); it goes with the folder.`), text);
+  assert.ok(!text.includes('a.c'), text);
+  cleanup.remove(repo, 'wa1', env);
+  assert.equal(fs.existsSync(dir), false);
+  // Outside the task folder, with this task's mark: named, and removed with the task.
+  const out = path.join(base, 'wa2');
+  const dir2 = task('wa2', `Work area: ${out}\n`);
+  tree(out);
+  fs.writeFileSync(path.join(out, '.crew-task'), `${dir2}\n`);
+  const marked = cleanup.describe(cleanup.inspect(repo, 'wa2', env));
+  assert.ok(marked.includes(`Also removed: ${out} (this task's work area, 2 entries, not measured: du -sh shows the size)`), marked);
+  cleanup.remove(repo, 'wa2', env);
+  assert.equal(fs.existsSync(out), false);
+  assert.equal(fs.existsSync(dir2), false);
+  // With another task's mark, or none: left alone, and said so.
+  for (const mark of ['/some/other/.crew/wa3\n', null]) {
+    const other = path.join(base, 'wa3');
+    const dir3 = task('wa3', `Work area: ${other}\n`);
+    tree(other);
+    if (mark) fs.writeFileSync(path.join(other, '.crew-task'), mark);
+    const left = cleanup.describe(cleanup.inspect(repo, 'wa3', env));
+    assert.ok(left.includes(`Left alone: ${other} (plan.md names it as the work area, but it does not carry this task's mark)`), left);
+    cleanup.remove(repo, 'wa3', env);
+    assert.equal(fs.existsSync(dir3), false);
+    assert.ok(fs.existsSync(path.join(other, 'engineer', 'ws', 'a.c')));
+    fs.rmSync(other, { recursive: true });
+  }
+});
+
+test('2.3.0: /crew:status counts the entries of each role\'s part', () => {
+  const id = '33333339-aaaa-4bbb-8ccc-000000000230';
+  lead19('k23s', id);
+  const dir = rdir('k23s');
+  assert.doesNotMatch(JSON.parse(rprompt('/crew:status', id)).systemMessage, /^Work area/m);
+  for (const n of ['ws', 'b1', 'b2', 'x.log']) fs.mkdirSync(path.join(dir, 'tmp', 'engineer', n), { recursive: true });
+  for (const n of ['a', 'b']) fs.mkdirSync(path.join(dir, 'tmp', 'qa', n), { recursive: true });
+  const msg = JSON.parse(rprompt('/crew:status', id)).systemMessage;
+  assert.ok(msg.includes(`\nWork area ${path.join(dir, 'tmp')}: engineer-alex 4 entries, qa-quinn 2 entries\n`), msg);
+  assert.deepEqual(require('./status.js').status(dir).parts, [
+    { name: 'engineer-alex', entries: 4, more: false },
+    { name: 'qa-quinn', entries: 2, more: false },
+  ]);
+  // More than the listing takes: said, not counted.
+  for (let i = 0; i < 510; i++) fs.writeFileSync(path.join(dir, 'tmp', 'qa', `n${i}`), '');
+  assert.match(JSON.parse(rprompt('/crew:status', id)).systemMessage, /qa-quinn more than 500 entries/);
 });

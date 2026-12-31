@@ -1102,3 +1102,15 @@ test('2.3.0: a Codex close names who owes a clean-up, then what no Keep line cov
   assert.equal(close(`\n+On the drive: 12 GB in ${path.dirname(path.dirname(ws))}`).permissionDecision, undefined);
   assert.equal(patch('*** Add File: .crew-codex/example/done.md\n+Done: now'), 'deny');
 });
+test('2.3.0: a task that moves to another host or tool leaves its work area behind', (t) => {
+  const { start, dir, write } = fixture(t);
+  start();
+  fs.mkdirSync(path.join(dir, 'tmp', 'engineer-alex', 'ws'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tmp', 'engineer-alex', 'ws', 'big.o'), 'x');
+  fs.mkdirSync(path.join(dir, 'evidence'));
+  fs.writeFileSync(path.join(dir, 'evidence', 'shot.txt'), 'x');
+  write('impl-checklist.md', '- [x] parser\n');
+  const files = Object.keys(require('./transfer').snapshot(dir));
+  assert.ok(files.includes('impl-checklist.md') && files.includes(path.join('evidence', 'shot.txt')), files.join(' '));
+  assert.ok(!files.some((f) => f.startsWith('tmp')), files.join(' '));
+});
