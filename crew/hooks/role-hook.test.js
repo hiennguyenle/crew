@@ -7494,9 +7494,10 @@ test('0.49.0: done.md waits for each engineer and QA that worked to write its cl
   // The reminder hands the lead the notices; done.md is refused.
   const note = ctx(tprompt('where are we', C)).additionalContext;
   assert.match(note, /CREW CLOSE: [\s\S]*the clean-up comes first: engineer-alex, qa-quinn have not cleaned up/);
-  assert.ok(note.includes(`engineer-alex:\n[crew] task=cl49 from=lead to=engineer\nfile: ${path.join(dir, 'cleanup-engineer.md')}\nask: clean up: the task passed. Stop what you started; delete ${path.join(dir, 'tmp', 'engineer')} and only`), note);
-  // The lead's own tmp, by its full path: "tmp" alone could be the repo's own folder.
-  assert.ok(note.includes(`remove what is left of ${path.join(dir, 'tmp')} and`));
+  assert.ok(note.includes(`engineer-alex:\n[crew] task=cl49 from=lead to=engineer\nfile: ${path.join(dir, 'cleanup-engineer.md')}\nask: clean up: the task passed. Stop what you started; review ${path.join(dir, 'tmp', 'engineer')} and your ## Leftovers:`), note);
+  // The work area by its full path ("tmp" alone could be the repo's own folder): since 2.3.0 the lead measures it, and
+  // what goes is settled at done.md.
+  assert.ok(note.includes(`measure the work area once (du -sh ${path.join(dir, 'tmp')}, in the background)`));
   // A lead that takes the task up after the pass brings back who owes the clean-up, for that only.
   const taken = ctx(tprompt('/crew:continue cl49', C)).additionalContext;
   assert.match(taken, /engineer-alex: not on the team, clean-up not done\. Spawn it for the clean-up only/);
@@ -8356,4 +8357,115 @@ test('2.3.0: a done line and a pass wait while the role\'s part holds an entry i
   // A work area outside the task folder that is not marked: said so, and no folder is read.
   put('plan.md', 'Start: approved by the user\nWork area: /nowhere/fin23\n## Change 1\nEngineer: engineer-alex\n');
   assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /does not carry this task's mark yet/);
+});
+
+test('2.3.0: the pass and the close read the work area: named in the record, then covered by a Keep line, then measured', () => {
+  const { uncleaned, closeRefusal, finishRefusal } = require('./continue.js');
+  const C = '23232323-aaaa-4bbb-8ccc-000000000232';
+  ctx(tprompt('/crew cl23', C));
+  const dir = stateOf(C).dir;
+  const tmp = path.join(dir, 'tmp');
+  const put = (f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+  const DONE = 'Done: 2026-12-31 11:00 by the lead\n';
+  const done = (text = DONE) => {
+    const out = pre('Write', { session_id: C }, { file_path: path.join(dir, 'done.md'), content: text });
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  };
+  const PLAN = 'Start: approved by the user\n## Part 1\nEngineer: engineer-alex\n';
+  const LIST = '- [x] one\n## Implementation done\n';
+  put('plan.md', PLAN);
+  put('impl-checklist.md', LIST);
+  put('test-checklist.md', '- [x] case\n');
+  put('qa-report.md', 'Verdict: pass\n');
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer\n');
+  put('cleanup-qa.md', 'Cleaned: 2026-12-31 10:01 by qa\n');
+  assert.deepEqual(uncleaned(dir), []);
+  assert.equal(done(), '');
+  // An entry in a part that the record does not name: that role owes its clean-up again, at the pass.
+  put('tmp/engineer/ws/x', '');
+  assert.deepEqual(uncleaned(dir), ['engineer-alex']);
+  assert.deepEqual(uncleaned(dir, { drive: false }), []);
+  const note = ctx(tprompt('where are we', C)).additionalContext;
+  assert.match(note, /CREW CLOSE: [\s\S]*the clean-up comes first: engineer-alex has not cleaned up/);
+  // At the pass the notice keeps what the next change will use again.
+  assert.ok(note.includes(`ask: clean up: the task passed. Stop what you started; review ${path.join(tmp, 'engineer')} and your ## Leftovers: remove what no open or planned change needs, keep your one workspace and one build folder for each configuration;`), note);
+  assert.ok(note.includes(`measure the work area once (du -sh ${tmp}, in the background)`) && note.includes(`"On the drive: <size> in ${tmp}"`), note);
+  assert.ok(!note.includes('remove what is left of'), note);
+  assert.match(done(), /not closed yet: engineer-alex has not cleaned up[\s\S]*ask: clean up: the task closes\./);
+  // Named in the record: the pass is through. The close asks for more: a Keep line, or the entry goes.
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:05 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  assert.deepEqual(uncleaned(dir), []);
+  const close = done();
+  assert.match(close, /not closed yet: 1 entry of the work area .*tmp is covered by no "Keep:" line of plan\.md: .*tmp\/engineer\/ws\./);
+  assert.ok(close.includes('Keep: <full path>; <size>; <why>'), close);
+  assert.ok(close.includes(`engineer-alex:\n[crew] task=cl23 from=lead to=engineer\nfile: ${path.join(dir, 'cleanup-engineer.md')}\nask: clean up: the task closes. Stop what you started; remove everything in ${path.join(tmp, 'engineer')} that no "Keep:" line of plan.md names (a workspace only when nothing is only there), and the paths your ## Leftovers marks new and git ignores;`), close);
+  assert.ok(!close.includes('to=qa'), close);
+  // The lead's own part and a loose entry are the lead's to remove.
+  put('tmp/lead/notes.txt', '');
+  put('tmp/old-build/x', '');
+  assert.match(done(), /3 entries of the work area[\s\S]*The lead removes itself, each by its full path[^\n]*tmp\/lead\/notes\.txt, [^\n]*tmp\/old-build\./);
+  fs.rmSync(path.join(tmp, 'lead'), { recursive: true });
+  fs.rmSync(path.join(tmp, 'old-build'), { recursive: true });
+  // The user wants the tree kept: the plan says so, and done.md says what is on the drive.
+  put('plan.md', `${PLAN}Keep: ${path.join(tmp, 'engineer', 'ws')}; 12 GB; the user wants the tree\n`);
+  for (const f of ['impl-checklist.md', 'qa-report.md', 'cleanup-engineer.md', 'cleanup-qa.md']) fs.utimesSync(path.join(dir, f), new Date(), new Date());
+  assert.match(done(), /not closed yet: done\.md lacks the line "On the drive: <size> in .*tmp"[\s\S]*du -sh/);
+  assert.match(closeRefusal(dir, DONE), /lacks the line/);
+  assert.equal(done(`${DONE}On the drive: 12 GB in ${tmp}\n`), '');
+  // An empty work area asks for no line; a part with nothing in it is no entry.
+  fs.rmSync(path.join(tmp, 'engineer', 'ws'), { recursive: true });
+  assert.equal(done(), '');
+  // A laid-off role owes no record, and what its part holds is the lead's to settle.
+  put('tmp/engineer/ws/x', '');
+  put('layoffs.md', 'engineer-alex: laid off by the user\n');
+  put('plan.md', PLAN);
+  assert.deepEqual(uncleaned(dir), []);
+  assert.match(done(), /1 entry of the work area[\s\S]*The lead removes itself, each by its full path[^\n]*tmp\/engineer\/ws\./);
+  fs.rmSync(path.join(dir, 'layoffs.md'));
+  // The record first and the "done" line after it: the line goes through (the part is named), and at the pass the
+  // record is older than the work, so that role owes its clean-up once more, as before 2.3.0.
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:05 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, `${LIST}## Change 1 done\n`), '');
+  const later = new Date(Date.now() + 60000);
+  fs.utimesSync(path.join(dir, 'impl-checklist.md'), later, later);
+  assert.deepEqual(uncleaned(dir), ['engineer-alex']);
+});
+
+test('2.3.0: a done.md written past the hook closes nothing while the work area holds an uncovered entry; an older close stands', () => {
+  const { stage, STORAGE_SINCE } = require('./continue.js');
+  assert.equal(STORAGE_SINCE, Date.UTC(2027, 0, 1));
+  const dir = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'closed23-'))), '.crew', 'old');
+  const put = (f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+  const at = (f, iso) => fs.utimesSync(path.join(dir, f), new Date(iso), new Date(iso));
+  const dated = (day) => {
+    for (const f of ['plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) at(f, `${day}T08:00:00Z`);
+    for (const f of ['cleanup-engineer.md', 'cleanup-qa.md']) at(f, `${day}T09:00:00Z`);
+    at('done.md', `${day}T10:00:00Z`);
+  };
+  const PLAN = 'Start: approved by the user\n';
+  put('plan.md', PLAN);
+  put('impl-checklist.md', '- [x] one\n## Implementation done\n');
+  put('test-checklist.md', '- [x] case\n');
+  put('qa-report.md', 'Verdict: pass\n');
+  put('cleanup-engineer.md', 'Cleaned: 2026-12-30 09:00 by engineer\n');
+  put('cleanup-qa.md', 'Cleaned: 2026-12-30 09:00 by qa\n');
+  put('done.md', 'Done: 2026-12-30 10:00 by the lead\n');
+  put('tmp/engineer/ws/x', '');
+  // Closed before the release: it stays closed, whatever its work area holds.
+  dated('2026-12-30');
+  assert.equal(stage(dir).closed, true);
+  // The same files from 2 January 2027: the part holds an entry the record does not name.
+  dated('2027-01-02');
+  assert.equal(stage(dir).closed, false);
+  // Named is not covered.
+  put('cleanup-engineer.md', 'Cleaned: 2027-01-02 09:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  dated('2027-01-02');
+  assert.equal(stage(dir).closed, false);
+  // Covered is not measured.
+  put('plan.md', `${PLAN}Keep: ${path.join(dir, 'tmp', 'engineer', 'ws')}; 12 GB; the user wants the tree\n`);
+  dated('2027-01-02');
+  assert.equal(stage(dir).closed, false);
+  put('done.md', `Done: 2027-01-02 10:00 by the lead\nOn the drive: 12 GB in ${path.join(dir, 'tmp')}\n`);
+  dated('2027-01-02');
+  assert.equal(stage(dir).closed, true);
 });

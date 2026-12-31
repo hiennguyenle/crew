@@ -1081,3 +1081,24 @@ test('2.3.0: a worker\'s done line and QA\'s pass wait for its part of the work 
   assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n-Verdict: fail\n+Verdict: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
   assert.match(by(qa, '*** Update File: .crew-codex/example/qa-report.md\n@@\n+Change 1: pass').permissionDecisionReason, /qa-quinn has not cleaned up/);
 });
+test('2.3.0: a Codex close names who owes a clean-up, then what no Keep line covers, then the measured line', (t) => {
+  const { patch, write, start, dir, event } = fixture(t);
+  start();
+  const close = (more = '') => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: .crew-codex/example/done.md\n+Done: now${more}\n*** End Patch` } });
+  write('impl-checklist.md', '## Review 1 by lead\nVerdict: approved\n## Implementation done\n');
+  write('test-checklist.md', '## Review 1 by lead\nVerdict: approved\n');
+  write('qa-report.md', 'Verdict: pass\n');
+  assert.match(close().permissionDecisionReason, /Cleanup owed: engineer-alex, qa-quinn\./);
+  for (const r of ['engineer', 'qa']) write('cleanup-' + r + '.md', 'Cleaned: now\n');
+  assert.equal(close().permissionDecision, undefined);
+  const ws = path.join(fs.realpathSync(dir), 'tmp', 'engineer-alex', 'ws');
+  fs.mkdirSync(ws, { recursive: true });
+  assert.match(close().permissionDecisionReason, /Cleanup owed: engineer-alex\./);
+  write('cleanup-engineer.md', 'Cleaned: now\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  assert.match(close().permissionDecisionReason, /1 entry of the work area .* is covered by no "Keep:" line of plan\.md: .*tmp\/engineer-alex\/ws\./);
+  fs.appendFileSync(path.join(dir, 'plan.md'), `Keep: ${ws}; 12 GB; the user wants the tree\n`);
+  for (const f of ['qa-report.md', 'impl-checklist.md', 'cleanup-engineer.md', 'cleanup-qa.md']) fs.utimesSync(path.join(dir, f), new Date(), new Date());
+  assert.match(close().permissionDecisionReason, /lacks the line "On the drive: <size> in /);
+  assert.equal(close(`\n+On the drive: 12 GB in ${path.dirname(path.dirname(ws))}`).permissionDecision, undefined);
+  assert.equal(patch('*** Add File: .crew-codex/example/done.md\n+Done: now'), 'deny');
+});

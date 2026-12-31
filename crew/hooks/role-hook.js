@@ -1880,16 +1880,27 @@ const WRITE_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 // The lead's close is open: QA passed, no plan change is open, and done.md is not written after the latest report.
 // The clean-up notice for each name, as the lead sends it after the pass ("Clean up", in the rules).
 // The tmp folder is named by its full path: "tmp" alone could be the repo's own, or /tmp.
-const cleanAsk = (tmp) =>
-  `ask: clean up: the task passed. Stop what you started; delete ${tmp} and only the paths your ## Leftovers marks new and git ignores; never the task's ` +
-  `work, what plan.md asks for or keeps, or what was there before; no git clean and no clean or prune command of a tool; write this file; then send ` +
+// Two forms (2.3.0). After a pass the role keeps what its next change uses again: its one workspace, one build folder
+// for each configuration. At the close (the form the refusal of done.md gives) everything goes that no "Keep:" line names.
+const cleanAsk = (part, closing = false) =>
+  (closing
+    ? `ask: clean up: the task closes. Stop what you started; remove everything in ${part} that no "Keep:" line of plan.md names (a workspace only when nothing is only there), ` +
+      `and the paths your ## Leftovers marks new and git ignores; `
+    : `ask: clean up: the task passed. Stop what you started; review ${part} and your ## Leftovers: remove what no open or planned change needs, ` +
+      `keep your one workspace and one build folder for each configuration; `) +
+  `never the task's work, what plan.md asks for or keeps, or what was there before; no git clean and no clean or prune command of a tool; write this file; then send ` +
   `the lead one notice "ask: cleaned: <space freed>, <n> kept" ("Clean up", in the rules)`;
-function cleanNotices(state, names) {
+// A role's part of the work area: the folder that is there, named like its files or by its own name.
+function partOf(dir, name) {
+  const parts = require('./continue.js').partKeys(name).map((key) => path.join(require('./area.js').area(dir).path, key));
+  return parts.find((p) => fs.existsSync(p)) || parts[0];
+}
+function cleanNotices(state, names, closing = false) {
   return names
     .map(
       (name) =>
         `${state.mode === 'team' ? name : nameRole(name)}:\n[crew] task=${state.task} from=lead to=${nameRole(name)}\n` +
-        `file: ${path.join(state.dir, `cleanup-${fileKey(name)}.md`)}\n${cleanAsk(path.join(state.dir, 'tmp', fileKey(name)))}`
+        `file: ${path.join(state.dir, `cleanup-${fileKey(name)}.md`)}\n${cleanAsk(partOf(state.dir, name), closing)}`
     )
     .join('\n');
 }
@@ -1905,6 +1916,7 @@ function closeNote(state) {
   if (!st.passed || st.closed || require('./pause.js').pausedIn(state.dir)) return '';
   const owe = require('./continue.js').uncleaned(state.dir);
   const later = goal.ideas(state.dir);
+  const work = require('./area.js').area(state.dir).path;
   return (
     `CREW CLOSE: QA passed task ${state.task} and no plan change is open, but the lead has not closed it. Before ` +
     `anything else: read qa-report.md and the diff against plan.md, and tick each "Done when" item they prove. If they do not match the plan, or an item is not proven, ` +
@@ -1912,11 +1924,12 @@ function closeNote(state) {
     (owe.length
       ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up${fs.existsSync(path.join(state.dir, 'done.md')) ? ' (done.md is there, and it does not close the task before each clean-up file is)' : ''}. Send each one its notice, unchanged and once: ` +
         `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
-        `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user), ` +
-        `remove what is left of ${path.join(state.dir, 'tmp')} and`
+        `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user),`
       : `,`) +
+    ` measure the work area once (du -sh ${work}, in the background), ask the user about anything that is to stay there, and` +
     ` write ${path.join(state.dir, 'done.md')} with the first line "Done: <date> <time> by the lead", then what was built, what was tested, what was ` +
-    `cleaned up (space freed, what was kept and why) and what is left open` +
+    `cleaned up (space freed, what was kept and why), the line "On the drive: <size> in ${work}" while anything is left there, and what is left open. ` +
+    `done.md is refused while the work area holds an entry that no "Keep:" line of plan.md covers; the refusal gives each role's closing notice. Then` +
     `${state.mode === 'team' ? ', stop every teammate (TaskStop, its name as task_id)' : ''}, and give the user the closing report.` +
     (later.length ? ` It ends with the Later list, ${goal.count(later)} in later.md: ask the user which one, if any, is the next task (/crew:new-task).` : '')
   );
@@ -1999,14 +2012,24 @@ function onWrite(input, env) {
   if (file === path.join(real(state.dir), 'done.md')) {
     const open = goal.openItems(state.dir);
     if (open) return deny(`Task ${state.task} is not closed yet: ${open}`);
-    const owe = require('./continue.js').uncleaned(state.dir);
-    if (owe.length) {
+    // Then for the work area (2.3.0): nothing stays that no "Keep:" line covers, and what stays is measured. The notice
+    // here is the closing one: whoever owes a clean-up, or holds such an entry in its part, removes all of it.
+    const cont = require('./continue.js');
+    const owe = cont.uncleaned(state.dir);
+    const no = owe.length ? '' : cont.closeRefusal(state.dir, written(call, cont.read(state.dir, 'done.md') || ''));
+    if (owe.length || no) {
+      const left = cont.closeLeft(state.dir);
+      const roles = staffed(state.dir).filter((name) => owe.includes(name) || left.roles.includes(name));
       return deny(
-        `Task ${state.task} is not closed yet: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up ("Clean up", in the rules), or built again since. ` +
-          `Send each one its notice, unchanged:\n${cleanNotices(state, owe)}\n` +
-          `Write done.md when each file is there with the first line "Cleaned: ...". One that is not on the team is spawned first, for the clean-up only. ` +
-          `Only for one that cannot be brought back (stop it first, TaskStop, if the team still lists it), write its file yourself: first line ` +
-          `"Cleaned: <date> <time> by the lead: not cleaned, <name> is gone", then the lines of its ## Leftovers, and tell the user what is still on the drive.`
+        `Task ${state.task} is not closed yet: ` +
+          (owe.length ? `${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up ("Clean up", in the rules), or built again since. ` : `${no} `) +
+          (roles.length
+            ? `Send each one its notice, unchanged:\n${cleanNotices(state, roles, true)}\n` +
+              `Write done.md when each file is there with the first line "Cleaned: ...". One that is not on the team is spawned first, for the clean-up only. ` +
+              `Only for one that cannot be brought back (stop it first, TaskStop, if the team still lists it), remove what is left of its part yourself and write its file yourself: first line ` +
+              `"Cleaned: <date> <time> by the lead: not cleaned, <name> is gone", then the lines of its ## Leftovers, and tell the user what is still on the drive. `
+            : '') +
+          (left.rest.length ? `The lead removes itself, each by its full path and after a look at what it holds: ${cont.some(left.rest)}.` : '')
       );
     }
   }

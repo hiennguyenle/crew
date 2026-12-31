@@ -52,12 +52,23 @@ const built = (text) => text !== null && /^## Implementation done[ \t]*$/m.test(
 // shortcut: the day is read from the file's time, so a closed task copied without its file times is read as new and
 // asks for its clean-up files; read the date of its "Done:" line instead if that turns up.
 const CLEANUP_SINCE = Date.UTC(2026, 11, 24);
+// A done.md from this day on (2.3.0) closes the task only when its work area holds nothing that no "Keep:" line covers,
+// and says what is on the drive. An older close stands, whatever its work area holds. Read from the file's time, as above.
+const STORAGE_SINCE = Date.UTC(2027, 0, 1);
 function closedIn(dir) {
   try {
     const done = fs.statSync(path.join(dir, 'done.md'));
     // Any plan change or QA run after it reopens the check (a change marked "QA: not needed" writes no report).
     const latest = Math.max(...['qa-report.md', 'plan.md'].map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
-    return /^Done: /.test(fs.readFileSync(path.join(dir, 'done.md'), 'utf8')) && done.mtimeMs >= latest && !require('./goal.js').openItems(dir) && (done.mtimeMs < CLEANUP_SINCE || !uncleaned(dir).length);
+    const text = fs.readFileSync(path.join(dir, 'done.md'), 'utf8');
+    const recent = done.mtimeMs >= STORAGE_SINCE;
+    return (
+      /^Done: /.test(text) &&
+      done.mtimeMs >= latest &&
+      !require('./goal.js').openItems(dir) &&
+      (done.mtimeMs < CLEANUP_SINCE || !uncleaned(dir, { drive: recent }).length) &&
+      (!recent || !closeRefusal(dir, text))
+    );
   } catch {
     return false;
   }
@@ -118,8 +129,9 @@ function finishRefusal(dir, base, before, after) {
 
 // Who still owes its clean-up file ("Clean up", in the rules): each engineer and QA that worked on the task and is
 // not laid off. A file older than its owner's last work (its checklist; for the QA that runs, the report) is from
-// before that work: the task built again since.
-function uncleaned(dir) {
+// before that work: the task built again since. With `drive` (2.3.0) a role also owes it while its part of the work
+// area holds an entry that its file does not name.
+function uncleaned(dir, { drive = true } = {}) {
   const off = laidOff(dir);
   const mtime = (f) => fs.statSync(path.join(dir, f)).mtimeMs;
   return staffed(dir).filter((name) => {
@@ -130,11 +142,54 @@ function uncleaned(dir) {
     try {
       const file = `cleanup-${fileKey(name)}.md`;
       const last = nameRole(name) === 'qa' && first && fs.existsSync(path.join(dir, 'qa-report.md')) ? 'qa-report.md' : work;
-      return !(/^Cleaned: /.test(fs.readFileSync(path.join(dir, file), 'utf8')) && mtime(file) >= mtime(last));
+      const record = fs.readFileSync(path.join(dir, file), 'utf8');
+      if (!(/^Cleaned: /.test(record) && mtime(file) >= mtime(last))) return true;
+      return drive && area.unnamed(dir, partKeys(name), record).length > 0;
     } catch {
       return true;
     }
   });
+}
+
+// What the work area holds that no "Keep:" line covers, by who removes it. roles: the roles of the task, not laid
+// off, whose part holds some. rest: what is the lead's to remove (its own part, a laid-off role's, an entry in no part).
+function closeLeft(dir) {
+  const names = staffed(dir);
+  const off = laidOff(dir);
+  const all = area.uncovered(dir, [...names.flatMap(partKeys), 'lead']);
+  const roles = new Set();
+  const rest = [];
+  for (const p of all) {
+    const cut = p.endsWith(`: ${area.MORE}`);
+    const [key, inner] = area.under(dir, cut ? p.slice(0, -`: ${area.MORE}`.length) : p);
+    const name = (cut || inner !== undefined) && names.find((n) => !off.includes(n) && partKeys(n).includes(key));
+    if (name) roles.add(name);
+    else rest.push(p);
+  }
+  return { all, roles: names.filter((n) => roles.has(n)), rest };
+}
+const some = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` (and ${list.length - 5} more)` : ''}`;
+
+// Why a done.md with this text does not close the task for what its work area holds, or '' (2.3.0): an entry that no
+// "Keep:" line of plan.md covers, or no line that says what is left on the drive.
+function closeRefusal(dir, done) {
+  const owed = areaOwed(dir);
+  if (owed) return owed;
+  const work = area.area(dir).path;
+  const { all } = closeLeft(dir);
+  if (all.length) {
+    return (
+      `${all.length} ${all.length === 1 ? 'entry' : 'entries'} of the work area ${work} ${all.length === 1 ? 'is' : 'are'} covered by no "Keep:" line of plan.md: ${some(all)}. ` +
+      `A close leaves only what the user wants kept: for each such thing the plan gets a line "Keep: <full path>; <size>; <why>", with the size as measured; everything else is removed first (${rulesFile('cleanup')}).`
+    );
+  }
+  if (area.holds(dir, [...staffed(dir).flatMap(partKeys), 'lead']) && !area.measured(done)) {
+    return (
+      `done.md lacks the line "On the drive: <size> in ${work}": the work area still holds what the plan keeps. Measure it once (du -sh ${work}, in the background) ` +
+      `and write the line with that figure; a sum taken from the records is not a measurement.`
+    );
+  }
+  return '';
 }
 
 // The note for any command that would take up here a task teleported away; '' when it was not.
@@ -676,7 +731,7 @@ function resolve(cwd, argText, sessionId, held, env) {
   };
 }
 
-module.exports = { uncleaned, areaLineRefusal, areaOwed, ownerOf, partKeys, finishRefusal, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
+module.exports = { uncleaned, areaLineRefusal, areaOwed, ownerOf, partKeys, finishRefusal, closeLeft, closeRefusal, some, STORAGE_SINCE, otherLeads, teleportedNote, listing, stage, read, verdict, built, tasksOf, resolve, block, othersAsk, toSpawn, running, runningIds, runningOf, lostLine, sessionRecord, sessionProcs, ancestors, takeover, leave, busyLead };
 
 // node continue.js leave <session id>: run by a lead whose takeover the user declined (the ASK FIRST line gives it).
 if (require.main === module) {

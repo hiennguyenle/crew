@@ -114,3 +114,17 @@ test('finishes: the lines that report work finished', () => {
   assert.equal(f('test-checklist.md', '', '## Tests written\n'), false);
   assert.equal(f('plan.md', '', '## Change 3 done\n'), false);
 });
+
+test('holds and under: whether the work area holds anything, and where below it a path lies', () => {
+  const dir = task();
+  const w = path.join(dir, 'tmp');
+  assert.equal(A.holds(dir, ['engineer']), false);
+  fs.mkdirSync(path.join(w, 'engineer'), { recursive: true });
+  assert.equal(A.holds(dir, ['engineer']), false);
+  // The same folder when it is no part: an entry of its own.
+  assert.equal(A.holds(dir, ['qa']), true);
+  put(path.join(w, 'engineer', 'ws', 'x'));
+  assert.equal(A.holds(dir, ['engineer']), true);
+  assert.deepEqual(A.under(dir, path.join(w, 'engineer', 'ws')), ['engineer', 'ws']);
+  assert.deepEqual(A.under(dir, path.join(w, 'loose')), ['loose']);
+});

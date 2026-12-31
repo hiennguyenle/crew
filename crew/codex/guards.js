@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openItems, patchRefusal } = require('../hooks/goal');
 const { staffed, nameRole, fileKey, laidOff, mateChoice, mateLine } = require('../hooks/role-hook');
-const { stage, uncleaned, verdict, read, areaOwed, finishRefusal } = require('../hooks/continue');
+const { stage, uncleaned, verdict, read, areaOwed, finishRefusal, closeRefusal } = require('../hooks/continue');
 const { area, MARK } = require('../hooks/area');
 const { pausedIn } = require('../hooks/pause');
 const { within } = require('./store');
@@ -171,6 +171,14 @@ function checkFile(s, m, file, command) {
     if (!m && base === 'done.md') {
       const open = openItems(s.dir);
       if (open) return open;
+      // After the pass the refusal says who owes what: a clean-up file, then what no "Keep:" line covers, then the measured line.
+      if (stage(s.dir).passed) {
+        const owe = uncleaned(s.dir);
+        if (owe.length) return `Cleanup owed: ${owe.join(', ')}. Each cleans its part of the work area and writes its cleanup file, "Cleaned: ..." first, with every entry it keeps under "## Kept".`;
+        const added = command.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
+        const no = closeRefusal(s.dir, added.join('\n'));
+        if (no) return no;
+      }
       if (!ready(s)) return 'Finish implementation, QA and cleanup first.';
     }
     return;

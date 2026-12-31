@@ -128,27 +128,39 @@ const isDir = (p) => {
   }
 };
 
-// For the close: the full paths, directly in the work area or directly in a part of it, that no Keep line covers.
-function uncovered(dir, partNames) {
+// Every entry of the work area: directly in it, or directly in one of its parts. A part that holds nothing is no
+// entry. `more` marks a folder whose listing was cut.
+function all(dir, partNames) {
   const a = area(dir);
   if (!a.marked) return [];
   const at = real(a.path);
-  const keep = keeps(dir);
   const out = [];
   const top = entries(at);
-  if (top.more && !covered(at, keep)) out.push(`${at}: ${MORE}`);
+  if (top.more) out.push({ path: at, more: true });
   for (const name of top.names) {
     const p = path.join(at, name);
     if (!(partNames.includes(name) && isDir(p))) {
-      if (!covered(p, keep)) out.push(p);
+      out.push({ path: p });
       continue;
     }
     const inner = entries(p);
-    if (inner.more && !covered(p, keep)) out.push(`${p}: ${MORE}`);
-    for (const n of inner.names) if (!covered(path.join(p, n), keep)) out.push(path.join(p, n));
+    if (inner.more) out.push({ path: p, more: true });
+    for (const n of inner.names) out.push({ path: path.join(p, n) });
   }
-  return out.sort();
+  return out;
 }
+
+// For the close: the full paths of those entries that no Keep line covers. A cut listing reads "<folder>: more than ...".
+function uncovered(dir, partNames) {
+  const keep = keeps(dir);
+  return all(dir, partNames)
+    .filter((e) => !covered(e.path, keep))
+    .map((e) => (e.more ? `${e.path}: ${MORE}` : e.path))
+    .sort();
+}
+const holds = (dir, partNames) => all(dir, partNames).length > 0;
+// The parts of a path below the work area: ['engineer', 'ws'] for <work area>/engineer/ws.
+const under = (dir, p) => path.relative(real(area(dir).path), p).split(path.sep);
 
 // done.md says what is left on the drive, as the lead measured it: "On the drive: <size> in <work area>".
 const measured = (done) => /^On the drive:[ \t]*\S.*? in \/\S/m.test(done || '');
@@ -165,4 +177,4 @@ function finishes(base, before, after) {
   return false;
 }
 
-module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, uncovered, measured, finishes };
+module.exports = { MARK, CAP, MORE, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, uncovered, holds, under, measured, finishes };
