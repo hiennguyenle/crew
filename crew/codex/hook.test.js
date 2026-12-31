@@ -445,6 +445,56 @@ test('2.2.1: a lock that its writer left empty is waited for while it is new, an
   assert.doesNotMatch(String(prompt('where are we?')), /CREW STOP/);
   assert.equal(fs.existsSync(lock), false);
 });
+// A `ps` of the test's own, found before the real one.
+const fakePs = (t, root, body) => {
+  const bin = path.join(root, 'bin'),
+    PATH = process.env.PATH;
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'ps'), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+  process.env.PATH = bin + path.delimiter + PATH;
+  t.after(() => (process.env.PATH = PATH));
+};
+const holder = (t) => {
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  return other.pid;
+};
+test('2.2.1: an old lock whose holder still runs stays when ps gives no answer', (t) => {
+  const { start, prompt, cwd, root } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = holder(t);
+  fs.writeFileSync(lock, String(pid));
+  aged(lock);
+  fakePs(t, root, 'exit 1');
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+});
+test('2.2.1: a lock that was just taken is waited for without a ps process, which is slow to start on a loaded host', (t) => {
+  const { start, prompt, cwd, root } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = holder(t),
+    asked = path.join(root, 'ps-was-asked');
+  fs.writeFileSync(lock, String(pid));
+  fakePs(t, root, `echo asked >> '${asked}'; exit 1`);
+  assert.match(String(prompt('where are we?')), /Crew is busy/);
+  assert.equal(fs.existsSync(asked), false);
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(pid));
+});
+test('2.2.1: a marker that holds something is not removed', (t) => {
+  const { start, prompt, cwd } = fixture(t);
+  start();
+  const lock = lockOf(cwd),
+    pid = deadPid();
+  fs.writeFileSync(lock, String(pid));
+  fs.mkdirSync(lock + '.' + pid);
+  fs.writeFileSync(path.join(lock + '.' + pid, 'note'), 'not of Crew');
+  aged(lock);
+  aged(lock + '.' + pid);
+  assert.match(String(prompt('where are we?')), /CREW STOP: ENOTEMPTY/);
+  assert.equal(fs.readFileSync(path.join(lock + '.' + pid, 'note'), 'utf8'), 'not of Crew');
+});
 test('2.2.1: what a killed hook left counts as left over only after every hook time limit has passed', () => {
   const limits = (JSON.stringify(require('./hooks.json')).match(/"timeout":\d+/g) || []).map((m) => Number(m.split(':')[1]));
   assert.ok(limits.length);

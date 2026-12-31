@@ -70,6 +70,14 @@ function live(pid, since) {
 // made it is gone, so this is longer than any of those limits.
 const STALE = 15000;
 const stale = (file) => Date.now() - written(file) > STALE;
+// A slot is an empty folder, so rmdir: what is not Crew's stays, and the hook says so.
+const drop = (slot) => {
+  try {
+    fs.rmdirSync(slot);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+};
 // Remove a lock that nobody holds. One hook clears at a time: it takes the slot with mkdir and looks at the lock
 // again inside it, so the lock of a hook that took it meanwhile stays.
 function clear(lock) {
@@ -80,7 +88,9 @@ function clear(lock) {
   // No number in it: its writer was killed between creating it and writing it (seen: 2 of about 1,100 killed hooks).
   // shortcut: such a lock is waited out for STALE, with "Crew is busy" until then; create the lock by link from a
   // temp file if that wait shows up in use.
-  if (numbered ? live(holder, written(lock)) : !stale(lock)) return;
+  // The number on a lock that was just written is its writer's. Only an old lock's number can have gone to another
+  // program, so only then is ps asked: a process is slow to start on a loaded host, and this runs early in the wait.
+  if (numbered ? live(holder, stale(lock) ? written(lock) : 0) : !stale(lock)) return;
   const slot = lock + '.' + (numbered ? holder : 'empty');
   for (let tries = 0; ; tries++) {
     try {
@@ -89,14 +99,16 @@ function clear(lock) {
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
       // A slot is held for an instant. An old one is of a hook that was killed in it: without this, every later hook gave up.
+      // shortcut: two hooks that take the same old slot in the same instant both go on, which is harmless unless a
+      // third takes the lock between one's look at it and its removal; take the slot by rename if that ever shows.
       if (tries || !stale(slot)) return;
-      fs.rmSync(slot, { recursive: true, force: true });
+      drop(slot);
     }
   }
   try {
     if (text(lock) === was) fs.rmSync(lock, { force: true });
   } finally {
-    fs.rmSync(slot, { recursive: true, force: true });
+    drop(slot);
   }
 }
 // The ids of every worker this session led; null when one never reported its id. Codex may still run them.
