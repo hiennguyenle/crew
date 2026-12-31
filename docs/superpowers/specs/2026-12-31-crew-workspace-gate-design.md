@@ -96,3 +96,31 @@ a write to product code in the task's own checkout is held.
 
 The exact wording of the changed refusal sentence, and where the shared function lives
 (`area.js` is the natural place).
+
+## As built (2026-12-31)
+
+Built as designed, with the root of the walk as stated above. 730 tests pass (727 before);
+both plugin validations pass.
+
+One reviewer read the whole branch and compared 1,338 calls of both hooks before and after
+the change. Every answer that changed is a file of a checkout going from free to held;
+nothing changed for the lead, for a file outside a checkout, or before the start is
+approved. What it found, fixed here with tests first:
+
+- **Codex, older than this change:** a worker with an approved checklist was refused a
+  workspace file whose name looks like a task record (`.gitignore`, `plan.md`, `done.md`,
+  `cleanup-*`, `qa-report.md`), because the rules for the task's own records go by a
+  file's name at any depth. A workspace's file now ends at the checklist check.
+- **Three texts:** the README said a tree of several repos is not seen at all (a file
+  inside one of its repos is held); the README and `RULES.md` still said the gate holds
+  "outside the task folder"; the refusal called every file of the task folder free.
+
+Left as they are:
+
+- In Codex the `.git` check goes by exact case, so on a case-insensitive drive an
+  odd-cased path passes it once the checklist is approved.
+- A paused teammate in Claude Code can still edit workspace code in the task folder: the
+  pause check goes by "inside the task folder". It is a change of its own.
+- The lead may write into a clone in its own part; its rule says it writes no code.
+- Not seen live with a scratch team.
+
