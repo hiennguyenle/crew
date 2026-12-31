@@ -130,3 +130,84 @@ test('holds and under: whether the work area holds anything, and where below it 
   assert.deepEqual(A.under(dir, path.join(w, 'engineer', 'ws')), ['engineer', 'ws']);
   assert.deepEqual(A.under(dir, path.join(w, 'loose')), ['loose']);
 });
+
+// Found by the review of the whole branch: what a line, a mark and a record may never do.
+test('a Work area line is refused for a folder that holds the task folder, its repo, the home folder or a git checkout', () => {
+  // The repo itself, named like its task: the task folder lies in it.
+  const repo = path.join(tmp(), 'shop');
+  const dir = path.join(repo, '.crew', 'shop');
+  fs.mkdirSync(dir, { recursive: true });
+  assert.match(A.lineRefusal(dir, `Work area: ${repo}\n`), /holds the task folder/);
+  // The task folder kept elsewhere: the repo is named beside it (repo.txt).
+  const old = path.join(tmp(), 'home', 'r1', 'shop');
+  fs.mkdirSync(old, { recursive: true });
+  const code = path.join(tmp(), 'shop', 'code');
+  put(path.join(code, 'src', 'main.c'));
+  put(path.join(path.dirname(old), 'repo.txt'), `${code}\n`);
+  assert.match(A.lineRefusal(old, `Work area: ${path.dirname(code)}\n`), /holds the task's repo/);
+  put(path.join(path.dirname(old), 'repo.txt'), `${path.dirname(code)}\n`);
+  assert.match(A.lineRefusal(old, `Work area: ${path.dirname(code)}\n`), /holds the task's repo/);
+  // A git checkout is nobody's work area.
+  const clone = path.join(tmp(), 'shop');
+  put(path.join(clone, '.git', 'HEAD'));
+  assert.match(A.lineRefusal(old, `Work area: ${clone}\n`), /git checkout/);
+  // The home folder, or a folder above it.
+  const home = process.env.HOME;
+  const mine = path.join(tmp(), 'shop', 'me');
+  fs.mkdirSync(mine, { recursive: true });
+  process.env.HOME = mine;
+  try {
+    assert.match(A.lineRefusal(old, `Work area: ${path.dirname(mine)}\n`), /holds the home folder/);
+  } finally {
+    process.env.HOME = home;
+  }
+  // A mark in such a folder (written past the hook) makes it nobody's: no check reads it, nothing removes it.
+  put(path.join(repo, A.MARK), `${dir}\n`);
+  put(path.join(dir, 'plan.md'), `Work area: ${repo}\n`);
+  assert.equal(A.area(dir).marked, false);
+  assert.deepEqual(A.all(dir, ['lead']), []);
+});
+
+test('a mark that names no folder is no mark; only a full path that is not the task folder is another task\'s', () => {
+  const dir = task();
+  const out = path.join(tmp(), 'alpha');
+  for (const mark of ['', 'alpha\n', `Task: ${dir}\n`]) {
+    put(path.join(out, A.MARK), mark);
+    assert.equal(A.lineRefusal(dir, `Work area: ${out}\n`), '', JSON.stringify(mark));
+    put(path.join(dir, 'plan.md'), `Work area: ${out}\n`);
+    assert.equal(A.area(dir).marked, false, JSON.stringify(mark));
+  }
+  put(path.join(out, A.MARK), '/some/other/.crew/alpha\n');
+  assert.match(A.lineRefusal(dir, `Work area: ${out}\n`), /another task/);
+});
+
+test('held: what a folder holds besides the mark, uncut; a .DS_Store is nothing, there and in entries', () => {
+  const f = tmp();
+  for (const n of ['b', 'a', A.MARK, '.DS_Store']) put(path.join(f, n));
+  assert.deepEqual(A.entries(f), { names: ['a', 'b'], more: false });
+  assert.deepEqual(A.held(f), ['a', 'b']);
+  assert.deepEqual(A.held(path.join(f, 'none')), []);
+});
+
+test('a Kept line is read as a role writes it, and a line out of form is told apart from no line', () => {
+  const rec = (...lines) => `Cleaned: x\n## Kept\n${lines.join('\n')}\n## Stopped\n`;
+  assert.deepEqual([...A.kept(rec('- `ws/`: 12 GB; my one workspace; until the close'))], ['ws']);
+  assert.deepEqual([...A.kept(rec('- `ws`: 12 GB; uncommitted: a.c; branch x only here; until the user answers'))], ['ws']);
+  assert.deepEqual([...A.kept(rec('* `ws`: 12 GB; in use; Until the close'))], ['ws']);
+  // A reason is still needed, and so are the size and the until.
+  const half = rec('- `ws`: my workspace', '- `build`: 3 GB; in use; until the close', '- `logs/` kept for QA', '- `img`: 1 GB; until the close');
+  assert.deepEqual([...A.kept(half)], ['build']);
+  assert.deepEqual(A.halfKept(half), ['img', 'logs', 'ws']);
+  assert.deepEqual(A.halfKept(null), []);
+});
+
+test('a Keep line may be a list item and may quote its path; prose and a line without a reason cover nothing', () => {
+  const dir = task();
+  const p = path.join(dir, 'tmp', 'engineer', 'ws');
+  put(path.join(p, 'x'));
+  for (const line of [`- Keep: ${p}; 1 GB; the user wants it`, `Keep: \`${p}\`; 1 GB; the user wants it`, `* Keep: \`${p}/\`; 1 GB; why; and more`]) {
+    assert.deepEqual(A.keeps(dir, `Goal: x\n${line}\n`), [p], line);
+  }
+  assert.deepEqual(A.keeps(dir, `Keep: ${p}; 1 GB\n`), []);
+  assert.deepEqual(A.keeps(dir, 'Keep: the export in dist/\n'), []);
+});

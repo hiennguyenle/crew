@@ -1916,6 +1916,7 @@ function closeNote(state) {
   // A paused task closes nothing: the pause says to start no step.
   if (!st.passed || st.closed || require('./pause.js').pausedIn(state.dir)) return '';
   const owe = require('./continue.js').uncleaned(state.dir);
+  const why = require('./continue.js').closeWhy(state.dir);
   const later = goal.ideas(state.dir);
   const work = require('./area.js').area(state.dir).path;
   return (
@@ -1926,7 +1927,7 @@ function closeNote(state) {
       ? `, the clean-up comes first: ${owe.join(', ')} ${owe.length > 1 ? 'have' : 'has'} not cleaned up${fs.existsSync(path.join(state.dir, 'done.md')) ? ' (done.md is there, and it does not close the task before each clean-up file is)' : ''}. Send each one its notice, unchanged and once: ` +
         `one you already sent it to in this conversation is at work, wait for its "cleaned" notice. One that is not on the team is spawned first, for the clean-up only.\n` +
         `${cleanNotices(state, owe)}\nWhen each clean-up file is there, run git status --short once more (a file of the diff that is gone: no done.md, tell the user),`
-      : `,`) +
+      : `${why ? ` (done.md is there and does not close the task: ${why})` : ''},`) +
     ` measure the work area once (du -sh ${work}, in the background), ask the user about anything that is to stay there, and` +
     ` write ${path.join(state.dir, 'done.md')} with the first line "Done: <date> <time> by the lead", then what was built, what was tested, what was ` +
     `cleaned up (space freed, what was kept and why), the line "On the drive: <size> in ${work}" while anything is left there, and what is left open. ` +
@@ -1970,7 +1971,11 @@ function onWrite(input, env) {
   const own = [state.dir, path.join(config, 'plans'), path.join(config, 'projects')].map(real);
   // In the work area (area.js) the lead writes only its own part and the mark: a teammate's part holds its workspace, and
   // that is product code. A folder outside the task folder is the task's only once the mark says so.
-  const noMark = require('./continue.js').markRefusal(state.dir, file);
+  let mark = '';
+  try {
+    if (path.basename(file) === require('./area.js').MARK) mark = fs.readFileSync(file, 'utf8');
+  } catch {}
+  const noMark = require('./continue.js').markRefusal(state.dir, file, written(call, mark));
   if (noMark !== null) return noMark ? deny(noMark) : '';
   const work = require('./area.js').area(state.dir);
   const at = path.isAbsolute(work.path) ? real(work.path) : '';

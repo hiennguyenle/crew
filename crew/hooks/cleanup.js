@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const goal = require('./goal.js');
-const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState, staffed } = require('./role-hook.js');
+const { TASK_RE, taskDir, taskHomes, twinOf, statePath, readState, staffed, repoRoot, realPath } = require('./role-hook.js');
 const area = require('./area.js');
 const partKeys = (name) => require('./continue.js').partKeys(name);
 
@@ -69,6 +69,9 @@ function inspect(cwd, task, env) {
   const files = exists ? filesIn(dir) : [];
   // The work area: tmp/ in the folder, or the marked folder plan.md names. One without this task's mark is not the task's.
   const work = area.area(dir);
+  // Never the checkout this was called for, or a folder that holds it, whatever carries the mark (area.js refuses such a
+  // line where it can tell; here the checkout is known).
+  if (work.external && path.isAbsolute(work.path) && [cwd, repoRoot(cwd)].some((p) => area.within(realPath(work.path), realPath(p)))) Object.assign(work, { marked: false, repo: true });
   const parts = exists ? [...staffed(dir).flatMap(partKeys), 'lead'] : [];
   // What a conversion run (/crew:doctor) that did not finish left next to the task, in either place: its stage and
   // its lock, and the original it set aside. The original goes only when the folder here is the converted
@@ -84,7 +87,7 @@ function inspect(cwd, task, env) {
     // The same task name in the other place: it is unused while this folder exists, and listed once this one is gone.
     twin: exists ? twinOf(dir, cwd, env) : null,
     files,
-    area: { ...work, entries: exists ? area.all(dir, parts).length : 0 },
+    area: { ...work, entries: exists && work.marked ? area.all(dir, parts).length : 0 },
     left,
     aside,
     bytes: files.reduce((n, f) => n + f.bytes, 0),
@@ -108,7 +111,7 @@ function workLine(work) {
   const count = `${work.entries} ${work.entries === 1 ? 'entry' : 'entries'}`;
   const size = 'not measured: du -sh shows the size';
   if (!work.external) return work.entries ? [`Work area: ${work.path}, ${count} (${size}); it goes with the folder.`] : [];
-  if (!work.marked) return [`Left alone: ${work.path} (plan.md names it as the work area, but it does not carry this task's mark)`];
+  if (!work.marked) return [`Left alone: ${work.path} (plan.md names it as the work area, but ${work.repo ? 'it holds this checkout' : "it does not carry this task's mark"})`];
   return [`Also removed: ${work.path} (this task's work area, ${count}, ${size})`];
 }
 
@@ -142,14 +145,30 @@ function describeTasks(cwd, env) {
 function remove(cwd, task, env) {
   const info = inspect(cwd, task, env);
   if (!info || !info.exists) return info;
+  // A work area outside the folder goes only with this task's mark; a link never. It goes first, and its mark last: a
+  // part that cannot be removed (a module cache is read-only) then still carries the mark, and the task folder is still
+  // there, so the next run finds both. Listed whole, not as a hook lists it.
+  const work = info.area;
+  if (work.external && work.marked && fs.lstatSync(work.path, { throwIfNoEntry: false })?.isDirectory()) {
+    const left = [];
+    for (const name of fs.readdirSync(work.path)) {
+      if (name === area.MARK) continue;
+      try {
+        fs.rmSync(path.join(work.path, name), { recursive: true, force: true });
+      } catch (e) {
+        left.push(`${path.join(work.path, name)} (${e.code || e.message})`);
+      }
+    }
+    if (left.length) {
+      work.failed = left.join(', ');
+      return info;
+    }
+    fs.rmSync(work.path, { recursive: true, force: true });
+    work.removed = true;
+  }
   // No page server is left behind a folder that is gone (pages.js).
   require('./pages.js').stopServers(info.dir);
   fs.rmSync(info.dir, { recursive: true, force: true });
-  // A work area outside the folder goes only with this task's mark, read while the folder was still there; a link never.
-  if (info.area.external && info.area.marked && fs.lstatSync(info.area.path, { throwIfNoEntry: false })?.isDirectory()) {
-    fs.rmSync(info.area.path, { recursive: true, force: true });
-    info.area.removed = true;
-  }
   for (const p of info.left) fs.rmSync(p, { recursive: true, force: true });
   for (const id of info.records) fs.rmSync(statePath(id, env), { force: true });
   // The last task takes the folder that held it along: .crew with the ignore file the plugin wrote, or the
@@ -214,6 +233,12 @@ if (require.main === module) {
       process.exitCode = 1;
     } else if (!info.exists) {
       console.log(describe(info));
+    } else if (doDelete && info.area.failed) {
+      console.error(
+        `The work area of task ${task} could not be removed whole: ${info.area.failed}. Nothing else was removed: the task folder and the work area's mark are still there. ` +
+          `Run /crew:cleanup ${task} again once what is left can be removed (a read-only folder is made writable first).`
+      );
+      process.exitCode = 1;
     } else if (doDelete) {
       const n = info.records.length;
       const work = info.area.removed ? `, and its work area ${info.area.path} (not measured)` : '';

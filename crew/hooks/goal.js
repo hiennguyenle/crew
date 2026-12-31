@@ -75,9 +75,10 @@ function patchRefusal(dir, patch) {
   const before = read(dir, 'plan.md') || '';
   const added = patch.split('\n').filter((l) => l.startsWith('+')).map((l) => l.slice(1));
   const boxes = added.filter((l) => /^[-*] \[/.test(l)).join('\n');
-  // The line the patch brings in is the one that counts: the line it takes out is still in `before`.
+  // The plan as the patch leaves it: the line it brings in, none when it only takes the line out, else the one that is there.
   const line = added.filter((l) => /^Work area:/.test(l)).pop();
-  const area = require('./continue.js').areaLineRefusal(dir, line === undefined ? before : line);
+  const cut = patch.split('\n').some((l) => /^-Work area:/.test(l));
+  const area = require('./continue.js').areaLineRefusal(dir, line !== undefined ? line : cut ? '' : before);
   if (area) return area;
   return refusal(before, `${before.replace(/^## Done when\b.*$/m, (m) => `${m}\n${boxes}`)}\n${added.join('\n')}`);
 }

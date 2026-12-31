@@ -1041,22 +1041,33 @@ test('2.3.0: a marked work area outside the checkout is the task\'s own, and the
   assert.equal(add('.crew-codex/example/tmp/engineer-alex/note.txt', child).permissionDecision, undefined);
   const out = path.join(fs.realpathSync(root), 'work', 'example');
   fs.appendFileSync(path.join(dir, 'plan.md'), `Work area: ${out}\n`);
-  assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
+  assert.equal(event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${path.join(out, '.crew-task')}\n+${fs.realpathSync(dir)}\n*** End Patch` } }).permissionDecision, undefined);
   assert.match(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecisionReason, /\.crew-task with the one line/);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, '.crew-task'), `${fs.realpathSync(dir)}\n`);
   assert.equal(add(path.join(out, 'engineer-alex', 'note.txt'), child).permissionDecision, undefined);
   assert.equal(add(path.join(out, 'lead', 'note.txt')).permissionDecision, undefined);
+  // The mark is the lead's: a worker that wrote another line into it would lock the task out of its own folder.
+  assert.match(add(path.join(out, '.crew-task'), child).permissionDecisionReason, /Only the lead writes the mark of the work area/);
   assert.match(add(path.join(out, 'engineer-alex', 'note.txt')).permissionDecisionReason, /lead writes only its own part/);
   assert.match(add(path.join(path.dirname(out), 'other.txt'), child).permissionDecisionReason, /Outside this checkout/);
 });
 test('2.3.0: a Codex lead writes the mark of a fresh folder before the plan names it, and never over another task\'s mark', (t) => {
   const { start, dir, root, event } = fixture(t);
   start();
-  const add = (file) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+x\n*** End Patch` } });
+  const add = (file, text = fs.realpathSync(dir)) => event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+${text}\n*** End Patch` } });
   const out = path.join(fs.realpathSync(root), 'work', 'example');
   assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
   assert.match(add(path.join(path.dirname(out), 'other', '.crew-task')).permissionDecisionReason, /lead can only edit its own task/);
+  // The mark's line is the task folder: another text would lock the task out of its own folder.
+  assert.match(add(path.join(out, '.crew-task'), 'example').permissionDecisionReason, /first line is the task folder's full path/);
+  // A folder that holds something already is not the lead's to mark.
+  const used = path.join(fs.realpathSync(root), 'used', 'example');
+  fs.mkdirSync(path.join(used, '2019'), { recursive: true });
+  const no = add(path.join(used, '.crew-task')).permissionDecisionReason;
+  assert.match(no, /holds 1 entry already \(2019\)/);
+  assert.match(no, /Take a fresh folder/);
+  assert.match(no, /Only the user can give this one to the task, by writing .*\.crew-task themself/);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, '.crew-task'), '/somewhere/.crew-codex/older\n');
   for (const line of [false, true]) {

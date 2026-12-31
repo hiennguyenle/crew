@@ -520,7 +520,8 @@ notices, what is removed, what is never deleted or run, a role that is gone) are
   `Work area: <full path>` in `plan.md` names. The lead asks the user where builds go
   when the task will build; the path ends in the task's name, and the lead writes
   `<work area>/.crew-task` with the task folder's full path, the mark that makes the
-  folder this task's.
+  folder this task's, before anyone builds there. A folder that holds something already
+  is the user's to give (`rules/cleanup.md`).
 - **Your part** is `<work area>/<role>/` (`<your name>/` for any but the first engineer
   and QA; the lead's is `lead/`). Everything you make that is not the task's work goes
   directly in it: workspaces, git worktrees, build folders, logs, downloads, scripts.

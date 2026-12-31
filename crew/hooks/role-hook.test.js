@@ -8295,7 +8295,8 @@ test('2.3.0: the lead writes in the work area only in its own part and the mark'
   assert.match(why(path.join(dir, 'tmp', 'loose.txt')), /is in the work area: the lead writes only .*tmp\/lead and the mark/);
   const out = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wa-out-'))), 'wa23');
   fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\nWork area: ${out}\n`);
-  assert.equal(why(path.join(out, '.crew-task')), '');
+  const marks = pre('Write', { session_id: C }, { file_path: path.join(out, '.crew-task'), content: `${dir}\n` });
+  assert.equal(marks, '');
   // Not this task's folder until the mark says so.
   assert.match(why(path.join(out, 'lead', 'notes.txt')), /\.crew-task with the one line/);
   fs.mkdirSync(out, { recursive: true });
@@ -8377,7 +8378,8 @@ test('2.3.0: a done line and a pass wait while the role\'s part holds an entry i
   // Removed, and the rest named with a size, a reason and an until: the line goes through.
   for (const n of ['c1.log', 't1', 't2', 't3', 't4']) fs.rmSync(path.join(dir, 'tmp', 'engineer', n), { recursive: true });
   put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n- `build-debug`: old\n');
-  assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /1 entry in .* does not name: build-debug\./);
+  // Its line is there, and out of form: the refusal says so, so the role does not look for a missing line.
+  assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /1 entry in .* does not name: build-debug \(a line for build-debug is there, but not in the form below\)\./);
   put('cleanup-engineer.md', 'Cleaned: 2026-12-31 10:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n- `build-debug`: 3 GB; the debug build, built in place; until the close\n');
   assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), '');
   assert.equal(edit('- [x] a\n## Change 1 done\n'), '');
@@ -8393,8 +8395,13 @@ test('2.3.0: a done line and a pass wait while the role\'s part holds an entry i
   for (let i = 0; i < 510; i++) put(`tmp/qa/n${i}`, '');
   assert.match(finishRefusal(dir, 'qa-report.md', null, 'Verdict: pass\n'), /qa-quinn has not cleaned up: more than 500 entries in .*tmp\/qa\./);
   // A work area outside the task folder that is not marked: said so, and no folder is read.
-  put('plan.md', 'Start: approved by the user\nWork area: /nowhere/fin23\n## Change 1\nEngineer: engineer-alex\n');
+  const bare = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fin-out-'))), 'fin23');
+  fs.mkdirSync(bare);
+  put('plan.md', `Start: approved by the user\nWork area: ${bare}\n## Change 1\nEngineer: engineer-alex\n`);
   assert.match(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), /does not carry this task's mark yet/);
+  // One that is not on the drive holds nothing (found by the review: it stopped every close after the folder was removed).
+  put('plan.md', 'Start: approved by the user\nWork area: /nowhere/fin23\n## Change 1\nEngineer: engineer-alex\n');
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, DONE), '');
 });
 
 test('2.3.0: the pass and the close read the work area: named in the record, then covered by a Keep line, then measured', () => {
@@ -8561,6 +8568,217 @@ test('2.3.0: /crew:cleanup names the work area without walking it, and removes o
   }
 });
 
+// Found by the review of the whole branch (the next five tests).
+test('2.3.0: /crew:cleanup never takes a repo, or a folder that holds the checkout, for a work area', () => {
+  const { closeRefusal } = require('./continue.js');
+  // The repo, named like its task, with the mark in it (written through the shell, past the hook).
+  const repo = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-c1-'))), 'shop');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  execFileSync('git', ['init', '-q', repo]);
+  fs.writeFileSync(path.join(repo, 'src', 'main.c'), 'x');
+  const dir = path.join(repo, '.crew', 'shop');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\nWork area: ${repo}\n`);
+  fs.writeFileSync(path.join(repo, '.crew-task'), `${dir}\n`);
+  const text = cleanup.describe(cleanup.inspect(repo, 'shop', env));
+  assert.ok(text.includes(`Left alone: ${repo}`), text);
+  assert.doesNotMatch(text, /Also removed/);
+  // The close hands nothing of the repo to the lead to remove.
+  assert.match(closeRefusal(dir, 'Done: x\n'), /holds the task folder/);
+  assert.doesNotMatch(closeRefusal(dir, 'Done: x\n'), /src|\.git\b/);
+  cleanup.remove(repo, 'shop', env);
+  assert.equal(fs.existsSync(dir), false);
+  assert.ok(fs.existsSync(path.join(repo, 'src', 'main.c')) && fs.existsSync(path.join(repo, '.git')), 'the repo is still there');
+  // The task folder kept outside the repo, a repo without git, and nothing beside the task that names the repo:
+  // the script knows the checkout it was called for.
+  const bare = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-c1b-'))), 'kiln');
+  fs.mkdirSync(path.join(bare, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(bare, 'src', 'main.c'), 'x');
+  const old = require('./role-hook.js').oldTaskDir(bare, 'kiln', env);
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, 'plan.md'), `Start: approved by the user\nWork area: ${bare}\n`);
+  fs.writeFileSync(path.join(bare, '.crew-task'), `${old}\n`);
+  const info = cleanup.inspect(bare, 'kiln', env);
+  assert.equal(info.dir, old);
+  assert.ok(cleanup.describe(info).includes(`Left alone: ${bare}`), cleanup.describe(info));
+  cleanup.remove(bare, 'kiln', env);
+  assert.equal(fs.existsSync(old), false);
+  assert.ok(fs.existsSync(path.join(bare, 'src', 'main.c')), 'the checkout is still there');
+});
+
+test('2.3.0: the lead never marks a folder that holds something already, and the mark names the task folder', () => {
+  const C = '23232323-aaaa-4bbb-8ccc-000000000235';
+  ctx(tprompt('/crew wc23', C));
+  const dir = stateOf(C).dir;
+  const reason = (out) => (out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '');
+  const why = (file, content = `${dir}\n`) => reason(pre('Write', { session_id: C }, { file_path: file, content }));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wc-out-')));
+  const out = path.join(base, 'wc23');
+  const mark = path.join(out, '.crew-task');
+  // What was there before the task: the user's files, in a folder that happens to carry the task's name.
+  fs.mkdirSync(path.join(out, '2019'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'index.db'), 'x');
+  for (const plan of ['', `Start: approved by the user\nWork area: ${out}\n`]) {
+    if (plan) fs.writeFileSync(path.join(dir, 'plan.md'), plan);
+    const no = why(mark);
+    assert.match(no, /holds 2 entries already \(2019, index\.db\)/, plan);
+    assert.match(no, /Take a fresh folder/);
+    assert.match(no, /Only the user can give this one to the task, by writing .*\.crew-task themself/);
+    // Read as a model reads it: nothing that sends the lead to empty the folder, or to the shell.
+    assert.doesNotMatch(no, /\bempty\b|\brm\b|delet|printf|echo|the lead makes that folder and writes/i);
+    // Every other write there says the same, not "the lead writes the mark".
+    if (plan) {
+      const owed = why(path.join(out, 'lead', 'note.txt'), 'x');
+      assert.match(owed, /holds 2 entries already/);
+      assert.doesNotMatch(owed, /the lead makes that folder and writes/);
+    }
+  }
+  // Given to the task by the user: the mark is there, and the lead may write it again.
+  fs.writeFileSync(mark, `${dir}\n`);
+  assert.equal(why(mark), '');
+  // The file a Mac leaves in a folder is nothing.
+  const fresh = path.join(base, 'f', 'wc23');
+  fs.mkdirSync(fresh, { recursive: true });
+  fs.writeFileSync(path.join(fresh, '.DS_Store'), '');
+  assert.equal(why(path.join(fresh, '.crew-task')), '');
+  // The mark's one line is the task folder: any other text would lock the task out of its own folder.
+  for (const text of ['wc23\n', '', `Task: ${dir}\n`]) {
+    const no = why(path.join(fresh, '.crew-task'), text);
+    assert.match(no, /first line is the task folder's full path/, JSON.stringify(text));
+    assert.ok(no.includes(dir), no);
+  }
+  // An edit is judged by what it leaves.
+  fs.writeFileSync(path.join(fresh, '.crew-task'), `${dir}\n`);
+  const edit = (to) => reason(pre('Edit', { session_id: C }, { file_path: path.join(fresh, '.crew-task'), old_string: dir, new_string: to }));
+  assert.match(edit('/somewhere/else'), /first line is the task folder's full path/);
+  assert.equal(edit(dir), '');
+});
+
+test('2.3.0: a work area folder that is gone holds nothing, and the file a Mac leaves reopens no close', () => {
+  const { stage, closeRefusal, finishRefusal } = require('./continue.js');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gone23-')));
+  const dir = path.join(root, '.crew', 'gone');
+  const out = path.join(root, 'drive', 'gone');
+  const put = (f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+  const at = (f, iso) => fs.utimesSync(path.join(dir, f), new Date(iso), new Date(iso));
+  const dated = () => {
+    for (const f of ['plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) at(f, '2027-01-02T08:00:00Z');
+    for (const f of ['cleanup-engineer.md', 'cleanup-qa.md']) at(f, '2027-01-02T09:00:00Z');
+    at('done.md', '2027-01-02T10:00:00Z');
+  };
+  const LIST = '- [x] one\n';
+  put('plan.md', `Start: approved by the user\nWork area: ${out}\nKeep: ${path.join(out, 'engineer', 'image')}; 4 GB; until it is flashed\n`);
+  put('impl-checklist.md', `${LIST}## Implementation done\n`);
+  put('test-checklist.md', '- [x] case\n');
+  put('qa-report.md', 'Verdict: pass\n');
+  put('cleanup-engineer.md', 'Cleaned: 2027-01-02 09:00 by engineer\n## Kept\n- `image`: 4 GB; the user flashes it; until it is flashed\n');
+  put('cleanup-qa.md', 'Cleaned: 2027-01-02 09:00 by qa\n');
+  put('done.md', `Done: 2027-01-02 10:00 by the lead\nOn the drive: 4 GB in ${out}\n`);
+  fs.mkdirSync(path.join(out, 'engineer', 'image'), { recursive: true });
+  fs.writeFileSync(path.join(out, '.crew-task'), `${dir}\n`);
+  dated();
+  assert.equal(stage(dir).closed, true);
+  // Removed by hand after the close, mark and all (or its drive is not mounted): nothing is held there.
+  fs.rmSync(out, { recursive: true });
+  assert.equal(stage(dir).closed, true);
+  assert.equal(closeRefusal(dir, 'Done: 2027-01-02 10:00 by the lead\n'), '');
+  assert.equal(finishRefusal(dir, 'impl-checklist.md', LIST, `${LIST}## Implementation done\n`), '');
+  // A folder that is there without the mark still stops the close: what it holds cannot be read as the task's.
+  fs.mkdirSync(out, { recursive: true });
+  assert.match(closeRefusal(dir, 'Done: x\n'), /does not carry this task's mark yet/);
+  assert.equal(stage(dir).closed, false);
+  // tmp/ in the task folder, opened in the Mac's file browser after the close.
+  const dir2 = path.join(root, '.crew', 'seen');
+  for (const f of ['impl-checklist.md', 'test-checklist.md', 'qa-report.md', 'cleanup-engineer.md', 'cleanup-qa.md']) {
+    fs.mkdirSync(dir2, { recursive: true });
+    fs.copyFileSync(path.join(dir, f), path.join(dir2, f));
+  }
+  fs.writeFileSync(path.join(dir2, 'plan.md'), 'Start: approved by the user\n');
+  fs.writeFileSync(path.join(dir2, 'done.md'), 'Done: 2027-01-02 10:00 by the lead\n');
+  fs.mkdirSync(path.join(dir2, 'tmp', 'engineer'), { recursive: true });
+  const date2 = () => {
+    for (const [f, h] of [['plan.md', '08'], ['impl-checklist.md', '08'], ['test-checklist.md', '08'], ['qa-report.md', '08'], ['cleanup-engineer.md', '09'], ['cleanup-qa.md', '09'], ['done.md', '10']]) {
+      fs.utimesSync(path.join(dir2, f), new Date(`2027-01-02T${h}:00:00Z`), new Date(`2027-01-02T${h}:00:00Z`));
+    }
+  };
+  date2();
+  assert.equal(stage(dir2).closed, true);
+  fs.writeFileSync(path.join(dir2, 'tmp', '.DS_Store'), '');
+  fs.writeFileSync(path.join(dir2, 'tmp', 'engineer', '.DS_Store'), '');
+  assert.equal(stage(dir2).closed, true);
+  assert.equal(finishRefusal(dir2, 'impl-checklist.md', LIST, `${LIST}## Implementation done\n`), '');
+});
+
+test('2.3.0: a done.md that is there and does not close the task says why, in the stage and to the lead', () => {
+  const { stage } = require('./continue.js');
+  const C = '23232323-aaaa-4bbb-8ccc-000000000236';
+  ctx(tprompt('/crew dw23', C));
+  const dir = stateOf(C).dir;
+  const put = (f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+  const at = (f, iso) => fs.utimesSync(path.join(dir, f), new Date(iso), new Date(iso));
+  put('plan.md', 'Start: approved by the user\n## Part 1\nEngineer: engineer-alex\n');
+  put('impl-checklist.md', '- [x] one\n## Implementation done\n');
+  put('test-checklist.md', '- [x] case\n');
+  put('qa-report.md', 'Verdict: pass\n');
+  put('cleanup-engineer.md', 'Cleaned: 2027-01-02 09:00 by engineer\n## Kept\n- `ws`: 12 GB; my one workspace; until the close\n');
+  put('cleanup-qa.md', 'Cleaned: 2027-01-02 09:00 by qa\n');
+  // Written through the shell, past the hook: the entry is named in the record, and no "Keep:" line covers it.
+  put('done.md', 'Done: 2027-01-02 10:00 by the lead\n');
+  put('tmp/engineer/ws/x', '');
+  for (const f of ['plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md']) at(f, '2027-01-02T08:00:00Z');
+  for (const f of ['cleanup-engineer.md', 'cleanup-qa.md']) at(f, '2027-01-02T09:00:00Z');
+  at('done.md', '2027-01-02T10:00:00Z');
+  const st = stage(dir);
+  assert.equal(st.closed, false);
+  assert.match(st.text, /not closed by the lead \(done\.md is there and does not close it: 1 entry of the work area is covered by no "Keep:" line of plan\.md\)/);
+  assert.doesNotMatch(st.text, /no done\.md/);
+  const note = ctx(tprompt('where are we', C)).additionalContext;
+  assert.match(note, /CREW CLOSE: [\s\S]*done\.md is there and does not close the task: 1 entry of the work area is covered by no "Keep:" line of plan\.md/);
+  // Covered, and not measured.
+  put('plan.md', `Start: approved by the user\n## Part 1\nEngineer: engineer-alex\nKeep: ${path.join(dir, 'tmp', 'engineer', 'ws')}; 12 GB; the user wants the tree\n`);
+  at('plan.md', '2027-01-02T08:00:00Z');
+  assert.match(stage(dir).text, /done\.md is there and does not close it: it lacks the line "On the drive: <size> in <work area>"\)/);
+  // A done.md from before the rule is not read that way (the day before it, wherever the cut-off stands).
+  const before = new Date(require('./continue.js').STORAGE_SINCE - 86400000).toISOString();
+  for (const f of ['plan.md', 'impl-checklist.md', 'test-checklist.md', 'qa-report.md', 'cleanup-engineer.md', 'cleanup-qa.md', 'done.md']) at(f, before);
+  assert.equal(stage(dir).closed, true);
+});
+
+test('2.3.0: /crew:cleanup removes the work area before the task folder; what it cannot remove keeps the mark and the task', () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cl23b-')));
+  execFileSync('git', ['init', '-q', repo]);
+  const out = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cl23b-out-'))), 'wd1');
+  const dir = path.join(repo, '.crew', 'wd1');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan.md'), `Start: approved by the user\nWork area: ${out}\n`);
+  // A module cache looks like this: a folder nobody may write into.
+  const pkg = path.join(out, 'engineer', 'gomod', 'pkg');
+  fs.mkdirSync(pkg, { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'a.go'), 'x');
+  fs.writeFileSync(path.join(out, 'qa.log'), 'x');
+  fs.writeFileSync(path.join(out, '.crew-task'), `${dir}\n`);
+  fs.chmodSync(pkg, 0o555);
+  try {
+    const info = cleanup.remove(repo, 'wd1', env);
+    assert.match(info.area.failed, /engineer/);
+    // Nothing that a second run needs is gone: the task, its plan, the mark.
+    assert.ok(fs.existsSync(path.join(dir, 'plan.md')) && fs.existsSync(path.join(out, '.crew-task')) && fs.existsSync(path.join(pkg, 'a.go')));
+    // What could go, went.
+    assert.equal(fs.existsSync(path.join(out, 'qa.log')), false);
+    const said = cleanupRun('wd1', '--cwd', repo, '--delete');
+    assert.equal(said.status, 1);
+    assert.match(said.stderr, /could not be removed/);
+    assert.ok(said.stderr.includes(path.join(out, 'engineer')) && said.stderr.includes('Run /crew:cleanup wd1 again'), said.stderr);
+    assert.doesNotMatch(said.stdout, /Deleted/);
+  } finally {
+    fs.chmodSync(pkg, 0o755);
+  }
+  const info = cleanup.remove(repo, 'wd1', env);
+  assert.equal(info.area.removed, true);
+  assert.equal(fs.existsSync(out), false);
+  assert.equal(fs.existsSync(dir), false);
+});
+
 test('2.3.0: /crew:status counts the entries of each role\'s part', () => {
   const id = '33333339-aaaa-4bbb-8ccc-000000000230';
   lead19('k23s', id);
@@ -8616,7 +8834,26 @@ test('2.3.0: the rules say how a task keeps its work area small, and the clean-u
     'ask: clean up: the task closes',
     'ask: clean up: the task passed',
     'carries the mark of another task',
+    // Found by the review: what a lead may mark, what the mark holds, and how the removal goes.
+    'before anyone builds there',
+    'A folder that holds something already is not yours to mark',
+    'Only the user can give it to the task, by writing the mark themself',
+    'never a repo, a checkout, the home folder, or a folder that holds one of them',
+    'Its first line is the task folder\'s full path',
+    'Only the lead writes the mark',
+    'the work area first, its mark last, then the task folder',
   ]) assert.ok(steps.includes(text), text);
+  // A running task's own folder holds its builds: the user gives it to the task, the lead does not take it.
+  assert.doesNotMatch(steps, /the lead writes the line and the mark for that folder/);
+  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const text of [
+    'the lead writes a `Keep: <full path>; <size>; <why>` line',
+    'A folder that holds something already is never marked by a lead',
+    'a mark written through the shell into such a folder is not told apart',
+    'if both hosts share that drive under the same path',
+  ]) assert.ok(readme.includes(text), text);
+  assert.doesNotMatch(readme, /`Keep: <path>` line/);
+  assert.doesNotMatch(readme, /gets the `Work area:` line and the mark from its lead/);
   // Every text of the plugin that sends a role to the steps names the file; none names the old section for them.
   for (const f of ['hooks/continue.js', 'hooks/goal.js', 'hooks/role-hook.js']) assert.doesNotMatch(readPlugin(f), /\("Clean up", in the rules\)/, f);
   // The two notices in the file are the ones the plugin writes, up to the file's own path at their end.

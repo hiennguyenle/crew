@@ -6,6 +6,7 @@
 // This file requires nothing of the plugin, so every other file can require it.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const MARK = '.crew-task';
@@ -51,10 +52,26 @@ function lineRefusal(dir, plan) {
   if (!path.isAbsolute(line)) return `"${line}" is not a full path`;
   if (path.basename(line) !== task) return `its last part is not the task's name, ${task}`;
   if (within(real(dir), place(line))) return 'it must lie outside the task folder (inside it the work area is tmp/, and needs no line)';
+  // Never a folder whose removal would take more than the task's builds: /crew:cleanup removes a marked work area whole.
+  const repo = first(text(path.join(path.dirname(dir), 'repo.txt')) || '');
+  const holds = (p) => within(place(line), real(p));
+  const more = holds(dir)
+    ? 'it holds the task folder'
+    : repo && holds(repo)
+      ? `it is or holds the task's repo (${repo.slice(0, 200)})`
+      : holds(os.homedir())
+        ? 'it is or holds the home folder'
+        : fs.existsSync(path.join(line, '.git'))
+          ? 'it is a git checkout (it holds .git)'
+          : '';
+  if (more) return `${more}, and a work area is a folder of its own that holds only what the task builds`;
+  // A mark that names no folder (empty, a word) is nobody's: only a full path that is not this task folder is another task's.
   const mark = text(path.join(line, MARK));
-  if (mark !== null && real(first(mark)) !== real(dir)) return `${TAKEN} (${first(mark).slice(0, 200) || 'an empty mark'})`;
+  if (mark !== null && path.isAbsolute(first(mark)) && !owns(dir, mark)) return `${TAKEN} (${first(mark).slice(0, 200)})`;
   return '';
 }
+// A mark with this text makes its folder this task's: its first line is the task folder's full path.
+const owns = (dir, mark) => typeof mark === 'string' && path.isAbsolute(first(mark)) && real(first(mark)) === real(dir);
 
 // { path, external, marked }. A folder outside the task folder is the task's only with its mark; a line that would be
 // refused gives no mark, so nothing falls back to tmp/ in silence.
@@ -65,29 +82,43 @@ function area(dir) {
   if (lineRefusal(dir, plan)) return { path: line, external: true, marked: false };
   const at = path.resolve(line);
   const mark = text(path.join(at, MARK));
-  return { path: at, external: true, marked: mark !== null && real(first(mark)) === real(dir) };
+  return { path: at, external: true, marked: owns(dir, mark) };
 }
 
-// What a folder holds, one level deep: sorted names without the mark, cut at CAP.
-function entries(folder) {
-  let names = [];
+// What a folder holds, one level deep: sorted names without the mark, uncut. The file a Mac's file browser leaves in
+// every folder it shows is nothing: it would reopen a closed task.
+function held(folder) {
   try {
-    names = fs.readdirSync(folder);
-  } catch {}
-  names = names.filter((name) => name !== MARK).sort();
+    return fs.readdirSync(folder).filter((name) => name !== MARK && name !== '.DS_Store').sort();
+  } catch {
+    return [];
+  }
+}
+// The same for a check in a hook: cut at CAP.
+function entries(folder) {
+  const names = held(folder);
   return { names: names.slice(0, CAP), more: names.length > CAP };
 }
 
 // The entries a clean-up record keeps. A line names its entry only with a size, a reason and an "until":
 //   - `<name>`: <size>; <why>; until <when>
-function kept(record) {
-  const names = new Set();
+// Read as a role writes it: a folder's name may end in "/", and the reason may hold a ";" (a list of what is only there).
+const keptPart = (record) => {
   const head = /^## Kept[ \t]*$/m.exec(record || '');
-  if (!head) return names;
+  if (!head) return '';
   const rest = record.slice(head.index + head[0].length);
   const end = rest.search(/^## /m);
-  for (const [, name] of (end < 0 ? rest : rest.slice(0, end)).matchAll(/^- `([^`\n]+)`: [^;\n]+; [^;\n]+; until \S/gm)) names.add(name);
+  return end < 0 ? rest : rest.slice(0, end);
+};
+function kept(record) {
+  const names = new Set();
+  for (const [, name] of keptPart(record).matchAll(/^[-*] `([^`\n]+?)\/?`:[ \t]*[^;\n]+;[ \t]*\S[^\n]*?;[ \t]*until \S/gim)) names.add(name);
   return names;
+}
+// The entries that have a line under "## Kept" which is not in that form: the refusal says so, not "does not name".
+function halfKept(record) {
+  const full = kept(record);
+  return [...new Set([...keptPart(record).matchAll(/^[-*] `([^`\n]+?)\/?`/gm)].map((m) => m[1]))].filter((name) => !full.has(name)).sort();
 }
 
 // The paths of the plan's "Keep: <full path>; <size>; <why>" lines that are the work area or lie in it. A line in
@@ -95,7 +126,7 @@ function kept(record) {
 function keeps(dir, plan = text(path.join(dir, 'plan.md'))) {
   const at = real(area(dir).path);
   const out = [];
-  for (const [, p] of (plan || '').matchAll(/^Keep:[ \t]*([^;\n]+?)[ \t]*;[ \t]*[^;\n]+;[ \t]*\S/gm)) {
+  for (const [, p] of (plan || '').matchAll(/^(?:[-*][ \t]+)?Keep:[ \t]*`?([^;`\n]+?)`?[ \t]*;[ \t]*[^;\n]+;[ \t]*\S/gm)) {
     if (path.isAbsolute(p) && within(at, place(p))) out.push(place(p));
   }
   return out;
@@ -179,4 +210,4 @@ function finishes(base, before, after) {
   return false;
 }
 
-module.exports = { MARK, CAP, MORE, TAKEN, areaLine, lineRefusal, area, entries, kept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };
+module.exports = { MARK, CAP, MORE, TAKEN, within, owns, areaLine, lineRefusal, area, held, entries, kept, halfKept, keeps, covered, unnamed, all, uncovered, holds, under, measured, finishes };

@@ -556,6 +556,8 @@ test('2.3.0: a work area outside the task folder is a teammate\'s to write once 
     fs.writeFileSync(path.join(out, '.crew-task'), `${s.dir}\n`);
     // Free like tmp/ in the task folder: no checklist is asked for.
     assert.equal(edit(s.who, file, { tool: 'Write' }), '', mode);
+    // The mark is the lead's: a teammate that wrote another line into it would lock the task out of its own folder.
+    assert.match(edit(s.who, path.join(out, '.crew-task'), { tool: 'Write' }), /mark of the work area is the lead's to write/, mode);
     held(s.who, s.product, /write .*impl-checklist\.md.* notify the lead/, mode);
   }
 });

@@ -207,7 +207,12 @@ function gate(input, env) {
   if (inside(mate.dir)) return '';
   // The task's work area outside the task folder is free like tmp/ in it, once it carries the task's mark (area.js).
   const work = require('./area.js').area(mate.dir);
-  if (work.external && path.isAbsolute(work.path) && inside(work.path)) return work.marked ? '' : require('./continue.js').areaOwed(mate.dir);
+  if (work.external && path.isAbsolute(work.path) && inside(work.path)) {
+    if (!work.marked) return require('./continue.js').areaOwed(mate.dir);
+    // The mark says whose the folder is: with another line in it the task is locked out of its own work area.
+    const mark = path.join(h.realPath(work.path), require('./area.js').MARK);
+    return file === mark ? `The mark of the work area is the lead's to write (${mark}). If it is wrong, notify the lead.` : '';
+  }
   const { read, verdict, stage, built } = require('./continue.js');
   const state = stage(mate.dir);
   // Before the start another rule holds (no work before the start); it is the roles' to keep.

@@ -1015,17 +1015,27 @@ and anything a role makes outside its part are held by the rules, not by the plu
 read the drive again. A teammate may write in its part before its checklist is
 approved, so a workspace there is not held by that gate. A folder that carries
 another task's mark is never taken over by a lead: you remove that mark yourself when the
-folder is to change hands (through the shell a lead could still write over it, which the
-rules forbid).
-A task that was running before 2.3.0 with its builds in a folder of its own gets the
-`Work area:` line and the mark from its lead. A task closed before 1 January 2027
-stays closed, whatever its work area holds. After a teleport, or a move between Claude
-Code and Codex, the work area did not come along: builds do not move between hosts,
-and `/crew:cleanup <task>` on the old host removes what stayed.
+folder is to change hands. A folder that holds something already is never marked by a
+lead, since the close and `/crew:cleanup` remove what a marked folder holds: you write
+the mark yourself (one line, the task folder's full path) when its content is the task's
+to remove. That is the case for a task that was running before 2.3.0 with its builds in
+a folder of its own. The plugin checks the write tools only: a mark written through the
+shell into such a folder is not told apart from yours, and the rules forbid it. A work
+area is never a repo, a checkout, the home folder or a folder that holds one: the
+plugin reads such a line as no work area, and removes nothing there.
+A task closed before 1 January 2027 stays closed, whatever its work area holds; one
+closed after that day on a machine that still ran an older Crew is listed as not closed
+after the update while its work area holds something. After a teleport, or a move
+between Claude Code and Codex, the work area did not come along: builds do not move
+between hosts, and `/crew:cleanup <task>` on the old host removes what stayed. Only if
+both hosts share that drive under the same path, wait with it until the task is closed:
+it would remove the folder the new host builds in. `/crew:cleanup` removes the work
+area first and the task folder last, so a part it cannot remove (a read-only module
+cache) leaves the task in place for a second run.
 
 **What is kept:** whatever the plan asks the task to produce (a package, a report, an
-export), and anything you name while planning: the lead writes a `Keep: <path>` line
-into `plan.md` for it.
+export), and anything you name while planning: the lead writes a
+`Keep: <full path>; <size>; <why>` line into `plan.md` for it.
 
 **What is never deleted:** the task's own work (new source files, tests, snapshots,
 migrations, lock files: they are untracked until you commit, and they are the point of

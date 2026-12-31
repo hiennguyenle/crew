@@ -116,19 +116,28 @@ function ready(s) {
     verdict(read(s.dir, 'test-checklist.md') || '') === 'approved'
   );
 }
+// The lines a patch gives a mark file, or undefined when it writes none: the mark's first line must be the task folder.
+function markText(patch) {
+  const lines = patch.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\*\*\* (Add|Update) File: /.test(l) && path.basename(l.trim()) === MARK);
+  if (at < 0) return undefined;
+  const end = lines.findIndex((l, i) => i > at && l.startsWith('*** '));
+  return lines.slice(at + 1, end < 0 ? undefined : end).filter((l) => l.startsWith('+')).map((l) => l.slice(1)).join('\n');
+}
 function checkFile(s, m, file, command) {
   const inTask = within(s.dir, file),
     base = path.basename(file);
   // The work area: tmp/ in the task, or a marked folder outside it, which is then the task's own too. The lead writes
   // only its own part and the mark: a worker's part holds its workspace.
   if (!m) {
-    const no = markRefusal(s.dir, file);
+    const no = markRefusal(s.dir, file, markText(command));
     if (no !== null) return no || undefined;
   }
   const work = area(s.dir);
   if (path.isAbsolute(work.path) && within(work.path, file)) {
     const mark = file === path.join(work.path, MARK);
     if (!work.marked) return areaOwed(s.dir);
+    if (m && mark && work.external) return 'Only the lead writes the mark of the work area.';
     if (!m && !mark && !within(path.join(work.path, 'lead'), file)) return 'The lead writes only its own part of the work area (lead/) and the mark.';
     if (work.external) return;
   }

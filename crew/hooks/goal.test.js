@@ -648,4 +648,11 @@ test('2.3.0: a plan whose Work area line is not the task\'s own folder is refuse
   assert.doesNotMatch(no, /the lead makes that folder and writes/);
   fs.writeFileSync(path.join(dir, 'plan.md'), plan(''));
   assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n+Work area: relative/alpha\n'), /full path/);
+  // A line that is refused (written past the hook) can be taken out or put right by a patch: the plan is judged as the patch leaves it.
+  fs.writeFileSync(path.join(dir, 'plan.md'), plan('Work area: /data/shared'));
+  assert.equal(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n'), '');
+  assert.equal(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n+Work area: /data/work/alpha\n'), '');
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n-Work area: /data/shared\n+Work area: /data/other\n'), /last part.*alpha/);
+  // A patch elsewhere leaves the line in, and says what is wrong with it.
+  assert.match(goal.patchRefusal(dir, '*** Update File: plan.md\n@@\n+A note.\n'), /last part.*alpha/);
 });
