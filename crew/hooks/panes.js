@@ -43,13 +43,14 @@ function swarm(exec, pid) {
 }
 
 // One split to the right of the lead's pane, running the attach; the focus stays with the lead.
-function open(kind, socket, env, exec) {
+// Returns the name it gave the split's tab ('' for none): without one, cmux titles the tab with the attach command.
+function open(kind, socket, env, exec, task) {
   // The split's own shell may have another PATH than the lead.
   const found = String(env.PATH || '').split(path.delimiter).map((d) => path.join(d, 'tmux')).find((f) => path.isAbsolute(f) && fs.existsSync(f));
   const attach = `exec ${found ? `'${found.replace(/'/g, `'\\''`)}'` : 'tmux'} -L ${socket} attach`;
   if (kind === 'local') {
     exec(env.CMUX_BUNDLED_CLI_PATH || 'cmux', ['new-split', 'right', '--workspace', env.CMUX_WORKSPACE_ID, '--surface', env.CMUX_SURFACE_ID, '--command', attach, '--focus', 'false']);
-    return;
+    return '';
   }
   const [cli, ...at] = cmuxCli(env);
   const cmux = (...args) => exec(cli, [...at, ...args, '--json']);
@@ -62,14 +63,24 @@ function open(kind, socket, env, exec) {
   const pane = field(cmux('tab', field(cmux('terminal', env.CMUX_TUI_TERMINAL_ID, 'show'), 'tab_id'), 'show'), 'pane_id');
   const made = cmux('pane', pane, 'split', '--right');
   cmux('terminal', field(made, 'terminal_id'), 'write', '--text', `${attach}\n`);
+  // A cmux that cannot name a tab keeps its split.
+  let name = '';
+  try {
+    if (task) {
+      const tab = JSON.parse(made).value?.tab_id ? field(made, 'tab_id') : field(cmux('terminal', field(made, 'terminal_id'), 'show'), 'tab_id');
+      cmux('tab', tab, 'rename', `${task} team`);
+      name = `${task} team`;
+    }
+  } catch {}
   // cmux 2 leaves the focus where the user is; giving it to the lead would pull them out of another workspace.
   try {
     if (JSON.parse(cmux('pane', field(made, 'pane_id'), 'show')).focused) cmux('pane', pane, 'focus');
   } catch {}
+  return name;
 }
 
-// Called after the team lead spawned a teammate. Returns the text for the lead, or ''.
-function show(env, deps = {}) {
+// Called after the team lead spawned a teammate. Returns the text for the lead, or ''. task: the task's name, for the tab.
+function show(env, deps = {}, task = '') {
   if (env.TMUX) return '';
   const { exec = run, pid = process.ppid, wait = pause, tmp = os.tmpdir() } = deps;
   // The server comes up with the first teammate; give it a moment.
@@ -91,9 +102,9 @@ function show(env, deps = {}) {
   let why = '';
   if (kind) {
     try {
-      open(kind, found.socket, env, exec);
+      const tab = open(kind, found.socket, env, exec, task);
       return (
-        `PANES: a split to the right of this pane now shows the engineer and QA at work (a view of their tmux ` +
+        `PANES: a split to the right of this pane${tab ? `, in a tab named "${tab}",` : ''} now shows the engineer and QA at work (a view of their tmux ` +
         `session). Tell the user in one line. Closing the split does not stop them, and this opens it again ` +
         `from any terminal on this machine: ${byHand}`
       );

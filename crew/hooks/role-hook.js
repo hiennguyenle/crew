@@ -2091,7 +2091,7 @@ function onSpawned(input, env) {
       return '';
     }
   };
-  const text = [quiet(() => panes.show(env)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
+  const text = [quiet(() => panes.show(env, {}, state.task)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
 }
 

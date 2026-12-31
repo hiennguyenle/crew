@@ -1579,7 +1579,7 @@ test('continue carries the panes line too, and the skills and README say what to
 // After a spawn: the teammates of a lead outside tmux sit in a tmux server of their own.
 const panes = require('./panes.js');
 // A fake machine: the hook (pid 300) runs under a shell (200) under the lead (100), whose swarm server is up.
-const machine = ({ clients = '', swarm = true, fail = null, took = false } = {}) => {
+const machine = ({ clients = '', swarm = true, fail = null, took = false, tab = true, rename = true } = {}) => {
   const calls = [];
   const exec = (cmd, args) => {
     calls.push([cmd, ...args].join(' '));
@@ -1589,10 +1589,11 @@ const machine = ({ clients = '', swarm = true, fail = null, took = false } = {})
       if (swarm && args[1] === 'claude-swarm-100') return clients;
       throw new Error('no server');
     }
-    if (args.includes('show') && args.includes('terminal')) return JSON.stringify({ tab_id: 'tab_1' });
+    if (args.includes('rename') && !rename) throw Object.assign(new Error('Command failed'), { stderr: 'cmux: no such action' });
+    if (args.includes('show') && args.includes('terminal')) return JSON.stringify({ tab_id: args.includes('term_2') ? 'tab_2' : 'tab_1' });
     if (args.includes('show') && args.includes('tab')) return JSON.stringify({ pane_id: 'pane_1' });
     if (args.includes('show') && args.includes('pane')) return JSON.stringify({ id: 'pane_2', focused: took });
-    if (args.includes('split')) return JSON.stringify({ value: { pane_id: 'pane_2', terminal_id: 'term_2' } });
+    if (args.includes('split')) return JSON.stringify({ value: { pane_id: 'pane_2', terminal_id: 'term_2', ...(tab ? { tab_id: 'tab_2' } : {}) } });
     return '{}';
   };
   return { calls, deps: { exec, pid: 300, wait: () => {}, tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'crew-panes-')) } };
@@ -1626,6 +1627,37 @@ test('over cmux ssh the split is made next to the lead\'s own pane, and the focu
   const old = machine({ took: true });
   panes.show({ ...tenv, ...REMOTE }, old.deps);
   assert.equal(old.calls.at(-1), 'cmux-tui --socket /run/cmux.sock pane pane_1 focus --json');
+});
+
+test('2.4.0: the split that shows the teammates is a tab named after the task, not after its command', () => {
+  const sent = (m) => m.calls.filter((c) => c.startsWith('cmux-tui')).map((c) => c.replace('cmux-tui --socket /run/cmux.sock ', ''));
+  const m = machine();
+  const text = panes.show({ ...tenv, ...REMOTE }, m.deps, 'battery-fix');
+  assert.deepEqual(sent(m), [
+    'terminal term_1 show --json',
+    'tab tab_1 show --json',
+    'pane pane_1 split --right --json',
+    'terminal term_2 write --text exec tmux -L claude-swarm-100 attach\n --json',
+    'tab tab_2 rename battery-fix team --json',
+    'pane pane_2 show --json',
+  ]);
+  assert.match(text, /^PANES: a split to the right of this pane, in a tab named "battery-fix team", now shows the engineer and QA at work/);
+  // A split whose answer names no tab: the tab of its terminal.
+  const bare = machine({ tab: false });
+  panes.show({ ...tenv, ...REMOTE }, bare.deps, 'battery-fix');
+  assert.deepEqual(sent(bare).slice(4, 6), ['terminal term_2 show --json', 'tab tab_2 rename battery-fix team --json']);
+  // A cmux that cannot name the tab: the split stays, and the note names no tab.
+  const old = machine({ rename: false });
+  const plain = panes.show({ ...tenv, ...REMOTE }, old.deps, 'battery-fix');
+  assert.match(plain, /^PANES: a split to the right of this pane now shows the engineer and QA at work/);
+  assert.doesNotMatch(plain, /failed|named/);
+  assert.equal(sent(old).at(-1), 'pane pane_2 show --json', 'the focus is still looked after');
+  // The older cmux command opens its split as before, and nothing is renamed without a task's name.
+  const local = machine();
+  assert.match(panes.show({ ...tenv, ...LOCAL }, local.deps, 'battery-fix'), /^PANES: a split to the right of this pane now shows/);
+  assert.ok(!local.calls.some((c) => c.includes('rename')));
+  // The lead's own spawn passes its task's name.
+  assert.match(readPlugin('hooks', 'role-hook.js'), /panes\.show\(env, \{\}, state\.task\)/);
 });
 
 test('on a builder the cmux program is found without the PATH: the one cmux names, else the one in ~/.local/bin', () => {
