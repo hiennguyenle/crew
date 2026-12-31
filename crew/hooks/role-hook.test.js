@@ -8647,6 +8647,18 @@ test('2.3.0: the lead never marks a folder that holds something already, and the
     assert.match(no, /first line is the task folder's full path/, JSON.stringify(text));
     assert.ok(no.includes(dir), no);
   }
+  // A line that names a folder around the task folder (written past the hook): the task's own files stay the lead's to
+  // write, or it could not take the line out again with its write tool.
+  const repo = path.dirname(path.dirname(dir));
+  const PLAN = 'Start: approved by the user\n';
+  fs.writeFileSync(path.join(dir, 'plan.md'), `${PLAN}Work area: ${repo}\n`);
+  const fix = (to) => reason(pre('Edit', { session_id: C }, { file_path: path.join(dir, 'plan.md'), old_string: `Work area: ${repo}\n`, new_string: to }));
+  assert.match(fix(`Work area: ${path.join(repo, 'x')}\n`), /last part is not the task's name/);
+  assert.equal(fix(''), '');
+  assert.equal(why(path.join(dir, 'notes.md'), 'x'), '');
+  // The rest of that folder is as far from the lead as before.
+  assert.match(why(path.join(repo, 'src', 'main.c'), 'x'), /not this task's own/);
+  fs.writeFileSync(path.join(dir, 'plan.md'), PLAN);
   // An edit is judged by what it leaves.
   fs.writeFileSync(path.join(fresh, '.crew-task'), `${dir}\n`);
   const edit = (to) => reason(pre('Edit', { session_id: C }, { file_path: path.join(fresh, '.crew-task'), old_string: dir, new_string: to }));

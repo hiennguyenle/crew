@@ -1979,7 +1979,11 @@ function onWrite(input, env) {
   if (noMark !== null) return noMark ? deny(noMark) : '';
   const work = require('./area.js').area(state.dir);
   const at = path.isAbsolute(work.path) ? real(work.path) : '';
-  if (at && (file === at || file.startsWith(at + path.sep))) {
+  // The task's own files are no part of a work area outside it: a line that names a folder around the task folder
+  // (refused, but written past the hook) would otherwise keep the lead from taking that line out of plan.md.
+  const task = real(state.dir);
+  const ownFile = work.external && (file === task || file.startsWith(task + path.sep));
+  if (at && !ownFile && (file === at || file.startsWith(at + path.sep))) {
     const mine = path.join(at, 'lead');
     const mark = path.join(at, require('./area.js').MARK);
     if (!work.marked) return deny(require('./continue.js').areaOwed(state.dir));

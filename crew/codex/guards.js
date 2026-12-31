@@ -134,7 +134,9 @@ function checkFile(s, m, file, command) {
     if (no !== null) return no || undefined;
   }
   const work = area(s.dir);
-  if (path.isAbsolute(work.path) && within(work.path, file)) {
+  // The task's own files are no part of a work area outside it: a refused line that names a folder around the task
+  // folder would otherwise keep the lead from taking that line out of its plan.
+  if (path.isAbsolute(work.path) && within(work.path, file) && !(work.external && inTask)) {
     const mark = file === path.join(work.path, MARK);
     if (!work.marked) return areaOwed(s.dir);
     if (m && mark && work.external) return 'Only the lead writes the mark of the work area.';

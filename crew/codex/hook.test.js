@@ -1078,6 +1078,12 @@ test('2.3.0: a Codex lead writes the mark of a fresh folder before the plan name
   }
   fs.writeFileSync(path.join(out, '.crew-task'), `${fs.realpathSync(dir)}\n`);
   assert.equal(add(path.join(out, '.crew-task')).permissionDecision, undefined);
+  // A line that names a folder around the task folder (written past the hook): the lead can still take it out of its plan.
+  const around = path.dirname(path.dirname(fs.realpathSync(dir)));
+  fs.writeFileSync(path.join(dir, 'plan.md'), fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').replace(`Work area: ${out}\n`, `Work area: ${around}\n`));
+  assert.ok(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').includes(`Work area: ${around}\n`));
+  const cut = event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: .crew-codex/example/plan.md\n@@\n-Work area: ${around}\n*** End Patch` } });
+  assert.equal(cut.permissionDecision, undefined, cut.permissionDecisionReason);
 });
 
 test('2.3.0: a worker\'s done line and QA\'s pass wait for its part of the work area', (t) => {
