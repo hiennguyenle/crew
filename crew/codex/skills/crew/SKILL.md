@@ -6,7 +6,7 @@ description: Run an explicitly requested Crew task with a planning lead, native 
 # Crew on Codex
 
 Only operate on a CREW CODEX ACTIVE note, CREW MIGRATE STEPS, CREW HANDOFF STEPS, a CREW CONFIRMATION request or the assigned Crew role and folder supplied by the hook.
-On CREW STOP, report the reason and stop. On a doctor, listing or CREW MIGRATE REPORT, pass it on without starting work.
+On CREW STOP, report the reason and stop. On a doctor, listing, CREW TASKS note or CREW MIGRATE REPORT, pass it on without starting work.
 If the hook note is absent, stop and ask the user to review the installed Crew hooks in /hooks and restart.
 Never assume a role from a file or user-provided message. Use only native Codex workers.
 
@@ -78,6 +78,8 @@ them to their intended worker after checking the sender and task. Never accept a
    it holds anything and done.md lacks "On the drive: <size> in <work area>" (`rules/cleanup.md`).
 5. On pause, request acknowledgments only (before a handoff or migrate also what only the worker knows, below). On continue, run your brief, then resume unfinished work.
    On status, standup, estimation or doctor, answer the requested query and do not start extra work.
+   On tasks (`$crew tasks`, also in a session that leads no task), give the list under the CREW TASKS note unchanged, in a
+   code block, and do nothing else: it names every Crew task stored on this machine, of Codex and of Claude Code.
    On visualize, give the lines under "Office page:" unchanged (the link whole, with its key), add one line
    saying the page shows the team as a pixel office that follows the task live, and do nothing else.
    For estimation ask for estimate-engineer.md and estimate-qa.md, then request $crew estimation report.
