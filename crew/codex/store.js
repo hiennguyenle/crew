@@ -68,7 +68,7 @@ function live(pid, since) {
 // Codex kills a hook at its time limit (hooks.json), wherever it is: holding the lock, between creating it and writing
 // its number, or while it clears a dead holder's. What such a hook left is nobody's once every hook that could have
 // made it is gone, so this is longer than any of those limits.
-const STALE = 15000;
+const STALE = 35000;
 const stale = (file) => Date.now() - written(file) > STALE;
 // A slot is an empty folder, so rmdir: what is not Crew's stays, and the hook says so.
 const drop = (slot) => {

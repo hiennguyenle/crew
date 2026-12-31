@@ -497,7 +497,8 @@ test('2.2.1: a marker that holds something is not removed', (t) => {
 });
 test('2.2.1: what a killed hook left counts as left over only after every hook time limit has passed', () => {
   const limits = (JSON.stringify(require('./hooks.json')).match(/"timeout":\d+/g) || []).map((m) => Number(m.split(':')[1]));
-  assert.ok(limits.length);
+  // On a loaded host a hook took seconds to start, and at 10 s most were stopped: a stopped hook checks nothing.
+  assert.deepEqual(limits, Array(6).fill(30));
   assert.ok(require('./store').STALE > Math.max(...limits) * 1000);
 });
 test('a failed native dispatch allows retry after confirmed failure', (t) => {
