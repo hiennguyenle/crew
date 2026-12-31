@@ -1,5 +1,5 @@
 // /crew:tasks and $crew tasks: every Crew task stored on this machine, grouped by repo, with one status each.
-// Read only: nothing is created, changed or removed. The prompt hook has 5 seconds, so each record folder is read
+// Read only: nothing is created, changed or removed. A prompt must not wait (the hook's limit is 30 seconds), so each record folder is read
 // once, no process is started per record or per task (git for the session's own folder; ps at most twice, for all
 // running sessions and for all Codex owners), and reading stops at a deadline: what was read is shown, the rest counted.
 // shortcut: one read that hangs (a dead network drive) is not interrupted, upgrade when a user meets it.

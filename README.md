@@ -1130,7 +1130,7 @@ Each task has one status, the first of these that applies:
 | handed over | let go by its lead for a team that comes later, in either tool |
 | done | closed by the lead |
 | paused | held by `/crew:pause` |
-| passed | passed by QA and not closed by the lead; when a `done.md` is there and does not close the task, the line says why |
+| passed | passed by QA and not closed by the lead; when a `done.md` is there and what is left in the work area keeps the task open, the line says so |
 | in progress | the start is approved |
 | planning | no approved plan yet |
 
@@ -1149,6 +1149,12 @@ it, last changed.
 - **Time.** It reads for at most 1.5 seconds, then shows what it has and counts the
   rest, so it answers within the prompt hook's time limit on a machine with thousands of
   session records too. One read that hangs (a dead network drive) is not interrupted.
+- **Two sessions get another answer.** The old session of a task that moved to a copy
+  gets its "task moved" note instead of the list, and a Codex session whose own task is
+  stopped (moved to another host, or led by another session) gets that stop. In Codex
+  the command takes the session's lock like every `$crew` command, so its first use in a
+  new Codex profile makes Crew's own folder in the Codex settings folder; that is all it
+  writes.
 - The same task name in Claude Code and in Codex is two tasks. The status is read at the
   moment of the call; nothing is cached, and no other machine is asked.
 

@@ -409,6 +409,11 @@ test('the README has the command, its statuses, its limits and the cmux tab', ()
   assert.match(flat, /A repo that none of these names is listed only from inside it/);
   assert.match(flat, /reads for at most 1\.5 seconds/);
   assert.match(flat, /The same task name in Claude Code and in Codex is two tasks/);
+  // Where the answer is another one, and the one thing the Codex command writes.
+  assert.match(flat, /what is left in the work area keeps the task open, the line says so/);
+  assert.match(flat, /The old session of a task that moved to a copy gets its "task moved" note instead of the list/);
+  assert.match(flat, /a Codex session whose own task is stopped \(moved to another host, or led by another session\) gets that stop/);
+  assert.match(flat, /its first use in a new Codex profile makes Crew's own folder/);
   // The sketch is what the plugin prints.
   assert.match(section, /^Go on with one in its repo: \/crew:continue <task> in Claude Code, \$crew continue <task> in Codex\.$/m);
   const whole = readme.replace(/\s+/g, ' ');
