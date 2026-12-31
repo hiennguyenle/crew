@@ -141,3 +141,44 @@ through the older cmux command is left as it is.
 ## Left to the builder
 
 The exact column widths and wording of the lines, and how the time is rounded.
+
+## As built
+
+Built as designed, in five tasks, then one fresh reviewer on the whole branch and one
+fix pass. What differs from the text above, and what was seen:
+
+- **Time.** The prompt hook's configured limit is 30 seconds, not the 5 this document
+  names; the listing still stops reading after 1.5 seconds. Seen: a thousand made-up
+  session records inside that time in the suite; the reviewer's 2,000 tasks in 40 repos
+  with 3,040 records took 771 ms; one developer machine's real records took 29 ms.
+- **Live look.** In a scratch Claude Code session the plugin answered `/crew:tasks`
+  itself: the session's record holds no model turn, and no Crew record was made.
+- **A hand-over that is still being written** reads "planning" with a remark; "handed
+  over" is a task its lead let go. The first build told the two apart by a field the
+  plugin writes on both; the review found it.
+- **A copied session's first prompt.** The list shares the hook's 10,000 characters
+  with the role text, whose length follows the paths in it: the list gets 6,000
+  characters or what the short role text leaves, whichever is less.
+- **A plan's "Work area:" and "Keep:" lines** are read in time that grows with their
+  length, not with its square (`area.js`). A plan with a long run of blanks, as a cloned
+  repo could carry, held the list for seconds, and this command reads every repo.
+- **A task store that is a link** (`.crew-codex`, a folder of the shared home, Codex's
+  fallback folder) lists nothing, like a linked `.crew`.
+- **The tab's name** reaches cmux as a rename right after the split. The rename was
+  seen working against a real cmux in a throwaway workspace; a team spawn that names
+  its tab is covered by a test with a made-up cmux.
+
+Left as it is, each named in the README or small:
+
+- The old session of a task that moved to a copy, and a Codex session whose own task is
+  stopped, get their own note instead of the list. In Codex the command's first use in a
+  new profile makes Crew's own folder.
+- In Codex, words after `$crew tasks` are dropped, as after `$crew doctor`.
+- A "passed" line says why the task is not closed only when the work area is the reason.
+- A folder that is no git repo, typed in another letter case on a drive that ignores
+  case, is listed twice.
+- A Codex transfer that is still pending reads "moved". A date is the UTC date.
+- Git (for the session's own folder) and `ps` are not under the 1.5 seconds.
+- Not searched: other slow patterns in what reads a task's files. Not seen: `$crew
+  tasks` in a real Codex session, a team spawn in a real cmux, and a machine with years
+  of records.
