@@ -20,5 +20,6 @@ from that note. If it is missing, the plugin's hook did not run: tell the user a
 4. Until the user types `/crew:continue` here, start no step, write no plan change,
    approve nothing and spawn nobody. Answer the user and read files only. The plugin
    refuses your spawns and every notice but pause and carry on, and the engineers' and
-   QA's shell commands and edits outside the task folder. A job that already runs
+   QA's shell commands and edits outside the task folder and of a workspace's code
+   inside it. A job that already runs
    finishes by itself.

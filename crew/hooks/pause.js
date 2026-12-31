@@ -1,8 +1,8 @@
 // /crew:pause and its end. The lead's terminal types /crew:pause: paused.md goes into the task folder,
 // and the lead sends every engineer and QA the pause notice ("Pause" in the rules). While the file is
 // there the hook holds everyone: the lead spawns nobody and sends only pause and carry-on notices; an
-// engineer or QA runs no shell command and edits nothing outside the task folder. Jobs already running
-// finish. /crew:continue in that lead's terminal removes the file and sends carry on; /crew:continue in
+// engineer or QA runs no shell command and edits nothing outside the task folder and no workspace code inside it.
+// Jobs already running finish. /crew:continue in that lead's terminal removes the file and sends carry on; /crew:continue in
 // another session, which takes the task over, removes it too.
 
 const fs = require('node:fs');
@@ -112,7 +112,7 @@ function pauseNote(sessionId, argText, env, now = new Date(), ask = PAUSE_ASK) {
   const who = recipients(state, sessionId, env);
   const lines = [
     `${head}: task ${state.task} is paused${was ? ' already' : ''}, since ${when} (${path.join(state.dir, FILE)}). Until /crew:continue in this terminal, ` +
-      `the plugin refuses your spawns and every notice but pause and carry on, and the engineers' and QA's shell commands and edits outside the task folder. ` +
+      `the plugin refuses your spawns and every notice but pause and carry on, and the engineers' and QA's shell commands and edits outside the task folder and of a workspace's code inside it. ` +
       `Start no step, write no plan change and approve nothing; answer the user and read files only.`,
   ];
   if (skippedLine(who)) lines.push(skippedLine(who));
@@ -203,7 +203,8 @@ function guard(input, env) {
     const raw = call.file_path || call.notebook_path;
     const file = typeof raw === 'string' && raw ? hook.realPath(path.resolve(hook.safeCwd(input.cwd) || process.cwd(), raw)) : '';
     const own = hook.realPath(dir);
-    if (!(file === own || file.startsWith(own + path.sep))) {
+    // A workspace in the task folder (a git checkout in the role's part of the work area) holds product code.
+    if (!(file === own || file.startsWith(own + path.sep)) || require('./area.js').checkout(own, file)) {
       return hook.denyWith(`${held} Edit nothing but the task files now (your standup file, your checklist's ticks). Wait for the lead's carry-on notice.`);
     }
   }

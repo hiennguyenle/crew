@@ -1483,8 +1483,8 @@ step away, you want to rethink the plan, or the machine is needed for something 
 
 While the task is paused the plugin holds everyone, whatever they are asked: the lead
 spawns nobody and sends no notice but pause and carry on; an engineer or QA runs no
-shell command and edits nothing outside the task folder. The lead still answers you and
-reads files. The sessions stay open and keep their memory; idle, they cost nothing. The
+shell command and edits neither a file outside the task folder nor a workspace's code
+inside it. The lead still answers you and reads files. The sessions stay open and keep their memory; idle, they cost nothing. The
 dashboard, the board and the status-bar line show `paused`.
 
 With two teams at work in one repo, a pause holds its own team only: the plugin knows
@@ -1856,7 +1856,7 @@ Checked by the plugin's hook, in code:
   lead's can.
 - While a task is paused (`/crew:pause`): the lead cannot spawn an engineer or QA or
   send any notice but pause and carry on, and an engineer or QA cannot run a shell
-  command or edit a file outside the task folder.
+  command or edit a file outside the task folder or a workspace's code inside it.
 - An engineer or QA cannot edit or create a file outside the task folder and its work
   area, or a file of a git checkout inside them (a workspace), until the lead
   approved its checklist: its own one, `impl-checklist.md` or `test-checklist.md`, or
