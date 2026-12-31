@@ -28,6 +28,7 @@ const commands = [
   'migrate',
   'handoff',
   'name',
+  'tasks',
 ];
 function parse(prompt) {
   const hit = /^\$(?:crew:)?crew(?=\s|$)\s*([\s\S]*)$/i.exec(prompt.trim());
@@ -124,6 +125,8 @@ function runPrompt(e, s, db, env, confirmed = false) {
     [cmd, arg] = known ? [cmd, name] : cmd === 'handoff' ? [cmd, ''] : ['start', cmd + ' ' + arg];
   }
   let arrived = '';
+  // Every Crew task on this machine, of both tools: it only reads, and needs no task in this session (hooks/tasks.js).
+  if (cmd === 'tasks') return require('../hooks/tasks').note(e.cwd, env);
   if (cmd === 'doctor')
     return (
       'CREW CODEX doctor: prompt hook active, Node ' +

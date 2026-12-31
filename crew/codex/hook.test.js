@@ -560,7 +560,7 @@ test('handoff includes nested binary evidence and refuses linked evidence', (t) 
 test('2.0.0 packages keep distinct hook and skill entry points', () => {
   const codex = require('../.codex-plugin/plugin.json');
   const claude = require('../.claude-plugin/plugin.json');
-  assert.equal(codex.version, '2.3.2');
+  assert.equal(codex.version, '2.4.0');
   assert.equal(claude.version, codex.version);
   assert.equal(codex.skills, './codex/skills/');
   assert.equal(codex.hooks, './codex/hooks.json');
@@ -1026,6 +1026,41 @@ test('1.8.0: $crew visualize gives the office lines, and no task takes that name
   assert.ok(!fs.existsSync(path.join(cwd, '.crew-codex', 'visualize')), 'visualize is a command, not a task name');
   start();
   assert.match(typed('$crew visualize'), /CREW OFFICE for task example\.\nOffice page:\nThe office needs the live page, and CREW_REPORT=file keeps pages off the network: there is no office with that setting\.\nGive the lines under "Office page:" unchanged/);
+});
+test('2.4.0: $crew tasks lists the tasks of both tools, also in a session that leads none', (t) => {
+  const { start, env, cwd, root, transcript_path } = fixture(t);
+  // Claude Code's records and the old shared home are read too: both lie inside the fixture.
+  const e = { ...env, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), CREW_HOME: path.join(root, 'crew-home') };
+  const typed = (prompt) => handle({ session_id: 'lead1', cwd, transcript_path, hook_event_name: 'UserPromptSubmit', prompt }, e)?.hookSpecificOutput?.additionalContext;
+  for (const [store, name] of [['.crew-codex', 'cx-task'], ['.crew', 'cc-task']]) {
+    fs.mkdirSync(path.join(cwd, store, name), { recursive: true });
+    fs.writeFileSync(path.join(cwd, store, name, 'plan.md'), 'Start: approved by the user\n');
+  }
+  const seen = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
+      const at = path.join(dir, f.name);
+      return f.name === '.git' ? [] : [at + ' ' + fs.lstatSync(at).mtimeMs, ...(f.isDirectory() ? seen(at) : [])];
+    });
+  const before = seen(cwd);
+  const note = typed('$crew tasks');
+  assert.match(note, /^CREW TASKS: .*as it is, in a code block.*Take no role/);
+  assert.match(note, /^Crew tasks on this machine: 2 in 1 repo$/m);
+  assert.match(note, /^  cx-task +in progress +Codex /m);
+  assert.match(note, /^  cc-task +in progress +Claude Code /m);
+  assert.ok(note.length <= 9000);
+  // The listing changed nothing in the repo, made no task of that name, and the session leads nothing.
+  assert.deepEqual(seen(cwd), before);
+  assert.ok(!fs.existsSync(path.join(cwd, '.crew-codex', 'tasks')), 'tasks is a command, not a task name');
+  assert.ok(!fs.existsSync(path.join(env.CODEX_HOME, 'crew', 'lead1.json')));
+  // From the session that leads a task: the same list, with that task and its running lead.
+  start();
+  const led = typed('$crew tasks');
+  assert.match(led, /^Crew tasks on this machine: 3 in 1 repo$/m);
+  assert.match(led, /^  example +in progress +Codex +lead running /m);
+  assert.doesNotMatch(led, /CREW CODEX ACTIVE/);
+  const skill = fs.readFileSync(path.join(__dirname, 'skills', 'crew', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(skill, /On a doctor, listing, CREW TASKS note or CREW MIGRATE REPORT, pass it on without starting work/);
+  assert.match(skill, /On tasks \(`\$crew tasks`, also in a session that leads no task\), give the list under the CREW TASKS note unchanged/);
 });
 test('2.3.0: a marked work area outside the checkout is the task\'s own, and the lead writes only its part and the mark', (t) => {
   const { start, dir, pre, root, event } = fixture(t);

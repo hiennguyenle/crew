@@ -93,7 +93,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff', 'visualize'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff', 'visualize', 'tasks'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -874,6 +874,14 @@ function rulesAt(input, env, note = '') {
 
 // plain: every reply is a note for the model (a copied session's first prompt, whose takeover text must reach it).
 function onPrompt(input, env, opts = {}) {
+  // /crew:tasks is no role and only reads: every session gets the list, a teammate's pane too, with no model call.
+  // A note for a model shares the answer's room with the role text of a copied session.
+  if (/^\/crew:tasks(?=\s|$)/.test(String(input.prompt))) {
+    const tasks = require('./tasks.js');
+    const cwd = safeCwd(input.cwd) || process.cwd();
+    const room = Math.max(400, Math.min(6000, opts.room ? opts.room() : 6000));
+    return opts.plain ? output('UserPromptSubmit', tasks.note(cwd, env, { limit: room })) : answered(tasks.text(cwd, env));
+  }
   const held = readState(input.session_id, env);
   // A teammate's pane takes no crew command: its role came with the spawn.
   const mate = teamRole(input, held);
@@ -2084,7 +2092,7 @@ function onSpawned(input, env) {
       return '';
     }
   };
-  const text = [quiet(() => panes.show(env)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
+  const text = [quiet(() => panes.show(env, {}, state.task)), quiet(() => panes.showBoard(env, state.dir, input.session_id))].filter(Boolean).join('\n');
   return text ? output('PostToolUse', text) : '';
 }
 
@@ -2190,7 +2198,8 @@ function handle(input, env, deps = {}) {
         : '';
       const start = (short) => text(onSessionStart({ ...input, source: 'resume', short }, env)).replace(/\n/, `${copyLine}\n`);
       const note = start(false);
-      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true })) : '';
+      // The list of /crew:tasks takes the room that the short role text leaves, whatever the length of its paths.
+      const said = input.hook_event_name === 'UserPromptSubmit' ? text(onPrompt(input, env, { plain: true, room: () => 9800 - start(true).length })) : '';
       // Together they can pass the cap that each one keeps: then the role text is pointed at.
       const both = [note.length + said.length > 9800 ? start(true) : note, said].filter(Boolean).join('\n\n');
       // The copy takes the old session's name, so that `claude --resume <task>-<role>` finds the one that holds the role.

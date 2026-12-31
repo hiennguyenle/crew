@@ -479,7 +479,7 @@ function claudeNote(cmd, held, argText, input, env) {
   }
 }
 
-module.exports = { NOTE, MARK, SIDES, WHAT, ARRIVED, drafts, draftBy, named, claimDraft, notHere, adoptDraft, openDraft, toWrite, unfinished, closeDraft, blocked, written, letGo, after, move, offer, claudeNote };
+module.exports = { codexHome, fallback, NOTE, MARK, SIDES, WHAT, ARRIVED, drafts, draftBy, named, claimDraft, notHere, adoptDraft, openDraft, toWrite, unfinished, closeDraft, blocked, written, letGo, after, move, offer, claudeNote };
 
 if (require.main === module) {
   const { readState, statePath, teamMembers, nameRole, folderNote, teamBlock, repoRoot, keepMark } = hook();

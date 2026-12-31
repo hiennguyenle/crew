@@ -45,7 +45,8 @@ Typing `approve start` or appending `confirm` to an older command only requests 
    Leave Plan mode before worker dispatch. The lead assigns native engineers
    and QA. Review, repair, rerun and cleanup follow [Crew rules](crew/RULES.md).
 3. Use `$crew status` for the dashboard, `$crew visualize` for [the office](#the-office), `$crew standup` for blockers and
-   `$crew estimation` then `$crew estimation report` for estimates.
+   `$crew estimation` then `$crew estimation report` for estimates. Use `$crew tasks` for
+   [every task on this machine](#every-task-on-this-machine), of Codex and of Claude Code; it needs no task in the session.
 4. Use `$crew pause` and `$crew continue`. Running commands can finish. To restart,
    use `$crew restart`, exit the old CLI, reopen in the same checkout and use
    `$crew continue battery-fix`. In a fresh session `$crew continue` lists tasks.
@@ -112,6 +113,7 @@ Two ways to start a task:
 | `/crew:qa <task>` | QA | Writes the test checklist, adds the tests after approval, runs them and the existing suite. | Opus 5.6 |
 | `/crew:standup` | none | In the lead's terminal: every role reports what is done and what is pending, and the lead gives you the summary. | any |
 | `/crew:status` | none | In the lead's terminal: a link to the live dashboard (a kanban of the task), to open in your browser, then the progress block (goal, done, left, now, next, later) and who waits. The plugin answers it itself, without a model call. Reads the task files only. | any |
+| `/crew:tasks` | none | In any session, with or without a role: lists every Crew task stored on this machine, of Claude Code and of Codex, grouped by repo, each with one status (planning, in progress, paused, passed, handed over, done, moved). It only reads, and the plugin answers it itself, so it costs no model turn. See [Every task on this machine](#every-task-on-this-machine). | any |
 | `/crew:visualize` | none | In the lead's terminal: a link to the office, a page that shows the team as a small pixel-art office and follows the task live. For fun: the page only reads, and watching it costs no model turn. See [The office](#the-office). | any |
 | `/crew:pause` | none | In the lead's terminal: every engineer and QA stops where it is and waits, and the plugin holds everyone, until `/crew:continue` there. See [Pausing a task](#pausing-a-task). | any |
 | `/crew:estimation` | none | In the lead's terminal: when the whole task will be done. Every engineer and QA estimates its open cards, the plugin checks the guesses against their measured pace, and the lead gives you the total and each card's hours. See [Estimation](#estimation-when-will-it-be-done). | any |
@@ -144,6 +146,7 @@ the three sessions together. Use letters, digits, dot, dash and underscore.
 - [No junk left on the drive](#no-junk-left-on-the-drive)
 - [Cleaning up a task](#cleaning-up-a-task)
 - [Several tasks at once](#several-tasks-at-once)
+- [Every task on this machine](#every-task-on-this-machine)
 - [When something stalls](#when-something-stalls)
 - [Only the lead asks you](#only-the-lead-asks-you)
 - [Standup: where the task stands](#standup-where-the-task-stands)
@@ -322,7 +325,9 @@ session was started:
 - **In cmux, not inside tmux, with `teammateMode` `"tmux"`** (in the settings, or
   `claude --teammate-mode tmux`): Claude Code puts them in a tmux session of their
   own, `claude-swarm-<pid>`, which no terminal shows. The plugin opens a split to the
-  right of the lead's pane that shows them, right after the spawn. This works in
+  right of the lead's pane that shows them, right after the spawn, and in cmux 2 it
+  names its tab after the task (`<task> team`), so the tab bar does not show the attach
+  command. This works in
   a local cmux tab and in a `cmux ssh` terminal. Closing the split does not stop them.
   Closing the lead's pane does: cmux ends the lead after about 30 seconds (its time to
   undo the close), and the engineer, QA and the split end with it. Or type `/exit` in the
@@ -1094,6 +1099,64 @@ tasks never talk to each other:
   the session listed for the role in the sender's own `sessions.md`, by short id.
 - If a notice for another task does arrive (for example from a stale `sessions.md`
   line), the receiving role does not act on it and tells you.
+
+## Every task on this machine
+
+`/crew:tasks` (`$crew tasks` in Codex) lists every Crew task stored on this machine, of
+both tools, grouped by repo. Type it in any session, with or without a role: it takes no
+role, starts nothing and writes nothing. In Claude Code the plugin answers it itself, so
+it costs no model turn.
+
+```text
+Crew tasks on this machine: 5 in 2 repos
+
+shop  /home/me/shop  (this repo)
+  checkout-flow  in progress  Claude Code  lead running  3 min ago
+  tax-rules      planning     Codex                      2 h ago
+  search-speed   paused       Claude Code                yesterday
+  old-banner     done         Claude Code                2026-11-02
+
+site  /home/me/site
+  dark-mode  passed  Claude Code  5 days ago
+
+Go on with one in its repo: /crew:continue <task> in Claude Code, $crew continue <task> in Codex.
+```
+
+Each task has one status, the first of these that applies:
+
+| Status | Meaning |
+| --- | --- |
+| moved | teleported to another host, where it goes on |
+| handed over | let go by its lead for a team that comes later, in either tool |
+| done | closed by the lead |
+| paused | held by `/crew:pause` |
+| passed | passed by QA and not closed by the lead; when a `done.md` is there and what is left in the work area keeps the task open, the line says so |
+| in progress | the start is approved |
+| planning | no approved plan yet |
+
+Beside it stand the tool whose store holds the task, `lead running` when a lead session
+of the task runs on this machine now, and when the task folder, or a file directly in
+it, last changed.
+
+- **Order.** The repo of the session first, then the others by their newest change. In a
+  repo: the tasks whose lead runs, then the other unfinished ones, then the finished ones.
+- **What is left out.** Every unfinished task is listed; of a repo's finished tasks the 3
+  newest, with a count of the others. The list is held to 9,000 characters (a hook's
+  answer is cut at 10,000) and ends with a count of what did not fit.
+- **Which repos are found.** The repo of the session, every repo with tasks in the old
+  shared home (`~/.crew`), and every repo that a Crew session record of either tool on
+  this machine names. A repo that none of these names is listed only from inside it.
+- **Time.** It reads for at most 1.5 seconds, then shows what it has and counts the
+  rest, so it answers within the prompt hook's time limit on a machine with thousands of
+  session records too. One read that hangs (a dead network drive) is not interrupted.
+- **Two sessions get another answer.** The old session of a task that moved to a copy
+  gets its "task moved" note instead of the list, and a Codex session whose own task is
+  stopped (moved to another host, or led by another session) gets that stop. In Codex
+  the command takes the session's lock like every `$crew` command, so its first use in a
+  new Codex profile makes Crew's own folder in the Codex settings folder; that is all it
+  writes.
+- The same task name in Claude Code and in Codex is two tasks. The status is read at the
+  moment of the call; nothing is cached, and no other machine is asked.
 
 ## When something stalls
 
@@ -1955,6 +2018,7 @@ crew/
   hooks/dashboard.client.js         the dashboard's script in the browser
   hooks/dashboard.css               its look, light and dark
   hooks/office.js                   /crew:visualize: the office's scene, its page, the note
+  hooks/tasks.js                    /crew:tasks: every task on this machine, with a status each
   hooks/office.client.js            the office in the browser: the room, the crew, what moves
   hooks/office.css                  the frame around it and its motions
   hooks/seat.js                     a three-terminal lead's panes in tmux: open, peek, type
@@ -1964,12 +2028,14 @@ crew/
   skills/standup/SKILL.md           the standup command
   skills/status/SKILL.md            the status command
   skills/visualize/SKILL.md         the visualize command
+  skills/tasks/SKILL.md             the tasks command
   skills/onboard/SKILL.md           the onboard command
   skills/new-task/SKILL.md          the new-task command
   hooks/seat.test.js                tests for seat.js, against a real tmux server
   hooks/brief.test.js               tests for brief.js, on a task of weeks
   hooks/goal.test.js                tests for goal.js and the hooks that use it
   hooks/office.test.js              tests for the office, from the session records to what moves on the page
+  hooks/tasks.test.js               tests for tasks.js, each on a made-up machine in temp folders
   hooks/test-tmp.js                 one temporary folder per test file, removed at its end
   hooks/role-hook.test.js
 ```
