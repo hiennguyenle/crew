@@ -300,3 +300,72 @@ test('nothing is written', () => {
   assert.match(text(a, m.env), /Crew tasks on this machine: 3 in 2 repos/);
   assert.deepEqual(walk(m.root), before);
 });
+
+// --- /crew:tasks in Claude Code: the plugin answers it itself, in every kind of session ---
+const { handle, statePath, COMMANDS } = require('./role-hook.js');
+const ask = (m, cwd, id, extra = {}) => handle({ hook_event_name: 'UserPromptSubmit', session_id: id, cwd, prompt: '/crew:tasks', ...extra }, m.env);
+const walk = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const at = path.join(dir, e.name);
+    const stat = fs.lstatSync(at);
+    return [`${at} ${stat.mtimeMs} ${stat.size}`, ...(e.isDirectory() ? walk(at) : [])];
+  });
+
+test('the plugin answers /crew:tasks itself', () => {
+  const m = machine();
+  const a = m.repo('aa');
+  const crew = path.join(a, '.crew');
+  const led = m.task(crew, 'led');
+  const held = m.task(crew, 'held', { 'plan.md': APPROVED, 'paused.md': 'Paused: 2026-12-30 10:00\n' });
+  m.record(1, { role: 'lead', mode: 'team', task: 'led', dir: led, cwd: a });
+  m.record(2, { role: 'lead', mode: 'team', task: 'held', dir: held, cwd: a });
+  m.record(3, { role: 'engineer', task: 'led', dir: led, cwd: a });
+  const before = walk(m.root);
+  // A session without a role, a lead, a lead whose task is paused, an engineer of three terminals, a teammate's pane.
+  for (const [id, extra] of [[ID(9), {}], [ID(1), {}], [ID(2), {}], [ID(3), {}], [ID(8), { agent_type: 'crew:engineer' }]]) {
+    const out = JSON.parse(ask(m, a, id, extra));
+    assert.equal(out.continue, false, id);
+    assert.equal(out.stopReason, 'Answered by the Crew plugin, no model call.');
+    assert.equal(out.suppressOutput, true);
+    assert.equal(out.hookSpecificOutput, undefined);
+    assert.match(out.systemMessage, /^Crew tasks on this machine: 2 in 1 repo\n/);
+    assert.match(out.systemMessage, /^aa  .*  \(this repo\)$/m);
+    assert.match(out.systemMessage, /^  held  paused /m);
+  }
+  // Words after the command change nothing: there is no filter.
+  assert.match(JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: ID(9), cwd: a, prompt: '/crew:tasks held' }, m.env)).systemMessage, /^  led +in progress /m);
+  // From a folder that is no repo: the same tasks, found through the records, none marked as this repo's.
+  const away = JSON.parse(ask(m, m.root, ID(9)));
+  assert.match(away.systemMessage, /^Crew tasks on this machine: 2 in 1 repo\n/);
+  assert.doesNotMatch(away.systemMessage, /\(this repo\)/);
+  // No role was taken and nothing stored: the machine is as it was.
+  assert.equal(fs.existsSync(statePath(ID(9), m.env)), false);
+  assert.deepEqual(walk(m.root), before);
+  // A command's name is no task name.
+  assert.ok(COMMANDS.includes('tasks'));
+});
+
+test('where a model relays the list, a note says to show it as it is, and it leaves room', () => {
+  const { note } = load();
+  const m = machine();
+  const a = m.repo('aa');
+  for (let i = 0; i < 300; i++) m.task(path.join(a, '.crew'), `a-task-with-a-long-name-that-fills-its-line-${i}`, {});
+  const said = note(a, m.env, { limit: 6000, budgetMs: 600000 });
+  assert.match(said, /^CREW TASKS: /);
+  assert.match(said.split('\n')[0], /as it is, in a code block.*Take no role.*change nothing/);
+  assert.match(said, /^Crew tasks on this machine: 300 in 1 repo$/m);
+  assert.match(said, /^and \d+ more tasks in 1 repo$/m);
+  assert.match(said, /\$crew continue <task> in Codex\.$/);
+  assert.ok(said.length <= 6000 && said.length > 5000, `${said.length} characters`);
+  assert.ok(note(a, m.env, { budgetMs: 600000 }).length <= 9000);
+});
+
+test('the tasks skill is the fallback only', () => {
+  const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', 'tasks', 'SKILL.md'), 'utf8');
+  assert.match(skill, /^---\nname: tasks\ndescription: .+\ndisable-model-invocation: true\n---\n/);
+  const flat = skill.replace(/\s+/g, ' ');
+  assert.match(flat, /The plugin answers this command itself, without a model call/);
+  assert.match(flat, /A note starting `CREW TASKS` stands above this text/);
+  assert.match(flat, /the plugin's hook did not run/);
+  assert.match(flat, /take no role, read no task file, write no file, start no task and change nothing/);
+});

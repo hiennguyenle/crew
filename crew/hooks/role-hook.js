@@ -93,7 +93,7 @@ function layoffLines(dir) {
 }
 // Removed in 0.33.0: typed with a space from habit, each would start a task of that name.
 const REMOVED = ['brief', 'report', 'layoff', 'rehire', 'pm', 'adopt'];
-const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff', 'visualize'];
+const COMMANDS = [...ROLES, 'crew', 'standup', 'cleanup', 'doctor', 'continue', 'status', 'onboard', 'pause', 'teleport', 'estimation', 'restart', 'new-task', 'migrate', 'handoff', 'visualize', 'tasks'];
 
 function parseRoleCommand(prompt) {
   const m = /^\/crew:([a-z-]+)(?=\s|$)([\s\S]*)$/.exec(String(prompt));
@@ -874,6 +874,13 @@ function rulesAt(input, env, note = '') {
 
 // plain: every reply is a note for the model (a copied session's first prompt, whose takeover text must reach it).
 function onPrompt(input, env, opts = {}) {
+  // /crew:tasks is no role and only reads: every session gets the list, a teammate's pane too, with no model call.
+  // A note for a model shares the answer's room with the role text of a copied session.
+  if (/^\/crew:tasks(?=\s|$)/.test(String(input.prompt))) {
+    const tasks = require('./tasks.js');
+    const cwd = safeCwd(input.cwd) || process.cwd();
+    return opts.plain ? output('UserPromptSubmit', tasks.note(cwd, env, { limit: 6000 })) : answered(tasks.text(cwd, env));
+  }
   const held = readState(input.session_id, env);
   // A teammate's pane takes no crew command: its role came with the spawn.
   const mate = teamRole(input, held);

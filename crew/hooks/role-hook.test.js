@@ -7856,6 +7856,29 @@ test('1.9.0: in a copied session the first /crew:status keeps the note for the m
   assert.equal(JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, prompt: '/crew:status' }, tenv)).continue, false);
 });
 
+test('2.4.0: in a copied session the first /crew:tasks keeps the note for the model, under the length a hook may answer', () => {
+  const old = lo('cp-tasks', { 'plan.md': GOAL19 }, ['team-lead']);
+  const copy = mid();
+  // Another repo with more tasks than fit, known through the old shared home of this one call.
+  const far = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-far-')));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-far-home-'));
+  fs.mkdirSync(path.join(home, 'far-000000'));
+  fs.writeFileSync(path.join(home, 'far-000000', 'repo.txt'), `${far}\n`);
+  for (let i = 0; i < 300; i++) fs.mkdirSync(path.join(far, '.crew', `a-task-with-a-long-name-that-fills-its-line-${i}`), { recursive: true });
+  const e = { ...tenv, CREW_HOME: home };
+  const out = JSON.parse(handle(copyEvent('UserPromptSubmit', copy, old, { prompt: '/crew:tasks' }), e));
+  assert.equal(out.continue, undefined);
+  const note = out.hookSpecificOutput.additionalContext;
+  assert.match(note, /^CREW ROLE ACTIVE\. This session holds the lead role on task cp-tasks/);
+  assert.match(note, /^CREW TASKS: .*as it is, in a code block.*Take no role/m);
+  assert.match(note, /^Crew tasks on this machine: \d+ in \d+ repos$/m);
+  assert.match(note, /^and \d+ more tasks in \d+ repos?$/m);
+  assert.match(note, /\$crew continue <task> in Codex\.$/, 'the list is whole to its last line');
+  assert.ok(note.length < 10000, `${note.length} characters`);
+  // From its second prompt on the copy is answered like any session.
+  assert.equal(JSON.parse(handle({ hook_event_name: 'UserPromptSubmit', session_id: copy, cwd: mrepo, prompt: '/crew:tasks' }, e)).continue, false);
+});
+
 test('1.9.0: the status skill is the fallback only, and the README says the command costs no turn', () => {
   const skill = readPlugin('skills', 'status', 'SKILL.md').replace(/\s+/g, ' ');
   assert.match(skill, /The plugin answers this command itself, without a model call/);

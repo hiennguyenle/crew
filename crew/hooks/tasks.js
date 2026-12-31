@@ -229,8 +229,9 @@ function block(r) {
   ].map((e) => ({ ...e, repo: r.repo }));
 }
 
-// What the user sees.
-function text(cwd, env, deps) {
+// What the user sees, in at most deps.limit characters.
+function text(cwd, env, deps = {}) {
+  const { limit = LIMIT } = deps;
   const { repos, unread, late, skipped } = rows(cwd, env, deps);
   const total = repos.reduce((n, r) => n + r.tasks.length + r.unread, 0);
   const notes = [
@@ -244,7 +245,7 @@ function text(cwd, env, deps) {
   // 60: room for the line that counts what did not fit.
   let used = head.length + tail.join('\n').length + 60;
   let kept = 0;
-  while (kept < entries.length && used + entries[kept].line.length + 1 <= LIMIT) used += entries[kept++].line.length + 1;
+  while (kept < entries.length && used + entries[kept].line.length + 1 <= limit) used += entries[kept++].line.length + 1;
   // No repo's name without a task under it.
   while (kept && !entries[kept - 1].count) kept--;
   const cut = entries.slice(kept).filter((e) => e.count);
@@ -258,4 +259,11 @@ function text(cwd, env, deps) {
   ].join('\n');
 }
 
-module.exports = { homes, statusOf, rows, text };
+// Where a model relays the list (a copied session's first prompt, Codex): the same text under a line that says what to
+// do with it, both within deps.limit.
+const SAY =
+  'CREW TASKS: the user asked which Crew tasks are stored on this machine. Give the user the list below as it is, in a code block, and nothing else. ' +
+  'Take no role, read no task file, write no file, start no task and change nothing.';
+const note = (cwd, env, deps = {}) => `${SAY}\n\n${text(cwd, env, { ...deps, limit: (deps.limit || LIMIT) - SAY.length - 2 })}`;
+
+module.exports = { homes, statusOf, rows, text, note };
