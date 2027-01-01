@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { STORAGE_SINCE } = require('./continue.js');
+const { userDocs } = require('./test-docs.js');
 
 const load = () => require('./tasks.js');
 const APPROVED = 'Start: approved by the user\n';
@@ -395,7 +396,7 @@ test('the tasks skill is the fallback only', () => {
 });
 
 test('the README has the command, its statuses, its limits and the cmux tab', () => {
-  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  const readme = userDocs();
   assert.match(readme, /^\| `\/crew:tasks` \| none \| .*\[Every task on this machine\]\(#every-task-on-this-machine\).* \| any \|$/m);
   assert.match(readme, /^- \[Every task on this machine\]\(#every-task-on-this-machine\)$/m);
   const section = (readme.split(/^## Every task on this machine$/m)[1] || '').split(/^## /m)[0];

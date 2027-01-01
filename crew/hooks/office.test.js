@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { handle, readState } = require('./role-hook.js');
+const { userDocs } = require('./test-docs.js');
 const { activity } = require('./activity.js');
 const http = require('node:http');
 const status = require('./status.js');
@@ -445,7 +446,7 @@ test('the whip: its line says whom and that it is only for fun, and the page sen
 });
 
 test('1.8.0: the README has the command and its section', () => {
-  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
+  const readme = userDocs();
   assert.match(readme, /^\| `\/crew:visualize` \| none \| /m);
   assert.match(readme, /^## The office$/m);
   assert.ok(readme.includes('- [The office](#the-office)'));
