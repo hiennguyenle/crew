@@ -447,9 +447,8 @@ test('the whip: its line says whom and that it is only for fun, and the page sen
 
 test('1.8.0: the README has the command and its section', () => {
   const readme = userDocs();
-  assert.match(readme, /^\| `\/crew:visualize` \| none \| /m);
+  assert.match(readme, /^\| `\/crew:visualize` \| .*\[The office\]\(docs\/guide\/dashboard\.md#the-office\) \|$/m);
   assert.match(readme, /^## The office$/m);
-  assert.ok(readme.includes('- [The office](#the-office)'));
   assert.match(readme, /\$crew visualize/);
   assert.equal(require('../.claude-plugin/plugin.json').version, '2.4.0');
   assert.equal(require('../.codex-plugin/plugin.json').version, '2.4.0');

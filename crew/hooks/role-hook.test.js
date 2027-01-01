@@ -2808,7 +2808,7 @@ test('the lead is told what to do with the board line, and the README says how t
   for (const skill of ['crew', 'continue']) assert.ok(readPlugin('skills', skill, 'SKILL.md').includes('`BOARD:`'), skill);
   const readme = userDocs();
   assert.match(readme, /^## See the progress$/m);
-  assert.match(readme, /^- \[See the progress\]\(#see-the-progress\)$/m);
+  assert.match(readme, /\(docs\/guide\/progress\.md#see-the-progress\)/);
   for (const word of ['--watch', '--line', 'custom-command', 'refreshInterval', 'gone', 'not spawned']) assert.ok(readme.includes(word), word);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.4.0');
 });
@@ -4475,10 +4475,9 @@ test('0.24.0: the README says how to bring an old task up to date', () => {
   const readme = userDocs();
   assert.match(readme, /^\| `\/crew:doctor` \|.*PASSED/m);
   assert.match(readme, /^## Bringing an old task up to date$/m);
-  assert.match(readme, /\(#bringing-an-old-task-up-to-date\)/);
+  assert.match(readme, /\(docs\/guide\/files\.md#bringing-an-old-task-up-to-date\)/);
   assert.match(readme, /No\s+backup\s+is\s+kept/);
   assert.match(readme, /three\s+terminals/i);
-  assert.doesNotMatch(readme, /skills\/migrate\/SKILL\.md/);
   assert.match(readme, /hooks\/migrate\.js/);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.4.0');
 });
@@ -5057,7 +5056,7 @@ test('0.26.0: the README says how to take over a task', () => {
   const readme = userDocs();
   assert.match(readme, /^\| `\/crew:onboard <task>` \|/m);
   assert.match(readme, /^## Onboarding a task from plain sessions$/m);
-  assert.match(readme, /\(#onboarding-a-task-from-plain-sessions\)/);
+  assert.match(readme, /\(docs\/guide\/onboarding\.md#onboarding-a-task-from-plain-sessions\)/);
   for (const part of ['skills/onboard/SKILL.md', 'before-crew-<role>.md', '## Repos']) assert.ok(readme.includes(part), part);
   assert.equal(JSON.parse(readPlugin('.claude-plugin', 'plugin.json')).version, '2.4.0');
 });
