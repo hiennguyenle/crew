@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { handle, readState } = require('./role-hook.js');
+const { userDocs } = require('./test-docs.js');
 const { parse, ideas, refusal, progress } = require('./goal.js');
 const status = require('./status.js');
 const report = require('./report.js');
@@ -564,7 +565,7 @@ test('1.8.2: a wish the user types to a teammate is not built there, and reaches
   assert.match(rules, /A run that the approved steps do not have \(a build, a flash, a capture, a measurement\) is such a wish/);
   assert.match(rules, /The hold lasts until the user says to go on, to the teammate or through the lead: no other notice lifts it, and the teammate tells the lead in one line that the user holds it/);
   assert.match(rules, /The lead leaves a held teammate alone/);
-  assert.match(text('..', 'README.md'), /"stop" or "wait" holds it until you say go on/);
+  assert.match(userDocs().replace(/\s+/g, ' '), /"stop" or "wait" holds it until you say go on/);
 });
 
 test('1.8.2: a small request gets one line about a plain session, once, and the README says both lessons', () => {
@@ -580,7 +581,7 @@ test('1.8.2: a small request gets one line about a plain session, once, and the 
   assert.match(text('skills', 'new-task', 'SKILL.md'), /A small job gets its one line first/);
   // Codex has no /clear: the hint stands in the two Claude skills only.
   for (const f of ['RULES.md', ...fs.readdirSync(path.join(__dirname, '..', 'rules')).map((n) => path.join('rules', n))]) assert.doesNotMatch(text(f), /A small job gets/, f);
-  const readme = text('..', 'README.md');
+  const readme = userDocs().replace(/\s+/g, ' ');
   assert.match(readme, /\*\*When not to use Crew\.\*\*/);
   assert.match(readme, /\*\*When you type to a teammate\.\*\*/);
   assert.match(readme, /Not building a wish that you type to a teammate\./);
@@ -588,7 +589,7 @@ test('1.8.2: a small request gets one line about a plain session, once, and the 
 
 test('1.8.1: the README says who holds the start and the close, and the keys of Claude Code 2.1.358', () => {
   const root = path.join(__dirname, '..', '..');
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const readme = userDocs();
   const flat = readme.replace(/\s+/g, ' ');
   assert.ok(!/Shift\+Down/.test(readme + fs.readFileSync(path.join(__dirname, 'role-hook.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'doctor.js'), 'utf8')));
   assert.match(flat, /press Down, then Up and Down to select one and Enter to open it/);

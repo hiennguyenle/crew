@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { STORAGE_SINCE } = require('./continue.js');
+const { userDocs } = require('./test-docs.js');
 
 const load = () => require('./tasks.js');
 const APPROVED = 'Start: approved by the user\n';
@@ -395,9 +396,8 @@ test('the tasks skill is the fallback only', () => {
 });
 
 test('the README has the command, its statuses, its limits and the cmux tab', () => {
-  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8');
-  assert.match(readme, /^\| `\/crew:tasks` \| none \| .*\[Every task on this machine\]\(#every-task-on-this-machine\).* \| any \|$/m);
-  assert.match(readme, /^- \[Every task on this machine\]\(#every-task-on-this-machine\)$/m);
+  const readme = userDocs();
+  assert.match(readme, /^\| `\/crew:tasks` \| .*\[Every task on this machine\]\(docs\/guide\/progress\.md#every-task-on-this-machine\) \|$/m);
   const section = (readme.split(/^## Every task on this machine$/m)[1] || '').split(/^## /m)[0];
   for (const word of ['moved', 'handed over', 'done', 'paused', 'passed', 'in progress', 'planning']) assert.match(section, new RegExp('^\\| ' + word + ' \\|', 'm'), word);
   const flat = section.replace(/\s+/g, ' ');
@@ -417,7 +417,7 @@ test('the README has the command, its statuses, its limits and the cmux tab', ()
   // The sketch is what the plugin prints.
   assert.match(section, /^Go on with one in its repo: \/crew:continue <task> in Claude Code, \$crew continue <task> in Codex\.$/m);
   const whole = readme.replace(/\s+/g, ' ');
-  assert.match(whole, /`\$crew tasks` for \[every task on this machine\]\(#every-task-on-this-machine\), of Codex and of Claude Code/);
+  assert.match(whole, /`\$crew tasks` for \[every task on this machine\]\(progress\.md#every-task-on-this-machine\), of Codex and of Claude Code/);
   assert.match(whole, /names its tab after the task \(`<task> team`\)/);
   assert.match(readme, /^ {2}hooks\/tasks\.js +\/crew:tasks: /m);
   assert.match(readme, /^ {2}skills\/tasks\/SKILL\.md +the tasks command$/m);
